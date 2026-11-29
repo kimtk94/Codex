@@ -20,6 +20,9 @@ jobs:
       - name: Research-only synthetic tests
         run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
   quote-pilot:
+    permissions:
+      contents: read
+      actions: read
     needs: synthetic-tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -28,8 +31,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Fetch fixed one-hour XAUUSD quote sample
-        run: python research/kalman_breakout_grid/download_hour.py XAUUSD 2024-01-15T10 results/xauusd.csv
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46261334938
+          name: uncertified-xauusd-grid-pilot
+          path: results/
+      - name: Verify archived gold CSV hash
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          p=Path("results/xauusd.csv")
+          m=json.loads(p.with_suffix(".manifest.json").read_text())
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==m["csv_sha256"]
+          PY
       - name: Run baseline sensitivity pilot
         run: |
           python - <<'PY'
@@ -137,6 +153,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   crypto-quote-pilot:
+    if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'grid-crypto-fetch')
     needs: synthetic-tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -173,5 +190,38 @@ jobs:
         with:
           name: uncertified-crypto-cfd-quotes
           path: crypto-pilot/
+          retention-days: 14
+          if-no-files-found: warn
+  archived-adaptive-pilot:
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46264493985
+          pattern: cross-grid-*
+          path: archived-quotes
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46266032737
+          name: uncertified-crypto-cfd-quotes
+          path: archived-crypto
+      - name: Compare adaptive grids on the common five-asset hour
+        run: python research/kalman_breakout_grid/adaptive_pilot.py archived-quotes archived-crypto adaptive.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exploratory-adaptive-pilot
+          path: adaptive.json
           retention-days: 14
           if-no-files-found: warn

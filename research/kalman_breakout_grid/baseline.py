@@ -29,7 +29,7 @@ class Config:
     max_positions: int
     capital: float
 
-def simulate(ticks, cfg):
+def simulate(ticks, cfg, step_at=None):
     c = cfg
     positive = (c.step, c.units, c.take, c.stop, c.max_seconds,
                 c.max_gap, c.max_spread_ratio, c.capital)
@@ -115,11 +115,17 @@ def simulate(ticks, cfg):
             elif t.ts-start >= c.max_seconds:
                 close(t,"timeout")
             continue
-        if (t.ask-t.bid)/c.step > c.max_spread_ratio:
+        step = c.step if step_at is None else step_at(t)
+        if step is None:
+            skipped += 1
+            continue
+        if not math.isfinite(step) or step <= 0:
+            raise ValueError("invalid adaptive grid step")
+        if (t.ask-t.bid)/step > c.max_spread_ratio:
             skipped += 1
             continue
         mid = (t.bid+t.ask)/2
-        pending = [(side,mid+side*c.step*k)
+        pending = [(side,mid+side*step*k)
                    for k in range(1,c.levels+1) for side in (1,-1)]
         if pending[0][1] <= t.ask or pending[1][1] >= t.bid:
             pending.clear()
