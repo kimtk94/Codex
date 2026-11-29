@@ -54,10 +54,15 @@ def scenarios(ticks):
                 # Current observed spread; pending grid stays frozen until reset.
                 return max(.25,a,4*(t.ask-t.bid),4*2*(fee+slip))
             r=simulate(norm,cfg,step_at=step_at)
+            if r["placements"] != len(r["baskets"])+r["empty_closes"]:
+                raise ValueError("placement accounting HOLD")
+            if r["fills"] != sum(b["fills"] for b in r["baskets"]):
+                raise ValueError("fill accounting HOLD")
             rows.append(dict(model=model,fee=fee,slip=slip,pnl=r["net_pnl"],
                              fills=r["fills"],baskets=len(r["baskets"]),
                              skipped_ticks=r["skipped_ticks"],mdd=r["max_drawdown"],
                              placements=r["placements"],empty_closes=r["empty_closes"],
+                             evaluated_ticks=r["ticks"],
                              warmup_skips=r["warmup_skips"],spread_skips=r["spread_skips"],
                              median_step=st.median(r["placed_steps"]) if r["placed_steps"] else None,
                              mean_pnl_per_fill=r["net_pnl"]/r["fills"] if r["fills"] else None,
@@ -82,7 +87,19 @@ def aggregate(rows):
                         sum_independent_hour_pnl=pnl,fills=fills,
                         mean_pnl_per_fill=pnl/fills if fills else None,
                         placements=sum(x["placements"] for x in items),
-                        empty_closes=sum(x["empty_closes"] for x in items)))
+                        empty_closes=sum(x["empty_closes"] for x in items),
+                        no_placement_hours=sum(x["placements"]==0 for x in items),
+                        placed_no_fill_hours=sum(x["placements"]>0 and x["fills"]==0 for x in items),
+                        filled_baskets=sum(x["baskets"] for x in items),
+                        basket_fill_fraction=(
+                            sum(x["baskets"] for x in items)/sum(x["placements"] for x in items)
+                            if sum(x["placements"] for x in items) else None),
+                        spread_skips=sum(x["spread_skips"] for x in items),
+                        warmup_skips=sum(x["warmup_skips"] for x in items),
+                        evaluated_ticks=sum(x["evaluated_ticks"] for x in items),
+                        trade_status=("TRADED" if fills else
+                                      "NO_FILL" if any(x["placements"] for x in items)
+                                      else "NO_PLACEMENT")))
     return out
 
 def main():
