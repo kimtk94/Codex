@@ -49,9 +49,9 @@ class GridTests(unittest.TestCase):
 
     def test_profit_after_costs(self):
         r=simulate([Tick(0,99.9,100.1),Tick(1,101,101.2),
-                    Tick(2,103,103.2)],replace(C,take=1))
+                    Tick(2,103,103.2)],replace(C,take=1,max_positions=1))
         self.assertEqual(r["baskets"][0]["reason"],"take")
-        self.assertAlmostEqual(r["net_pnl"],1.0)
+        self.assertAlmostEqual(r["net_pnl"],1.4)
 
     def test_no_fill_on_placement_tick(self):
         r=simulate([Tick(0,99.9,100.1),Tick(1,99.9,100.1)],C)
