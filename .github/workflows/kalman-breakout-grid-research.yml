@@ -18,3 +18,35 @@ jobs:
           python-version: '3.12'
       - name: Research-only synthetic tests
         run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+  quote-pilot:
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch fixed one-hour XAUUSD quote sample
+        run: python research/kalman_breakout_grid/download_hour.py XAUUSD 2024-01-15T10 results/xauusd.csv
+      - name: Run baseline sensitivity pilot
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          for step in (.3,.6,1.2):
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/baseline.py",
+                  "results/xauusd.csv","--symbol","XAUUSD","--source","Dukascopy pilot",
+                  "--out",f"results/grid-{step}.json","--step",str(step),
+                  "--units","1","--levels","11","--max-positions","11",
+                  "--fee-per-unit-side",".05","--slippage",".03",
+                  "--take","5","--stop","5","--max-seconds","300",
+                  "--max-gap","120","--max-spread-ratio",".25","--capital","500"],check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uncertified-xauusd-grid-pilot
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
