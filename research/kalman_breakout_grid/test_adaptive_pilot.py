@@ -1,6 +1,6 @@
 import unittest
 from baseline import Tick,Config,simulate
-from adaptive_pilot import prior_atr
+from adaptive_pilot import prior_atr, aggregate
 
 class AdaptiveTests(unittest.TestCase):
     def test_atr_prefix_invariant(self):
@@ -44,3 +44,30 @@ class AdaptiveTests(unittest.TestCase):
         self.assertEqual(r["fills"],1)
         self.assertEqual(r["baskets"][0]["reason"],"timeout")
         self.assertAlmostEqual(r["net_pnl"],1.7)
+
+    def test_aggregate_separates_blocked_empty_and_traded_hours(self):
+        common=dict(model="fixed_2bp",fee=.25,slip=.1,evaluated_ticks=100,
+                    warmup_skips=10)
+        cases=[
+            dict(pnl=0.,fills=0,placements=0,baskets=0,empty_closes=0,spread_skips=90),
+            dict(pnl=0.,fills=0,placements=2,baskets=0,empty_closes=2,spread_skips=0),
+            dict(pnl=-2.,fills=3,placements=2,baskets=1,empty_closes=1,spread_skips=5),
+        ]
+        rows=[dict(symbol="TEST",status="EXPLORATORY_ONLY",scenarios=[dict(common,**c)])
+              for c in cases]
+        result=aggregate(rows)[0]
+        self.assertEqual(result["no_placement_hours"],1)
+        self.assertEqual(result["placed_no_fill_hours"],1)
+        self.assertEqual(result["traded_hours"],1)
+        self.assertEqual(result["filled_baskets"],1)
+        self.assertEqual(result["basket_fill_fraction"],.25)
+        self.assertEqual(result["spread_skips"],95)
+        self.assertEqual(result["evaluated_ticks"],300)
+        self.assertEqual(result["trade_status"],"TRADED")
+        blocked=aggregate(rows[:1])[0]
+        self.assertIsNone(blocked["basket_fill_fraction"])
+        self.assertEqual(blocked["trade_status"],"NO_PLACEMENT")
+        empty=aggregate(rows[1:2])[0]
+        self.assertEqual(empty["basket_fill_fraction"],0)
+        self.assertEqual(empty["trade_status"],"NO_FILL")
+        self.assertIsNone(empty["mean_pnl_per_fill"])
