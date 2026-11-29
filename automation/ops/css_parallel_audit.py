@@ -17,6 +17,14 @@ from google.oauth2 import service_account
 
 SHEET = "1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
 KST = dt.timezone(dt.timedelta(hours=9))
+LEAD_AUDIT_RANGES = (
+    "'SFDC Email Ingest Audit'!A1:J",
+    "'SFDC Email Leads Raw'!A1:W",
+    "'Lead My Sent Audit'!A1:T",
+    "'NBA Action Pool'!A1:N",
+    "'SFDC 3Report Analytics'!A1:D",
+)
+
 STATUSES = {"SENT_AFTER_LEAD_CONFIRMED", "SENT_BEFORE_LEAD_ONLY",
             "NO_PERSONAL_OUTBOUND_EVIDENCE"}
 
@@ -56,11 +64,24 @@ def audit_lead(report, raw_leads, personal, pool, analytics, now):
         raise ValueError("Personal Lead audit schema missing")
     if not pool or rowvalue(pool[0],3)!="Source" or rowvalue(pool[0],4)!="Record ID":
         raise ValueError("NBA Pool schema missing")
+    if raw_leads[0].count("SFDC Lead ID") != 1:
+        raise ValueError("Ambiguous SFDC Lead ID header")
     ix = raw_leads[0].index("SFDC Lead ID")
-    leads = {rowvalue(r,ix) for r in raw_leads[1:] if rowvalue(r,ix)}
+    raw_ids = [rowvalue(r,ix) for r in raw_leads[1:] if rowvalue(r,ix)]
+    leads = set(raw_ids)
     audit = [r for r in personal[1:] if rowvalue(r,0)]
     ids = [rowvalue(r,0) for r in audit]
-    if len(ids)!=len(set(ids)) or set(ids)!=leads or len(ids)<450:
+    personal_ids = set(ids)
+    parity = {
+        "report_ids": len(leads), "personal_ids": len(personal_ids),
+        "report_duplicates": len(raw_ids)-len(leads),
+        "personal_duplicates": len(ids)-len(personal_ids),
+        "report_only": len(leads-personal_ids),
+        "personal_only": len(personal_ids-leads),
+    }
+    print("STRICT_LEAD_ID_PARITY="+json.dumps(parity,sort_keys=True),flush=True)
+    if (parity["report_duplicates"] or parity["personal_duplicates"]
+            or personal_ids!=leads or len(ids)<450):
         raise ValueError("Personal audit Lead IDs differ from current SFDC Report")
     source = {rowvalue(r,0):r for r in report[1:] if rowvalue(r,0) in ("Leads","Opportunities","Quotation")}
     if set(source)!=set(("Leads","Opportunities","Quotation")):
@@ -222,11 +243,7 @@ def main():
     args=parser.parse_args()
     now=dt.datetime.now(KST)
     if args.track=="lead":
-        v=read_google(["'SFDC Email Ingest Audit'!A1:J12",
-                       "'SFDC Email Leads Raw'!A1:W700",
-                       "'Lead My Sent Audit'!A1:T650",
-                       "'NBA Action Pool'!A1:N2000",
-                       "'SFDC 3Report Analytics'!A1:D25"])
+        v=read_google(LEAD_AUDIT_RANGES)
         result=audit_lead(*v,now)
     else:
         v=read_google(["'BI Revenue Lifecycle Monthly'!A1:Q24",

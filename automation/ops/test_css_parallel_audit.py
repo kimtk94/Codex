@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from css_parallel_audit import audit_lead,audit_revenue,KST
+from css_parallel_audit import audit_lead,audit_revenue,KST,LEAD_AUDIT_RANGES
 
 NOW=dt.datetime(2026,10,29,23,30,tzinfo=KST)
 
@@ -80,6 +80,38 @@ class ParallelAuditTests(unittest.TestCase):
         d[3].append(row)
         with self.assertRaisesRegex(ValueError,"mismatch|contacted"):
             audit_lead(*d,NOW)
+
+    def test_full_lead_cohort_exceeds_both_legacy_limits(self):
+        report, raw, personal, pool, analytics = self.lead_data()
+        for i in range(493, 1093):
+            raw.append([""]*22+["L"+str(i)])
+            row = personal[-1].copy()
+            row[0] = "L"+str(i)
+            personal.append(row)
+        report[1][3] = report[1][4] = "1093"
+        self.assertEqual(audit_lead(report, raw, personal, pool, analytics, NOW)["leads"], 1093)
+        self.assertIn("'SFDC Email Leads Raw'!A1:W", LEAD_AUDIT_RANGES)
+        self.assertIn("'Lead My Sent Audit'!A1:T", LEAD_AUDIT_RANGES)
+        self.assertIn("'NBA Action Pool'!A1:N", LEAD_AUDIT_RANGES)
+        self.assertTrue(all(not r[-1].isdigit() for r in LEAD_AUDIT_RANGES))
+
+    def test_duplicate_raw_report_id_fails(self):
+        d = self.lead_data()
+        d[1].append(d[1][-1].copy())
+        with self.assertRaisesRegex(ValueError, "IDs differ"):
+            audit_lead(*d, NOW)
+
+    def test_equal_counts_different_ids_fail(self):
+        d = self.lead_data()
+        d[1][-1][-1] = "different-synthetic-id"
+        with self.assertRaisesRegex(ValueError, "IDs differ"):
+            audit_lead(*d, NOW)
+
+    def test_duplicate_report_header_fails(self):
+        d = self.lead_data()
+        d[1][0][0] = "SFDC Lead ID"
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            audit_lead(*d, NOW)
 
     def revenue_data(self):
         h=["Month"]+[""]*16
