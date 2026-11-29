@@ -121,7 +121,7 @@ class FakeSheet:
         raise AssertionError("Unexpected API %s %s"%(method,key))
 
 
-def run_writer(mail, sheets, mode="APPLY", approved=True):
+def run_writer(mail, sheets, mode="APPLY", approved=True, output=None):
     with mock.patch.dict(os.environ,{
         "BACKFILL_WRITE_MODE":mode,
         "BACKFILL_STAGE_WRITES_APPROVED":"YES" if approved else "NO",
@@ -142,7 +142,7 @@ def run_writer(mail, sheets, mode="APPLY", approved=True):
         writer.imaplib,"IMAP4_SSL",return_value=mail
     ),mock.patch.object(
         writer,"guard_2026_stage_apply",return_value=None
-    ),contextlib.redirect_stdout(io.StringIO()):
+    ),contextlib.redirect_stdout(output if output is not None else io.StringIO()):
         # Existing integration tests exercise the legacy all-or-nothing writer
         # using only fake Sheets/IMAP; this explicit test-only override NEVER
         # exists in production. Production APPLY is separately hard-blocked.
@@ -210,6 +210,24 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(sheets.cursor[1][3],"100")
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
+
+    def test_missing_epoch_does_not_trust_blank_saved_epoch_or_hide_candidates(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        mail=FakeMail({101:[attachment("209126000701")],
+                       102:[attachment("209126000702")]},epoch="")
+        sheets=FakeSheet(initial_cursor=200)
+        sheets.cursor[1][2]=""
+        output=io.StringIO()
+        with self.assertRaises(SystemExit) as outcome:
+            run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+        result=classify_preview(outcome.exception.code,output.getvalue(),"")
+        self.assertEqual(result["status"],"HOLD")
+        self.assertEqual(result["block_reason_counts"]["UIDVALIDITY_MISSING_WITH_CANDIDATES"],1)
+        self.assertEqual(result["block_reason_counts"]["UIDVALIDITY_UNSCANNED_SEARCH_CANDIDATES"],2)
+        self.assertEqual(result["preview_counts"]["scanned"],0)
+        self.assertEqual(sheets.puts,[])
+        self.assertEqual(mail.calls,[])
+        self.assertEqual(sheets.cursor[1][3],"200")
 
     def test_preview_of_unresolved_mail_stays_readonly_and_fails(self):
         mail=FakeMail({101:[attachment("209126000701")]},body_fail={101})
