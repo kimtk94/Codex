@@ -215,8 +215,8 @@ class WriterIntegrationTests(unittest.TestCase):
         cases = [
             ([b"123"], [], "123"),
             ([b"UIDVALIDITY 4294967295"], [], "4294967295"),
-            ([None], [b'"Archive 2026" (UIDVALIDITY 456)'], "456"),
-            ([b"unrelated 2026"], [b'"Archive 2026" (UIDVALIDITY 456)'], "456"),
+            ([None], [b'"Archive 2026" (UIDVALIDITY 456)'], None),
+            ([b"unrelated 2026"], [b'"Archive 2026" (UIDVALIDITY 456)'], None),
             ([b"unrelated 2026"], [b'"Archive UIDVALIDITY 456" (MESSAGES 8)'], None),
             ([b"0"], [b"INBOX (UIDVALIDITY 0)"], None),
             ([b"4294967296"], [b"INBOX (UIDVALIDITY 4294967296)"], None),
@@ -235,6 +235,33 @@ class WriterIntegrationTests(unittest.TestCase):
                         writer.resolve_uidvalidity(mail, "INBOX")
                 else:
                     self.assertEqual(writer.resolve_uidvalidity(mail, "INBOX"), expected)
+
+    def test_status_epoch_is_bound_to_exact_mailbox(self):
+        cases = [
+            ("Archive 2026", [b'"Archive 2026" (UIDVALIDITY 456)'], "456", None),
+            ("INBOX", [b'inbox (UIDVALIDITY 456)'], "456", None),
+            ("Archive", [b'archive (UIDVALIDITY 456)'], None, "MAILBOX_MISMATCH"),
+            ("INBOX", [b'Other (UIDVALIDITY 456)'], None, "MAILBOX_MISMATCH"),
+            ("INBOX", [b'INBOX (MESSAGES 10)'], None, "ATTRIBUTE_ABSENT"),
+            ("INBOX", [b'INBOX (UIDVALIDITY nil)'], None, "MALFORMED_ATTRIBUTE"),
+            ("INBOX", [b'INBOX (UIDVALIDITY 0)'], None, "INVALID_EPOCH"),
+            ("INBOX", [b'INBOX (UIDVALIDITY 1)', b'INBOX (UIDVALIDITY 2)'], None, "EPOCH_CONFLICT"),
+            ("INBOX", [b'INBOX (UIDVALIDITY 1)', b'Other (UIDVALIDITY 1)'], None, "MAILBOX_MISMATCH"),
+            ("INBOX", [(b'private literal', b'private value')], None, "UNSUPPORTED_SHAPE"),
+        ]
+        for folder, values, expected, detail in cases:
+            with self.subTest(folder=folder, detail=detail):
+                mail = mock.Mock()
+                mail.response.return_value = ("UIDVALIDITY", [None])
+                mail.status.return_value = ("OK", values)
+                diagnostic = {}
+                if expected is None:
+                    with self.assertRaisesRegex(RuntimeError, "UIDVALIDITY_UNAVAILABLE_AFTER_STATUS"):
+                        writer.resolve_uidvalidity(mail, folder, diagnostic)
+                    self.assertEqual(diagnostic["status_detail"], detail)
+                else:
+                    self.assertEqual(writer.resolve_uidvalidity(mail, folder, diagnostic), expected)
+                self.assertNotIn("private", str(diagnostic))
 
     def test_missing_epoch_does_not_trust_blank_saved_epoch_or_hide_candidates(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview
