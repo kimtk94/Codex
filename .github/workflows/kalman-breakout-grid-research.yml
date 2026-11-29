@@ -53,7 +53,7 @@ jobs:
   cross-asset-pilot:
     needs: synthetic-tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -71,11 +71,24 @@ jobs:
           import subprocess,sys,os
           from pathlib import Path
           symbol=os.environ["SYMBOL"]
+          import json
+          root=Path("cross")/symbol
+          root.mkdir(parents=True,exist_ok=True)
+          records=[]
           for date in ("2024-01-15","2024-06-12","2024-10-18"):
               for hour in ("01","10","15"):
                   stamp=f"{date}T{hour}"
-                  subprocess.run([sys.executable,"research/kalman_breakout_grid/download_hour.py",
-                                  symbol,stamp,f"cross/{symbol}/{stamp.replace(':','-')}.csv"],check=True)
+                  output=root/f"{stamp}.csv"
+                  proc=subprocess.run([sys.executable,"research/kalman_breakout_grid/download_hour.py",
+                                  symbol,stamp,str(output)],check=False)
+                  ok=proc.returncode==0 and output.exists() and output.with_suffix(".manifest.json").exists()
+                  if not ok:
+                      output.unlink(missing_ok=True)
+                  records.append({"hour":stamp,"status":"FETCHED" if ok else "HOLD","returncode":proc.returncode})
+                  (root/"fetch_status.json").write_text(json.dumps(records,indent=2))
+          print("FETCH_STATUS "+json.dumps(records),flush=True)
+          if any(r["status"]=="HOLD" for r in records):
+              sys.exit("one or more hours missing; partial results are not comparable")
           PY
       - name: Compare matched hours in basis points
         env:
