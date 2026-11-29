@@ -9,8 +9,10 @@ SOURCE = pathlib.Path("automation/css/lead_sent_audit_refresh.py")
 TREE = ast.parse(SOURCE.read_text(encoding="utf-8"))
 FUNCTIONS = [n for n in TREE.body if isinstance(n, ast.FunctionDef)]
 DATE = next(n for n in FUNCTIONS if n.name == "date")
+VAL = next(n for n in FUNCTIONS if n.name == "val")
+PARITY = next(n for n in FUNCTIONS if n.name == "followup_id_parity")
 namespace = {"datetime": datetime}
-exec(compile(ast.Module(body=[DATE], type_ignores=[]), str(SOURCE), "exec"), namespace)
+exec(compile(ast.Module(body=[DATE,VAL,PARITY], type_ignores=[]), str(SOURCE), "exec"), namespace)
 
 class LeadAuditSafetyTest(unittest.TestCase):
     def test_naive_timestamp_uses_kst(self):
@@ -26,6 +28,34 @@ class LeadAuditSafetyTest(unittest.TestCase):
         source = SOURCE.read_text(encoding="utf-8")
         for expected in ("Duplicate audit Lead ID", "Duplicate source Lead ID", "Unexpected email evidence columns"):
             self.assertIn(expected, source)
+
+    def test_full_cohort_parity_beyond_legacy_limit(self):
+        rows=[["Lead ID"]]+[[f"test-{i}"] for i in range(1100)]
+        result=namespace["followup_id_parity"](rows,rows)
+        self.assertEqual(result, {"followup_ids":1100,"audit_ids":1100,
+                                 "followup_only":0,"audit_only":0,"id_sets_equal":True})
+
+    def test_same_count_different_ids_is_not_parity(self):
+        result=namespace["followup_id_parity"]([["Lead ID"],["a"]],
+                                             [["Lead ID"],["b"]])
+        self.assertFalse(result["id_sets_equal"])
+        self.assertEqual((result["followup_only"],result["audit_only"]),(1,1))
+        self.assertNotIn("Lead ID",str(result))
+
+    def test_duplicate_ids_fail_closed(self):
+        rows=[["Lead ID"],["a"],["a"]]
+        for left,right in ((rows,[["Lead ID"],["a"]]),([["Lead ID"],["a"]],rows)):
+            with self.assertRaisesRegex(RuntimeError,"Duplicate"):
+                namespace["followup_id_parity"](left,right)
+
+    def test_readonly_dry_run_and_legacy_write_boundary(self):
+        source=SOURCE.read_text(encoding="utf-8")
+        self.assertIn("spreadsheets.readonly",source)
+        self.assertIn('if not parity["id_sets_equal"]:',source)
+        self.assertIn("len(leads)>600 or len(audits)>600 or len(sf_evidence)>599",source)
+        self.assertLess(source.index("Lead follow-up exceeds existing write boundary"),source.index("api.batchUpdate"))
+        self.assertNotIn('"A1:G600"',source)
+        self.assertNotIn('"A1:E600"',source)
 
     def test_formula_error_sent_count_is_safe(self):
         source = SOURCE.read_text(encoding='utf-8')
