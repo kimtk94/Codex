@@ -1,7 +1,8 @@
 """No-credentials regression of preserved SFDC report evidence gate."""
 import datetime as dt
 import unittest
-from sales_parallel_readonly_audit import verified_report_stage, run_lead, KST
+from unittest.mock import Mock, patch
+from sales_parallel_readonly_audit import verified_report_stage, run_lead, Reader, KST
 
 NOW=dt.datetime(2026,10,30,18,30,tzinfo=KST)
 
@@ -61,6 +62,9 @@ class FullLeadPolicyTests(unittest.TestCase):
         def rows(self, tab, area):
             self.calls.append((tab,area))
             return self.data[tab]
+        def batch_rows(self, ranges):
+            return {tab: self.rows(tab,area) for tab,area in ranges}
+
 
     def test_full_cohort_age_boundary_and_persistent_decisions(self):
         r = self.Reader()
@@ -94,6 +98,55 @@ class FullLeadPolicyTests(unittest.TestCase):
         r.data["Lead My Sent Audit"][5][4] = ""
         with self.assertRaisesRegex(ValueError,"LEAD_CREATED_DATE_UNVERIFIED"):
             run_lead(r,NOW)
+
+class BatchReadTests(unittest.TestCase):
+    def reader(self):
+        r = Reader.__new__(Reader)
+        r.session = Mock()
+        return r
+
+    def reply(self, code, payload=None, headers=None):
+        r = Mock(status_code=code, headers=headers or {})
+        r.json.return_value = payload or {}
+        return r
+
+    @patch("sales_parallel_readonly_audit.time.sleep")
+    def test_429_then_batch_success(self, sleep):
+        r = self.reader()
+        r.session.get.side_effect = [
+            self.reply(429, headers={"Retry-After":"8"}),
+            self.reply(200, {"valueRanges":[{"range":"'Lead My Sent Audit'!A1:T2000","values":[["Lead ID"]]}]})]
+        self.assertEqual(r.batch_rows([("Lead My Sent Audit","A1:T")]), {"Lead My Sent Audit":[["Lead ID"]]})
+        self.assertEqual(r.session.get.call_count,2)
+        sleep.assert_called_once_with(8)
+
+    @patch("sales_parallel_readonly_audit.time.sleep")
+    def test_quota_exhaustion_fails_closed(self, sleep):
+        r = self.reader()
+        r.session.get.return_value = self.reply(429)
+        with self.assertRaisesRegex(RuntimeError,"^SHEETS_HTTP_429$"):
+            r.batch_rows([("Lead My Sent Audit","A1:T")])
+        self.assertEqual(r.session.get.call_count,4)
+        self.assertEqual(sleep.call_count,3)
+
+    @patch("sales_parallel_readonly_audit.time.sleep")
+    def test_no_retry_for_forbidden_or_long_cooldown(self,sleep):
+        for reply, error in [(self.reply(403),"SHEETS_HTTP_403"),
+                             (self.reply(429,headers={"Retry-After":"120"}),"SHEETS_RETRY_AFTER_EXCEEDS_BUDGET")]:
+            r = self.reader()
+            r.session.get.return_value = reply
+            with self.assertRaisesRegex(RuntimeError,error):
+                r.batch_rows([("Lead My Sent Audit","A1:T")])
+            self.assertEqual(r.session.get.call_count,1)
+        sleep.assert_not_called()
+
+    def test_wrong_or_partial_batch_fails_closed(self):
+        for parts, error in [([], "SHEETS_BATCH_INCOMPLETE"),
+                             ([{"range":"Other!A1:T","values":[]}],"SHEETS_BATCH_RANGE_MISMATCH")]:
+            r = self.reader()
+            r.session.get.return_value = self.reply(200,{"valueRanges":parts})
+            with self.assertRaisesRegex(ValueError,error):
+                r.batch_rows([("Lead My Sent Audit","A1:T")])
 
 if __name__=="__main__":
     unittest.main()
