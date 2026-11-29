@@ -163,6 +163,8 @@ class SafePreviewDiagnosticTests(unittest.TestCase):
             "UIDVALIDITY_STATUS_NO": 1,
             "UIDVALIDITY_SELECTED_RESPONSE_EMPTY": 1,
             "UIDVALIDITY_STATUS_RESPONSE_NONEMPTY": 1,
+            "UIDVALIDITY_STATUS_DETAIL_MAILBOX_MISMATCH": 1,
+            "UIDVALIDITY_STATUS_DETAIL_PRIVATE_FOLDER": 1,
             "PRIVATE_FOLDER": "client@example.com",
             "UIDVALIDITY": "SECRET_IMAP_IDENTIFIER"
         }
@@ -171,6 +173,7 @@ class SafePreviewDiagnosticTests(unittest.TestCase):
         self.assertEqual(result["block_reason_counts"]["UIDVALIDITY_ROLE_OTHER"],1)
         self.assertEqual(result["block_reason_counts"]["UIDVALIDITY_STATUS_NO"],1)
         self.assertEqual(result["block_reason_counts"]["UIDVALIDITY_STATUS_RESPONSE_NONEMPTY"],1)
+        self.assertEqual(result["block_reason_counts"]["UIDVALIDITY_STATUS_DETAIL_MAILBOX_MISMATCH"],1)
         self.assertNotIn("PRIVATE_FOLDER",json.dumps(result))
         self.assertNotIn("SECRET_IMAP_IDENTIFIER",json.dumps(result))
         self.assertEqual(result["status"],"HOLD")
