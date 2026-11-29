@@ -21,35 +21,57 @@ def call(session,method,path,**kw):
     resp=session.request(method,url,timeout=65,**kw)
     if not resp.ok:raise RuntimeError("SHEETS_"+str(resp.status_code)+" "+resp.text[:220])
     return resp.json() if resp.content else {}
-def resolve_uidvalidity(im, folder, diagnostic=None):
-    """Prefer the selected mailbox response, then request STATUS explicitly.
+def _valid_uidvalidity(value):
+    """IMAP UIDVALIDITY is a nonzero unsigned 32-bit integer."""
+    if not isinstance(value, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", value):
+        return None
+    return value if int(value) <= 4294967295 else None
 
-    Exmail may omit an unsolicited UIDVALIDITY response on EXAMINE.
-    Refuse to advance persistent cursors when neither source is available.
-    """
+
+def resolve_uidvalidity(im, folder, diagnostic=None):
+    """Require explicit, unambiguous mailbox epoch evidence; otherwise HOLD."""
     status, values = im.response("UIDVALIDITY")
     values = values or []
     if diagnostic is not None:
         diagnostic["selected_response"] = "NONEMPTY" if any(values) else "EMPTY"
+    epochs = set()
+    invalid = False
     for value in values:
         if value:
-            raw = value.decode("ascii", "replace") if isinstance(value,bytes) else str(value)
-            match = re.search(r"(?:UIDVALIDITY\s+)?([0-9]+)", raw, re.I)
-            if match:
-                return match.group(1)
+            raw = value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)
+            match = re.fullmatch(r"(?:UIDVALIDITY\s+)?([0-9]+)", raw.strip(), re.I)
+            epoch = _valid_uidvalidity(match.group(1)) if match else None
+            if epoch:
+                epochs.add(epoch)
+            else:
+                invalid = True
+    if len(epochs) == 1 and not invalid:
+        return next(iter(epochs))
+    if len(epochs) > 1:
+        raise RuntimeError("UIDVALIDITY_UNAVAILABLE_AFTER_STATUS")
     quoted = '"' + folder.replace('"', '') + '"'
     status, values = im.status(quoted, "(UIDVALIDITY)")
     if diagnostic is not None:
         diagnostic["status_class"] = (
-            status if isinstance(status,str) and status in ("OK","NO","BAD")
+            status if isinstance(status, str) and status in ("OK", "NO", "BAD")
             else "OTHER")
         diagnostic["status_response"] = "NONEMPTY" if any(values or []) else "EMPTY"
+    # Parse only the final STATUS attribute list, never digits in a mailbox name.
     if status == "OK":
+        status_epochs = set()
+        malformed = False
         for value in values or []:
-            raw = value.decode("ascii","replace") if isinstance(value,bytes) else str(value)
-            match = re.search(r"UIDVALIDITY\s+([0-9]+)",raw,re.I)
-            if match:
-                return match.group(1)
+            if not value:
+                continue
+            raw = value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)
+            match = re.search(r"\s+\(UIDVALIDITY\s+([0-9]+)\)\s*$", raw, re.I)
+            epoch = _valid_uidvalidity(match.group(1)) if match else None
+            if epoch:
+                status_epochs.add(epoch)
+            else:
+                malformed = True
+        if len(status_epochs) == 1 and not malformed and (not epochs or epochs == status_epochs):
+            return next(iter(status_epochs))
     raise RuntimeError("UIDVALIDITY_UNAVAILABLE_AFTER_STATUS")
 
 def google_sheet_scopes(mode):

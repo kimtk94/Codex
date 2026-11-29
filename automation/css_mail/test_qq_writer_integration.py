@@ -211,6 +211,31 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
 
+    def test_epoch_parser_requires_explicit_nonzero_unambiguous_epoch(self):
+        cases = [
+            ([b"123"], [], "123"),
+            ([b"UIDVALIDITY 4294967295"], [], "4294967295"),
+            ([None], [b'"Archive 2026" (UIDVALIDITY 456)'], "456"),
+            ([b"unrelated 2026"], [b'"Archive 2026" (UIDVALIDITY 456)'], "456"),
+            ([b"unrelated 2026"], [b'"Archive UIDVALIDITY 456" (MESSAGES 8)'], None),
+            ([b"0"], [b"INBOX (UIDVALIDITY 0)"], None),
+            ([b"4294967296"], [b"INBOX (UIDVALIDITY 4294967296)"], None),
+            ([b"123", b"456"], [b"INBOX (UIDVALIDITY 123)"], None),
+            ([None], [b"INBOX (UIDVALIDITY 123)", b"INBOX (UIDVALIDITY 456)"], None),
+            ([b"123", b"bad"], [b"INBOX (UIDVALIDITY 456)"], None),
+            ([b"123abc"], [], None),
+        ]
+        for selected, status_values, expected in cases:
+            with self.subTest(selected=selected, status_values=status_values):
+                mail = mock.Mock()
+                mail.response.return_value = ("UIDVALIDITY", selected)
+                mail.status.return_value = ("OK", status_values)
+                if expected is None:
+                    with self.assertRaisesRegex(RuntimeError, "UIDVALIDITY_UNAVAILABLE_AFTER_STATUS"):
+                        writer.resolve_uidvalidity(mail, "INBOX")
+                else:
+                    self.assertEqual(writer.resolve_uidvalidity(mail, "INBOX"), expected)
+
     def test_missing_epoch_does_not_trust_blank_saved_epoch_or_hide_candidates(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview
         mail=FakeMail({101:[attachment("209126000701")],
