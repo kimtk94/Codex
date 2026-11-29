@@ -314,6 +314,25 @@ def main():
                             preview_block_reasons[label]+=1
                     except (imaplib.IMAP4.error, OSError, ValueError, TypeError):
                         preview_block_reasons["STATUS_PROBE_ERROR"]+=1
+                # One bounded read-only EXAMINE retry tests whether the epoch
+                # was transiently absent. Never use the result for this scan:
+                # the original SEARCH was not bound to that retry's epoch.
+                if mode=="PREVIEW":
+                    try:
+                        retry_status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
+                        if retry_status!="OK":
+                            preview_block_reasons["EPOCH_RESELECT_FAILED"]+=1
+                        else:
+                            try:
+                                resolve_uidvalidity(im,folder)
+                            except RuntimeError as exc:
+                                if str(exc)!="UIDVALIDITY_UNAVAILABLE_AFTER_STATUS":
+                                    raise
+                                preview_block_reasons["EPOCH_RESELECT_UNAVAILABLE"]+=1
+                            else:
+                                preview_block_reasons["EPOCH_RESELECT_AVAILABLE"]+=1
+                    except (imaplib.IMAP4.error,OSError,ValueError,TypeError):
+                        preview_block_reasons["EPOCH_RESELECT_ERROR"]+=1
                 preview_block_reasons[
                     "UIDVALIDITY_ROLE_INBOX" if folder.upper()=="INBOX"
                     else "UIDVALIDITY_ROLE_OTHER"
