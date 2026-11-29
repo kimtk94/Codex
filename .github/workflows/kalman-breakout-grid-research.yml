@@ -582,3 +582,35 @@ jobs:
             archive-regime.json
           retention-days: 14
           if-no-files-found: error
+
+  training-regime-audit:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synthetic redundancy and regime contracts
+        run: python research/kalman_breakout_grid/regime_audit.py synthetic-audit.json
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Within-hour exploratory feature audit on frozen nine-hour training archive
+        run: python research/kalman_breakout_grid/regime_audit.py archive-audit.json --training training-backfill
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-regime-audit
+          path: |
+            synthetic-audit.json
+            archive-audit.json
+          retention-days: 14
+          if-no-files-found: error
