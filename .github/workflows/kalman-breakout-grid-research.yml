@@ -1,0 +1,20 @@
+name: Kalman breakout grid research checks
+on:
+  pull_request:
+    paths:
+      - 'research/kalman_breakout_grid/**'
+      - '.github/workflows/kalman-breakout-grid-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Research-only synthetic tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
