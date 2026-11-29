@@ -19,17 +19,34 @@ def date(text):
             parsed=parsed.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
         return parsed
     except ValueError:return None
+def followup_id_parity(leads, audits):
+    """Compare the entire existing follow-up cohort; never emit identifiers."""
+    lead_ids=[val(r,0) for r in leads[1:] if val(r,0)]
+    audit_ids=[val(r,0) for r in audits[1:] if val(r,0)]
+    if len(audit_ids)!=len(set(audit_ids)):
+        raise RuntimeError("Duplicate audit Lead ID; no writes")
+    if len(lead_ids)!=len(set(lead_ids)):
+        raise RuntimeError("Duplicate source Lead ID; no writes")
+    lead_set, audit_set=set(lead_ids), set(audit_ids)
+    return {"followup_ids":len(lead_set), "audit_ids":len(audit_set),
+            "followup_only":len(lead_set-audit_set),
+            "audit_only":len(audit_set-lead_set),
+            "id_sets_equal":lead_set==audit_set}
+
+
 def main():
+    dry=os.getenv("DRY_RUN","true").lower()!="false"
     raw=os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
     if not raw:raise RuntimeError("Missing Google credential")
     try:key=json.loads(raw)
     except ValueError:key=json.loads(base64.b64decode(raw))
     api=build("sheets","v4",credentials=service_account.Credentials.from_service_account_info(
-        key,scopes=["https://www.googleapis.com/auth/spreadsheets"]),cache_discovery=False).spreadsheets().values()
+        key,scopes=["https://www.googleapis.com/auth/spreadsheets.readonly" if dry
+                    else "https://www.googleapis.com/auth/spreadsheets"]),cache_discovery=False).spreadsheets().values()
     def read(book,tab,area):
         return api.get(spreadsheetId=book,range="'"+tab+"'!"+area,valueRenderOption="FORMATTED_VALUE").execute().get("values",[])
-    leads=read(SFDC,"Lead Email Followup","A1:G600")
-    audits=read(QQ,"SFDC Lead Sent Audit","A1:E600")
+    leads=read(SFDC,"Lead Email Followup","A1:G")
+    audits=read(QQ,"SFDC Lead Sent Audit","A1:E")
     # Read narrow columns only: date (C), sender (E), recipient (F), direction (U).
     # A:U includes large mail bodies in Q; do not download those bodies.
     # One API request for four narrow columns; avoids repeated Sheets quota charges.
@@ -40,7 +57,7 @@ def main():
     if len(mail_blocks)!=len(mail_ranges):
         raise RuntimeError("Incomplete QQ mail batch read; no writes")
     dates,senders,recipients,directions=[block.get("values",[]) for block in mail_blocks]
-    sf_evidence=read(SFDC,"Lead Email Followup","X2:Z600")
+    sf_evidence=read(SFDC,"Lead Email Followup","X2:Z")
     if not leads or not audits or not directions or not dates or not senders or not recipients:
         raise RuntimeError("Missing audit source")
     if val(leads[0],0)!="Lead ID" or val(audits[0],0)!="Lead ID" or val(directions[0],0)!="direction":
@@ -49,14 +66,16 @@ def main():
         raise RuntimeError("Unexpected email evidence columns; no writes")
     if max(map(len,(dates,senders,recipients,directions)))>=60000:
         raise RuntimeError("Mail scan capacity reached; refuse partial audit")
-    # Audit index by Lead ID and existing row number.
-    audit_ids=[val(r,0) for r in audits[1:] if val(r,0)]
-    if len(audit_ids)!=len(set(audit_ids)):
-        raise RuntimeError("Duplicate audit Lead ID; no writes")
+    # Full cohort parity is independent of matching email evidence.
+    parity=followup_id_parity(leads,audits)
+    print("LEAD_FOLLOWUP_ID_PARITY="+json.dumps(parity,sort_keys=True),flush=True)
+    if not parity["id_sets_equal"]:
+        raise RuntimeError("Lead follow-up ID sets differ; no writes")
+    # Preserve the historic authorized write boundary. Larger cohorts can
+    # be inspected in DRY_RUN, but applying outside it requires review.
+    if not dry and (len(leads)>600 or len(audits)>600 or len(sf_evidence)>599):
+        raise RuntimeError("Lead follow-up exceeds existing write boundary; no writes")
     existing={val(r,0):(i,r) for i,r in enumerate(audits[1:],start=2) if val(r,0)}
-    lead_ids=[val(r,0) for r in leads[1:] if val(r,0)]
-    if len(lead_ids)!=len(set(lead_ids)):
-        raise RuntimeError('Duplicate source Lead ID; no writes')
     sent={}
     for idx in range(1,max(map(len,(dates,senders,recipients,directions)))):
         direction=val(directions[idx],0).lower() if idx<len(directions) else ""
@@ -133,7 +152,6 @@ def main():
         if sf_prior!=effective_at or val(sf_current,2)!='SENT_CONFIRMED' or val(sf_current,1)!=str(count):
             sf_updates.append({'range':"'Lead Email Followup'!X"+str(lead_row)+':Z'+str(lead_row),
                                'values':[[effective_latest,str(count),'SENT_CONFIRMED']]})
-    dry=os.getenv("DRY_RUN","true").lower()!="false"
     print(json.dumps({"dry_run":dry,"source_mails":max(map(len,(dates,senders,recipients,directions)))-1,"sent_addresses":len(sent),"audit_updates":changed,"sfdc_updates":len(sf_updates),"source_latest":source_latest.isoformat() if source_latest else None,"source_stale":source_stale}))
     if not dry and source_stale:
         raise RuntimeError('Lead audit source is stale; refusing writes')

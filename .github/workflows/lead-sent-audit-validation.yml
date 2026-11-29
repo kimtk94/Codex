@@ -6,6 +6,12 @@ on:
         description: 'Apply confirmed sent evidence only (never NBA decisions)'
         type: boolean
         default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - 'automation/css/lead_sent_audit_refresh.py'
+      - 'automation/css/test_lead_sent_audit_safety.py'
+      - '.github/workflows/lead-sent-audit-validation.yml'
   schedule:
     - cron: '17,47 * * * *'
   push:
@@ -20,7 +26,21 @@ concurrency:
   group: lead-sent-audit-validation
   cancel-in-progress: false
 jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check script syntax
+        run: python -m py_compile automation/css/lead_sent_audit_refresh.py
+      - name: Test Lead audit safety guards without credentials
+        run: python -m unittest discover -s automation/css -p 'test_lead_sent_audit_safety.py' -v
   dry-run:
+    if: github.event_name != 'pull_request'
     environment: TaehoonServer
     runs-on: ubuntu-latest
     timeout-minutes: 15
