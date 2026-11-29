@@ -56,22 +56,53 @@ def resolve_uidvalidity(im, folder, diagnostic=None):
             status if isinstance(status, str) and status in ("OK", "NO", "BAD")
             else "OTHER")
         diagnostic["status_response"] = "NONEMPTY" if any(values or []) else "EMPTY"
-    # Parse only the final STATUS attribute list, never digits in a mailbox name.
+    # Bind the final attribute list to the requested mailbox. Only INBOX
+    # is case-insensitive under IMAP; other mailbox names are exact.
+    if diagnostic is not None:
+        diagnostic["status_detail"] = "EMPTY"
     if status == "OK":
         status_epochs = set()
-        malformed = False
+        failures = set()
         for value in values or []:
             if not value:
                 continue
-            raw = value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)
-            match = re.search(r"\s+\(UIDVALIDITY\s+([0-9]+)\)\s*$", raw, re.I)
-            epoch = _valid_uidvalidity(match.group(1)) if match else None
+            if not isinstance(value, (bytes, str)):
+                failures.add("UNSUPPORTED_SHAPE")
+                continue
+            raw = value.decode("ascii", "replace") if isinstance(value, bytes) else value
+            match = re.fullmatch(r'(.+?)\s+\(UIDVALIDITY\s+([0-9]+)\)\s*', raw, re.I)
+            if not match:
+                failures.add("MALFORMED_ATTRIBUTE" if re.search(
+                    r"\(\s*UIDVALIDITY\b", raw, re.I) else "ATTRIBUTE_ABSENT")
+                continue
+            mailbox = match.group(1)
+            if mailbox.startswith('"') and mailbox.endswith('"'):
+                mailbox = mailbox[1:-1]
+            elif not re.fullmatch(r'[^\s"(){}\\]+', mailbox):
+                failures.add("UNSUPPORTED_SHAPE")
+                continue
+            # Escaped/undecodable mailbox names need independent evidence.
+            if "\\" in mailbox or '"' in mailbox or "\ufffd" in mailbox:
+                failures.add("UNSUPPORTED_SHAPE")
+                continue
+            if mailbox != folder and not (mailbox.upper() == folder.upper() == "INBOX"):
+                failures.add("MAILBOX_MISMATCH")
+                continue
+            epoch = _valid_uidvalidity(match.group(2))
             if epoch:
                 status_epochs.add(epoch)
             else:
-                malformed = True
-        if len(status_epochs) == 1 and not malformed and (not epochs or epochs == status_epochs):
+                failures.add("INVALID_EPOCH")
+        if len(status_epochs) > 1 or (epochs and status_epochs and epochs != status_epochs):
+            failures.add("EPOCH_CONFLICT")
+        if len(status_epochs) == 1 and not failures:
             return next(iter(status_epochs))
+        if diagnostic is not None:
+            diagnostic["status_detail"] = (
+                next(iter(failures)) if len(failures) == 1 else
+                "MULTIPLE_FAILURES" if failures else "EMPTY")
+    elif diagnostic is not None:
+        diagnostic["status_detail"] = "STATUS_NOT_OK"
     raise RuntimeError("UIDVALIDITY_UNAVAILABLE_AFTER_STATUS")
 
 def google_sheet_scopes(mode):
@@ -257,6 +288,9 @@ def main():
                     ("STATUS", "status_class", ("OK","NO","BAD","OTHER")),
                     ("SELECTED_RESPONSE", "selected_response", ("EMPTY","NONEMPTY")),
                     ("STATUS_RESPONSE", "status_response", ("EMPTY","NONEMPTY")),
+                    ("STATUS_DETAIL", "status_detail", ("EMPTY","UNSUPPORTED_SHAPE",
+                     "MALFORMED_ATTRIBUTE","ATTRIBUTE_ABSENT","MAILBOX_MISMATCH",
+                     "INVALID_EPOCH","EPOCH_CONFLICT","MULTIPLE_FAILURES","STATUS_NOT_OK","UNKNOWN")),
                 ):
                     value=uidvalidity_probe.get(probe_key)
                     if value not in allowed: value=allowed[-1]
