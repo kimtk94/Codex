@@ -606,11 +606,14 @@ jobs:
           path: training-backfill/
       - name: Within-hour exploratory feature audit on frozen nine-hour training archive
         run: python research/kalman_breakout_grid/regime_audit.py archive-audit.json --training training-backfill
+      - name: Link completed-minute regime to directional breakout outcomes
+        run: python research/kalman_breakout_grid/regime_outcomes.py training-backfill regime-outcomes.json
       - uses: actions/upload-artifact@v4
         with:
           name: training-regime-audit
           path: |
             synthetic-audit.json
             archive-audit.json
+            regime-outcomes.json
           retention-days: 14
           if-no-files-found: error
