@@ -1,6 +1,6 @@
 import unittest
 from baseline import Tick,Config,simulate
-from adaptive_pilot import prior_atr, aggregate
+from adaptive_pilot import prior_atr, aggregate, scenarios, factorial_rows
 
 class AdaptiveTests(unittest.TestCase):
     def test_atr_prefix_invariant(self):
@@ -71,3 +71,25 @@ class AdaptiveTests(unittest.TestCase):
         self.assertEqual(empty["basket_fill_fraction"],0)
         self.assertEqual(empty["trade_status"],"NO_FILL")
         self.assertIsNone(empty["mean_pnl_per_fill"])
+
+    def test_factorial_separates_design_from_execution(self):
+        ticks=[Tick(i*30,10000+i*.01,10000.1+i*.01) for i in range(120)]
+        base=scenarios(ticks)
+        cross=scenarios(ticks,crossed=True)
+        self.assertEqual(len(base),6)
+        self.assertEqual(len(cross),2)
+        cells=factorial_rows(base,cross)
+        self.assertEqual(len(cells),4)
+        for row in cells:
+            self.assertAlmostEqual(row["median_step"],
+                2.8 if row["model"].endswith("low") else 6.0)
+        for row in base:
+            if row["model"]=="atr_cost_floor":
+                matched=[x for x in cells if x["fee"]==row["fee"] and
+                         x["design_fee"]==row["fee"]]
+                self.assertEqual(len(matched),1)
+                self.assertEqual(matched[0]["pnl"],row["pnl"])
+        with self.assertRaises(ValueError):
+            factorial_rows(base,cross[:1])
+        with self.assertRaises(ValueError):
+            factorial_rows(base,cross+[cross[0]])
