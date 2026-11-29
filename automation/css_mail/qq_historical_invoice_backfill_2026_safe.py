@@ -70,10 +70,12 @@ def resolve_uidvalidity(im, folder, diagnostic=None):
                 failures.add("UNSUPPORTED_SHAPE")
                 continue
             raw = value.decode("ascii", "replace") if isinstance(value, bytes) else value
-            match = re.fullmatch(r'(.+?)\s+\(UIDVALIDITY\s+([0-9]+)\)\s*', raw, re.I)
+            # STATUS may return several standard numeric attributes in
+            # one list. Parse the complete list, not a substring or a
+            # mailbox name that happens to contain the word UIDVALIDITY.
+            match = re.fullmatch(r'(.+?)\s+\(([^()]*)\)\s*', raw, re.I)
             if not match:
-                failures.add("MALFORMED_ATTRIBUTE" if re.search(
-                    r"\(\s*UIDVALIDITY\b", raw, re.I) else "ATTRIBUTE_ABSENT")
+                failures.add("MALFORMED_ATTRIBUTE")
                 continue
             mailbox = match.group(1)
             if mailbox.startswith('"') and mailbox.endswith('"'):
@@ -88,11 +90,31 @@ def resolve_uidvalidity(im, folder, diagnostic=None):
             if mailbox != folder and not (mailbox.upper() == folder.upper() == "INBOX"):
                 failures.add("MAILBOX_MISMATCH")
                 continue
-            epoch = _valid_uidvalidity(match.group(2))
-            if epoch:
-                status_epochs.add(epoch)
+            fields = match.group(2).split()
+            attrs = {}
+            allowed = {"MESSAGES", "RECENT", "UIDNEXT", "UIDVALIDITY",
+                       "UNSEEN", "HIGHESTMODSEQ", "SIZE", "DELETED"}
+            if not fields or len(fields) % 2:
+                failures.add("MALFORMED_ATTRIBUTE")
+                continue
+            for name, value in zip(fields[::2], fields[1::2]):
+                name = name.upper()
+                if name not in allowed or name in attrs or not re.fullmatch(r"[0-9]+", value):
+                    failures.add("MALFORMED_ATTRIBUTE")
+                    break
+                attrs[name] = value
             else:
-                failures.add("INVALID_EPOCH")
+                if "UIDVALIDITY" not in attrs:
+                    failures.add("ATTRIBUTE_ABSENT")
+                    continue
+                epoch = _valid_uidvalidity(attrs["UIDVALIDITY"])
+                if epoch:
+                    status_epochs.add(epoch)
+                else:
+                    failures.add("INVALID_EPOCH")
+                continue
+            # A partially parsed list must never provide epoch evidence.
+            continue
         if len(status_epochs) > 1 or (epochs and status_epochs and epochs != status_epochs):
             failures.add("EPOCH_CONFLICT")
         if len(status_epochs) == 1 and not failures:
