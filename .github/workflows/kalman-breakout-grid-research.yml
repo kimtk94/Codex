@@ -612,6 +612,8 @@ jobs:
         run: python research/kalman_breakout_grid/basket_attribution.py training-backfill basket-attribution.json
       - name: Compare first-side OCO against bidirectional control
         run: python research/kalman_breakout_grid/oco_pilot.py training-backfill oco-pilot.json
+      - name: Paired cost-aware spacing sensitivity on frozen training archive
+        run: python research/kalman_breakout_grid/grid_spacing.py training-backfill grid-spacing.json
       - uses: actions/upload-artifact@v4
         with:
           name: training-regime-audit
@@ -621,5 +623,6 @@ jobs:
             regime-outcomes.json
             basket-attribution.json
             oco-pilot.json
+            grid-spacing.json
           retention-days: 14
           if-no-files-found: error
