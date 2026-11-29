@@ -34,6 +34,16 @@ def followup_id_parity(leads, audits):
             "id_sets_equal":lead_set==audit_set}
 
 
+def freshness_class(latest, now):
+    """Diagnostic only; never interpret mail recency as complete coverage."""
+    if latest is None:
+        return "MISSING"
+    age=(now-latest).total_seconds()
+    if age<0:
+        return "FUTURE"
+    return "STALE" if age>2*86400 else "FRESH"
+
+
 def main():
     dry=os.getenv("DRY_RUN","true").lower()!="false"
     raw=os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
@@ -77,6 +87,7 @@ def main():
         raise RuntimeError("Lead follow-up exceeds existing write boundary; no writes")
     existing={val(r,0):(i,r) for i,r in enumerate(audits[1:],start=2) if val(r,0)}
     sent={}
+    historical_outbound_latest=None
     for idx in range(1,max(map(len,(dates,senders,recipients,directions)))):
         direction=val(directions[idx],0).lower() if idx<len(directions) else ""
         if direction not in ("sent","outbound"):continue
@@ -86,6 +97,8 @@ def main():
         if not at:continue
         for addr in set(x.lower() for x in MAIL_RE.findall(val(recipients[idx],0) if idx<len(recipients) else "")):
             sent.setdefault(addr,[]).append(at)
+            if historical_outbound_latest is None or at>historical_outbound_latest:
+                historical_outbound_latest=at
     # A successful dry-run with no updates is not proof of fresh mail coverage.
     source_dates=[date(val(row,0)) for row in dates[1:] if row]
     source_latest=max((x for x in source_dates if x),default=None)
@@ -107,6 +120,7 @@ def main():
     if len(details)>=100000 or len(flags)>=100000:
         raise RuntimeError("CSS Git Ingest scan limit reached")
     stage_sent=0
+    stage_outbound_latest=None
     historical_cutoff=source_latest
     for idx in range(1,max(len(details),len(flags))):
         if idx>=len(flags) or val(flags[idx],0).upper()!="OUTBOUND":
@@ -114,9 +128,14 @@ def main():
         row=details[idx] if idx<len(details) else []
         sender=val(row,1).lower()
         at=date(val(row,0))
-        if sender not in ALLOWED_SENDERS or not at or (historical_cutoff and at<=historical_cutoff):
+        if sender not in ALLOWED_SENDERS or not at:
             continue
-        for recipient in set(x.lower() for x in MAIL_RE.findall(val(row,2))):
+        valid_recipients=set(x.lower() for x in MAIL_RE.findall(val(row,2)))
+        if valid_recipients and (stage_outbound_latest is None or at>stage_outbound_latest):
+            stage_outbound_latest=at
+        if historical_cutoff and at<=historical_cutoff:
+            continue
+        for recipient in valid_recipients:
             sent.setdefault(recipient,[]).append(at)
             stage_sent+=1
     stage_dates=[date(val(row,0)) for row in details[1:] if row]
@@ -126,6 +145,17 @@ def main():
     source_age_days=(datetime.datetime.now(datetime.timezone.utc)-source_latest.astimezone(datetime.timezone.utc)).total_seconds()/86400 if source_latest else None
     source_stale=source_age_days is None or source_age_days>2
     print("LEAD_SENT_AUDIT_CSS_STAGE_OUTBOUND_MATCHES="+str(stage_sent),flush=True)
+    # Separate raw feed freshness from qualifying sender/recipient evidence.
+    # These fixed labels carry no personal data and do not change write gates.
+    observed_at=datetime.datetime.now(datetime.timezone.utc)
+    print("LEAD_SENT_AUDIT_FRESHNESS_PROVENANCE="+json.dumps({
+        "historical_feed":freshness_class(historical_cutoff,observed_at),
+        "staging_feed":freshness_class(stage_latest,observed_at),
+        "historical_eligible_outbound":freshness_class(historical_outbound_latest,observed_at),
+        "staging_eligible_outbound":freshness_class(stage_outbound_latest,observed_at),
+        "combined_feed":freshness_class(source_latest,observed_at),
+        "coverage_proved":False,
+    },sort_keys=True),flush=True)
     updates=[];sf_updates=[];changed=0
     for lead_row,r in enumerate(leads[1:],start=2):
         lead_id=val(r,0);email=val(r,3).lower()

@@ -11,10 +11,32 @@ FUNCTIONS = [n for n in TREE.body if isinstance(n, ast.FunctionDef)]
 DATE = next(n for n in FUNCTIONS if n.name == "date")
 VAL = next(n for n in FUNCTIONS if n.name == "val")
 PARITY = next(n for n in FUNCTIONS if n.name == "followup_id_parity")
+FRESHNESS = next(n for n in FUNCTIONS if n.name == "freshness_class")
 namespace = {"datetime": datetime}
-exec(compile(ast.Module(body=[DATE,VAL,PARITY], type_ignores=[]), str(SOURCE), "exec"), namespace)
+exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS], type_ignores=[]), str(SOURCE), "exec"), namespace)
 
 class LeadAuditSafetyTest(unittest.TestCase):
+    def test_freshness_class_distinguishes_missing_future_and_threshold(self):
+        now=datetime.datetime(2026,11,30,tzinfo=datetime.timezone.utc)
+        classify=namespace["freshness_class"]
+        for timestamp, expected in (
+            (None,"MISSING"),
+            (now,"FRESH"),
+            (now-datetime.timedelta(days=2),"FRESH"),
+            (now-datetime.timedelta(days=2,seconds=1),"STALE"),
+            (now+datetime.timedelta(seconds=1),"FUTURE"),
+        ):
+            self.assertEqual(classify(timestamp,now),expected)
+
+    def test_freshness_provenance_is_not_coverage_or_write_authority(self):
+        source=SOURCE.read_text(encoding="utf-8")
+        for field in ("historical_feed","staging_feed","historical_eligible_outbound",
+                      "staging_eligible_outbound","combined_feed"):
+            self.assertIn('"'+field+'":freshness_class(',source)
+        self.assertIn('"coverage_proved":False',source)
+        self.assertIn("if not dry and source_stale:",source)
+        self.assertIn("if historical_cutoff and at<=historical_cutoff:",source)
+
     def test_naive_timestamp_uses_kst(self):
         self.assertEqual(namespace["date"]("2026-10-26T12:00:00").utcoffset(), datetime.timedelta(hours=9))
 
