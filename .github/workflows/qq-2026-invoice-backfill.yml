@@ -80,11 +80,23 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,subprocess,sys
+          from pathlib import Path
           from automation.css_mail.qq_preview_diagnostic import classify_preview
 
           cmd=[sys.executable,"automation/css_mail/qq_historical_invoice_backfill_2026_safe.py"]
           completed=subprocess.run(cmd,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
           safe=classify_preview(completed.returncode,completed.stdout,completed.stderr)
+          # A failed/early preview cannot prove zero writes from missing counters.
+          safe.pop("business_writes", None)
+          counts=safe.get("preview_counts", {})
+          writes=[counts.get("sheet_writes"),counts.get("cursor_writes")]
+          safe["write_evidence_status"]=(
+              "REPORTED_NONZERO" if any(type(x) is int and x > 0 for x in writes)
+              else "REPORTED_ZERO" if all(type(x) is int and x == 0 for x in writes)
+              else "UNVERIFIED")
+          # Retain only the classifier's allowlisted aggregate, never raw subprocess output.
+          Path("qq-2026-preview-aggregate.json").write_text(
+              json.dumps(safe,sort_keys=True),encoding="utf-8")
           # Never print captured stdout/stderr: both can contain private data.
           print("QQ_SAFE_PREVIEW_DIAGNOSTIC="+json.dumps(safe,sort_keys=True))
           if safe["status"] != "PASS":
@@ -92,3 +104,11 @@ jobs:
               sys.exit(1)
           print("QQ_SAFE_PREVIEW_PASS: source reviewed; staged writer remains separately gated")
           PY
+      - name: Retain identifier-free preview diagnostic (30 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qq-2026-preview-aggregate
+          path: qq-2026-preview-aggregate.json
+          if-no-files-found: warn
+          retention-days: 30
