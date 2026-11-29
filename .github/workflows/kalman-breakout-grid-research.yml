@@ -632,3 +632,86 @@ jobs:
             directional-grid.json
           retention-days: 14
           if-no-files-found: error
+
+  training-checkpoint-comparison:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: old-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: new-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291330361
+          name: training-regime-audit
+          path: prior-results/
+      - name: Compare frozen directional-grid checkpoints without refitting
+        env:
+          PYTHONPATH: research/kalman_breakout_grid
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          from backfill_resume import validate_restore
+          from directional_grid import archive, aggregate
+          old, new = Path("old-checkpoint"), Path("new-checkpoint")
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+          require(validate_restore(old) == dict(reusable_uncertified=9,prior_hold=6,pending=345), "old coverage HOLD")
+          require(validate_restore(new) == dict(reusable_uncertified=13,prior_hold=7,pending=340), "new coverage HOLD")
+          require((old/"plan.json").read_bytes() == (new/"plan.json").read_bytes(), "plan bytes HOLD")
+          pairs = list(old.glob("train/*/*/*.csv")) + list(old.glob("train/*/*/*.manifest.json"))
+          require(len(pairs)==18, "old pair count HOLD")
+          for f in pairs:
+              require(f.read_bytes() == (new/f.relative_to(old)).read_bytes(), "old pair changed HOLD")
+          prior = json.loads(Path("prior-results/directional-grid.json").read_text())
+          fresh = archive(new)
+          def index(rows):
+              out = {(r["symbol"],r["hour_utc"]):r for r in rows}
+              require(len(out)==len(rows), "duplicate hour HOLD")
+              return out
+          prev, now = index(prior["rows"]), index(fresh["rows"])
+          require(len(prev)==9 and len(now)==13 and prev.keys() <= now.keys(), "nested coverage HOLD")
+          for k, v in prev.items():
+              require(v==now[k], "prior scenario replay mismatch HOLD: "+str(k))
+          added = [v for k,v in now.items() if k not in prev]
+          require(len(added)==4, "increment coverage HOLD")
+          result = dict(status="EXPLORATORY_ONLY", old_run=46286068904,
+                        new_run=46291578420, prior_result_run=46291330361,
+                        unchanged_hours=len(prev), new_hours=[list(k) for k in now if k not in prev],
+                        old=aggregate(list(prev.values())), increment=aggregate(added),
+                        cumulative=fresh["summary"], by_symbol=fresh["by_symbol"],
+                        increment_rows=added,
+                        note="Training-only independent-hour normalized PnL; not portfolio returns or OOS. Zero fills are not success. No parameter selection.")
+          for a,b,c in zip(result["old"],result["increment"],result["cumulative"],strict=True):
+              require(all(a[k]==b[k]==c[k] for k in ("model","spacing","fee","slip")), "scenario order HOLD")
+              require(a["fills"]+b["fills"]==c["fills"] and math.isclose(a["pnl"]+b["pnl"],c["pnl"],abs_tol=1e-8), "increment reconciliation HOLD")
+          Path("checkpoint-comparison.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("CHECKPOINT_COMPARISON "+json.dumps({k:result[k] for k in ("unchanged_hours","new_hours","old","increment","cumulative")},allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-checkpoint-comparison
+          path: checkpoint-comparison.json
+          retention-days: 14
+          if-no-files-found: error
