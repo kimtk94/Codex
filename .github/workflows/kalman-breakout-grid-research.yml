@@ -432,3 +432,83 @@ jobs:
             warmup-acquire.json
           retention-days: 14
           if-no-files-found: error
+
+  training-warmup-resume:
+    if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'grid-warmup-resume-')
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve explicit completed same-branch warmup checkpoint
+        id: source
+        env:
+          LABEL: ${{ github.event.label.name }}
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, re, subprocess
+          m = re.fullmatch(r"grid-warmup-resume-([1-9][0-9]{0,19})", os.environ["LABEL"])
+          if not m:
+              raise SystemExit("invalid resume label")
+          rid = m.group(1)
+          repo = os.environ["GITHUB_REPOSITORY"]
+          def get(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{rid}{path}"]))
+          run = get("")
+          if (run["status"] != "completed" or run["event"] != "pull_request"
+              or run["head_branch"] != os.environ["EXPECTED_BRANCH"]
+              or run["head_repository"]["full_name"] != repo
+              or run["path"].split("@")[0] != ".github/workflows/kalman-breakout-grid-research.yml"):
+              raise SystemExit("source run boundary HOLD")
+          jobs = get("/jobs?per_page=100")["jobs"]
+          if not any(j["name"] in ("training-warmup-smoke","training-warmup-resume")
+                     and j["conclusion"] in ("success","failure") for j in jobs):
+              raise SystemExit("source acquisition job HOLD")
+          artifacts = [a for a in get("/artifacts?per_page=100")["artifacts"]
+                       if a["name"] == "training-warmup-smoke" and not a["expired"]]
+          if len(artifacts) != 1:
+              raise SystemExit("source artifact HOLD")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("run_id="+rid,file=f)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          name: training-warmup-smoke
+          path: restored/
+      - name: Validate cumulative checkpoint before acquisition
+        run: python research/kalman_breakout_grid/warmup_resume.py training-backfill restored
+      - name: Acquire at most two missing warmup hours
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py training-backfill restored/warmup-workspace restored/warmup-acquire.json --limit 2
+      - name: Validate new cumulative checkpoint
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        id: validate
+        run: python research/kalman_breakout_grid/warmup_resume.py training-backfill restored
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.validate.outcome == 'success'
+        with:
+          name: training-warmup-smoke
+          path: |
+            restored/warmup-workspace/
+            restored/warmup-acquire.json
+          retention-days: 14
+          if-no-files-found: error
