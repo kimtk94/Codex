@@ -29,7 +29,7 @@ class Config:
     max_positions: int
     capital: float
 
-def simulate(ticks, cfg, step_at=None, trace=None):
+def simulate(ticks, cfg, step_at=None, trace=None, oco=False):
     c = cfg
     positive = (c.step, c.units, c.take, c.stop, c.max_seconds,
                 c.max_gap, c.max_spread_ratio, c.capital)
@@ -122,6 +122,14 @@ def simulate(ticks, cfg, step_at=None, trace=None):
                 continue
             # Only already-placed orders can execute. Gap fills use observed
             # quote, not the more favorable stop level. No liquidity guarantee.
+            if oco and not positions:
+                triggered = {side for side, level in pending
+                             if (side == 1 and t.ask >= level) or (side == -1 and t.bid <= level)}
+                if len(triggered) > 1:
+                    raise ValueError("OCO simultaneous opposite triggers HOLD")
+                if triggered:
+                    chosen = next(iter(triggered))
+                    pending[:] = [(side, level) for side, level in pending if side == chosen]
             for side, level in pending[:]:
                 if (side == 1 and t.ask >= level) or (side == -1 and t.bid <= level):
                     if len(positions) >= c.max_positions:
