@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # Provider integer quote precision; restricted to this pilot universe.
-SCALE={"XAUUSD":1000,"EURUSD":100000,"USDJPY":1000}
+SCALE={"XAUUSD":1000,"EURUSD":100000,"USDJPY":1000,"BTCUSD":10,"ETHUSD":10}
 
 def decode(raw, hour, symbol):
     payload=lzma.decompress(raw)
@@ -64,6 +64,12 @@ def main():
          f"{hour.hour:02d}h_ticks.bi5")
     raw=fetch_raw(url)
     rows=list(decode(raw,hour,a.symbol))
+    # Broad 2024 pilot sanity bounds, not independent quote certification.
+    bounds={"BTCUSD":(20000,120000),"ETHUSD":(1000,6000)}
+    if hour.year==2024 and a.symbol in bounds:
+        lo,hi=bounds[a.symbol]
+        if any(not lo<=bid<=ask<=hi for _,bid,ask in rows):
+            raise ValueError("crypto price scale plausibility HOLD")
     a.out.parent.mkdir(parents=True,exist_ok=True)
     with a.out.open("x",newline="",encoding="utf-8") as f:
         writer=csv.writer(f)
@@ -74,6 +80,7 @@ def main():
         "raw_sha256":hashlib.sha256(raw).hexdigest(),
         "csv_sha256":hashlib.sha256(a.out.read_bytes()).hexdigest(),
         "scale":SCALE[a.symbol],"rows":len(rows),
+        "instrument_class":"crypto_cfd_quote" if a.symbol in ("BTCUSD","ETHUSD") else "broker_quote",
         "first":rows[0],"last":rows[-1],
         "status":"PILOT_UNCERTIFIED"
     },indent=2)+"\n",encoding="utf-8")

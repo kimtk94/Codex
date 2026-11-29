@@ -136,3 +136,42 @@ jobs:
             three-asset-replay.json
           if-no-files-found: warn
           retention-days: 14
+  crypto-quote-pilot:
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bounded crypto CFD quote pilot
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          from datetime import datetime
+          root=Path("crypto-pilot")
+          root.mkdir(exist_ok=True)
+          statuses=[]
+          for symbol in ("BTCUSD","ETHUSD"):
+              for hour in ("2024-06-12T10","2024-06-12T15"):
+                  out=root/symbol/f"{hour}.csv"
+                  rc=subprocess.run([sys.executable,"research/kalman_breakout_grid/download_hour.py",symbol,hour,str(out)]).returncode
+                  statuses.append(dict(symbol=symbol,hour=hour,returncode=rc,status="FETCHED" if rc==0 else "HOLD"))
+                  (root/"status.json").write_text(json.dumps(statuses,indent=2))
+          print("CRYPTO_FETCH "+json.dumps(statuses),flush=True)
+          if any(s["returncode"] for s in statuses):
+              sys.exit("crypto quote coverage HOLD")
+          PY
+      - name: Analyze crypto quote quality and baseline
+        run: |
+          python research/kalman_breakout_grid/compare_hours.py BTCUSD crypto-pilot/BTCUSD
+          python research/kalman_breakout_grid/compare_hours.py ETHUSD crypto-pilot/ETHUSD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uncertified-crypto-cfd-quotes
+          path: crypto-pilot/
+          retention-days: 14
+          if-no-files-found: warn
