@@ -616,6 +616,8 @@ jobs:
         run: python research/kalman_breakout_grid/grid_spacing.py training-backfill grid-spacing.json
       - name: Duration weighted matched-session quote cost diagnostics
         run: python research/kalman_breakout_grid/session_cost.py training-backfill session-cost.json
+      - name: Paired causal Kalman directional grid
+        run: python research/kalman_breakout_grid/directional_grid.py training-backfill directional-grid.json
       - uses: actions/upload-artifact@v4
         with:
           name: training-regime-audit
@@ -627,5 +629,6 @@ jobs:
             oco-pilot.json
             grid-spacing.json
             session-cost.json
+            directional-grid.json
           retention-days: 14
           if-no-files-found: error

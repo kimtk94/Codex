@@ -29,7 +29,7 @@ class Config:
     max_positions: int
     capital: float
 
-def simulate(ticks, cfg, step_at=None, trace=None, oco=False):
+def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None):
     c = cfg
     positive = (c.step, c.units, c.take, c.stop, c.max_seconds,
                 c.max_gap, c.max_spread_ratio, c.capital)
@@ -174,6 +174,15 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False):
             pending.clear()
             skipped += 1
             continue
+        if direction_at is not None:
+            direction = direction_at(t)
+            if type(direction) is not int or direction not in (-1,0,1):
+                raise ValueError("invalid grid direction")
+            if direction == 0:
+                pending.clear()
+                skipped += 1
+                continue
+            pending[:] = [(side,level) for side,level in pending if side == direction]
         start = t.ts
         if trace is not None:
             placement = dict(step=step,spread=t.ask-t.bid,mid=mid)
