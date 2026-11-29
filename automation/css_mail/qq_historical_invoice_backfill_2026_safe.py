@@ -9,7 +9,7 @@ from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from tax_invoice_extract import extract,bodystructure_filenames,imap_bodystructure_chunks
 from qq_safe_backfill_ingest import evaluate_candidate,safe_folder_checkpoint
-from qq_preview_diagnostic import summarize_uid_search_reply, prioritize_inbox_mailboxes
+from qq_preview_diagnostic import summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape
 
 SHEET=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 TAB=os.getenv("BACKFILL_TAB","QQ Historical Invoice Backfill")
@@ -302,6 +302,18 @@ def main():
                 preview_block_reasons["UIDVALIDITY_MISSING_WITH_CANDIDATES"]+=1
                 # Count skipped search candidates, not unique invoices or actual lost mail.
                 preview_block_reasons["UIDVALIDITY_UNSCANNED_SEARCH_CANDIDATES"]+=len(eligible)
+                # Independently inspect the alternate STATUS response shape,
+                # only in PREVIEW and only for a blocked folder with candidates.
+                # Never use this reply to recover epoch, cursor, or eligibility.
+                if mode=="PREVIEW":
+                    try:
+                        probe_status, probe_rows=im.status(
+                            '"'+folder.replace('"','')+'"',
+                            "(MESSAGES UIDVALIDITY UIDNEXT)")
+                        for label in summarize_status_shape(probe_status, probe_rows):
+                            preview_block_reasons[label]+=1
+                    except (imaplib.IMAP4.error, OSError, ValueError, TypeError):
+                        preview_block_reasons["STATUS_PROBE_ERROR"]+=1
                 preview_block_reasons[
                     "UIDVALIDITY_ROLE_INBOX" if folder.upper()=="INBOX"
                     else "UIDVALIDITY_ROLE_OTHER"
