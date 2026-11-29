@@ -1,7 +1,7 @@
 """Synthetic-only redaction and readiness tests; never use live credentials."""
 import json
 import unittest
-from automation.css_mail.qq_preview_diagnostic import classify_preview, summarize_uid_search_reply, prioritize_inbox_mailboxes
+from automation.css_mail.qq_preview_diagnostic import classify_preview, summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape
 
 
 class SafePreviewDiagnosticTests(unittest.TestCase):
@@ -187,6 +187,37 @@ class SafePreviewDiagnosticTests(unittest.TestCase):
         self.assertNotIn("block_reason_counts", result)
         self.assertEqual(result["status"], "HOLD")
 
+
+class StatusShapeTests(unittest.TestCase):
+    def test_numeric_and_list_shape_without_private_values(self):
+        result = summarize_status_shape("OK",[b'"private@example.invalid" (MESSAGES 23 UIDVALIDITY 987654 UIDNEXT 12)'])
+        self.assertEqual(result, {"STATUS_PROBE_OK","STATUS_PROBE_BYTES",
+                                 "STATUS_PROBE_UIDVALIDITY_TOKEN","STATUS_PROBE_UIDVALIDITY_NUMERIC",
+                                 "STATUS_PROBE_PARENTHESES","STATUS_PROBE_LIST_SHAPE"})
+        self.assertNotIn("987654", str(result))
+        self.assertNotIn("private", str(result))
+
+    def test_literal_and_bracketed_response_classification(self):
+        result = summarize_status_shape("OK",[(b"private", b"987654"),b"[UIDVALIDITY 123]"])
+        self.assertIn("STATUS_PROBE_LITERAL",result)
+        self.assertIn("STATUS_PROBE_BRACKETED_CODE",result)
+        self.assertNotIn("123",str(result))
+
+    def test_empty_and_untrusted_status(self):
+        self.assertEqual(summarize_status_shape("OK",[None,b""]),{"STATUS_PROBE_OK","STATUS_PROBE_EMPTY"})
+        self.assertEqual(summarize_status_shape("private",None),{"STATUS_PROBE_OTHER","STATUS_PROBE_OTHER_SHAPE"})
+
+    def test_public_classifier_does_not_promote_status_probe(self):
+        out = ("QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
+                "STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1,
+                "STATUS_PROBE_private":1}) +
+               "\nQQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=0 "
+               "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0"
+               "\nQQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")
+        result = classify_preview(2,out,"")
+        self.assertEqual(result["status"],"HOLD")
+        self.assertEqual(result["block_reason_counts"],
+                         {"STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1})
 
 if __name__=="__main__":
     unittest.main()
