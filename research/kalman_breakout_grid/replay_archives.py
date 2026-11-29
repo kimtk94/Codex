@@ -23,7 +23,11 @@ def summarize(events):
     results={}
     filters={"all":lambda e:True,
              "aligned_kalman":lambda e:e["side"]*e["features"]["kalman_slope_bps"]>0,
-             "er_ge_0_5":lambda e:e["features"]["er_5min"]>=.5}
+             "er_ge_0_5":lambda e:e["features"]["er_5min"]>=.5,
+             "prior_kalman":lambda e:e["side"]*e["prior_features"]["kalman_slope_bps"]>0,
+             "prior_er_ge_0_5":lambda e:e["prior_features"]["er_5min"]>=.5,
+             "prior_kalman_and_er":lambda e:e["side"]*e["prior_features"]["kalman_slope_bps"]>0
+                        and e["prior_features"]["er_5min"]>=.5}
     for name,fn in filters.items():
         group=[e for e in events if fn(e)]
         results[name]={}
@@ -34,6 +38,10 @@ def summarize(events):
             results[name][h]=dict(signals=len(group),observed=len(valid),hold=len(group)-len(valid),
                 mean_quote_bps=statistics.mean(vals) if vals else None,
                 mean_after_assumed_extra_0_7bp=statistics.mean(vals)-.7 if vals else None,
+                cost_sensitivity_bps={str(c):statistics.mean(vals)-c if vals else None
+                                      for c in (0.,.3,.7,1.5,3.)},
+                observed_fraction=len(valid)/len(group) if group else None,
+                coverage_of_all_signals=len(group)/len(events) if events else None,
                 revert_rate=sum(x["reverted"] for x in valid)/len(valid) if valid else None,
                 status="EXPLORATORY_ONLY")
     return results

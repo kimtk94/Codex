@@ -43,3 +43,11 @@ class EventTests(unittest.TestCase):
         r=study([t for t in series() if not 310<=t.ts<=330])
         self.assertGreater(r["rejected_prior_gap"],0)
         self.assertFalse(any(e["signal_utc"]==420 for e in r["events"]))
+
+    def test_prior_filter_excludes_breakout_bar(self):
+        a=study(series())["events"][0]
+        self.assertEqual(a["prior_features"]["kalman_slope_bps"],0.)
+        self.assertEqual(a["prior_features"]["er_5min"],0.)
+        self.assertGreater(a["features"]["kalman_slope_bps"],0.)
+        b=study(series(430))["events"][0]
+        self.assertEqual(a["prior_features"],b["prior_features"])

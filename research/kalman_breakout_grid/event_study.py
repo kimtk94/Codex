@@ -10,7 +10,9 @@ from baseline import load_ticks
 HORIZONS=(30,60,300)
 
 def causal_features(bars):
-    """Six completed bars only; exploratory fixed local-level Kalman in bp."""
+    """Completed bars only; exploratory fixed local-level Kalman in bp.
+    Prior features use five bars (four close changes); signal-inclusive use six.
+    """
     closes=[b[3] for b in bars]
     scale=10000/closes[0]
     changes=[abs(y-x) for x,y in zip(closes,closes[1:])]
@@ -80,7 +82,8 @@ def study(ticks, max_delay=5, max_gap=10):
         boundary=upper if side==1 else lower
         event=dict(signal_utc=signal,side=side,boundary=boundary,signal_mid=b[3],
                    prior_range_bps=(upper-lower)/b[3]*10000,labels={},
-                   features=causal_features([bars[k] for k in keys]))
+                   features=causal_features([bars[k] for k in keys]),
+                   prior_features=causal_features(prev))
         events.append(event)
         next_allowed=signal+max(HORIZONS)
         i=bisect.bisect_left(times,signal)
