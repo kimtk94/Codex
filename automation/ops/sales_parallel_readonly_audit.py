@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sys
+import time
 from decimal import Decimal
 
 import google.auth
@@ -42,9 +43,47 @@ class Reader:
     def rows(self, tab, area):
         a1 = "'" + tab.replace("'", "''") + "'!" + area
         url = "https://sheets.googleapis.com/v4/spreadsheets/" + BOOK + "/values/" + __import__("urllib.parse", fromlist=["quote"]).quote(a1, safe="")
-        response = self.session.get(url, params={"valueRenderOption": "FORMATTED_VALUE"}, timeout=45)
-        response.raise_for_status()
+        response = self.get(url, {"valueRenderOption": "FORMATTED_VALUE"})
         return response.json().get("values", [])
+
+    def get(self, url, params):
+        # GET only. A quota or transient upstream failure cannot be treated
+        # as an empty sheet. Bound attempts and never print response URLs.
+        delays = (5, 15, 30)
+        for attempt in range(len(delays)+1):
+            response = self.session.get(url, params=params, timeout=45)
+            code = response.status_code
+            if 200 <= code < 300:
+                return response
+            if code not in {429, 500, 502, 503, 504} or attempt == len(delays):
+                raise RuntimeError("SHEETS_HTTP_"+str(code))
+            retry_after = response.headers.get("Retry-After", "")
+            delay = delays[attempt]
+            if re.fullmatch(r"[0-9]{1,4}", retry_after):
+                delay = max(delay, int(retry_after))
+            # Long server cooldowns must defer to the next scheduled run.
+            if delay > 60:
+                raise RuntimeError("SHEETS_RETRY_AFTER_EXCEEDS_BUDGET")
+            time.sleep(delay)
+
+    def batch_rows(self, ranges):
+        a1 = ["'" + tab.replace("'", "''") + "'!" + area for tab, area in ranges]
+        url = "https://sheets.googleapis.com/v4/spreadsheets/" + BOOK + "/values:batchGet"
+        response = self.get(url, [("ranges", v) for v in a1] +
+                            [("valueRenderOption", "FORMATTED_VALUE")])
+        parts = response.json().get("valueRanges")
+        if not isinstance(parts, list) or len(parts) != len(ranges):
+            raise ValueError("SHEETS_BATCH_INCOMPLETE")
+        result = {}
+        for (tab, _), part in zip(ranges, parts):
+            returned = str(part.get("range", "")).split("!", 1)[0]
+            if returned not in {tab, "'" + tab.replace("'", "''") + "'"}:
+                raise ValueError("SHEETS_BATCH_RANGE_MISMATCH")
+            values = part.get("values", [])
+            if not isinstance(values, list):
+                raise ValueError("SHEETS_BATCH_VALUES_INVALID")
+            result[tab] = values
+        return result
 
 
 def cell(r, i):
@@ -99,17 +138,21 @@ def verified_report_stage(record, now):
 
 
 def run_lead(r, now):
-    ingest = tab(r.rows("SFDC Email Ingest Audit", "A1:J"),
+    ranges = (("SFDC Email Ingest Audit", "A1:J"), ("SFDC Email Leads Raw", "A1:W"),
+              ("Lead My Sent Audit", "A1:T"), ("NBA Action Pool", "A1:N"),
+              ("Lead Decision Ledger", "A1:G"), ("NBA Decision Checkboxes", "A1:C"))
+    data = r.batch_rows(ranges)
+    ingest = tab(data["SFDC Email Ingest Audit"],
                  ["Entity", "Rows", "Unique IDs", "Missing IDs", "State"], "INGEST")
     by = {x["Entity"]: x for x in ingest}
     for label in ("Leads", "Opportunities", "Quotation"):
         if label not in by or not verified_report_stage(by[label], now):
             raise ValueError("UNVERIFIED_REPORT_" + label)
-    raw = tab(r.rows("SFDC Email Leads Raw", "A1:W"), ["SFDC Lead ID"], "LEADS")
+    raw = tab(data["SFDC Email Leads Raw"], ["SFDC Lead ID"], "LEADS")
     actual = {x.get("SFDC Lead ID", "").strip() for x in raw if x.get("SFDC Lead ID")}
     if len(actual) != len(raw) or len(actual) != int(num(by["Leads"]["Unique IDs"])):
         raise ValueError("REPORT_LEAD_ID_PARITY")
-    audit = tab(r.rows("Lead My Sent Audit", "A1:T"),
+    audit = tab(data["Lead My Sent Audit"],
                 ["Lead ID", "My Mail Status", "Description Class", "Latest QQ Outbound Checked",
                  "Created Date", "Lead Status", "Opportunity ID", "Email"], "PERSONAL")
     ids = {x["Lead ID"].strip() for x in audit if x.get("Lead ID")}
@@ -124,7 +167,7 @@ def run_lead(r, now):
     states = {name: sum(x["My Mail Status"] == name for x in audit) for name in VALID}
     if any(x["My Mail Status"] not in VALID for x in audit) or sum(states.values()) != len(audit):
         raise ValueError("UNCLASSIFIED_MAIL_STATUS")
-    pool = tab(r.rows("NBA Action Pool", "A1:N"),
+    pool = tab(data["NBA Action Pool"],
                ["Source", "Record ID", "Verification", "Snapshot Date"], "NBA_POOL")
     leads = [x for x in pool if x.get("Source") == "LEAD"]
     present = {x["Record ID"] for x in leads}
@@ -141,9 +184,9 @@ def run_lead(r, now):
         raise ValueError("NBA_POOL_SNAPSHOT_UNVERIFIED") from None
     if not 0 <= (now.date()-today).days <= 3:
         raise ValueError("NBA_POOL_SNAPSHOT_STALE")
-    decisions = tab(r.rows("Lead Decision Ledger", "A1:G"),
+    decisions = tab(data["Lead Decision Ledger"],
                     ["Lead ID", "Decision"], "LEAD_DECISIONS")
-    checks = r.rows("NBA Decision Checkboxes", "A1:C")
+    checks = data["NBA Decision Checkboxes"]
     if not checks or checks[0][:2] != ["Source", "Record ID"]:
         raise ValueError("NBA_CHECKBOX_SCHEMA")
     blocked = {str(x["Lead ID"]).strip().upper() for x in decisions
