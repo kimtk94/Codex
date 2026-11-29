@@ -398,3 +398,37 @@ jobs:
           path: warmup-readiness.json
           retention-days: 14
           if-no-files-found: error
+
+  training-warmup-smoke:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-smoke-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Fetch at most two causal warmup hours for existing targets
+        run: python research/kalman_breakout_grid/warmup_runner.py training-backfill warmup-workspace warmup-acquire.json --limit 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-warmup-smoke
+          path: |
+            warmup-workspace/
+            warmup-acquire.json
+          retention-days: 14
+          if-no-files-found: error

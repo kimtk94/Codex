@@ -1,0 +1,76 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from datetime import datetime,timedelta
+from pathlib import Path
+from backfill_runner import run as train
+from test_backfill_runner import fake
+from warmup_runner import run
+
+def dense(row,path):
+    fake(row,path)
+    stamp=datetime.fromisoformat(json.loads(path.with_suffix(".manifest.json").read_text())["hour"])
+    path.write_text("timestamp,bid,ask\n"+"".join(f"{(stamp+timedelta(minutes=i)).isoformat()},100,101\n" for i in range(60)))
+    m=json.loads(path.with_suffix(".manifest.json").read_text())
+    m.update(rows=60,csv_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    path.with_suffix(".manifest.json").write_text(json.dumps(m))
+
+class WarmupRunnerTests(unittest.TestCase):
+    def test_existing_target_priority_and_reuse(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            calls=[]
+            def fetch(row,path):
+                calls.append((row["symbol"],row["hour_utc"]))
+                dense(row,path)
+            first=run(root/"train",root/"warm",downloader=fetch)
+            self.assertEqual(first["acquired"],2)
+            self.assertEqual(first["readiness"]["READY_UNCERTIFIED"],1)
+            self.assertEqual(calls,[("XAUUSD","2024-01-09T23"),("XAUUSD","2024-01-10T00")])
+            second=run(root/"train",root/"warm",downloader=fetch)
+            self.assertEqual(second["attempts"],0)
+            self.assertEqual(second["warmup_pairs"],2)
+
+    def test_failure_stops_and_persists(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            def bad(row,path):
+                raise OSError("503")
+            first=run(root/"train",root/"warm",downloader=bad)
+            self.assertEqual((first["attempts"],first["acquired"],first["held"]),(1,0,1))
+            second=run(root/"train",root/"warm",downloader=dense)
+            self.assertEqual((second["attempts"],second["acquired"],second["held"]),(1,1,1))
+            self.assertEqual(second["readiness"]["READY_UNCERTIFIED"],0)
+
+    def test_sparse_not_published(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            result=run(root/"train",root/"warm",downloader=fake)
+            self.assertEqual(result["warmup_pairs"],0)
+            self.assertEqual(result["held"],1)
+
+    def test_bounds_and_separate_root(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            for limit in (0,3,True):
+                with self.assertRaises(ValueError):
+                    run(root/"train",root/"warm",limit,downloader=dense)
+            with self.assertRaises(ValueError):
+                run(root/"train",root/"train"/"warm",downloader=dense)
+
+    def test_corrupt_cache_blocks_network(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            run(root/"train",root/"warm",1,downloader=dense)
+            next((root/"warm"/"cache").rglob("*.csv")).write_text("bad")
+            with self.assertRaises(ValueError):
+                run(root/"train",root/"warm",downloader=lambda *a:self.fail("network call"))
+
+if __name__ == "__main__":
+    unittest.main()
