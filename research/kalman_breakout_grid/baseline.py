@@ -94,6 +94,12 @@ def simulate(ticks, cfg, step_at=None):
         if stopped:
             continue
         if active:
+            # At expiry cancel pending entries before processing the quote.
+            # Existing positions liquidate at the first observed quote;
+            # never fabricate a price at the exact timeout boundary.
+            if t.ts-start >= c.max_seconds:
+                close(t,"timeout")
+                continue
             # Only already-placed orders can execute. Gap fills use observed
             # quote, not the more favorable stop level. No liquidity guarantee.
             for side, level in pending[:]:
@@ -116,8 +122,6 @@ def simulate(ticks, cfg, step_at=None):
                 close(t,"stop")
             elif pnl >= c.take:
                 close(t,"take")
-            elif t.ts-start >= c.max_seconds:
-                close(t,"timeout")
             continue
         step = c.step if step_at is None else step_at(t)
         if step is None:

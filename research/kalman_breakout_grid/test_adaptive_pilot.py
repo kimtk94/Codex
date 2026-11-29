@@ -26,3 +26,21 @@ class AdaptiveTests(unittest.TestCase):
         self.assertEqual(empty["placements"],1)
         self.assertEqual(empty["empty_closes"],1)
         self.assertEqual(empty["fills"],0)
+
+    def test_expiry_cancels_pending_before_fill(self):
+        c=Config(1,2,1,0,0,100,100,10,60,.5,4,1000)
+        for expiry in (10,11):
+            with self.subTest(expiry=expiry):
+                r=simulate([Tick(0,99.9,100.1),
+                            Tick(expiry,102.9,103.1)],c)
+                self.assertEqual(r["fills"],0)
+                self.assertEqual(r["empty_closes"],1)
+                self.assertEqual(r["net_pnl"],0)
+
+    def test_expiry_liquidates_only_existing_positions(self):
+        c=Config(1,2,1,0,0,100,100,10,60,.5,4,1000)
+        r=simulate([Tick(0,99.9,100.1),Tick(1,101,101.2),
+                    Tick(11,102.9,103.1)],c)
+        self.assertEqual(r["fills"],1)
+        self.assertEqual(r["baskets"][0]["reason"],"timeout")
+        self.assertAlmostEqual(r["net_pnl"],1.7)
