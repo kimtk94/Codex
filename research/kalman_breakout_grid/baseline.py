@@ -29,7 +29,7 @@ class Config:
     max_positions: int
     capital: float
 
-def simulate(ticks, cfg, step_at=None):
+def simulate(ticks, cfg, step_at=None, trace=None):
     c = cfg
     positive = (c.step, c.units, c.take, c.stop, c.max_seconds,
                 c.max_gap, c.max_spread_ratio, c.capital)
@@ -51,6 +51,9 @@ def simulate(ticks, cfg, step_at=None):
     placed_steps = []
     min_equity = c.capital
     stopped = False
+    entry_details = []
+    excursion = []
+    placement = None
 
     def liquidation(t):
         return sum((side*((t.bid-c.slippage if side == 1 else
@@ -69,6 +72,23 @@ def simulate(ticks, cfg, step_at=None):
         nonlocal realized, active, stopped, empty_closes
         pnl = liquidation(t)
         mark(pnl)
+        if trace is not None:
+            legs = []
+            for side, entry, entry_mid, entry_quote, fill_ts in entry_details:
+                exit_mid = (t.bid+t.ask)/2
+                exit_quote = t.bid if side == 1 else t.ask
+                gross = side*(exit_mid-entry_mid)*c.units
+                spread = side*(entry_quote-entry_mid+exit_mid-exit_quote)*c.units
+                slip = 2*c.slippage*c.units
+                fee = 2*c.fee_per_unit_side*c.units
+                net = side*(exit_quote-side*c.slippage-entry)*c.units-fee
+                legs.append(dict(side=side,fill_ts=fill_ts,gross_mid=gross,spread=spread,
+                                 slippage=slip,fee=fee,net=net))
+            trace(dict(start=start,end=t.ts,reason=reason,pnl=pnl,legs=legs,
+                       placement=placement,mfe=max(excursion+[pnl]) if legs else None,
+                       mae=min(excursion+[pnl]) if legs else None))
+        entry_details.clear()
+        excursion.clear()
         if positions:
             realized += pnl
             baskets.append(dict(start=start, end=t.ts, pnl=pnl,
@@ -109,12 +129,17 @@ def simulate(ticks, cfg, step_at=None):
                     entry = (max(t.ask,level)+c.slippage if side == 1
                              else min(t.bid,level)-c.slippage)
                     positions.append((side,entry))
+                    if trace is not None:
+                        entry_details.append((side,entry,(t.bid+t.ask)/2,
+                                              max(t.ask,level) if side == 1 else min(t.bid,level),t.ts))
                     pending.remove((side,level))
                     fills += 1
             if len(positions) >= c.max_positions:
                 pending.clear()
             max_open = max(max_open,len(positions))
             pnl = liquidation(t)
+            if trace is not None and positions:
+                excursion.append(pnl)
             mark(pnl)
             if c.capital + realized + pnl <= 0:
                 close(t,"equity_exhausted")
@@ -142,6 +167,8 @@ def simulate(ticks, cfg, step_at=None):
             skipped += 1
             continue
         start = t.ts
+        if trace is not None:
+            placement = dict(step=step,spread=t.ask-t.bid,mid=mid)
         active = True
         placements += 1
         placed_steps.append(step)

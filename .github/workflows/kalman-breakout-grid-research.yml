@@ -608,6 +608,8 @@ jobs:
         run: python research/kalman_breakout_grid/regime_audit.py archive-audit.json --training training-backfill
       - name: Link completed-minute regime to directional breakout outcomes
         run: python research/kalman_breakout_grid/regime_outcomes.py training-backfill regime-outcomes.json
+      - name: Reconcile actual simulated grid baskets by regime and cost
+        run: python research/kalman_breakout_grid/basket_attribution.py training-backfill basket-attribution.json
       - uses: actions/upload-artifact@v4
         with:
           name: training-regime-audit
@@ -615,5 +617,6 @@ jobs:
             synthetic-audit.json
             archive-audit.json
             regime-outcomes.json
+            basket-attribution.json
           retention-days: 14
           if-no-files-found: error
