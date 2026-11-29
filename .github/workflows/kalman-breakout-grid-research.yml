@@ -43,6 +43,8 @@ jobs:
                   "--take","5","--stop","5","--max-seconds","300",
                   "--max-gap","120","--max-spread-ratio",".25","--capital","500"],check=True)
           PY
+      - name: Causal breakout event pilot on gold
+        run: python research/kalman_breakout_grid/event_study.py results/xauusd.csv results/event-study.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

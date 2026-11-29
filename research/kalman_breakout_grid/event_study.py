@@ -1,0 +1,94 @@
+"""Causal completed-minute breakout event study; research only."""
+import argparse
+import bisect
+import json
+import math
+import statistics
+from pathlib import Path
+from baseline import load_ticks
+
+HORIZONS=(30,60,300)
+
+def study(ticks, max_delay=5, max_gap=10):
+    ticks=list(ticks)
+    if len(ticks)<2:
+        raise ValueError("insufficient ticks")
+    times=[t.ts for t in ticks]
+    if any(not all(map(math.isfinite,(t.ts,t.bid,t.ask))) or not 0<t.bid<=t.ask
+           for t in ticks) or any(b<a for a,b in zip(times,times[1:])):
+        raise ValueError("invalid quote stream")
+    bars={}
+    for t in ticks:
+        m=int(t.ts//60)
+        v=(t.bid+t.ask)/2
+        if m not in bars:
+            bars[m]=[v,v,v,v,t.ts,t.ts]
+        else:
+            b=bars[m]
+            b[1]=max(b[1],v)
+            b[2]=min(b[2],v)
+            b[3]=v
+            b[5]=t.ts
+    events=[]
+    next_allowed=-math.inf
+    for m,b in sorted(bars.items()):
+        keys=list(range(m-5,m+1))
+        if not all(k in bars for k in keys):
+            continue
+        signal=(m+1)*60
+        if signal<next_allowed:
+            continue
+        # A minute bar must span its boundary neighborhoods.
+        if any(bars[k][4]-k*60>max_delay or (k+1)*60-bars[k][5]>max_delay
+               for k in keys):
+            continue
+        prev=[bars[k] for k in keys[:-1]]
+        upper=max(x[1] for x in prev)
+        lower=min(x[2] for x in prev)
+        side=1 if b[3]>upper else -1 if b[3]<lower else 0
+        if not side:
+            continue
+        # Features frozen at signal; do not use any future quote to choose events.
+        boundary=upper if side==1 else lower
+        event=dict(signal_utc=signal,side=side,boundary=boundary,signal_mid=b[3],
+                   prior_range_bps=(upper-lower)/b[3]*10000,labels={})
+        events.append(event)
+        next_allowed=signal+max(HORIZONS)
+        i=bisect.bisect_left(times,signal)
+        if i==len(ticks) or times[i]-signal>max_delay:
+            event["entry_status"]="HOLD"
+            continue
+        e=ticks[i]
+        entry=e.ask if side==1 else e.bid
+        event.update(entry_status="OBSERVED",entry_utc=e.ts,entry_price=entry,
+                     entry_spread_bps=(e.ask-e.bid)/entry*10000)
+        for h in HORIZONS:
+            target=e.ts+h
+            j=bisect.bisect_left(times,target)
+            if (j==len(ticks) or times[j]-target>max_delay
+                or any(times[k+1]-times[k]>max_gap for k in range(i,j))):
+                event["labels"][str(h)]=dict(status="HOLD")
+                continue
+            window=ticks[i:j+1]
+            # Liquidation-side quote, before commissions and extra slippage.
+            returns=[side*((t.bid if side==1 else t.ask)-entry)/entry*10000 for t in window]
+            reverted=any(side*((t.bid+t.ask)/2-boundary)<=0 for t in window)
+            event["labels"][str(h)]=dict(status="OBSERVED",quote_return_bps=returns[-1],
+                mfe_bps=max(returns),mae_bps=min(returns),reverted=reverted)
+    summary={}
+    for h in HORIZONS:
+        values=[e["labels"].get(str(h),{}) for e in events]
+        valid=[x for x in values if x.get("status")=="OBSERVED"]
+        summary[str(h)]=dict(observed=len(valid),hold=len(events)-len(valid),
+          mean_quote_return_bps=statistics.mean(x["quote_return_bps"] for x in valid) if valid else None,
+          revert_rate=sum(x["reverted"] for x in valid)/len(valid) if valid else None)
+    return dict(status="PILOT_UNCERTIFIED",events=events,summary=summary)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("quotes",type=Path)
+    p.add_argument("out",type=Path)
+    a=p.parse_args()
+    r=study(load_ticks(a.quotes))
+    a.out.write_text(json.dumps(r,indent=2,allow_nan=False)+"\n")
+    print("EVENT_SUMMARY "+json.dumps(r["summary"],allow_nan=False),flush=True)
