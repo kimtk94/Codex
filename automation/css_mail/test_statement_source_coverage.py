@@ -5,7 +5,7 @@ import unittest
 import urllib.parse
 from unittest.mock import patch
 from incremental_sync import COLS
-from statement_source_coverage import read_full_source, select_candidates, same_notice
+from statement_source_coverage import read_full_source, select_candidates, same_notice, unresolved_open_keys
 from statement_original_recovery_probe import statement_total, original_matches, inspect, bounded_size
 from test_project_lifecycle_chain import source_mail,inv,J1,J2
 
@@ -61,6 +61,14 @@ class SourceTests(unittest.TestCase):
         old[7]="changed"
         self.assertFalse(same_notice(old,item))
 
+    def test_current_open_keys_exclude_verified_and_reject_duplicate(self):
+        x=J2[5:]; row=[""]*24; row[0]=x; row[20]=J2[:4]
+        self.assertEqual(unresolved_open_keys([["header"],row],[["header"]]),{J2})
+        verified=[J2,"","","100","KRW","","","","AMOUNT_VERIFIED"]
+        self.assertEqual(unresolved_open_keys([["header"],row],[["header"],verified]),set())
+        with self.assertRaisesRegex(RuntimeError,"OPEN_STATEMENT_IDENTITY"):
+            unresolved_open_keys([["header"],row,row],[["header"]])
+
 class OriginalProbeTests(unittest.TestCase):
     def message(self,body):
         msg=EmailMessage()
@@ -83,6 +91,9 @@ class OriginalProbeTests(unittest.TestCase):
         item["message_id"]="<synthetic@example.invalid>"
         msg=self.message("Total Amount: KRW 100")
         self.assertTrue(original_matches(msg,item,"STATEMENT"))
+        item["message_id"]=""
+        self.assertFalse(original_matches(msg,item,"STATEMENT"))
+        item["message_id"]="<synthetic@example.invalid>"
         msg["In-Reply-To"]="<reply@example.invalid>"
         self.assertFalse(original_matches(msg,item,"STATEMENT"))
 
