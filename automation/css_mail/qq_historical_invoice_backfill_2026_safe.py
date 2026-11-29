@@ -201,7 +201,7 @@ def main():
                 no_uidvalidity_folders+=1
                 print("QQ_BACKFILL_WARNING UIDVALIDITY unavailable; cursor disabled for folder="+str(folders),flush=True)
             old_cursor=cursors.get((year,folder))
-            checkpoint=int(old_cursor[3]) if old_cursor and old_cursor[2]==uidvalidity else 0
+            checkpoint=int(old_cursor[3]) if uidvalidity and old_cursor and old_cursor[2]==uidvalidity else 0
             start=f"01-Jan-{year}";end=f"01-Jan-{year+1}"
             # Broad subject search to find invoice notifications independent of sender.
             found=set()
@@ -225,6 +225,8 @@ def main():
             if not uidvalidity and eligible:
                 unfinished=True
                 preview_block_reasons["UIDVALIDITY_MISSING_WITH_CANDIDATES"]+=1
+                # Count skipped search candidates, not unique invoices or actual lost mail.
+                preview_block_reasons["UIDVALIDITY_UNSCANNED_SEARCH_CANDIDATES"]+=len(eligible)
                 preview_block_reasons[
                     "UIDVALIDITY_ROLE_INBOX" if folder.upper()=="INBOX"
                     else "UIDVALIDITY_ROLE_OTHER"
