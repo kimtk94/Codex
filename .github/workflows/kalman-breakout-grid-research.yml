@@ -342,3 +342,31 @@ jobs:
           path: cost-gate.json
           retention-days: 14
           if-no-files-found: error
+
+  training-indicator-gate-pilot:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46285703151
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Common-warmup indicator ablation on frozen eight-hour archive
+        run: python research/kalman_breakout_grid/indicator_gate.py training-backfill indicator-gate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-indicator-gate-pilot
+          path: indicator-gate.json
+          retention-days: 14
+          if-no-files-found: error
