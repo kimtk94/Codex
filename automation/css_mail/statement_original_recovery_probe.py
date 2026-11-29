@@ -18,7 +18,7 @@ import re
 import sys
 from zoneinfo import ZoneInfo
 
-from statement_source_coverage import read_full_source, select_candidates, exact_key, ready, ISSUE, instant
+from statement_source_coverage import read_full_source, select_candidates, exact_key, ready, ISSUE, instant, unresolved_open_keys
 from tax_invoice_extract import extract, bodystructure_filenames, imap_bodystructure_chunks, HEADER
 from pending_statement_uid_amounts import textparts
 
@@ -160,17 +160,36 @@ def main():
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     from incremental_sync import COLS
-    from unified_followup_sync import SRC
+    from unified_followup_sync import SRC,DST
+    from statement_amount_extract import HEAD as AMOUNT_HEADER
+    lifecycle_header=["Project / Sub-project","AMEA","Institution","Customer","Service",
+        "Feishu Status (latest)","CSS Stage (legacy)","CSS Progress %","CSS Last Email",
+        "Sample Count","Feishu Remaining TAT Days","Feishu Expected Completion",
+        "Expected Revenue Month","Manual Month Override (reference)","Invoice Count",
+        "Invoice Actual KRW","Billing Classification","Estimated KRW (existing)",
+        "Immediate Next Step","Data Timestamp / Source","Open Statement Numbers",
+        "Latest Statement Notice","Pending KRW Verified","Pending Amount Evidence"]
     creds=service_account.Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
                      scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session=AuthorizedSession(creds)
     mail=read_full_source(session,SRC,"CSS Git Ingest",COLS)
     invoice=read_full_source(session,SRC,"CSS Tax Invoice Extract",HEADER)
+    lifecycle=read_full_source(session,DST,"BI Project Lifecycle Overview",lifecycle_header)
+    amounts=read_full_source(session,SRC,"CSS Statement Amount Extract",AMOUNT_HEADER)
+    target=unresolved_open_keys(lifecycle,amounts)
     pending,issue_only,summary=select_candidates(mail,invoice)
+    pending={k:v for k,v in pending.items() if k in target}
+    issue_only={k:v for k,v in issue_only.items() if k in target}
+    missing=len(target-set(pending)-set(issue_only))
     with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=60) as im:
         im.login(os.environ["CSS_QQ_MAIL_ADDRESS"],os.environ["CSS_QQ_MAIL_AUTH_CODE"])
         out=inspect(im,pending,issue_only)
-    print("STATEMENT_RECOVERY_ORIGINAL_AUDIT "+json.dumps({"source":summary,**out},sort_keys=True))
+    print("STATEMENT_RECOVERY_ORIGINAL_AUDIT "+json.dumps({"source":summary,
+          "current_unresolved_targets":len(target),"target_without_candidate":missing,**out},sort_keys=True))
+    # A successful diagnostic is not financial authorization.
+    if missing or out["deferred"] or sum(out["results"].get(k,0) for k in
+          ("STATEMENT_ORIGINAL_TOTAL_FOUND","ISSUE_ORIGINAL_FILENAME_AMOUNT_FOUND"))!=len(target):
+        sys.exit(2)
 
 
 if __name__=="__main__":
