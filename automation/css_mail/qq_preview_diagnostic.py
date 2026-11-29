@@ -70,6 +70,22 @@ BLOCK_CAUSE_FIELDS = (
     "UIDVALIDITY_STATUS_DETAIL_MULTIPLE_FAILURES",
     "UIDVALIDITY_STATUS_DETAIL_STATUS_NOT_OK",
     "UIDVALIDITY_STATUS_DETAIL_UNKNOWN",
+    "STATUS_PROBE_OK",
+    "STATUS_PROBE_NO",
+    "STATUS_PROBE_BAD",
+    "STATUS_PROBE_OTHER",
+    "STATUS_PROBE_ERROR",
+    "STATUS_PROBE_EMPTY",
+    "STATUS_PROBE_BYTES",
+    "STATUS_PROBE_TEXT",
+    "STATUS_PROBE_LITERAL",
+    "STATUS_PROBE_OTHER_SHAPE",
+    "STATUS_PROBE_UIDVALIDITY_TOKEN",
+    "STATUS_PROBE_UIDVALIDITY_NUMERIC",
+    "STATUS_PROBE_PARENTHESES",
+    "STATUS_PROBE_LIST_SHAPE",
+    "STATUS_PROBE_BRACKETED_CODE",
+    "STATUS_PROBE_NONASCII",
     "SCAN_LIMIT_AT_FOLDER_START",
     "SCAN_LIMIT_INCOMPLETE",
     "UNRESOLVED_SOURCE_UID",
@@ -216,3 +232,46 @@ def prioritize_inbox_mailboxes(mailboxes):
     """Deterministically inspect INBOX first without dropping other folders."""
     return sorted(mailboxes, key=lambda name: (
         0 if name.upper() == "INBOX" else 1, name.casefold()))
+
+
+def summarize_status_shape(status, rows):
+    """Return only fixed structural labels, never mailbox names, values or raw replies.
+
+    Token presence is diagnostic only and is NOT mailbox-bound epoch proof.
+    """
+    result = {"STATUS_PROBE_" + (status if isinstance(status, str) and status in
+              ("OK", "NO", "BAD") else "OTHER")}
+    if not isinstance(rows, (list, tuple)):
+        return result | {"STATUS_PROBE_OTHER_SHAPE"}
+    for row in rows:
+        if row is None or row == b"" or row == "":
+            continue
+        if isinstance(row, tuple):
+            result.add("STATUS_PROBE_LITERAL")
+            continue
+        if isinstance(row, bytes):
+            result.add("STATUS_PROBE_BYTES")
+            if not row.isascii():
+                result.add("STATUS_PROBE_NONASCII")
+            raw = row.decode("ascii", "replace")
+        elif isinstance(row, str):
+            result.add("STATUS_PROBE_TEXT")
+            if not row.isascii():
+                result.add("STATUS_PROBE_NONASCII")
+            raw = row
+        else:
+            result.add("STATUS_PROBE_OTHER_SHAPE")
+            continue
+        if re.search(r"\bUIDVALIDITY\b", raw, re.I):
+            result.add("STATUS_PROBE_UIDVALIDITY_TOKEN")
+        if re.search(r"\bUIDVALIDITY[ \t]+[0-9]+\b", raw, re.I):
+            result.add("STATUS_PROBE_UIDVALIDITY_NUMERIC")
+        if "(" in raw and ")" in raw:
+            result.add("STATUS_PROBE_PARENTHESES")
+        if re.fullmatch(r".+?\s+\([^()]*\)\s*", raw):
+            result.add("STATUS_PROBE_LIST_SHAPE")
+        if re.search(r"\[UIDVALIDITY\b", raw, re.I):
+            result.add("STATUS_PROBE_BRACKETED_CODE")
+    if not any(row is not None and row != b"" and row != "" for row in rows):
+        result.add("STATUS_PROBE_EMPTY")
+    return result
