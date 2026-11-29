@@ -1,4 +1,5 @@
 import datetime as dt
+from collections import Counter
 from email.message import EmailMessage
 import json
 import unittest
@@ -6,7 +7,7 @@ import urllib.parse
 from unittest.mock import patch
 from incremental_sync import COLS
 from statement_source_coverage import read_full_source, select_candidates, same_notice, unresolved_open_keys
-from statement_original_recovery_probe import statement_total, original_matches, inspect, bounded_size
+from statement_original_recovery_probe import statement_total, original_matches, inspect, bounded_size, full_body
 from test_project_lifecycle_chain import source_mail,inv,J1,J2
 
 class SourceTests(unittest.TestCase):
@@ -118,6 +119,38 @@ class OriginalProbeTests(unittest.TestCase):
         self.assertNotIn("12345",json.dumps(out))
         self.assertEqual(out["vat_basis"],"UNVERIFIED")
         self.assertNotIn(J2,json.dumps(out))
+
+class PartialMimeTests(unittest.TestCase):
+    class Fake:
+        def __init__(self, data, defect=None):
+            self.data=data; self.defect=defect; self.queries=[]
+        def uid(self,verb,uid,query):
+            import re
+            self.queries.append(query)
+            assert verb=="FETCH"
+            if "<" not in query:
+                return "OK",[(b"1 (UID 123 BODY[] {1}",b"x")]
+            start,length=map(int,re.search(r"<(\d+)\.(\d+)>",query).groups())
+            data=self.data[start:start+length]
+            actual_uid="124" if self.defect=="uid" else uid
+            actual_start=start+1 if self.defect=="offset" else start
+            actual_len=length+1 if self.defect=="literal" else length
+            if self.defect=="short": data=data[:-1]
+            meta=f"1 (UID {actual_uid} BODY[]<{actual_start}> {{{actual_len}}}".encode()
+            return "OK",[(meta,data),b")"]
+
+    def test_partial_mime_exact_complete_multi_chunk(self):
+        data=b"a"*(1024*1024)+b"tail"
+        fake=self.Fake(data); counts=Counter()
+        self.assertEqual(full_body(fake,"123",len(data),counts),data)
+        self.assertEqual(counts["STATEMENT_PARTIAL_BODY_ASSEMBLED"],1)
+        self.assertEqual(len(fake.queries),3)
+
+    def test_partial_binding_fails_closed(self):
+        for defect in ("uid","offset","literal","short"):
+            fake=self.Fake(b"abcdef",defect);counts=Counter()
+            self.assertIsNone(full_body(fake,"123",6,counts))
+            self.assertEqual(counts["STATEMENT_PARTIAL_BINDING_REVIEW"],1)
 
 if __name__=="__main__":
     unittest.main()

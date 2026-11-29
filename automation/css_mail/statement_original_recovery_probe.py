@@ -74,6 +74,49 @@ def payload(im,uid,query,max_bytes):
     return raw if len(raw)<=max_bytes else None
 
 
+def full_body(im, uid, size, counts):
+    """Require exact size; fallback to bounded, offset-bound IMAP partials.
+
+    Never accept an unbound literal, truncated MIME or guessed body size.
+    """
+    raw = payload(im, uid, "(UID BODY.PEEK[])", size)
+    if raw is not None and len(raw) == size:
+        return raw
+    counts["STATEMENT_FULL_BODY_RETRY"] += 1
+    if raw is not None:
+        counts["STATEMENT_FULL_BODY_LENGTH_MISMATCH"] += 1
+    else:
+        counts["STATEMENT_FULL_BODY_LITERAL_UNAVAILABLE"] += 1
+    chunks = []
+    chunk_size = 1024 * 1024
+    for offset in range(0, size, chunk_size):
+        length = min(chunk_size, size-offset)
+        status, parts = im.uid("FETCH", uid,
+                              "(UID BODY.PEEK[]<%d.%d>)" % (offset, length))
+        if status != "OK":
+            counts["STATEMENT_PARTIAL_STATUS_REVIEW"] += 1
+            return None
+        hits = [z for z in parts or [] if isinstance(z, tuple) and len(z)==2
+                and isinstance(z[0], bytes) and isinstance(z[1], bytes)]
+        if len(hits)!=1:
+            counts["STATEMENT_PARTIAL_LITERAL_REVIEW"] += 1
+            return None
+        meta, data = hits[0]
+        uids = re.findall(rb"\bUID\s+([0-9]+)\b", meta, re.I)
+        offsets = re.findall(rb"BODY\[\]<(\d+)>", meta, re.I)
+        literal = re.search(rb"\{(\d+)\}\s*$", meta)
+        if (uids != [uid.encode("ascii")] or offsets != [str(offset).encode("ascii")]
+                or not literal or int(literal.group(1)) != length or len(data)!=length):
+            counts["STATEMENT_PARTIAL_BINDING_REVIEW"] += 1
+            return None
+        chunks.append(data)
+    assembled = b"".join(chunks)
+    if len(assembled)!=size:
+        return None
+    counts["STATEMENT_PARTIAL_BODY_ASSEMBLED"] += 1
+    return assembled
+
+
 def bounded_size(im,uid):
     status,parts=im.uid("FETCH",uid,"(UID RFC822.SIZE)")
     if status!="OK":
@@ -138,7 +181,7 @@ def inspect(im,pending,issue_only):
         size=bounded_size(im,item["uid"])
         if size is None:
             counts["STATEMENT_SIZE_REVIEW"]+=1;continue
-        raw=payload(im,item["uid"],"(UID BODY.PEEK[])",size)
+        raw=full_body(im,item["uid"],size,counts)
         if raw is None or len(raw)!=size:
             counts["STATEMENT_BODY_UNAVAILABLE"]+=1;continue
         msg=BytesParser(policy=default).parsebytes(raw)
