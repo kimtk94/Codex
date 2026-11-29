@@ -71,7 +71,7 @@ def pick_targets(qq_rows, css_rows, extract_rows, cursor_rows, audit_rows):
     if len(inbox) != 1 or len(audits) != 1:
         raise ValueError("QQ_CURSOR_OR_AUDIT_NOT_UNIQUE")
     cursor, audit = inbox[0], audits[0]
-    if not str(cursor.get("uidvalidity") or "").isdigit():
+    if not valid_epoch(str(cursor.get("uidvalidity") or "")):
         raise ValueError("QQ_CURSOR_EPOCH_MISSING")
     if str(audit.get("status")) != "SCAN_COMPLETE":
         raise ValueError("QQ_SCAN_NOT_COMPLETE")
@@ -124,20 +124,54 @@ def original_mail_header(parts):
             and not str(header.get("In-Reply-To") or "").strip())
 
 
+def valid_epoch(value):
+    return (isinstance(value, str) and
+            re.fullmatch(r"[1-9][0-9]{0,9}", value) is not None and
+            int(value) <= 4294967295)
+
+
 def resolve_epoch(im):
-    status, values = im.response("UIDVALIDITY")
+    """Only exact selected response or mailbox-bound STATUS proves INBOX epoch."""
+    _, values = im.response("UIDVALIDITY")
+    epochs = set()
     for v in values or []:
-        raw = v.decode("ascii", "replace") if isinstance(v, bytes) else str(v)
-        match = re.search(r"(?:UIDVALIDITY\s+)?([0-9]+)", raw, re.I)
-        if match:
-            return match.group(1)
+        if v is None or v == b"" or v == "":
+            continue
+        raw = v.decode("ascii", "replace") if isinstance(v, bytes) else v
+        match = re.fullmatch(r"(?:UIDVALIDITY\s+)?([0-9]+)", raw.strip(), re.I) if isinstance(raw, str) else None
+        if not match or not valid_epoch(match.group(1)):
+            raise ValueError("IMAP_EPOCH_UNAVAILABLE")
+        epochs.add(match.group(1))
+    if len(epochs) == 1:
+        return next(iter(epochs))
+    if epochs:
+        raise ValueError("IMAP_EPOCH_UNAVAILABLE")
     status, values = im.status('"INBOX"', "(UIDVALIDITY)")
-    if status == "OK":
-        for v in values or []:
-            raw = v.decode("ascii", "replace") if isinstance(v, bytes) else str(v)
-            match = re.search(r"UIDVALIDITY\s+([0-9]+)", raw, re.I)
-            if match:
-                return match.group(1)
+    if status != "OK":
+        raise ValueError("IMAP_EPOCH_UNAVAILABLE")
+    allowed = {"MESSAGES", "RECENT", "UIDNEXT", "UIDVALIDITY",
+               "UNSEEN", "HIGHESTMODSEQ", "SIZE", "DELETED"}
+    for v in values or []:
+        if v is None or v == b"" or v == "":
+            continue
+        raw = v.decode("ascii", "replace") if isinstance(v, bytes) else v
+        match = re.fullmatch(r'(?:INBOX|"INBOX")\s+\(([^()]*)\)\s*', raw, re.I) if isinstance(raw, str) else None
+        if not match:
+            raise ValueError("IMAP_EPOCH_UNAVAILABLE")
+        fields = match.group(1).split()
+        attrs = {}
+        if not fields or len(fields) % 2:
+            raise ValueError("IMAP_EPOCH_UNAVAILABLE")
+        for key, value in zip(fields[::2], fields[1::2]):
+            key = key.upper()
+            if key not in allowed or key in attrs or not re.fullmatch(r"[0-9]+", value):
+                raise ValueError("IMAP_EPOCH_UNAVAILABLE")
+            attrs[key] = value
+        if not valid_epoch(attrs.get("UIDVALIDITY")):
+            raise ValueError("IMAP_EPOCH_UNAVAILABLE")
+        epochs.add(attrs["UIDVALIDITY"])
+    if len(epochs) == 1:
+        return next(iter(epochs))
     raise ValueError("IMAP_EPOCH_UNAVAILABLE")
 
 

@@ -41,6 +41,44 @@ def ingest(e,uv="1234"):
             "folder":"INBOX","uidvalidity":uv}
 
 
+class EpochBindingTests(unittest.TestCase):
+    def test_exact_and_mailbox_bound_epoch(self):
+        for selected, rows, expected in (
+            ([b"1234"], [], "1234"),
+            ([None], [b'INBOX (MESSAGES 20 UIDVALIDITY 1234)'], "1234"),
+            ([None], [b'"inbox" (UIDVALIDITY 4294967295)'], "4294967295"),
+        ):
+            im=mock.Mock()
+            im.response.return_value=("UIDVALIDITY", selected)
+            im.status.return_value=("OK", rows)
+            self.assertEqual(proof.resolve_epoch(im), expected)
+
+    def test_ambiguous_or_unbound_epoch_never_proves_source(self):
+        for selected, rows in (
+            ([b"unrelated 1234"], [b"INBOX (UIDVALIDITY 1234)"]),
+            ([b"1234", b"4567"], []),
+            ([b"0"], []),
+            ([b"4294967296"], []),
+            ([None], [b"OTHER (UIDVALIDITY 1234)"]),
+            ([None], [b'"OTHER UIDVALIDITY 1234" (MESSAGES 20)']),
+            ([None], [b"INBOX (UIDVALIDITY 1234 UIDVALIDITY 1234)"]),
+            ([None], [b"INBOX (UIDVALIDITY 1234)", b"INBOX (UIDVALIDITY 4567)"]),
+            ([None], [b"INBOX (UIDVALIDITY 1234)", b"OTHER (UIDVALIDITY 1234)"]),
+            ([None], [b"INBOX (MESSAGES 1234)"]),
+        ):
+            im=mock.Mock()
+            im.response.return_value=("UIDVALIDITY", selected)
+            im.status.return_value=("OK", rows)
+            with self.assertRaisesRegex(ValueError,"IMAP_EPOCH_UNAVAILABLE"):
+                proof.resolve_epoch(im)
+
+    def test_invalid_cursor_epoch(self):
+        for epoch in ("0","01234","4294967296"):
+            with self.assertRaisesRegex(ValueError,"QQ_CURSOR_EPOCH_MISSING"):
+                proof.pick_targets([qq("209126000001")],[css("209126000002")],
+                                   [ext("209126000003")],cursor(uv=epoch),audit())
+
+
 class FakeIMAP:
     entries = {}
     search_uids = None
