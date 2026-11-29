@@ -6,6 +6,8 @@ import json
 import lzma
 import struct
 import urllib.request
+import urllib.error
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,6 +27,29 @@ def decode(raw, hour, symbol):
         yield ((hour+timedelta(milliseconds=offset)).isoformat(),
                bid/SCALE[symbol],ask/SCALE[symbol])
 
+def fetch_raw(url, attempts=4, opener=None, sleep=None):
+    """Retry transient provider failures only; never invent quotes."""
+    opener = opener or urllib.request.urlopen
+    sleep = sleep or time.sleep
+    req = urllib.request.Request(url,headers={"User-Agent":"KalmanResearch/1.0"})
+    for attempt in range(attempts):
+        try:
+            with opener(req,timeout=30) as response:
+                raw = response.read(20_000_001)
+            if len(raw)>20_000_000:
+                raise ValueError("archive too large")
+            return raw
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (408,429,500,502,503,504) or attempt+1==attempts:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt+1==attempts:
+                raise
+        delay=5*2**attempt
+        print(f"transient quote download failure; retry {attempt+2}/{attempts} after {delay}s",flush=True)
+        sleep(delay)
+    raise RuntimeError("unreachable retry state")
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("symbol",choices=SCALE)
@@ -37,11 +62,7 @@ def main():
     url=(f"https://datafeed.dukascopy.com/datafeed/{a.symbol}/"
          f"{hour.year:04d}/{hour.month-1:02d}/{hour.day:02d}/"
          f"{hour.hour:02d}h_ticks.bi5")
-    req=urllib.request.Request(url,headers={"User-Agent":"KalmanResearch/1.0"})
-    with urllib.request.urlopen(req,timeout=30) as response:
-        raw=response.read(20_000_001)
-    if len(raw)>20_000_000:
-        raise ValueError("archive too large")
+    raw=fetch_raw(url)
     rows=list(decode(raw,hour,a.symbol))
     a.out.parent.mkdir(parents=True,exist_ok=True)
     with a.out.open("x",newline="",encoding="utf-8") as f:
