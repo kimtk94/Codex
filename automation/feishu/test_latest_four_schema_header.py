@@ -3,7 +3,7 @@ import pathlib
 import sys
 import unittest
 sys.path.insert(0,str(pathlib.Path(__file__).parent))
-from latest_four_schema_audit import header_fingerprint
+from latest_four_schema_audit import header_fingerprint, nontext_header_positions
 
 class HeaderDiagnosticTests(unittest.TestCase):
     def test_duplicates_report_positions_without_values(self):
@@ -63,7 +63,7 @@ class HeaderDiagnosticTests(unittest.TestCase):
         headers={
             "po":["Pay"+str(i) for i in range(1,18)]+["Formula"]*35,
             "pr":["Deposit Date"]+["Repeat"]*51,
-            "et":["eTax"+str(i) for i in range(1,53)],
+            "et":["eTax"]*34+[{"private_key":"private_value"}]+[None]*17,
             "pp":["Prepay"+str(i) for i in range(1,53)],
         }
         def fake_api(path,bearer=None,payload=None):
@@ -88,6 +88,8 @@ class HeaderDiagnosticTests(unittest.TestCase):
         self.assertIn("FORMAT: eTax Invoice",output)
         self.assertIn("SCHEMA_AUDIT: REVIEW_REQUIRED",output)
         self.assertNotIn("Deposit Date",output)
+        self.assertIn('HEADER_NON_TEXT_STRUCTURE: eTax Invoice {"cells": [{"position": 35, "type": "OBJECT"}], "row": 2}',output)
+        self.assertNotIn("private",output)
 
     def test_other_formats_duplicate_always_fail(self):
         from latest_four_schema_audit import validate_header_scope
@@ -130,6 +132,18 @@ class HeaderDiagnosticTests(unittest.TestCase):
         header[32]=None
         with self.assertRaisesRegex(RuntimeError,"column_positions=33"):
             validate_header_scope("eTax Invoice",header,[])
+
+    def test_nontext_positions_use_only_allowlisted_types(self):
+        import json
+        row=["label",None,{"private_key":"private_value"},["private_array"],True,987654,1.25]
+        result=nontext_header_positions(row)
+        self.assertEqual(result,[{"position":3,"type":"OBJECT"},{"position":4,"type":"ARRAY"},
+                                 {"position":5,"type":"BOOLEAN"},{"position":6,"type":"NUMBER"},
+                                 {"position":7,"type":"NUMBER"}])
+        self.assertNotIn("private",json.dumps(result))
+        self.assertNotIn("987654",json.dumps(result))
+        with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):
+            header_fingerprint(row)
 
     def test_object_cell_is_not_converted_to_duplicate_repr(self):
         with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):

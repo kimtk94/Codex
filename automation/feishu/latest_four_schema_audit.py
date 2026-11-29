@@ -2,12 +2,27 @@
 """Inspect only header shape of newest four Feishu Sheets tabs; never print cell values."""
 import datetime as dt
 import hashlib
+import json
 import os
 import sys
 import urllib.parse
 from zoneinfo import ZoneInfo
 from sheets_tab_discovery import api, TOKEN
 from latest_four_formats import select
+
+def nontext_header_positions(header):
+    """Allowlisted type and position only; no values, object keys or repr."""
+    result = []
+    for position, cell in enumerate(header, 1):
+        if cell is None or isinstance(cell, str):
+            continue
+        kind = ("BOOLEAN" if isinstance(cell, bool) else
+                "NUMBER" if isinstance(cell, (int, float)) else
+                "OBJECT" if isinstance(cell, dict) else
+                "ARRAY" if isinstance(cell, list) else "OTHER")
+        result.append({"position": position, "type": kind})
+    return result
+
 
 def header_fingerprint(header):
     """Return only structural evidence; never disclose raw header labels."""
@@ -151,6 +166,10 @@ def main():
             key = "NULL" if cell is None else ("TEXT" if isinstance(cell,str) else "OTHER")
             type_counts[key] = type_counts.get(key,0)+1
         print("FORMAT:",fmt,"HEADER_CELL_TYPES:",type_counts)
+        nontext = nontext_header_positions(header)
+        if nontext:
+            print("HEADER_NON_TEXT_STRUCTURE:",fmt,
+                  json.dumps({"row":header_row,"cells":nontext},sort_keys=True),flush=True)
         try:
             fingerprint,width,duplicates=header_fingerprint(header)
             print("FORMAT:",fmt,"HEADER_COLUMNS:",width,"HEADER_FINGERPRINT:",fingerprint)
