@@ -50,3 +50,41 @@ jobs:
           path: results/
           if-no-files-found: warn
           retention-days: 14
+  cross-asset-pilot:
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        symbol: [XAUUSD, EURUSD, USDJPY]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch matched UTC hours
+        env:
+          SYMBOL: ${{ matrix.symbol }}
+        run: |
+          python - <<'PY'
+          import subprocess,sys,os
+          from pathlib import Path
+          symbol=os.environ["SYMBOL"]
+          for date in ("2024-01-15","2024-06-12","2024-10-18"):
+              for hour in ("01","10","15"):
+                  stamp=f"{date}T{hour}"
+                  subprocess.run([sys.executable,"research/kalman_breakout_grid/download_hour.py",
+                                  symbol,stamp,f"cross/{symbol}/{stamp.replace(':','-')}.csv"],check=True)
+          PY
+      - name: Compare matched hours in basis points
+        env:
+          SYMBOL: ${{ matrix.symbol }}
+        run: python research/kalman_breakout_grid/compare_hours.py "$SYMBOL" "cross/$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-grid-${{ matrix.symbol }}
+          path: cross/
+          retention-days: 14
+          if-no-files-found: warn
