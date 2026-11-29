@@ -288,6 +288,29 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(mail.calls,[])
         self.assertEqual(sheets.cursor[1][3],"200")
 
+    def test_reselect_epoch_recovery_is_diagnostic_only(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        class RecoveringMail(FakeMail):
+            selects=0
+            def select(self,folder,readonly=False):
+                assert readonly
+                self.selects+=1
+                if self.selects==2:
+                    self.epoch="123"
+                return super().select(folder,readonly=readonly)
+        mail=RecoveringMail({101:[attachment("209126000701")]},epoch="")
+        sheets=FakeSheet()
+        output=io.StringIO()
+        with self.assertRaises(SystemExit) as outcome:
+            run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+        result=classify_preview(outcome.exception.code,output.getvalue(),"")
+        self.assertEqual(mail.selects,2)
+        self.assertEqual(result["status"],"HOLD")
+        self.assertEqual(result["block_reason_counts"]["EPOCH_RESELECT_AVAILABLE"],1)
+        self.assertEqual(result["preview_counts"]["scanned"],0)
+        self.assertEqual(mail.calls,[])
+        self.assertEqual(sheets.puts,[])
+
     def test_preview_of_unresolved_mail_stays_readonly_and_fails(self):
         mail=FakeMail({101:[attachment("209126000701")]},body_fail={101})
         sheets=FakeSheet()
