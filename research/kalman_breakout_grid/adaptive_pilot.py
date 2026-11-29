@@ -5,6 +5,7 @@ import statistics as st
 from pathlib import Path
 from baseline import Tick, Config, simulate
 from replay_archives import validate
+from datetime import datetime, timezone
 
 def prior_atr(ticks, lookback=5):
     bars={}
@@ -34,6 +35,8 @@ def scenarios(ticks):
     if len({int(t.ts//60) for t in norm})<55:
         raise ValueError("hour coverage HOLD")
     atr=prior_atr(norm)
+    # Identical starting opportunity for all models; warmup is not a loss.
+    spreads=[t.ask-t.bid for t in norm]
     if not atr:
         raise ValueError("ATR warmup HOLD")
     rows=[]
@@ -53,8 +56,34 @@ def scenarios(ticks):
             r=simulate(norm,cfg,step_at=step_at)
             rows.append(dict(model=model,fee=fee,slip=slip,pnl=r["net_pnl"],
                              fills=r["fills"],baskets=len(r["baskets"]),
-                             skipped_ticks=r["skipped_ticks"],mdd=r["max_drawdown"]))
+                             skipped_ticks=r["skipped_ticks"],mdd=r["max_drawdown"],
+                             placements=r["placements"],empty_closes=r["empty_closes"],
+                             warmup_skips=r["warmup_skips"],spread_skips=r["spread_skips"],
+                             median_step=st.median(r["placed_steps"]) if r["placed_steps"] else None,
+                             mean_pnl_per_fill=r["net_pnl"]/r["fills"] if r["fills"] else None,
+                             trade_status="TRADED" if r["fills"] else "NO_FILL" if r["placements"] else "NO_PLACEMENT",
+                             median_spread=st.median(spreads)))
     return rows
+
+def aggregate(rows):
+    groups={}
+    for row in rows:
+        if row["status"]!="EXPLORATORY_ONLY":
+            continue
+        for s in row["scenarios"]:
+            groups.setdefault((row["symbol"],s["model"],s["fee"],s["slip"]),[]).append(s)
+    out=[]
+    for key,items in sorted(groups.items()):
+        pnl=sum(x["pnl"] for x in items)
+        fills=sum(x["fills"] for x in items)
+        out.append(dict(symbol=key[0],model=key[1],fee=key[2],slip=key[3],
+                        hours=len(items),traded_hours=sum(x["fills"]>0 for x in items),
+                        positive_hours=sum(x["pnl"]>0 for x in items),
+                        sum_independent_hour_pnl=pnl,fills=fills,
+                        mean_pnl_per_fill=pnl/fills if fills else None,
+                        placements=sum(x["placements"] for x in items),
+                        empty_closes=sum(x["empty_closes"] for x in items)))
+    return out
 
 def main():
     p=argparse.ArgumentParser()
@@ -63,9 +92,12 @@ def main():
     p.add_argument("out",type=Path)
     a=p.parse_args()
     results=[]
-    # Exactly the shared downloaded hour across all five symbols.
-    hour="2024-06-12T15"
-    for symbol in ("XAUUSD","EURUSD","USDJPY","BTCUSD","ETHUSD"):
+    # Frozen matched-hour samples; crypto has only one shared hour.
+    fx_hours=("2024-01-15T15","2024-06-12T01","2024-06-12T10",
+              "2024-06-12T15","2024-10-18T01","2024-10-18T10")
+    samples=[(s,h) for s in ("XAUUSD","EURUSD","USDJPY") for h in fx_hours]
+    samples += [(s,"2024-06-12T15") for s in ("BTCUSD","ETHUSD")]
+    for symbol,hour in samples:
         root=a.crypto if symbol in ("BTCUSD","ETHUSD") else a.root
         files=[f for f in root.rglob(hour+".csv") if f.parent.name==symbol]
         try:
@@ -78,7 +110,10 @@ def main():
             row=dict(symbol=symbol,hour=hour,status="HOLD",error=str(exc))
         results.append(row)
         print("ADAPTIVE_RESULT "+json.dumps(row,allow_nan=False),flush=True)
-    a.out.write_text(json.dumps(results,indent=2,allow_nan=False)+"\n")
+    summary=aggregate(results)
+    for row in summary:
+        print("ADAPTIVE_AGG "+json.dumps(row,allow_nan=False),flush=True)
+    a.out.write_text(json.dumps({"rows":results,"aggregate":summary},indent=2,allow_nan=False)+"\n")
     if any(r["status"]=="HOLD" for r in results):
         raise SystemExit("incomplete five-symbol comparison")
 

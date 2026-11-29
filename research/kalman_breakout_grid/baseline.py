@@ -47,6 +47,8 @@ def simulate(ticks, cfg, step_at=None):
     prev = None
     n = skipped = fills = 0
     max_open = 0
+    placements = empty_closes = warmup_skips = spread_skips = 0
+    placed_steps = []
     min_equity = c.capital
     stopped = False
 
@@ -64,13 +66,15 @@ def simulate(ticks, cfg, step_at=None):
         dd = max(dd, (peak-equity)/peak)
 
     def close(t, reason):
-        nonlocal realized, active, stopped
+        nonlocal realized, active, stopped, empty_closes
         pnl = liquidation(t)
         mark(pnl)
         if positions:
             realized += pnl
             baskets.append(dict(start=start, end=t.ts, pnl=pnl,
                                 reason=reason, fills=len(positions)))
+        else:
+            empty_closes += 1
         pending.clear()
         positions.clear()
         active = False
@@ -117,11 +121,13 @@ def simulate(ticks, cfg, step_at=None):
             continue
         step = c.step if step_at is None else step_at(t)
         if step is None:
+            warmup_skips += 1
             skipped += 1
             continue
         if not math.isfinite(step) or step <= 0:
             raise ValueError("invalid adaptive grid step")
         if (t.ask-t.bid)/step > c.max_spread_ratio:
+            spread_skips += 1
             skipped += 1
             continue
         mid = (t.bid+t.ask)/2
@@ -133,6 +139,8 @@ def simulate(ticks, cfg, step_at=None):
             continue
         start = t.ts
         active = True
+        placements += 1
+        placed_steps.append(step)
     if n < 2:
         raise ValueError("at least two ticks required")
     if active:
@@ -140,6 +148,9 @@ def simulate(ticks, cfg, step_at=None):
     return dict(status="RESEARCH_ONLY", config=asdict(c), ticks=n,
                 fills=fills, max_open=max_open, skipped_ticks=skipped,
                 net_pnl=realized, max_drawdown=dd, min_equity=min_equity,
+                placements=placements, empty_closes=empty_closes,
+                warmup_skips=warmup_skips, spread_skips=spread_skips,
+                placed_steps=placed_steps,
                 baskets=baskets, stopped=stopped)
 
 def load_ticks(path):
