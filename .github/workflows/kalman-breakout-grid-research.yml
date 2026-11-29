@@ -1,6 +1,7 @@
 name: Kalman breakout grid research checks
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'research/kalman_breakout_grid/**'
       - '.github/workflows/kalman-breakout-grid-research.yml'
@@ -53,6 +54,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   cross-asset-pilot:
+    if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'grid-cross-asset')
     needs: synthetic-tests
     runs-on: ubuntu-latest
     timeout-minutes: 45

@@ -9,6 +9,28 @@ from baseline import load_ticks
 
 HORIZONS=(30,60,300)
 
+def causal_features(bars):
+    """Six completed bars only; exploratory fixed local-level Kalman in bp."""
+    closes=[b[3] for b in bars]
+    scale=10000/closes[0]
+    changes=[abs(y-x) for x,y in zip(closes,closes[1:])]
+    travel=sum(changes)
+    tr=[max(b[1]-b[2],abs(b[1]-p[3]),abs(b[2]-p[3]))
+        for p,b in zip(bars,bars[1:])]
+    x=0.
+    p=1.
+    previous=x
+    for v in closes[1:]:
+        previous=x
+        p+=1.
+        k=p/(p+4.)
+        x+=k*((v-closes[0])*scale-x)
+        p*=1-k
+    return dict(er_5min=abs(closes[-1]-closes[0])/travel if travel else 0.,
+                atr_5min_bps=statistics.mean(tr)*scale,
+                kalman_slope_bps=x-previous,
+                kalman_q=1.,kalman_r=4.)
+
 def study(ticks, max_delay=5, max_gap=10):
     ticks=list(ticks)
     if len(ticks)<2:
@@ -30,6 +52,7 @@ def study(ticks, max_delay=5, max_gap=10):
             b[3]=v
             b[5]=t.ts
     events=[]
+    rejected_prior_gap=0
     next_allowed=-math.inf
     for m,b in sorted(bars.items()):
         keys=list(range(m-5,m+1))
@@ -42,6 +65,11 @@ def study(ticks, max_delay=5, max_gap=10):
         if any(bars[k][4]-k*60>max_delay or (k+1)*60-bars[k][5]>max_delay
                for k in keys):
             continue
+        left=bisect.bisect_left(times,keys[0]*60)
+        right=bisect.bisect_left(times,signal)
+        if any(times[k+1]-times[k]>max_gap for k in range(left,right-1)):
+            rejected_prior_gap+=1
+            continue
         prev=[bars[k] for k in keys[:-1]]
         upper=max(x[1] for x in prev)
         lower=min(x[2] for x in prev)
@@ -51,12 +79,14 @@ def study(ticks, max_delay=5, max_gap=10):
         # Features frozen at signal; do not use any future quote to choose events.
         boundary=upper if side==1 else lower
         event=dict(signal_utc=signal,side=side,boundary=boundary,signal_mid=b[3],
-                   prior_range_bps=(upper-lower)/b[3]*10000,labels={})
+                   prior_range_bps=(upper-lower)/b[3]*10000,labels={},
+                   features=causal_features([bars[k] for k in keys]))
         events.append(event)
         next_allowed=signal+max(HORIZONS)
         i=bisect.bisect_left(times,signal)
         if i==len(ticks) or times[i]-signal>max_delay:
             event["entry_status"]="HOLD"
+            event["entry_hold_reason"]="no_timely_entry_quote"
             continue
         e=ticks[i]
         entry=e.ask if side==1 else e.bid
@@ -65,9 +95,15 @@ def study(ticks, max_delay=5, max_gap=10):
         for h in HORIZONS:
             target=e.ts+h
             j=bisect.bisect_left(times,target)
-            if (j==len(ticks) or times[j]-target>max_delay
-                or any(times[k+1]-times[k]>max_gap for k in range(i,j))):
-                event["labels"][str(h)]=dict(status="HOLD")
+            reason=None
+            if j==len(ticks):
+                reason="end_of_sample"
+            elif times[j]-target>max_delay:
+                reason="late_exit_quote"
+            elif any(times[k+1]-times[k]>max_gap for k in range(i,j)):
+                reason="internal_quote_gap"
+            if reason:
+                event["labels"][str(h)]=dict(status="HOLD",reason=reason)
                 continue
             window=ticks[i:j+1]
             # Liquidation-side quote, before commissions and extra slippage.
@@ -82,7 +118,7 @@ def study(ticks, max_delay=5, max_gap=10):
         summary[str(h)]=dict(observed=len(valid),hold=len(events)-len(valid),
           mean_quote_return_bps=statistics.mean(x["quote_return_bps"] for x in valid) if valid else None,
           revert_rate=sum(x["reverted"] for x in valid)/len(valid) if valid else None)
-    return dict(status="PILOT_UNCERTIFIED",events=events,summary=summary)
+    return dict(status="PILOT_UNCERTIFIED",events=events,summary=summary,rejected_prior_gap=rejected_prior_gap)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

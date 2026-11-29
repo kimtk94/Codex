@@ -30,3 +30,16 @@ class EventTests(unittest.TestCase):
 
     def test_flat_series_no_events(self):
         self.assertEqual(study([Tick(t,99.99,100.01) for t in range(721)])["events"],[])
+
+    def test_features_are_prefix_invariant(self):
+        a=study(series())["events"][0]
+        b=study(series(430))["events"][0]
+        self.assertEqual(a["features"],b["features"])
+        self.assertGreater(a["features"]["kalman_slope_bps"],0)
+        self.assertEqual(a["features"]["er_5min"],1.)
+        self.assertEqual(b["labels"]["30"]["reason"],"end_of_sample")
+
+    def test_internal_prior_gap_rejects_signal(self):
+        r=study([t for t in series() if not 310<=t.ts<=330])
+        self.assertGreater(r["rejected_prior_gap"],0)
+        self.assertFalse(any(e["signal_utc"]==420 for e in r["events"]))
