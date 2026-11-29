@@ -13,7 +13,7 @@ KEY = re.compile(r"(?<![A-Z0-9_-])(J\d{3})-(X\d+SC\d+-Z\d+)(?![A-Z0-9_-])",re.I)
 ISSUE = re.compile(r"^\s*❗?\ufe0f?\s*Notice:\s*Invoice Issued\s*&\s*Statement Confirmed\b",re.I)
 REPLY = re.compile(r"^\s*(?:re|fw|fwd|회신|답장|전달)\s*[:：]",re.I)
 VALID = {"FILENAME_PARSED","VERIFIED_LEGACY_FILENAME","EXISTS_IN_LEGACY"}
-LIMITS = {"CSS Git Ingest":100000,"CSS Tax Invoice Extract":10000,"CSS Statement Amount Extract":5000}
+LIMITS = {"CSS Git Ingest":100000,"CSS Tax Invoice Extract":10000,"CSS Statement Amount Extract":5000,"BI Project Lifecycle Overview":10000}
 
 
 def fail(code):
@@ -170,3 +170,21 @@ def same_notice(old,item):
     old_time,new_time=instant(cell(old,5)),instant(item["date"])
     return (old_time is not None and old_time==new_time and
             cell(old,6)==item["uid"] and cell(old,7)==item["uidvalidity"])
+
+
+def unresolved_open_keys(lifecycle, amounts):
+    """Exact current open J+X keys missing verified source amounts."""
+    known = {cell(r,0).strip().upper() for r in amounts[1:]
+             if cell(r,8)=="AMOUNT_VERIFIED" and cell(r,4)=="KRW"}
+    opened = set()
+    for row in lifecycle[1:]:
+        x = cell(row,0).strip().upper()
+        for j in cell(row,20).split("|"):
+            j = j.strip().upper()
+            if not j:
+                continue
+            key = j+"-"+x
+            if not KEY.fullmatch(key) or key in opened:
+                fail("OPEN_STATEMENT_IDENTITY")
+            opened.add(key)
+    return opened-known
