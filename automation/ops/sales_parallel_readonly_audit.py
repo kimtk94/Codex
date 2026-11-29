@@ -99,18 +99,19 @@ def verified_report_stage(record, now):
 
 
 def run_lead(r, now):
-    ingest = tab(r.rows("SFDC Email Ingest Audit", "A1:J20"),
+    ingest = tab(r.rows("SFDC Email Ingest Audit", "A1:J"),
                  ["Entity", "Rows", "Unique IDs", "Missing IDs", "State"], "INGEST")
     by = {x["Entity"]: x for x in ingest}
     for label in ("Leads", "Opportunities", "Quotation"):
         if label not in by or not verified_report_stage(by[label], now):
             raise ValueError("UNVERIFIED_REPORT_" + label)
-    raw = tab(r.rows("SFDC Email Leads Raw", "A1:W700"), ["SFDC Lead ID"], "LEADS")
+    raw = tab(r.rows("SFDC Email Leads Raw", "A1:W"), ["SFDC Lead ID"], "LEADS")
     actual = {x.get("SFDC Lead ID", "").strip() for x in raw if x.get("SFDC Lead ID")}
     if len(actual) != len(raw) or len(actual) != int(num(by["Leads"]["Unique IDs"])):
         raise ValueError("REPORT_LEAD_ID_PARITY")
-    audit = tab(r.rows("Lead My Sent Audit", "A1:T700"),
-                ["Lead ID", "My Mail Status", "Description Class", "Latest QQ Outbound Checked"], "PERSONAL")
+    audit = tab(r.rows("Lead My Sent Audit", "A1:T"),
+                ["Lead ID", "My Mail Status", "Description Class", "Latest QQ Outbound Checked",
+                 "Created Date", "Lead Status", "Opportunity ID", "Email"], "PERSONAL")
     ids = {x["Lead ID"].strip() for x in audit if x.get("Lead ID")}
     if actual != ids or len(audit) != len(ids):
         raise ValueError("PERSONAL_LEAD_ID_PARITY")
@@ -123,15 +124,51 @@ def run_lead(r, now):
     states = {name: sum(x["My Mail Status"] == name for x in audit) for name in VALID}
     if any(x["My Mail Status"] not in VALID for x in audit) or sum(states.values()) != len(audit):
         raise ValueError("UNCLASSIFIED_MAIL_STATUS")
-    pool = tab(r.rows("NBA Action Pool", "A1:N2000"),
-               ["Source", "Record ID", "Verification"], "NBA_POOL")
+    pool = tab(r.rows("NBA Action Pool", "A1:N"),
+               ["Source", "Record ID", "Verification", "Snapshot Date"], "NBA_POOL")
     leads = [x for x in pool if x.get("Source") == "LEAD"]
     present = {x["Record ID"] for x in leads}
     if len(present) != len(leads):
         raise ValueError("NBA_LEAD_DUPLICATE")
-    actionable = {x["Lead ID"] for x in audit
-                  if x["My Mail Status"] != "SENT_AFTER_LEAD_CONFIRMED"
-                  and x.get("Lead Status", "").upper() not in SKIP and not x.get("Opportunity ID")}
+    # Use the pool generation date to evaluate the same calendar-day policy
+    # as the existing writer, rather than silently aging a published pool.
+    snapshots = {str(x.get("Snapshot Date", "")).strip() for x in pool}
+    if len(snapshots) != 1:
+        raise ValueError("NBA_POOL_SNAPSHOT_UNVERIFIED")
+    try:
+        today = dt.date.fromisoformat(next(iter(snapshots)))
+    except ValueError:
+        raise ValueError("NBA_POOL_SNAPSHOT_UNVERIFIED") from None
+    if not 0 <= (now.date()-today).days <= 3:
+        raise ValueError("NBA_POOL_SNAPSHOT_STALE")
+    decisions = tab(r.rows("Lead Decision Ledger", "A1:G"),
+                    ["Lead ID", "Decision"], "LEAD_DECISIONS")
+    checks = r.rows("NBA Decision Checkboxes", "A1:C")
+    if not checks or checks[0][:2] != ["Source", "Record ID"]:
+        raise ValueError("NBA_CHECKBOX_SCHEMA")
+    blocked = {str(x["Lead ID"]).strip().upper() for x in decisions
+               if str(x["Decision"]).strip().upper() in {"DONE","CLOSED","EXCLUDED","SKIP","RESOLVED"}}
+    blocked.update(cell(x,1).upper() for x in checks[1:]
+                   if cell(x,0).upper()=="LEAD" and cell(x,2).upper() in {"TRUE","1","DONE","YES"})
+    actionable = set()
+    for x in audit:
+        if (x["My Mail Status"] == "SENT_AFTER_LEAD_CONFIRMED"
+                or x["Lead Status"].strip().upper() in SKIP or x["Opportunity ID"].strip()):
+            continue
+        value = x["Created Date"].strip()
+        try:
+            created = dt.date.fromisoformat(value[:10])
+        except ValueError:
+            try:
+                created = dt.datetime.strptime(value, "%m/%d/%Y").date()
+            except ValueError:
+                raise ValueError("LEAD_CREATED_DATE_UNVERIFIED") from None
+        if (today-created).days > 365:
+            continue
+        if "@" not in x["Email"].strip():
+            raise ValueError("LEAD_EMAIL_UNVERIFIED")
+        if x["Lead ID"].strip().upper() not in blocked:
+            actionable.add(x["Lead ID"])
     if present != actionable:
         raise ValueError("NBA_PERSONAL_LEAD_QUEUE_PARITY")
     expected = {x["Lead ID"]: x["My Mail Status"] for x in audit}
