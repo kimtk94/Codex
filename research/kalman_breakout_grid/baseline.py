@@ -1,0 +1,166 @@
+"""Research-only bid/ask breakout-grid baseline. No trading APIs."""
+import argparse
+import csv
+import hashlib
+import json
+import math
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+@dataclass(frozen=True)
+class Tick:
+    ts: float
+    bid: float
+    ask: float
+
+@dataclass(frozen=True)
+class Config:
+    step: float
+    levels: int
+    units: float
+    fee_per_unit_side: float
+    slippage: float
+    take: float
+    stop: float
+    max_seconds: float
+    max_gap: float
+    max_spread_ratio: float
+    max_positions: int
+    capital: float
+
+def simulate(ticks, cfg):
+    c = cfg
+    positive = (c.step, c.units, c.take, c.stop, c.max_seconds,
+                c.max_gap, c.max_spread_ratio, c.capital)
+    if (not all(math.isfinite(x) and x > 0 for x in positive)
+        or not all(math.isfinite(x) and x >= 0 for x in
+                   (c.fee_per_unit_side, c.slippage))
+        or not 1 <= c.levels <= 100
+        or not 1 <= c.max_positions <= 2*c.levels):
+        raise ValueError("invalid config")
+    pending, positions, baskets = [], [], []
+    active = False
+    start = 0.
+    realized = peak = dd = 0.
+    peak = c.capital
+    prev = None
+    n = skipped = fills = 0
+    max_open = 0
+    min_equity = c.capital
+    stopped = False
+
+    def liquidation(t):
+        return sum((side*((t.bid-c.slippage if side == 1 else
+                          t.ask+c.slippage)-entry)
+                    - 2*c.fee_per_unit_side)*c.units
+                   for side, entry in positions)
+
+    def mark(pnl):
+        nonlocal peak, dd, min_equity
+        equity = c.capital + realized + pnl
+        peak = max(peak, equity)
+        min_equity = min(min_equity, equity)
+        dd = max(dd, (peak-equity)/peak)
+
+    def close(t, reason):
+        nonlocal realized, active, stopped
+        pnl = liquidation(t)
+        mark(pnl)
+        if positions:
+            realized += pnl
+            baskets.append(dict(start=start, end=t.ts, pnl=pnl,
+                                reason=reason, fills=len(positions)))
+        pending.clear()
+        positions.clear()
+        active = False
+        if c.capital + realized <= 0:
+            stopped = True
+
+    for t in ticks:
+        if (not all(math.isfinite(x) for x in (t.ts,t.bid,t.ask))
+            or not 0 < t.bid <= t.ask
+            or (prev is not None and t.ts < prev.ts)):
+            raise ValueError("invalid or out-of-order tick")
+        if prev is not None and t.ts-prev.ts > c.max_gap:
+            # Unknown fills during missing quotes: reject the dataset.
+            raise ValueError("unresolved quote gap; use verified continuous sessions")
+        prev = t
+        n += 1
+        if stopped:
+            continue
+        if active:
+            # Only already-placed orders can execute. Gap fills use observed
+            # quote, not the more favorable stop level. No liquidity guarantee.
+            for side, level in pending[:]:
+                if (side == 1 and t.ask >= level) or (side == -1 and t.bid <= level):
+                    if len(positions) >= c.max_positions:
+                        break
+                    entry = (max(t.ask,level)+c.slippage if side == 1
+                             else min(t.bid,level)-c.slippage)
+                    positions.append((side,entry))
+                    pending.remove((side,level))
+                    fills += 1
+            if len(positions) >= c.max_positions:
+                pending.clear()
+            max_open = max(max_open,len(positions))
+            pnl = liquidation(t)
+            mark(pnl)
+            if c.capital + realized + pnl <= 0:
+                close(t,"equity_exhausted")
+            elif pnl <= -c.stop:
+                close(t,"stop")
+            elif pnl >= c.take:
+                close(t,"take")
+            elif t.ts-start >= c.max_seconds:
+                close(t,"timeout")
+            continue
+        if (t.ask-t.bid)/c.step > c.max_spread_ratio:
+            skipped += 1
+            continue
+        mid = (t.bid+t.ask)/2
+        pending = [(side,mid+side*c.step*k)
+                   for k in range(1,c.levels+1) for side in (1,-1)]
+        if pending[0][1] <= t.ask or pending[1][1] >= t.bid:
+            pending.clear()
+            skipped += 1
+            continue
+        start = t.ts
+        active = True
+    if n < 2:
+        raise ValueError("at least two ticks required")
+    if active:
+        close(prev,"end_of_sample")
+    return dict(status="RESEARCH_ONLY", config=asdict(c), ticks=n,
+                fills=fills, max_open=max_open, skipped_ticks=skipped,
+                net_pnl=realized, max_drawdown=dd, min_equity=min_equity,
+                baskets=baskets, stopped=stopped)
+
+def load_ticks(path):
+    with open(path,newline="",encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            dt = datetime.fromisoformat(row["timestamp"].replace("Z","+00:00"))
+            if dt.tzinfo is None:
+                raise ValueError("timezone required")
+            yield Tick(dt.timestamp(),float(row["bid"]),float(row["ask"]))
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("quotes",type=Path)
+    p.add_argument("--symbol",required=True)
+    p.add_argument("--source",required=True)
+    p.add_argument("--out",type=Path,required=True)
+    for key in ("step","units","fee_per_unit_side","slippage","take","stop",
+                "max_seconds","max_gap","max_spread_ratio","capital"):
+        p.add_argument("--"+key.replace("_","-"),type=float,required=True)
+    for key in ("levels","max_positions"):
+        p.add_argument("--"+key.replace("_","-"),type=int,required=True)
+    a=p.parse_args()
+    cfg=Config(**{k:getattr(a,k) for k in Config.__dataclass_fields__})
+    result=simulate(load_ticks(a.quotes),cfg)
+    result.update(symbol=a.symbol, source=a.source,
+                  input_sha256=hashlib.file_digest(a.quotes.open("rb"),"sha256").hexdigest())
+    a.out.write_text(json.dumps(result,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+
+if __name__ == "__main__":
+    main()
