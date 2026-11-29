@@ -225,3 +225,23 @@ jobs:
           path: adaptive.json
           retention-days: 14
           if-no-files-found: warn
+
+  training-backfill-smoke:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-training-backfill-smoke'
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire at most five frozen training hours
+        run: python research/kalman_breakout_grid/backfill_runner.py training-backfill --limit 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-backfill-smoke
+          path: training-backfill/
+          retention-days: 14
+          if-no-files-found: error
