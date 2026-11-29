@@ -262,15 +262,15 @@ def summarize_status_shape(status, rows):
         else:
             result.add("STATUS_PROBE_OTHER_SHAPE")
             continue
-        if re.search(r"\\bUIDVALIDITY\\b", raw, re.I):
+        if re.search(r"\bUIDVALIDITY\b", raw, re.I):
             result.add("STATUS_PROBE_UIDVALIDITY_TOKEN")
-        if re.search(r"\\bUIDVALIDITY[ \\t]+[0-9]+\\b", raw, re.I):
+        if re.search(r"\bUIDVALIDITY[ \t]+[0-9]+\b", raw, re.I):
             result.add("STATUS_PROBE_UIDVALIDITY_NUMERIC")
         if "(" in raw and ")" in raw:
             result.add("STATUS_PROBE_PARENTHESES")
-        if re.fullmatch(r".+?\\s+\\([^()]*\\)\\s*", raw):
+        if re.fullmatch(r".+?\s+\([^()]*\)\s*", raw):
             result.add("STATUS_PROBE_LIST_SHAPE")
-        if re.search(r"\\[UIDVALIDITY\\b", raw, re.I):
+        if re.search(r"\[UIDVALIDITY\b", raw, re.I):
             result.add("STATUS_PROBE_BRACKETED_CODE")
     if not any(row is not None and row != b"" and row != "" for row in rows):
         result.add("STATUS_PROBE_EMPTY")
