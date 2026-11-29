@@ -125,10 +125,14 @@ jobs:
           path: archived-quotes
       - name: Replay common FX hours without provider requests
         run: python research/kalman_breakout_grid/replay_archives.py archived-quotes fx-replay.json
+      - name: Replay matched gold and FX hours
+        run: python research/kalman_breakout_grid/replay_archives.py archived-quotes three-asset-replay.json --include-gold
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: exploratory-fx-replay
-          path: fx-replay.json
+          path: |
+            fx-replay.json
+            three-asset-replay.json
           if-no-files-found: warn
           retention-days: 14
