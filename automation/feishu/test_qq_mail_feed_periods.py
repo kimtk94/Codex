@@ -108,5 +108,22 @@ class FeedPeriodTests(unittest.TestCase):
             feed.report_post_readback([row, row], NOW, 30, 0)
 
 
+    def test_date_review_reason_counts_are_exhaustive_and_aggregate(self):
+        rows = [record("empty", ""), record("invalid", "not-a-date"),
+                record("naive", "2026-11-01T12:00:00"),
+                record("future", "2026-12-01T12:00:00+09:00"),
+                record("valid", "2026-11-04T09:00:00+09:00"),
+                record(SMOKE_KEY, "")]
+        reasons = feed.date_review_counts(rows, NOW, 30)
+        self.assertEqual(reasons, {"EMPTY": 1, "INVALID": 1, "NAIVE": 1, "FUTURE": 1})
+        _, lanes = feed.compute_updates(rows, NOW, 30)
+        self.assertEqual(sum(reasons.values()), lanes["DATE_REVIEW"])
+
+    def test_date_review_future_tolerance_unchanged(self):
+        at = (NOW + dt.timedelta(days=1)).isoformat()
+        rows = [record("boundary", at)]
+        self.assertEqual(sum(feed.date_review_counts(rows, NOW, 30).values()), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
