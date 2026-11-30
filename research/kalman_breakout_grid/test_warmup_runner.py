@@ -43,8 +43,26 @@ class WarmupRunnerTests(unittest.TestCase):
             first=run(root/"train",root/"warm",downloader=bad)
             self.assertEqual((first["attempts"],first["acquired"],first["held"]),(1,0,1))
             second=run(root/"train",root/"warm",downloader=dense)
-            self.assertEqual((second["attempts"],second["acquired"],second["held"]),(1,1,1))
+            self.assertEqual((second["attempts"],second["acquired"],second["held"]),(0,0,1))
+            self.assertEqual(second["blocked_target_blocks"],1)
             self.assertEqual(second["readiness"]["READY_UNCERTIFIED"],0)
+
+    def test_blocked_target_does_not_consume_remaining_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",2,downloader=dense)
+            def bad(row,path):
+                raise OSError("provider failure")
+            first=run(root/"train",root/"warm",downloader=bad)
+            self.assertEqual(first["held"],1)
+            calls=[]
+            def good(row,path):
+                calls.append((row["symbol"],row["hour_utc"]))
+                dense(row,path)
+            second=run(root/"train",root/"warm",downloader=good)
+            self.assertEqual(second["blocked_target_blocks"],1)
+            self.assertEqual(calls,[("EURUSD","2024-01-09T23"),("EURUSD","2024-01-10T00")])
+            self.assertEqual(second["readiness"]["READY_UNCERTIFIED"],1)
 
     def test_sparse_not_published(self):
         with tempfile.TemporaryDirectory() as d:
