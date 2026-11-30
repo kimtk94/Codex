@@ -4,6 +4,8 @@ on:
     paths:
       - 'research/kalman_daily20/issuer_archive_fallback.py'
       - 'research/kalman_daily20/test_issuer_archive_fallback.py'
+      - 'research/kalman_daily20/issuer_archive_shadow.py'
+      - 'research/kalman_daily20/test_issuer_archive_shadow.py'
       - '.github/workflows/kalman-issuer-archive-proof.yml'
 permissions:
   contents: read
@@ -44,9 +46,15 @@ jobs:
         run: python -m unittest discover -s research/kalman_daily20 -p test_issuer_archive_fallback.py -v
       - name: Reverify historical bytes and preserve current failure
         run: python research/kalman_daily20/issuer_archive_fallback.py old.zip failed.zip > archive-proof.json
+      - name: Shadow admission and settlement lineage tests
+        run: python -m unittest discover -s research/kalman_daily20 -p test_issuer_archive_shadow.py -v
+      - name: Verify shadow admission without rewriting original seals
+        run: python research/kalman_daily20/issuer_archive_shadow.py old.zip failed.zip > archive-shadow.json
       - uses: actions/upload-artifact@v4
         with:
           name: daily20-issuer-archive-proof
-          path: archive-proof.json
+          path: |
+            archive-proof.json
+            archive-shadow.json
           retention-days: 14
           if-no-files-found: error
