@@ -269,21 +269,48 @@ def publish_progress(session, read, ingest, uid_rows, body_rows, status_rows,
     return row
 
 
+def readback_columns(request, max_row):
+    """Fetch aligned UID/body/status columns in one idempotent Sheets GET."""
+    spans = [f"A1:A{max_row}", f"J1:J{max_row}", f"V1:V{max_row}"]
+    query = urllib.parse.urlencode([("ranges", "'" + RAW + "'!" + span)
+                                    for span in spans])
+    result = request("https://sheets.googleapis.com/v4/spreadsheets/" +
+                     SFDC + "/values:batchGet?" + query)
+    ranges = result.get("valueRanges") if isinstance(result, dict) else None
+    if not isinstance(ranges, list) or len(ranges) != 3:
+        raise RuntimeError('WEB_BODY_READBACK_BATCH_SHAPE')
+    columns = []
+    for span, item, header in zip(spans, ranges,
+                                  ("Mail UID", "Body Text", "Classification")):
+        if not isinstance(item, dict) or item.get("range") not in (
+                RAW + "!" + span, "'" + RAW + "'!" + span):
+            raise RuntimeError('WEB_BODY_READBACK_BATCH_RANGE')
+        rows = item.get("values")
+        if (not isinstance(rows, list) or not rows or len(rows) > max_row
+                or any(not isinstance(row, list) or len(row) > 1 for row in rows)
+                or rows[0] != [header]):
+            raise RuntimeError('WEB_BODY_READBACK_BATCH_SHAPE')
+        columns.append(rows)
+    return tuple(columns)
+
+
 def sync(mark=lambda phase: None):
     mark('AUTHORIZE')
     session=src.authorize()
-    def read(book,span):
+    def request(endpoint):
         # AuthorizedSession and Sheets may sporadically time out after a
         # successful append. Retry *reads only*; all writes remain idempotent.
         for attempt in range(3):
             try:
-                return src.api(session,'GET',url(book,span)).get('values',[])
+                return src.api(session,'GET',endpoint)
             except Exception as exc:
                 transient=('Timeout' in type(exc).__name__
                            or type(exc).__name__ in ('ConnectionError',))
                 if not transient or attempt==2:
                     raise
                 time.sleep(1.5*(2**attempt))
+    def read(book,span):
+        return request(url(book,span)).get('values',[])
     mark('QUEUE_READ')
     queue=read(SFDC,"'Unanswered Emails'!A1:V1300")
     if not queue or value(queue[0],8)!='Thread UID':
@@ -427,9 +454,7 @@ def sync(mark=lambda phase: None):
     mismatches=[]
     mark('READBACK')
     for retry in range(3):
-        after_uid=read(SFDC,"'CSS Mail Inbox Raw'!A1:A"+str(max_row))
-        after_body=read(SFDC,"'CSS Mail Inbox Raw'!J1:J"+str(max_row))
-        after_status=read(SFDC,"'CSS Mail Inbox Raw'!V1:V"+str(max_row))
+        after_uid,after_body,after_status=readback_columns(request,max_row)
         verified={value(r,0).lower():i for i,r in enumerate(after_uid)
                   if i>0 and value(r,0)}
         mismatches=[]
@@ -496,6 +521,7 @@ FAILURE_CODES = {
     'QQ_IMAP_UIDVALIDITY_CHANGED', 'WEB_MAIL_CACHE_CHANGED_SCHEMA',
     'WEB_MAIL_CACHE_CAPACITY_EXCEEDED', 'WEB_BODY_POSTWRITE_CONTENT_MISMATCH',
     'WEB_BODY_ZERO_SUCCESS_WITH_FETCH_ERRORS',
+    'WEB_BODY_READBACK_BATCH_SHAPE', 'WEB_BODY_READBACK_BATCH_RANGE',
 }
 
 
