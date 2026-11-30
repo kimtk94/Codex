@@ -662,12 +662,21 @@ PREFLIGHT_DIAGNOSTICS = (
 )
 
 
-def attachment_metadata_state(status, rows, uid, names, expected, parser):
-    """Reuse already fetched metadata. No section, size or filename leaves this function."""
-    matching = {name for name in names if parsed_matches(parser(name), expected)}
-    if len(matching) != 1:
+def attachment_metadata_state(status, rows, uid, expected, parser):
+    """Bind exact persisted Extract filename to strict UID-bound MIME parameters.
+
+    The legacy scanner emits substring/concatenated filename candidates.
+    Their cardinality is not MIME part cardinality. Never choose one by
+    order, shorten a stored filename, or promote a parsed substring.
+    """
+    filename = expected.get("attachment_filename")
+    if (not isinstance(filename, str) or not filename
+        or len(filename) > 512 or not filename.isascii()
+        or filename != filename.strip()
+        or not filename.lower().endswith(".pdf")
+        or not parsed_matches(parser(filename), expected)):
         return "PREFLIGHT_FILENAME_UNVERIFIED"
-    state, _, _ = select_attachment_preflight(status, rows, uid, next(iter(matching)))
+    state, _, _ = select_attachment_preflight(status, rows, uid, filename)
     return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
 
 
@@ -800,7 +809,7 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                 # an attachment FETCH. Never authorize a date or a write.
                 totals["blank_month_metadata_preflight_attempted"] += 1
                 state = attachment_metadata_state(
-                    status, payload, uid, old_names + joined_names, e, parser)
+                    status, payload, uid, e, parser)
                 totals["blank_month_metadata_" + state.lower()] += 1
                 q = target["qq"]
                 if norm(q.get("imap_uid")) != norm(e.get("imap_uid")):
