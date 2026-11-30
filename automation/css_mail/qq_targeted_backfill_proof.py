@@ -473,6 +473,8 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_
     if not 1 <= len(rows) <= 33:
         return "ROW_COUNT", None
     if len(rows) == 1 and isinstance(rows[0], bytes):
+        if folded_expected is not None:
+            return "LITERAL_CONTROL", None  # no authenticated folded literal to bind
         return ("OK", rows[0]) if len(rows[0]) <= 65536 else ("SINGLE_FRAME_SIZE", None)
     if not isinstance(rows[-1], bytes):
         return "TERMINATOR_TYPE", None
