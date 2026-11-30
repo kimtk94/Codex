@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bounded metadata-only proof for Backfill-only gaps. No approvals or writes."""
 import imaplib
+import datetime as dt
 import json
 import os
 import re
@@ -89,6 +90,21 @@ def run_proof(targets,epoch,imap_factory=imaplib.IMAP4_SSL):
     if sum(counts.values())!=len(targets):raise ValueError("GAP_PROOF_INCOMPLETE")
     return counts
 
+def diagnostic_freshness(audits,now=None):
+    """A stale inventory permits read-only diagnosis, never replay approval."""
+    try:
+        return verify_backfill_freshness(audits,now=now)
+    except ValueError as exc:
+        if str(exc)!="BACKFILL_AUDIT_STALE":
+            raise
+        candidates=[r for r in audits if str(r.get("year",""))=="2026"]
+        latest=max(candidates,key=lambda r:str(r.get("last_run_utc") or ""))
+        stamp=dt.datetime.fromisoformat(str(latest["last_run_utc"]).replace("Z","+00:00"))
+        current=now if now is not None else dt.datetime.now(dt.timezone.utc)
+        return {"status":"STALE_INVENTORY_DIAGNOSTIC_ONLY",
+                "last_scan_utc":stamp.isoformat(),
+                "age_hours":round((current-stamp).total_seconds()/3600,2)}
+
 def main():
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
@@ -111,12 +127,13 @@ def main():
     audits=[dict(zip(before[6][0],row)) for row in before[6][1:]]
     cursor=[r for r in cursors if str(r.get("year"))=="2026" and r.get("folder")=="INBOX"]
     if len(cursor)!=1:raise ValueError("GAP_PROOF_CURSOR_SCOPE")
-    verify_backfill_freshness(audits)
+    freshness=diagnostic_freshness(audits)
     counts=run_proof(targets,str(cursor[0].get("uidvalidity","")))
     after=sources()
     if before!=after:raise ValueError("GAP_PROOF_SOURCE_DRIFT")
     print("QQ_GAP_ORIGINAL_METADATA "+json.dumps({
-        "status":"HOLD" if targets else "NO_BACKFILL_ONLY_TARGETS",
+        "status":"STALE_INVENTORY_HOLD" if freshness["status"]!="SOURCE_FRESH" else ("HOLD" if targets else "NO_BACKFILL_ONLY_TARGETS"),
+        "inventory_freshness":freshness,
         "target_count":len(targets),"classification":dict(counts),
         "historical_epoch_proved":0,"official_issue_date_proved":0,
         "approved_replays":0,"business_writes":0,"cursor_writes":0},sort_keys=True),flush=True)
@@ -125,5 +142,14 @@ if __name__=="__main__":
     try:main()
     except Exception as exc:
         # Never print raw mailbox responses or invoice identifiers.
-        print("QQ_GAP_ORIGINAL_METADATA_BLOCK "+type(exc).__name__,flush=True)
+        allowed={"GAP_PROOF_AMOUNT_CONFLICT","GAP_PROOF_TARGET_LIMIT",
+                 "GAP_PROOF_CURSOR_SCOPE","GAP_PROOF_EPOCH_INVALID",
+                 "GAP_PROOF_EPOCH_MISMATCH","GAP_PROOF_FINAL_EPOCH_MISMATCH",
+                 "GAP_PROOF_INCOMPLETE","GAP_PROOF_SOURCE_DRIFT",
+                 "GAP_AUDIT_SCHEMA","GAP_AUDIT_DUPLICATE_ID","GAP_AUDIT_INVALID_KRW_FORMAT",
+                 "BACKFILL_AUDIT_SCHEMA_MISSING","BACKFILL_AUDIT_YEAR_MISSING",
+                 "BACKFILL_AUDIT_NOT_COMPLETE","BACKFILL_AUDIT_TIMESTAMP_INVALID",
+                 "BACKFILL_AUDIT_CLOCK_SKEW","IMAP_EPOCH_UNAVAILABLE"}
+        reason=str(exc) if isinstance(exc,ValueError) and str(exc) in allowed else type(exc).__name__
+        print("QQ_GAP_ORIGINAL_METADATA_BLOCK "+reason,flush=True)
         raise SystemExit(2)

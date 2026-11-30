@@ -15,3 +15,13 @@ class OriginalGapTests(unittest.TestCase):
         self.assertIsNotNone(bound_header("OK",rows,"41037"))
         self.assertIsNone(bound_header("OK",rows,"41038"))
         self.assertIsNone(bound_header("OK",[(frame,literal+b"x"),b")"],"41037"))
+
+    def test_stale_inventory_diagnostic_but_invalid_scan_blocks(self):
+        import datetime as dt
+        from qq_gap_original_metadata_audit import diagnostic_freshness
+        now=dt.datetime(2026,11,30,tzinfo=dt.timezone.utc)
+        row={"year":"2026","last_run_utc":"2026-11-22T08:35:12+00:00","status":"SCAN_COMPLETE"}
+        self.assertEqual(diagnostic_freshness([row],now)["status"],"STALE_INVENTORY_DIAGNOSTIC_ONLY")
+        self.assertEqual(diagnostic_freshness([{**row,"last_run_utc":"2026-11-29T12:00:00+00:00"}],now)["status"],"SOURCE_FRESH")
+        for change in ({"status":"FAILED"},{"last_run_utc":"2026-12-01T00:00:00+00:00"},{"last_run_utc":"bad"}):
+            with self.assertRaises(ValueError):diagnostic_freshness([{**row,**change}],now)
