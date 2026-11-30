@@ -346,7 +346,30 @@ def fetch_receipt_delta_mirror(client,initial_manifest):
  raise RuntimeError("RECEIPT_DELTA_READ_EXHAUSTED")
 
 
-def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None,identity_reader=None,archive_writer=None,recovery_writer=None):
+def receipt_current_readback(headers,rows,mirror,report,stability):
+ """Same source identity alone is insufficient: certify exact ordered content."""
+ from receipt_recovery_writer import exact_grid
+ result={"status":"HOLD","mirror_writes":0,"readback_verified":False,"payment_certified":False}
+ if (report.get("status")!="MIRROR_MATCH_RAW_UNVERIFIED" or report.get("checks") or
+     type(report.get("row_count")) is not int or report["row_count"]!=len(rows)):
+  result["reason"]="CURRENT_MANIFEST_UNVERIFIED"
+  return result
+ if (stability.get("status")!="REPEATED_OBSERVATIONS_EQUAL" or
+     not all(stability.get(k) is True for k in ("identity_equal","source_equal","mirror_equal"))):
+  result["reason"]="CURRENT_SNAPSHOT_UNSTABLE"
+  return result
+ if (not isinstance(mirror,list) or len(mirror)!=len(rows)+1 or
+     any(not isinstance(r,list) or len(r)>52 for r in mirror) or
+     any(not isinstance(v,str) or v.startswith("=") for r in mirror for v in r) or
+     not exact_grid([headers]+rows,mirror)):
+  result["reason"]="CURRENT_CONTENT_MISMATCH"
+  return result
+ result.update(status="RECOVERY_ALREADY_CURRENT_VERIFIED",readback_verified=True,
+               verified_rows=len(rows),verified_columns=len(headers))
+ return result
+
+
+def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None,identity_reader=None,archive_writer=None,recovery_writer=None,verify_current=False):
  """Isolated, bounded read-only projection rehearsal, never an acceptance gate.
 
  Use the exact latest raw Receipt worksheet and row 2. Only aggregate shape
@@ -390,6 +413,12 @@ def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None
   if mirror_reader is not None:
    try:
     first_mirror=mirror_reader()
+    if verify_current:
+     stable=receipt_snapshot_stability(grid,first_mirror,reader,mirror_reader,
+         identity_reader,(item["sheet_id"],item["date"],height,width)) if identity_reader is not None else {}
+     result["stability"]=stable
+     result["recovery"]=receipt_current_readback(headers,rows,first_mirror,report,stable)
+     return result
     result["delta"]=receipt_recovery_delta(headers,rows,first_mirror,report.get("row_count"))
     if identity_reader is not None:
      result["stability"]=receipt_snapshot_stability(grid,first_mirror,reader,mirror_reader,
@@ -440,8 +469,10 @@ def main(archive_only=False,recovery_mode=None):
  reports,blocked=evaluate(selected,manifest,headers)
  for item in reports:print("FEISHU_MIRROR_PARITY "+json.dumps(item,sort_keys=True))
  receipt=next(item for item in reports if item["format"]=="Payment Receipt")
- if any(code in receipt["checks"] for code in (
-     "MIRROR_SOURCE_DATE_NOT_LATEST","MIRROR_SOURCE_ID_NOT_LATEST")):
+ stale=any(code in receipt["checks"] for code in (
+     "MIRROR_SOURCE_DATE_NOT_LATEST","MIRROR_SOURCE_ID_NOT_LATEST"))
+ if stale or recovery_mode:
+  verify_current=bool(recovery_mode and not stale)
   def read_receipt(sheet_id,height,width):
    last=chr(64+width) if width<=26 else "A"+chr(64+width-26)
    span=urllib.parse.quote(sheet_id+"!A1:"+last+str(height),safe="!:")
@@ -459,17 +490,17 @@ def main(archive_only=False,recovery_mode=None):
    return (item.get("sheet_id"),item.get("date"),gp.get("row_count"),gp.get("column_count"))
   archive_writer=None
   recovery_writer=None
-  if recovery_mode:
+  if recovery_mode and not verify_current:
    from receipt_recovery_writer import private_recovery_writer
    recovery_writer=private_recovery_writer(manifest,recovery_mode)
   if archive_only:
    from receipt_archive_storage import private_archive_writer
    archive_writer=private_archive_writer(manifest_map(manifest)["Payment Receipt"])
   preview=receipt_recovery_preview(originals,selected,receipt,read_receipt,
-       lambda:fetch_receipt_delta_mirror(session,manifest),receipt_identity,archive_writer,recovery_writer)
+       lambda:fetch_receipt_delta_mirror(session,manifest),receipt_identity,archive_writer,recovery_writer,verify_current)
   print("RECEIPT_RECOVERY_PREVIEW "+json.dumps(preview,sort_keys=True),flush=True)
   if recovery_mode:
-   if preview.get("recovery",{}).get("status") in ("RECOVERY_PREVIEW_READY","RECOVERY_WRITTEN_VERIFIED"):return 0
+   if preview.get("recovery",{}).get("status") in ("RECOVERY_PREVIEW_READY","RECOVERY_WRITTEN_VERIFIED","RECOVERY_ALREADY_CURRENT_VERIFIED"):return 0
    raise RuntimeError("RECEIPT_RECOVERY_HOLD")
   if archive_only:
    storage=preview.get("archive_storage",{})
