@@ -128,7 +128,9 @@ jobs:
                     "extract_unlinked_before_last_scan",
                     "extract_unlinked_after_last_scan",
                     "qq_blank_month_with_extract", "source_event_at",
-                    "collected_at", "backfill_scan_at",
+                    "collected_at", "latest_extract_at", "backfill_scan_at",
+                    "backfill_scan_age_hours", "backfill_scan_sla_hours",
+                    "backfill_scan_freshness", "backfill_scan_evidence",
                     "sink_updated_at", "verified_at", "business_writes")
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
               out.write("### Invoice source-to-sink freshness (read-only)\n")
