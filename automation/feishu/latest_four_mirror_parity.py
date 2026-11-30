@@ -126,7 +126,62 @@ def fetch_mirror_snapshot(client):
    time.sleep(1+attempt*2)
  raise RuntimeError("MIRROR_BATCH_READ_EXHAUSTED")
 
-def receipt_recovery_preview(originals,selected,report,reader):
+def receipt_recovery_delta(headers,rows,mirror,expected_count):
+ """Compare private rows in memory. No row identities, amounts or values leave."""
+ from collections import Counter
+ if (type(expected_count) is not int or not 1<=expected_count<=10000 or
+     not isinstance(mirror,list) or len(mirror)!=expected_count+1 or
+     any(not isinstance(row,list) or len(row)>52 for row in mirror)):
+  raise RuntimeError("RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED")
+ if validate_structure("Payment Receipt",mirror[0])!="MIRROR_STRUCTURAL_MATCH":
+  raise RuntimeError("RECEIPT_MIRROR_HEADER_UNVERIFIED")
+ if any(any(v is not None and str(v)!="" for v in row[len(mirror[0]):]) for row in mirror[1:]):
+  raise RuntimeError("RECEIPT_MIRROR_UNNAMED_DATA")
+ def key(row,width):
+  cells=tuple("" if v is None else str(v) for v in row[:width])
+  return cells+("",)*(width-len(cells))
+ def counts(width):
+  old=Counter(key(row,width) for row in mirror[1:])
+  new=Counter(key(row,width) for row in rows)
+  return {"unchanged":sum((old&new).values()),"old_only":sum((old-new).values()),
+          "latest_only":sum((new-old).values()),
+          "old_duplicate_rows":sum(v-1 for v in old.values()),
+          "latest_duplicate_rows":sum(v-1 for v in new.values())}
+ # Canonical panel headers must be identical before position-based comparison.
+ if key(headers,13)!=key(mirror[0],13):
+  raise RuntimeError("RECEIPT_MIRROR_CORE_HEADER_CHANGED")
+ width=max(len(headers),len(mirror[0]))
+ full_headers_equal=key(headers,width)==key(mirror[0],width)
+ return {"status":"DELTA_ONLY_NOT_WRITE_APPROVAL","core_13":counts(13),
+         "full_headers_equal":full_headers_equal,
+         "full_row":counts(width) if full_headers_equal else None,
+         "old_rows":expected_count,"latest_rows":len(rows),
+         "payment_certified":False,"mirror_writes":0}
+
+
+def fetch_receipt_delta_mirror(client,initial_manifest):
+ ranges=["'Feishu Source Manifest'!A1:G10","'Feishu Latest Receipts'!A1:AZ10002"]
+ url="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values:batchGet"
+ for attempt in range(3):
+  try:
+   resp=client.get(url,params=[("ranges",r) for r in ranges],timeout=45)
+   if resp.status_code in (429,500,502,503,504) and attempt<2:
+    time.sleep(1+attempt*2)
+    continue
+   resp.raise_for_status()
+   group=resp.json().get("valueRanges",[])
+   if len(group)!=2:raise RuntimeError("RECEIPT_DELTA_BATCH_INCOMPLETE")
+   if manifest_map(group[0].get("values",[]))!=manifest_map(initial_manifest):
+    raise RuntimeError("RECEIPT_DELTA_MANIFEST_CHANGED")
+   return group[1].get("values",[])
+  except Exception as exc:
+   transient=type(exc).__name__ in ("ReadTimeout","ConnectTimeout","ConnectionError","TimeoutError")
+   if not transient or attempt==2:raise
+   time.sleep(1+attempt*2)
+ raise RuntimeError("RECEIPT_DELTA_READ_EXHAUSTED")
+
+
+def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None):
  """Isolated, bounded read-only projection rehearsal, never an acceptance gate.
 
  Use the exact latest raw Receipt worksheet and row 2. Only aggregate shape
@@ -167,6 +222,15 @@ def receipt_recovery_preview(originals,selected,report,reader):
    raise RuntimeError("RECEIPT_PROJECTION_BLOCKED")
   result.update(status="PREVIEW_READY_NOT_COMMITTED",source_date=item["date"],
                 projected_rows=len(rows),projected_columns=len(headers))
+  if mirror_reader is not None:
+   try:
+    result["delta"]=receipt_recovery_delta(headers,rows,mirror_reader(),report.get("row_count"))
+   except Exception as exc:
+    code=str(exc) if isinstance(exc,RuntimeError) else ""
+    allowed={"RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED","RECEIPT_MIRROR_HEADER_UNVERIFIED",
+             "RECEIPT_MIRROR_CORE_HEADER_CHANGED","RECEIPT_MIRROR_UNNAMED_DATA","RECEIPT_DELTA_BATCH_INCOMPLETE",
+             "RECEIPT_DELTA_MANIFEST_CHANGED"}
+    result["delta"]={"status":"HOLD","reason":code if code in allowed else "RECEIPT_DELTA_READ_UNVERIFIED"}
  except Exception as exc:
   known={"RECEIPT_SOURCE_ID_UNVERIFIED","RECEIPT_SOURCE_BOUNDS_UNVERIFIED",
          "RECEIPT_GRID_INVALID","RECEIPT_RAW_HEADER_BLOCKED","RECEIPT_PROJECTION_BLOCKED"}
@@ -205,7 +269,8 @@ def main():
    root="/open-apis/sheets/v2/spreadsheets/"+urllib.parse.quote(TOKEN,safe="")
    response=api(root+"/values/"+span,feishu_auth["tenant_access_token"])
    return (response.get("valueRange") or {}).get("values")
-  preview=receipt_recovery_preview(originals,selected,receipt,read_receipt)
+  preview=receipt_recovery_preview(originals,selected,receipt,read_receipt,
+       lambda:fetch_receipt_delta_mirror(session,manifest))
   print("RECEIPT_RECOVERY_PREVIEW "+json.dumps(preview,sort_keys=True),flush=True)
  print("MIRROR_ROLE: STRUCTURAL_CROSS_CHECK; RAW_HEADER_GATE_NOT_OVERRIDDEN")
  print("SETTLEMENT_CERTIFIED: NO; ISSUANCE_CERTIFIED: NO; SOURCE_WRITES: 0")
