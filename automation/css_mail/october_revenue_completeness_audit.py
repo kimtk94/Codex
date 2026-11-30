@@ -207,24 +207,26 @@ def main():
     etax=get(session,DST,"Feishu Latest eTax","A:AZ")
     gaps=get(session,DST,"CSS Invoice Gap Review","A:L")
     a=audit(qq,etax,gaps)
+    print_summary(a)
+
+
+def print_summary(a):
+    """Emit aggregate-only operational evidence; keep identifiers in memory."""
     print("OCT_REVENUE_AUDIT_STATUS="+a["status"]+
           " basis=QQ_RECEIVED_MONTH_NOT_ERP_GL_OR_ACCOUNTING_RECOGNITION",flush=True)
     print("OCT_REVENUE_QQ_VALIDATED invoices="+str(a["qq_count"])+
           " gross_krw="+str(a["qq_gross"])+" net_krw="+str(a["qq_net"]),flush=True)
     print("OCT_REVENUE_ETAX_CMS_CROSSMATCH exact="+str(a["etax_qq_exact_match"])+
-          " unmatched="+",".join(a["etax_qq_unmatched"])+
+          " unmatched_count="+str(len(a["etax_qq_unmatched"]))+
           " gl_period_mismatch_count="+str(len(a["etax_gl_period_mismatch"])),flush=True)
     print("OCT_REVENUE_MANUAL_REVIEW candidates="+str(a["manual_candidate_count"])+
           " gross_krw="+str(a["manual_candidate_gross"])+
           " net_krw="+str(a["manual_candidate_net"])+
-          " erp_ids="+",".join(a["manual_erp_ids"])+
           " issuance=NOT_INDEPENDENTLY_VERIFIED",flush=True)
-    print("OCT_REVENUE_POSSIBLE_DOUBLE_COUNT review="+str(len(a["possible_double"]))+
-          " entries="+str(a["possible_double"]),flush=True)
+    print("OCT_REVENUE_POSSIBLE_DOUBLE_COUNT review="+str(len(a["possible_double"])),flush=True)
     print("OCT_REVENUE_QQ_GAP_NOT_ADDED count="+str(a["gap_candidate_count"])+
           " gross_krw="+str(a["gap_candidate_gross"])+
           " net_krw="+str(a["gap_candidate_net"])+
-          " ids="+",".join(a["gap_invoice_ids"])+
           " owner=UNVERIFIED",flush=True)
     print("OCT_REVENUE_CONDITIONAL_NET_NOT_ACTUAL="+
           str(a["hypothetical_if_manual_verified_net"])+
@@ -233,9 +235,32 @@ def main():
           flush=True)
 
 
+def safe_error_code(exc):
+    # Never emit exception text from external services or source records.
+    if not isinstance(exc, ValueError):
+        return "UNCLASSIFIED"
+    message=str(exc)
+    exact={
+        "INVALID_GROSS_KRW", "UNZONED_QQ_MAIL_RECEIVED_DATE", "INVALID_GL_DATE",
+        "QQ_INVOICE_SOURCE_SCHEMA_MISMATCH", "QQ_OCT_ISSUED_EMPTY",
+        "ETAX_SOURCE_SCHEMA_MISMATCH", "ETAX_CURRENCY_NOT_KRW",
+        "ETAX_ERP_ID_MISSING", "ETAX_DUPLICATE_CMS_KEY",
+        "GAP_SOURCE_SCHEMA_MISMATCH", "GAP_INVOICE_KEY_INVALID",
+        "GAP_DUPLICATE_INVOICE_GROSS_CONFLICT", "QQ_NET_GREATER_THAN_GROSS",
+    }
+    if message in exact:
+        return message
+    for code in ("QQ_FILENAME_INVALID", "QQ_GROSS_OR_UID_CONFLICT",
+                 "QQ_MISSING_PROJECT_STATEMENT", "QQ_DUPLICATE_INVOICE_CONFLICT",
+                 "ETAX_QQ_ID_GROSS_PROJECT_CONFLICT"):
+        if message.startswith(code+"_"):
+            return code
+    return "UNCLASSIFIED"
+
+
 if __name__=="__main__":
     try:
         main()
     except Exception as exc:
-        print("OCT_REVENUE_AUDIT_FAILED="+type(exc).__name__+":"+str(exc),file=sys.stderr)
+        print("OCT_REVENUE_AUDIT_FAILED="+safe_error_code(exc),file=sys.stderr)
         sys.exit(1)
