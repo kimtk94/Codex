@@ -31,7 +31,7 @@ def reconcile(r, trace, control):
                 cost_overrun=sum(b["attribution"]=="COST_OVERRUN" for b in filled),
                 negative_mid_move=sum(b["attribution"]=="NEGATIVE_MID_MOVE" for b in filled))
 
-def report(root,control):
+def report(root,control,diagnostic=None):
     expected=dict(reusable_uncertified=93,prior_hold=10,pending=257)
     if validate_restore(root)!=expected or control["source_artifact_id"]!=15349054378 or control["result"]["source_coverage"]!=expected:
         raise ValueError("source identity HOLD")
@@ -64,8 +64,11 @@ def report(root,control):
                     return max(.25,a,4*spread,8*(DESIGN_FEE+DESIGN_SLIP))
                 trace=[]
                 r=simulate(norm,cfg,step_at=step_at,trace=trace.append)
-                results.append(dict(symbol=s,hour_utc=h,fee_profile=fee,slip_profile=slip,threshold=threshold,
-                    **reconcile(r,trace,refs[(s,h,fee,slip,threshold)])))
+                result=dict(symbol=s,hour_utc=h,fee_profile=fee,slip_profile=slip,threshold=threshold,
+                    **reconcile(r,trace,refs[(s,h,fee,slip,threshold)]))
+                if diagnostic is not None:
+                    result["diagnostic"]=diagnostic(trace,cfg)
+                results.append(result)
     if len(results)!=744:
         raise ValueError("result count HOLD")
     groups=defaultdict(list)
