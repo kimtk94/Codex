@@ -114,6 +114,31 @@ class BodystructurePreflightTests(unittest.TestCase):
                                  (state, None, None))
 
 
+    def test_fragmented_literal_filename_preserves_section_and_uid(self):
+        name = b"synthetic.pdf"
+        rows = [(b'1 (UID 410 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" {13}', name),
+                (b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" {13}', name),
+                b"))))"]
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "410", "synthetic.pdf"),
+                         ("PREFLIGHT_PART_CANDIDATE_ONLY", "1", 1024))
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "411", "synthetic.pdf"),
+                         ("PREFLIGHT_UID_MISMATCH", None, None))
+
+    def test_literal_length_boundary_and_grammar_injection(self):
+        self.assertEqual(proof.reconstruct_bodystructure_rows([(b'X {3}', b'a"b'), b')']),
+                         b'X "a\\"b")')
+        for rows in (
+            [(b'X {4}', b'abc'), b')'],
+            [(b'X {3}', b'a\nb'), b')'],
+            [(b'X {4097}', b'a'*4097), b')'],
+            [(b'X {3}', b'abc'), b'OTHER'],
+            [(b'X {3}', b'abc'), (b'OTHER {3}', b'abc'), b')'],
+            [(b'X {3}', b'abc')] * 33 + [b')'],
+        ):
+            with self.subTest(shape=len(rows)):
+                self.assertIsNone(proof.reconstruct_bodystructure_rows(rows))
+
+
 class AttachmentFrameContractTests(unittest.TestCase):
     def replies(self, uid="410", section="2", filename="synthetic.pdf", content=b"%PDF-1.7\nsynthetic"):
         import base64
