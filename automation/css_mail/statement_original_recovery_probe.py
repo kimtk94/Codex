@@ -105,9 +105,22 @@ def full_body(im, uid, size, counts):
         uids = re.findall(rb"\bUID\s+([0-9]+)\b", meta, re.I)
         offsets = re.findall(rb"BODY\[\]<(\d+)>", meta, re.I)
         literal = re.search(rb"\{(\d+)\}\s*$", meta)
-        if (uids != [uid.encode("ascii")] or offsets != [str(offset).encode("ascii")]
-                or not literal or int(literal.group(1)) != length or len(data)!=length):
+        # Fixed structural labels only: never expose UID, metadata, or body.
+        reasons = []
+        if uids != [uid.encode("ascii")]:
+            reasons.append("UID")
+        if offsets != [str(offset).encode("ascii")]:
+            reasons.append("OFFSET")
+        if not literal:
+            reasons.append("LITERAL_MARKER")
+        elif int(literal.group(1)) != length:
+            reasons.append("LITERAL_LENGTH")
+        if len(data) != length:
+            reasons.append("DATA_LENGTH")
+        if reasons:
             counts["STATEMENT_PARTIAL_BINDING_REVIEW"] += 1
+            for reason in reasons:
+                counts["STATEMENT_PARTIAL_" + reason + "_REVIEW"] += 1
             return None
         chunks.append(data)
     assembled = b"".join(chunks)
