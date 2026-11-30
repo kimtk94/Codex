@@ -3,7 +3,7 @@ import pathlib
 import sys
 import unittest
 sys.path.insert(0,str(pathlib.Path(__file__).parent))
-from latest_four_schema_audit import header_fingerprint, nontext_header_positions
+from latest_four_schema_audit import header_fingerprint, nontext_header_positions, array_header_evidence, previous_etax_sheet
 
 class HeaderDiagnosticTests(unittest.TestCase):
     def test_duplicates_report_positions_without_values(self):
@@ -144,6 +144,30 @@ class HeaderDiagnosticTests(unittest.TestCase):
         self.assertNotIn("987654",json.dumps(result))
         with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):
             header_fingerprint(row)
+
+    def test_array_shape_comparison_redacted_and_not_certified(self):
+        import json
+        for value in (["private", " label"], [{"type":"text","text":"private label"}]):
+            report=array_header_evidence(value,"private label")
+            self.assertTrue(report["previous_label_match"])
+            self.assertEqual(report["status"],"DIAGNOSTIC_ONLY")
+            self.assertNotIn("private",json.dumps(report))
+            with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):
+                header_fingerprint([value])
+        for value in ([{"type":"link","text":"private label"}],
+                      [{"type":"text","text":"private label","url":"private"}],
+                      [["private label"]],[],["different"]):
+            self.assertFalse(array_header_evidence(value,"private label")["previous_label_match"])
+
+    def test_previous_etax_unique_selection_excludes_current(self):
+        import datetime as dt
+        sheets=[{"title":"eTax - Korea Invoice 11.30","sheet_id":"current"},
+                {"title":"eTax - Korea Invoice 11.23","sheet_id":"prior"},
+                {"title":"eTax - Korea Invoice 11.16","sheet_id":"old"}]
+        today=dt.date(2026,11,30)
+        self.assertEqual(previous_etax_sheet(sheets,today,"2026-11-30"),"prior")
+        self.assertIsNone(previous_etax_sheet(sheets+[dict(sheets[1],sheet_id="duplicate")],
+                                             today,"2026-11-30"))
 
     def test_object_cell_is_not_converted_to_duplicate_repr(self):
         with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):

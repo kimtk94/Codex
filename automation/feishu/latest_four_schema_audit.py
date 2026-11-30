@@ -8,7 +8,7 @@ import sys
 import urllib.parse
 from zoneinfo import ZoneInfo
 from sheets_tab_discovery import api, TOKEN
-from latest_four_formats import select
+from latest_four_formats import select, classify
 
 def nontext_header_positions(header):
     """Allowlisted type and position only; no values, object keys or repr."""
@@ -22,6 +22,50 @@ def nontext_header_positions(header):
                 "ARRAY" if isinstance(cell, list) else "OTHER")
         result.append({"position": position, "type": kind})
     return result
+
+
+def array_header_evidence(value, previous):
+    """Structure only; no raw value, arbitrary object key or text emitted."""
+    if not isinstance(value, list):
+        return {"status": "NOT_ARRAY"}
+    counts = {}
+    text_segments = []
+    text_only = bool(value)
+    for item in value:
+        kind = ("TEXT" if isinstance(item, str) else
+                "NULL" if item is None else
+                "BOOLEAN" if isinstance(item, bool) else
+                "NUMBER" if isinstance(item, (int, float)) else
+                "OBJECT" if isinstance(item, dict) else
+                "ARRAY" if isinstance(item, list) else "OTHER")
+        counts[kind] = counts.get(kind, 0) + 1
+        if isinstance(item, str):
+            text_segments.append(item)
+        elif (isinstance(item, dict) and set(item).issubset({"type", "text"})
+              and item.get("type") == "text" and isinstance(item.get("text"), str)):
+            text_segments.append(item["text"])
+        else:
+            text_only = False
+    prior_text = isinstance(previous, str) and bool(previous.strip())
+    same = bool(text_only and prior_text and
+                " ".join("".join(text_segments).casefold().split()) ==
+                " ".join(previous.casefold().split()))
+    return {"status":"DIAGNOSTIC_ONLY","element_count":len(value),
+            "element_types":counts,"plain_text_segments_only":text_only,
+            "previous_nonempty_text":prior_text,"previous_label_match":same}
+
+
+def previous_etax_sheet(sheets, today, current_date):
+    candidates = []
+    for sheet in sheets:
+        match = classify(sheet["title"], today)
+        if match and match[0]=="eTax Invoice" and match[1].isoformat()<current_date:
+            candidates.append((match[1],sheet["sheet_id"]))
+    if not candidates:
+        return None
+    newest=max(d for d,_ in candidates)
+    winners=[sid for d,sid in candidates if d==newest]
+    return winners[0] if len(winners)==1 else None
 
 
 def header_fingerprint(header):
@@ -170,6 +214,21 @@ def main():
         if nontext:
             print("HEADER_NON_TEXT_STRUCTURE:",fmt,
                   json.dumps({"row":header_row,"cells":nontext},sort_keys=True),flush=True)
+        if fmt=="eTax Invoice" and len(header)>=28 and isinstance(header[27],list):
+            # Only the affected header cell, from the previous dated raw tab.
+            # Comparison cannot approve the current header or mirror.
+            prior=None
+            prior_sid=previous_etax_sheet(sheets,dt.datetime.now(ZoneInfo("Asia/Seoul")).date(),entry["date"])
+            if prior_sid:
+                try:
+                    prior_span=urllib.parse.quote(prior_sid+"!AB2:AB2",safe="!:")
+                    prior_rows=(api(value_root+"/values/"+prior_span,bearer).get("valueRange") or {}).get("values") or []
+                    if len(prior_rows)==1 and len(prior_rows[0])==1:
+                        prior=prior_rows[0][0]
+                except Exception:
+                    pass
+            print("ETAX_AB2_ARRAY_EVIDENCE:",
+                  json.dumps(array_header_evidence(header[27],prior),sort_keys=True),flush=True)
         try:
             fingerprint,width,duplicates=header_fingerprint(header)
             print("FORMAT:",fmt,"HEADER_COLUMNS:",width,"HEADER_FINGERPRINT:",fingerprint)
