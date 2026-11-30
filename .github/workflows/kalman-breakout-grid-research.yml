@@ -1331,6 +1331,46 @@ jobs:
               subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",
                               os.environ["GITHUB_REPOSITORY"],aid,digest,dest],check=True)
           PY
+      - name: Verify historical 83-hour checkpoint ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15347304336 sha256:486be1a167fcc44e06ea294385163d4e4531f7ae13e69dd43336562245592a56 lineage-historical-training
+      - name: Replay known 83-to-88-hour training recovery against frozen evidence
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from checkpoint_lineage import (quote_inventory, compare_inventory,
+              training_holds, training_recoveries, validate_restore)
+          old=Path("lineage-historical-training")
+          new=Path("lineage-old-training")
+          before,after=validate_restore(old),validate_restore(new)
+          oq,nq=quote_inventory(old),quote_inventory(new)
+          quotes=compare_inventory(oq,nq)
+          holds=training_recoveries(old,training_holds(old),training_holds(new),oq,nq)
+          if before != {"reusable_uncertified":83,"prior_hold":12,"pending":265}:
+              raise ValueError("historical source counts mismatch")
+          if after != {"reusable_uncertified":88,"prior_hold":11,"pending":261}:
+              raise ValueError("historical destination counts mismatch")
+          recovered=holds["recovery_compatible"]
+          if (quotes != {"preserved":166,"added":10}
+              or holds["preserved"]!=11 or holds["added"]!=0
+              or holds["retry_counter_advanced"] or len(recovered)!=1
+              or recovered[0]["key"]!="train/XAUUSD/2024-04-15T01.hold.json"):
+              raise ValueError("historical recovery evidence mismatch")
+          result=dict(status="HISTORICAL_RECOVERY_COMPATIBLE_NOT_CERTIFIED",
+                      old_artifact_id=15347304336,new_artifact_id=15347946611,
+                      before=before,after=after,quotes=quotes,holds=holds)
+          Path("checkpoint-recovery-replay.json").write_text(
+              json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("CHECKPOINT_RECOVERY_REPLAY "+json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-recovery-replay
+          path: checkpoint-recovery-replay.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Audit cumulative quote and HOLD preservation without changing pins
         run: python research/kalman_breakout_grid/checkpoint_lineage.py lineage-old-training lineage-new-training lineage-old-warmup lineage-new-warmup checkpoint-lineage.json
       - uses: actions/upload-artifact@v4
