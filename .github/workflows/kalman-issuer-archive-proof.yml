@@ -1,0 +1,52 @@
+name: Daily20 historical issuer archive proof (Read Only)
+on:
+  pull_request:
+    paths:
+      - 'research/kalman_daily20/issuer_archive_fallback.py'
+      - 'research/kalman_daily20/test_issuer_archive_fallback.py'
+      - '.github/workflows/kalman-issuer-archive-proof.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  historical-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify explicit source run and download original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_daily20")
+          from issuer_archive_fallback import OLD, FAILED
+          repo=os.environ["GITHUB_REPOSITORY"]
+          for label,(rid,aid,sha),expected in (("old",OLD,"success"),("failed",FAILED,"failure")):
+              def api(path):
+                  return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/"+path]))
+              run=api(f"actions/runs/{rid}")
+              art=api(f"actions/artifacts/{aid}")
+              if (run["event"]!="schedule" or run["head_branch"]!="main" or run["run_attempt"]!=1
+                  or run["conclusion"]!=expected or run["path"].split("@")[0]!=".github/workflows/kalman-daily20.yml"
+                  or art["workflow_run"]["id"]!=rid or art["name"]!="kalman-daily20-research"
+                  or art["expired"] or art["digest"]!="sha256:"+sha):
+                  raise SystemExit("source run identity HOLD")
+              with Path(label+".zip").open("wb") as f:
+                  subprocess.run(["gh","api",f"repos/{repo}/actions/artifacts/{aid}/zip"],stdout=f,check=True)
+          PY
+      - name: Fail-closed unit tests
+        run: python -m unittest discover -s research/kalman_daily20 -p test_issuer_archive_fallback.py -v
+      - name: Reverify historical bytes and preserve current failure
+        run: python research/kalman_daily20/issuer_archive_fallback.py old.zip failed.zip > archive-proof.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daily20-issuer-archive-proof
+          path: archive-proof.json
+          retention-days: 14
+          if-no-files-found: error
