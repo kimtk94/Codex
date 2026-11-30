@@ -403,6 +403,57 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   self.assertEqual(calls,["GET","POST","GET"])
   self.assertFalse(result["storage_readback_verified"])
   self.assertNotIn("PRIVATE_",json.dumps(result))
+ def test_recovery_preview_apply_and_other_manifest_rows_preserved(self):
+  from receipt_recovery_writer import recovery
+  from receipt_archive_storage import archive_payload
+  h=headers()["Payment Receipt"]
+  old=[h,["PRIVATE_OLD"]];new=[["PRIVATE_NEW"],["PRIVATE_NEW2"]]
+  manifest_rows=[["Source","Source Date","Synced At KST","Source ID","Rows","Schema","Meaning"],
+    ["Payment Receipt","2026-11-23","2026-11-30T09:00+09:00","old","1","HEADER_MATCHED","proof"],
+    ["Other","2026-11-23","stamp","other","2","HEADER_MATCHED","other meaning"]]
+  from latest_four_mirror_parity import manifest_map
+  latest={"sheet_id":"new","date":"2026-11-30"}
+  bundle={"version":1,"old_mirror":old,"old_only_sheet_rows":[2],"common_width":13}
+  title,archive=archive_payload(bundle,manifest_map(manifest_rows)["Payment Receipt"],latest)
+  state={"target":old,"manifest":manifest_rows,"archive":archive,"posts":0}
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,"source_equal":True,"mirror_equal":True}
+  props=[{"title":"Feishu Latest Receipts","sheetId":1,"gridProperties":{"rowCount":100,"columnCount":52}},
+         {"title":"Feishu Source Manifest","sheetId":2,"gridProperties":{"rowCount":100,"columnCount":7}},
+         {"title":title,"sheetId":3,"gridProperties":{"rowCount":len(archive),"columnCount":1}}]
+  def api(method,suffix,**kw):
+   if suffix.startswith("?"):return {"sheets":[{"properties":p} for p in props]}
+   if method=="POST":
+    state["posts"]+=1
+    a,b=kw["json"]["requests"]
+    self.assertEqual([a["updateCells"]["range"]["sheetId"],b["updateCells"]["range"]["sheetId"]],[1,2])
+    self.assertEqual(b["updateCells"]["range"]["startColumnIndex"],1)
+    def decode(req):return [[v["userEnteredValue"]["stringValue"] for v in r["values"]] for r in req["updateCells"]["rows"]]
+    state["target"]=decode(a)
+    state["manifest"]=[list(r) for r in manifest_rows]
+    state["manifest"][1][1:6]=decode(b)[0]
+    return {}
+   from urllib.parse import unquote
+   addr=unquote(suffix)
+   return {"values":state["target"] if "Feishu Latest Receipts" in addr else state["manifest"] if "Feishu Source Manifest" in addr else state["archive"]}
+  def run(mode,check=lambda:stable):
+   return recovery(api,bundle,latest,h,new,manifest_rows,check,mode)
+  self.assertEqual(run("preview")["status"],"RECOVERY_PREVIEW_READY")
+  self.assertEqual(state["posts"],0)
+  self.assertEqual(run("apply",lambda:{})["reason"],"SOURCE_DRIFT")
+  self.assertEqual(state["posts"],0)
+  state["archive"]=[["corrupt"]]
+  self.assertEqual(run("apply")["reason"],"ARCHIVE_CONTENT")
+  state["archive"]=archive
+  state["target"]=[h,["=1+1"]]
+  self.assertEqual(run("apply")["reason"],"TARGET_FORMULA_OR_TYPE")
+  state["target"]=old
+  result=run("apply")
+  self.assertEqual(result["status"],"RECOVERY_WRITTEN_VERIFIED")
+  self.assertTrue(result["readback_verified"])
+  self.assertEqual(state["posts"],1)
+  self.assertEqual(state["manifest"][2],manifest_rows[2])
+  self.assertFalse(result["payment_certified"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
