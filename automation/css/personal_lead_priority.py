@@ -41,7 +41,7 @@ def personal_lead_rows(records,today):
         ids.add(rid.upper())
         status=clean(r.get("My Mail Status")).upper()
         if status not in VALID|{CONTACTED}:
-            raise ValueError("Unknown personal Lead mail status for "+rid+": "+status)
+            raise ValueError("Unknown personal Lead mail status")
         if status==CONTACTED:
             continue
         if clean(r.get("Lead Status")).upper() in CLOSED or clean(r.get("Opportunity ID")):
