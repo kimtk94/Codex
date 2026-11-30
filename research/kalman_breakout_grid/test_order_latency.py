@@ -29,7 +29,10 @@ class OrderLatencyTests(unittest.TestCase):
 
     def test_cancel_race_and_ack_precedence(self):
         a=ticks((0,100),(1,100),(2,101.1),(2.25,102.1),(2.5,98),(3,98))
-        self.assertEqual(simulate(a,cfg())["fills"],0)
+        trace=[]
+        simulate(a,cfg(),trace=trace.append)
+        self.assertEqual(trace[0]["reason"],"timeout")
+        self.assertEqual(trace[0]["legs"],[])
         r=simulate(a,cfg(),cancel_latency_ms=500)
         self.assertEqual(r["late_fills"],2)
         self.assertEqual(r["fills"],2)

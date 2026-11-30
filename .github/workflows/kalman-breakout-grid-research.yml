@@ -1492,7 +1492,7 @@ jobs:
           if-no-files-found: error
 
   training-order-latency-93h:
-    if: github.event.action == 'labeled' && github.event.label.name == 'grid-order-latency-93h-15349054378'
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-order-latency-93h-15349054378-v2'
     needs: synthetic-tests
     permissions:
       contents: read
