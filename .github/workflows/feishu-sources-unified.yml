@@ -6,6 +6,7 @@ on:
       - 'automation/feishu/latest_source_sync.py'
       - 'automation/feishu/receipt_archive_storage.py'
       - 'automation/feishu/receipt_recovery_writer.py'
+      - 'automation/feishu/flat_source_recovery.py'
       - 'automation/feishu/latest_four_mirror_parity.py'
       - 'automation/feishu/test_latest_four_mirror_parity.py'
       - 'automation/ops/css_feishu_post_sync_verify.py'
@@ -42,6 +43,16 @@ on:
         description: 'Receipt-only recovery: off, preview, or explicit apply'
         type: choice
         options: [off, preview, apply]
+        default: off
+      flat_source:
+        description: 'Independent flat source'
+        type: choice
+        options: [off, prepayment, outstanding]
+        default: off
+      flat_mode:
+        description: 'Independent flat source operation'
+        type: choice
+        options: [off, archive, preview, apply]
         default: off
   schedule:
     - cron: '25 0,3,6,9,12,15,18,21 * * *' # 09:25,12:25,15:25,18:25,21:25,00:25,03:25,06:25 KST
@@ -82,7 +93,7 @@ jobs:
           python3 -m py_compile automation/feishu/sales_metrics_sync.py automation/feishu/online_project_tat_forecast.py automation/feishu/native_payment_dashboard_cli.py
   receipt-archive:
     needs: tests
-    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.receipt_archive_only == true && inputs.apply == false && inputs.receipt_recovery_mode == 'off' }}
+    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.receipt_archive_only == true && inputs.apply == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source == 'off' && inputs.flat_mode == 'off' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 10
@@ -104,7 +115,7 @@ jobs:
         run: python3 automation/feishu/receipt_archive_storage.py
   receipt-recovery:
     needs: tests
-    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.receipt_archive_only == false && inputs.apply == false && (inputs.receipt_recovery_mode == 'preview' || inputs.receipt_recovery_mode == 'apply') }}
+    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.receipt_archive_only == false && inputs.apply == false && (inputs.receipt_recovery_mode == 'preview' || inputs.receipt_recovery_mode == 'apply') && inputs.flat_source == 'off' && inputs.flat_mode == 'off' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 10
@@ -126,11 +137,36 @@ jobs:
         env:
           RECOVERY_MODE: ${{ inputs.receipt_recovery_mode }}
         run: python3 automation/feishu/receipt_recovery_writer.py "$RECOVERY_MODE"
+  flat-recovery:
+    needs: tests
+    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.apply == false && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source != 'off' && inputs.flat_mode != 'off' }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    env:
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      CKD_DRIVE_SA_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      SFDC_UNIFIED_SHEET_ID: 1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Scoped flat source recovery
+        env:
+          FLAT_SOURCE: ${{ inputs.flat_source }}
+          FLAT_MODE: ${{ inputs.flat_mode }}
+        run: python3 automation/feishu/flat_source_recovery.py "$FLAT_SOURCE" "$FLAT_MODE"
   # Stage source files once; Payment and Monthly run as independent jobs
   # after ingest, so a lifecycle HOLD cannot suppress Payment updates.
   ingest:
     needs: tests
-    if: ${{ needs.tests.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply == true && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off')) }}
+    if: ${{ needs.tests.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply == true && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source == 'off' && inputs.flat_mode == 'off')) }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 20
