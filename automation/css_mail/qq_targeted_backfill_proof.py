@@ -466,7 +466,35 @@ def exact_folded_name(literal, expected):
         return False
 
 
-def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_expected=None):
+FOLD_COMPARE_STATES = (
+    "EXACT_PLAIN", "EXACT_ENCODED", "EXACT_MISMATCH_ENCODED",
+    "ENCODED_WORD_OTHER_SHAPE", "FOLD_WHITESPACE_VARIANT",
+    "PLAIN_MISMATCH", "NOT_FOLD_ONLY",
+)
+FOLD_BLOCK_STATES = ("NAME_MISMATCH", "MULTIPLE_CONTROLS", "CONTEXT_UNSUPPORTED")
+
+
+def folded_comparison_state(literal, expected):
+    """Fixed diagnostic only; alternate comparisons do not authorize candidates."""
+    if rejected_control_layout(literal) != "FOLD_ONLY":
+        return "NOT_FOLD_ONLY"
+    unfolded = literal.replace(b"\r\n", b"")
+    if unfolded == expected:
+        return "EXACT_PLAIN"
+    if exact_folded_name(literal, expected):
+        return "EXACT_ENCODED"
+    word = rb"=\?(?:UTF-8|US-ASCII)\?B\?([A-Za-z0-9+/]+={0,2})\?="
+    if re.fullmatch(word + rb"(?:[ \t]+" + word + rb")+", unfolded, re.I):
+        return "EXACT_MISMATCH_ENCODED"
+    if b"=?" in unfolded or b"?=" in unfolded:
+        return "ENCODED_WORD_OTHER_SHAPE"
+    if (re.sub(rb"\r\n[ \t]+", b" ", literal) == expected
+        or re.sub(rb"\r\n[ \t]+", b"", literal) == expected):
+        return "FOLD_WHITESPACE_VARIANT"
+    return "PLAIN_MISMATCH"
+
+
+def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_expected=None, fold_diagnostics=None):
     """Return fixed reason and private bytes; preserve the existing strict limits."""
     if not isinstance(rows, (list, tuple)):
         return "ROW_CONTAINER", None
@@ -508,9 +536,21 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_
             if control_diagnostics is not None:
                 control_diagnostics["layout"] = rejected_control_layout(literal)
                 control_diagnostics["context"] = rejected_control_context(frame)
-            if (folded_expected is None or folded_count
-                or rejected_control_context(frame) != "NAME_HINT"
-                or not exact_folded_name(literal, folded_expected)):
+            if folded_expected is None:
+                return "LITERAL_CONTROL", None
+            if folded_count:
+                if fold_diagnostics is not None:
+                    fold_diagnostics["block"] = "MULTIPLE_CONTROLS"
+                return "LITERAL_CONTROL", None
+            if rejected_control_context(frame) != "NAME_HINT":
+                if fold_diagnostics is not None:
+                    fold_diagnostics["block"] = "CONTEXT_UNSUPPORTED"
+                return "LITERAL_CONTROL", None
+            if fold_diagnostics is not None:
+                fold_diagnostics["comparison"] = folded_comparison_state(literal, folded_expected)
+            if not exact_folded_name(literal, folded_expected):
+                if fold_diagnostics is not None:
+                    fold_diagnostics["block"] = "NAME_MISMATCH"
                 return "LITERAL_CONTROL", None
             folded_count += 1
             # Preserve provenance until semantic NAME/FILENAME validation.
@@ -542,9 +582,13 @@ def reconstruct_bodystructure_rows(rows):
     """Compatibility wrapper; never expose raw response in diagnostics."""
     return reconstruct_bodystructure_with_state(rows)[1]
 
-def bodystructure_envelope(status, rows, folded_expected=None):
+def bodystructure_envelope(status, rows, folded_expected=None, fold_diagnostics=None):
     """Recognize two bounded UID/BODYSTRUCTURE orders; no raw diagnostics."""
-    reconstructed = reconstruct_bodystructure_with_state(rows, folded_expected=folded_expected)[1] if status == "OK" else None
+    reason, reconstructed = (reconstruct_bodystructure_with_state(
+        rows, folded_expected=folded_expected, fold_diagnostics=fold_diagnostics)
+        if status == "OK" else ("FETCH_STATUS_UNVERIFIED", None))
+    if fold_diagnostics is not None:
+        fold_diagnostics["reconstruction"] = reason
     if reconstructed is None:
         return "RECONSTRUCTION_UNSUPPORTED", None, None
     leading = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", reconstructed, re.I)
@@ -556,7 +600,7 @@ def bodystructure_envelope(status, rows, folded_expected=None):
     return "FRAME_UNSUPPORTED", None, None
 
 
-def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False):
+def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False, fold_diagnostics=None):
     """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
 
     A single UID-bound response may contain bounded printable ASCII literals.
@@ -572,7 +616,9 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
     if folded_name_diagnostic and (FOLDED_NAME_MARKER in expected_filename or any(ord(ch) < 32 or ord(ch) > 126 for ch in expected_filename)):
         return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
     folded_expected = expected_filename.encode("ascii") if folded_name_diagnostic else None
-    _, observed_uid, raw = bodystructure_envelope(status, rows, folded_expected)
+    envelope, observed_uid, raw = bodystructure_envelope(status, rows, folded_expected, fold_diagnostics)
+    if fold_diagnostics is not None:
+        fold_diagnostics["envelope"] = envelope
     if observed_uid is None or raw is None:
         return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
     if observed_uid != uid.encode("ascii"):
@@ -791,7 +837,7 @@ PREFLIGHT_DIAGNOSTICS = (
 )
 
 
-def attachment_metadata_state(status, rows, uid, expected, parser):
+def attachment_metadata_state(status, rows, uid, expected, parser, fold_diagnostics=None):
     """Bind exact persisted Extract filename to strict UID-bound MIME parameters.
 
     The legacy scanner emits substring/concatenated filename candidates.
@@ -807,7 +853,10 @@ def attachment_metadata_state(status, rows, uid, expected, parser):
         return "PREFLIGHT_FILENAME_UNVERIFIED"
     state, _, _ = select_attachment_preflight(status, rows, uid, filename)
     if state == "PREFLIGHT_RESPONSE_UNSUPPORTED":
-        candidate, _, _ = select_attachment_preflight(status, rows, uid, filename, folded_name_diagnostic=True)
+        candidate, _, _ = select_attachment_preflight(status, rows, uid, filename,
+            folded_name_diagnostic=True, fold_diagnostics=fold_diagnostics)
+        if fold_diagnostics is not None:
+            fold_diagnostics["result"] = candidate
         if candidate == "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY":
             return candidate
     return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
@@ -844,6 +893,16 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
         totals["blank_month_metadata_envelope_" + shape.lower()] = 0
     for state in PREFLIGHT_DIAGNOSTICS:
         totals["blank_month_metadata_" + state.lower()] = 0
+    fold_states = {
+        "comparison": FOLD_COMPARE_STATES,
+        "block": FOLD_BLOCK_STATES,
+        "reconstruction": RECONSTRUCTION_STATES + ("FETCH_STATUS_UNVERIFIED",),
+        "envelope": ("RECONSTRUCTION_UNSUPPORTED", "FRAME_UNSUPPORTED", "UID_FIRST", "UID_LAST"),
+        "result": PREFLIGHT_DIAGNOSTICS,
+    }
+    for stage, states in fold_states.items():
+        for state in states:
+            totals["blank_month_fold_fallback_" + stage + "_" + state.lower()] = 0
     totals.update({x["category"]: 0 for x in targets})
     totals["targeted"] = len(targets)
     # Per-source key remains in memory; only counts enter report/artifacts.
@@ -957,9 +1016,13 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                     totals["blank_month_control_context_" + control["context"].lower()] += 1
                 shape, _, _ = bodystructure_envelope(status, payload)
                 totals["blank_month_metadata_envelope_" + shape.lower()] += 1
+                fold = {}
                 state = attachment_metadata_state(
-                    status, payload, uid, e, parser)
+                    status, payload, uid, e, parser, fold)
                 totals["blank_month_metadata_" + state.lower()] += 1
+                for stage, value in fold.items():
+                    if stage in fold_states and value in fold_states[stage]:
+                        totals["blank_month_fold_fallback_" + stage + "_" + value.lower()] += 1
                 q = target["qq"]
                 if norm(q.get("imap_uid")) != norm(e.get("imap_uid")):
                     totals["blank_month_qq_extract_uid_conflict"] += 1
