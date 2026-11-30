@@ -10,9 +10,11 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 from collections import Counter
 
+import requests
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from payment_reconciliation_qc import (
@@ -170,12 +172,43 @@ def assert_existing_qc(qc, rows, classes):
         raise RuntimeError("PAID_STATUS_NOT_PROVEN")
     return audit
 
+def read_with_retry(read, phase, sleep=None):
+    """Retry transport failures on GET only; no raw payloads in diagnostics."""
+    sleep = time.sleep if sleep is None else sleep
+    for attempt in range(3):
+        try:
+            return read()
+        except (TimeoutError, requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError):
+            if attempt == 2:
+                raise RuntimeError("RECEIPT_READ_TRANSPORT_EXHAUSTED_" + phase) from None
+            delay = (5, 15)[attempt]
+            print("RECEIPT_READ_RETRY phase=%s attempt=%s wait_seconds=%s" %
+                  (phase, attempt+1, delay), flush=True)
+            sleep(delay)
+
+
+def write_once(session, method, path, **kw):
+    """Do not repeat a write whose result may have been committed."""
+    if method not in ("POST", "PUT"):
+        raise ValueError("RECEIPT_WRITE_METHOD_INVALID")
+    resp = session.request(method, "https://sheets.googleapis.com/v4/spreadsheets/" +
+                           SHEET + path, timeout=45, **kw)
+    if not resp.ok:
+        raise RuntimeError("RECEIPT_WRITE_HTTP_" + str(resp.status_code))
+    return resp.json() if resp.content else {}
+
+
 def main():
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets"])
     session = AuthorizedSession(creds)
-    meta = request(session,"GET","?fields=sheets.properties(title,sheetId)")
+    run_queue(session)
+
+
+def run_queue(session):
+    meta = read_with_retry(lambda: request(session,"GET","?fields=sheets.properties(title,sheetId)"), "METADATA")
     titles = {x["properties"]["title"] for x in meta.get("sheets",[])}
     source_tabs = {
         "Payment & Tax Invoice", "Feishu Latest Receipts",
@@ -184,23 +217,23 @@ def main():
     }
     if not source_tabs.issubset(titles):
         raise RuntimeError("RECEIPT_SOURCE_TABS_MISSING")
-    invoices=value_range(session,"Payment & Tax Invoice","A1:G2000")
-    receipts=value_range(session,"Feishu Latest Receipts","A1:M2000")
-    outstanding=value_range(session,"Feishu Latest Outstanding","A1:G2000")
-    manifest=value_range(session,"Feishu Source Manifest","A1:G30")
-    qc=value_range(session,"Payment Reconciliation QC","A1:C50")
+    invoices=read_with_retry(lambda: value_range(session,"Payment & Tax Invoice","A1:G2000"), "INVOICES")
+    receipts=read_with_retry(lambda: value_range(session,"Feishu Latest Receipts","A1:M2000"), "RECEIPTS")
+    outstanding=read_with_retry(lambda: value_range(session,"Feishu Latest Outstanding","A1:G2000"), "OUTSTANDING")
+    manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST")
+    qc=read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "QC")
     rows,classes=build(invoices,receipts,outstanding,manifest)
     assert_existing_qc(qc,rows,classes)
-    prior=value_range(session,TAB,"A1:O2000") if TAB in titles else []
+    prior=read_with_retry(lambda: value_range(session,TAB,"A1:O2000"), "EXISTING") if TAB in titles else []
     if prior and (prior[0]!=HEAD or len(prior)>len(rows)):
         raise RuntimeError("RECEIPT_QUEUE_HEADER_OR_SHRINK_REVIEW")
     if TAB not in titles:
-        request(session,"POST",":batchUpdate",json={"requests":[{
+        write_once(session,"POST",":batchUpdate",json={"requests":[{
             "addSheet":{"properties":{"title":TAB,
                 "gridProperties":{"rowCount":2000,"columnCount":15,"frozenRowCount":1}}}}]})
     address=urllib.parse.quote("'"+TAB+"'!A1:O"+str(len(rows)),safe="")
-    request(session,"PUT","/values/"+address+"?valueInputOption=RAW",json={"values":rows})
-    observed=value_range(session,TAB,"A1:O"+str(len(rows)))
+    write_once(session,"PUT","/values/"+address+"?valueInputOption=RAW",json={"values":rows})
+    observed=read_with_retry(lambda: value_range(session,TAB,"A1:O"+str(len(rows))), "POST_WRITE")
     if len(observed)!=len(rows) or observed[0]!=HEAD:
         raise RuntimeError("RECEIPT_QUEUE_READBACK_HEADER_OR_ROWS_FAILED")
     if [str(r[0]) for r in observed[1:]]!=[str(r[0]) for r in rows[1:]]:
