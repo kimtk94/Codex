@@ -435,12 +435,32 @@ class ProofTests(unittest.TestCase):
         self.assertFalse(proof.extract_date_metadata([
             b'1 (INTERNALDATE "2-Nov-2026 10:00:00 +09:00")']))
 
+    def test_growing_backlog_retains_all_categories_without_truncation(self):
+        q = [qq("209126"+str(i).zfill(6), month="") for i in range(14)]
+        blank = [ext(x["invoice_number"]) for x in q]
+        pre = [ext("209127"+str(i).zfill(6), uid=str(100+i)) for i in range(7)]
+        post = [ext("209128"+str(i).zfill(6), uid=str(600+i),
+                    when="2026-11-29T10:00:00+00:00") for i in range(22)]
+        targets, _, _ = proof.pick_targets(q, [css("209126999998")],
+                                          blank+pre+post, cursor(), audit())
+        from collections import Counter
+        self.assertEqual(Counter(x["category"] for x in targets),
+                         {"BLANK_ISSUED_MONTH":14,"PRE_CURSOR_MISSING":7,
+                          "POST_CURSOR_PENDING":22})
+        self.assertEqual(len(targets),43)
+
     def test_caps_excessive_target_volume(self):
+        self.assertEqual(proof.MAX_TARGETS,64)
         cases=[ext("209126"+str(i).zfill(6),uid=str(100+i))
-               for i in range(36)]
-        with self.assertRaisesRegex(ValueError,"TARGET_SCOPE_TOO_LARGE"):
+               for i in range(proof.MAX_TARGETS+1)]
+        selected, _, _ = proof.pick_targets(
+            [qq("209126999999")],[css("209126999998")],
+            cases[:-1],cursor(),audit())
+        self.assertEqual(len(selected),64)
+        with self.assertRaisesRegex(proof.TargetScopeTooLarge,"TARGET_SCOPE_TOO_LARGE") as caught:
             proof.pick_targets([qq("209126999999")],[css("209126999998")],
                                cases,cursor(),audit())
+        self.assertEqual(caught.exception.count,65)
 
     def test_cannot_infer_scanned_complete_when_status_partial(self):
         with self.assertRaisesRegex(ValueError,"QQ_SCAN_NOT_COMPLETE"):

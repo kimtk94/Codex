@@ -27,7 +27,13 @@ else:
     from qq_precursor_replay_protocol import plan_cases
 
 SHEET = os.getenv("CSS_SHEET_ID", "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
-MAX_TARGETS = 35
+MAX_TARGETS = 64  # bounded read-only proof; never silently truncate or authorize writes
+
+
+class TargetScopeTooLarge(ValueError):
+    def __init__(self, count):
+        super().__init__("TARGET_SCOPE_TOO_LARGE")
+        self.count = count
 ISSUED = re.compile(r"^\s*(?:❗️\s*)?Notice:\s*Invoice Issued\s*&\s*Statement Confirmed\b", re.I)
 REPLY = re.compile(r"^\s*(?:re|fw|fwd|회신|답장|전달)\s*[:：]", re.I)
 
@@ -106,7 +112,7 @@ def pick_targets(qq_rows, css_rows, extract_rows, cursor_rows, audit_rows):
         targets.append({"category": category, "number": number,
                         "extract": evidence, "qq": q, "css": css.get(number)})
     if len(targets) > MAX_TARGETS:
-        raise ValueError("TARGET_SCOPE_TOO_LARGE")
+        raise TargetScopeTooLarge(len(targets))
     return sorted(targets, key=lambda x: (x["category"], x["number"])), cursor, scanned
 
 
@@ -533,6 +539,7 @@ def main():
     report.update(assess_writer_cursor_order(writer.read_text(encoding="utf-8")))
     report["status"] = "HOLD"  # read-only evidence cannot authorize payment posting
     report["target_count"] = len(targets)
+    report["target_limit"] = MAX_TARGETS
     report["scan_at"] = scan.isoformat()
     report["verified_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
     return report
@@ -555,6 +562,9 @@ if __name__ == "__main__":
             "business_writes": 0,
             "qq_cursor_writes": 0,
         }
+        if isinstance(err, TargetScopeTooLarge):
+            output["target_count"] = err.count
+            output["target_limit"] = MAX_TARGETS
         result = 2
     # All fields in output are safe aggregate counters / timestamps / status.
     target = os.getenv("QQ_TARGETED_PROOF_SUMMARY_PATH", "").strip()
