@@ -160,6 +160,55 @@ def receipt_tail_evidence(headers,rows,old_headers,old_rows):
          "mapping_approved":False}
 
 
+def receipt_panel_duplicate_evidence(old_rows,latest_rows):
+ """Exact panel tuple multiplicities only; never infer a payment identity."""
+ from collections import Counter
+ def panel_counts(rows,start,end):
+  keys=[]
+  for row in rows:
+   part=tuple("" if v is None else str(v) for v in row[start:end])
+   part=part+("",)*(end-start-len(part))
+   if any(part):keys.append(part)
+  counts=Counter(keys)
+  return counts
+ reports=[]
+ for name,start,end in (("panel_1",0,4),("panel_2",5,8),("panel_3",9,13)):
+  old=panel_counts(old_rows,start,end)
+  new=panel_counts(latest_rows,start,end)
+  old_dup=Counter({k:v-1 for k,v in old.items() if v>1})
+  new_dup=Counter({k:v-1 for k,v in new.items() if v>1})
+  reports.append({"panel":name,"old_nonempty":sum(old.values()),
+   "latest_nonempty":sum(new.values()),"old_duplicate_excess":sum(old_dup.values()),
+   "latest_duplicate_excess":sum(new_dup.values()),
+   "shared_duplicate_excess":sum((old_dup&new_dup).values())})
+ return {"status":"EXACT_PANEL_TUPLES_ONLY","panels":reports,"deduplication_approved":False}
+
+
+def receipt_snapshot_stability(first_grid,first_mirror,reader,mirror_reader,identity_reader,
+                               expected_identity):
+ """Two bounded observations; no claim of transactional snapshot isolation."""
+ result={"status":"HOLD","identity_equal":False,"source_equal":False,
+         "mirror_equal":False,"replacement_approved":False}
+ try:
+  result["identity_equal"]=identity_reader()==expected_identity
+  if not result["identity_equal"]:
+   result["reason"]="RECEIPT_SOURCE_IDENTITY_CHANGED"
+   return result
+  # JSON comparison preserves scalar types and row order, unlike Python ==.
+  def exact(a,b):
+   return json.dumps(a,sort_keys=True,allow_nan=False)==json.dumps(b,sort_keys=True,allow_nan=False)
+  result["source_equal"]=exact(first_grid,reader(*expected_identity[:1],*expected_identity[2:]))
+  result["mirror_equal"]=exact(first_mirror,mirror_reader())
+  result["identity_equal"]=identity_reader()==expected_identity
+  if all(result[k] for k in ("identity_equal","source_equal","mirror_equal")):
+   result["status"]="REPEATED_OBSERVATIONS_EQUAL"
+  else:
+   result["reason"]="RECEIPT_SNAPSHOT_CHANGED"
+ except Exception:
+  result["reason"]="RECEIPT_SNAPSHOT_REREAD_UNVERIFIED"
+ return result
+
+
 def receipt_recovery_delta(headers,rows,mirror,expected_count):
  """Compare private rows in memory. No row identities, amounts or values leave."""
  from collections import Counter
@@ -209,6 +258,7 @@ def receipt_recovery_delta(headers,rows,mirror,expected_count):
                 duplicate_review_required=bool(delta["old_duplicate_rows"] or delta["latest_duplicate_rows"]))
  return {"status":"DELTA_ONLY_NOT_WRITE_APPROVAL","core_13":counts(13),
          "common_projection":common,
+         "panel_duplicates":receipt_panel_duplicate_evidence(mirror[1:],rows),
          "full_headers_equal":full_headers_equal,
          "tail_evidence":receipt_tail_evidence(headers,rows,mirror[0],mirror[1:]),
          "full_row":counts(width) if full_headers_equal else None,
@@ -238,7 +288,7 @@ def fetch_receipt_delta_mirror(client,initial_manifest):
  raise RuntimeError("RECEIPT_DELTA_READ_EXHAUSTED")
 
 
-def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None):
+def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None,identity_reader=None):
  """Isolated, bounded read-only projection rehearsal, never an acceptance gate.
 
  Use the exact latest raw Receipt worksheet and row 2. Only aggregate shape
@@ -281,7 +331,11 @@ def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None
                 projected_rows=len(rows),projected_columns=len(headers))
   if mirror_reader is not None:
    try:
-    result["delta"]=receipt_recovery_delta(headers,rows,mirror_reader(),report.get("row_count"))
+    first_mirror=mirror_reader()
+    result["delta"]=receipt_recovery_delta(headers,rows,first_mirror,report.get("row_count"))
+    if identity_reader is not None:
+     result["stability"]=receipt_snapshot_stability(grid,first_mirror,reader,mirror_reader,
+         identity_reader,(item["sheet_id"],item["date"],height,width))
    except Exception as exc:
     code=str(exc) if isinstance(exc,RuntimeError) else ""
     allowed={"RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED","RECEIPT_MIRROR_HEADER_UNVERIFIED",
@@ -326,8 +380,17 @@ def main():
    root="/open-apis/sheets/v2/spreadsheets/"+urllib.parse.quote(TOKEN,safe="")
    response=api(root+"/values/"+span,feishu_auth["tenant_access_token"])
    return (response.get("valueRange") or {}).get("values")
+  def receipt_identity():
+   current=api(endpoint,feishu_auth["tenant_access_token"]).get("sheets")
+   if not isinstance(current,list):raise RuntimeError("RECEIPT_SOURCE_LIST_UNAVAILABLE")
+   fresh,_=select(current,dt.datetime.now(ZoneInfo("Asia/Seoul")).date())
+   item=(fresh or {}).get("Payment Receipt",{})
+   matches=[s for s in current if s.get("sheet_id")==item.get("sheet_id")]
+   if len(matches)!=1:raise RuntimeError("RECEIPT_SOURCE_ID_UNVERIFIED")
+   gp=matches[0].get("grid_properties",{})
+   return (item.get("sheet_id"),item.get("date"),gp.get("row_count"),gp.get("column_count"))
   preview=receipt_recovery_preview(originals,selected,receipt,read_receipt,
-       lambda:fetch_receipt_delta_mirror(session,manifest))
+       lambda:fetch_receipt_delta_mirror(session,manifest),receipt_identity)
   print("RECEIPT_RECOVERY_PREVIEW "+json.dumps(preview,sort_keys=True),flush=True)
  print("MIRROR_ROLE: STRUCTURAL_CROSS_CHECK; RAW_HEADER_GATE_NOT_OVERRIDDEN")
  print("SETTLEMENT_CERTIFIED: NO; ISSUANCE_CERTIFIED: NO; SOURCE_WRITES: 0")

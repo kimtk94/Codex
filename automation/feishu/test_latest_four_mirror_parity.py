@@ -276,6 +276,45 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   self.assertEqual(common["status"],"HOLD")
   self.assertFalse(common["prefix_headers_equal"])
   self.assertIsNone(common["row_counts"])
+ def test_panel_duplicates_preserve_multiplicity_and_ignore_blank_panels(self):
+  from latest_four_mirror_parity import receipt_panel_duplicate_evidence
+  a=["PRIVATE_DATE","PRIVATE_NAME","100","PRIVATE_CMS"]
+  b=["","","","","","PRIVATE_DATE","PRIVATE_CMS","200"]
+  result=receipt_panel_duplicate_evidence([a,a,b],[a,a,a,b,b])
+  self.assertEqual(result["panels"][0]["shared_duplicate_excess"],1)
+  self.assertEqual(result["panels"][0]["latest_duplicate_excess"],2)
+  self.assertEqual(result["panels"][1]["latest_duplicate_excess"],1)
+  self.assertEqual(result["panels"][2]["latest_nonempty"],0)
+  self.assertFalse(result["deduplication_approved"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+ def test_snapshot_stability_checks_source_mirror_and_identity(self):
+  from latest_four_mirror_parity import receipt_snapshot_stability
+  identity=("PRIVATE_ID","2026-11-30",30,20)
+  raw=[["PRIVATE_RAW",0]]
+  mirror=[["PRIVATE_MIRROR"]]
+  result=receipt_snapshot_stability(raw,mirror,lambda *a:raw,lambda:mirror,lambda:identity,identity)
+  self.assertEqual(result["status"],"REPEATED_OBSERVATIONS_EQUAL")
+  self.assertFalse(result["replacement_approved"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+  for latest,other in (([["PRIVATE_RAW",False]],mirror),(raw,[["changed"]])):
+   result=receipt_snapshot_stability(raw,mirror,lambda *a:latest,lambda:other,lambda:identity,identity)
+   self.assertEqual(result["status"],"HOLD")
+  with patch("builtins.print") as printer:
+   def broken():raise RuntimeError("PRIVATE_ERROR")
+   result=receipt_snapshot_stability(raw,mirror,lambda *a:raw,broken,lambda:identity,identity)
+   self.assertEqual(result["reason"],"RECEIPT_SNAPSHOT_REREAD_UNVERIFIED")
+   self.assertNotIn("PRIVATE_",json.dumps(result))
+   printer.assert_not_called()
+ def test_snapshot_identity_drift_after_reread_blocks(self):
+  from latest_four_mirror_parity import receipt_snapshot_stability
+  from unittest.mock import Mock
+  identity=("PRIVATE_ID","2026-11-30",30,20)
+  current=Mock(side_effect=[identity,("changed","2026-11-30",30,20)])
+  reader=Mock(return_value=[["x"]])
+  result=receipt_snapshot_stability([["x"]],[["y"]],reader,lambda:[["y"]],current,identity)
+  self.assertEqual(result["status"],"HOLD")
+  self.assertFalse(result["identity_equal"])
+  reader.assert_called_once_with("PRIVATE_ID",30,20)
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
