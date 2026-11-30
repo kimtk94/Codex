@@ -528,6 +528,36 @@ class BoundedPdfDocumentProbeTests(unittest.TestCase):
                          "DOCUMENT_ID_MISMATCH")
 
 
+class PdfLayoutDiagnosticTests(unittest.TestCase):
+    def test_fixed_categories_and_no_document_values(self):
+        number = "209126000001"
+        cases = [
+            (" \n\t", "NO_VISIBLE_TEXT"),
+            ("123", "LOW_TEXT"),
+            ("전자 세금 계산서\n공급받는자 및 공급자 등록 정보", "KOREAN_TAX_TITLE"),
+            ("T A X   I N V O I C E\nsynthetic invoice layout", "ENGLISH_TAX_TITLE_VARIANT"),
+            ("Commercial Invoice synthetic layout", "OTHER_INVOICE_TITLE"),
+            ("공급받는자 등록 정보와 공급자 사업자 등록 정보", "KOREAN_TEXT"),
+            ("synthetic record " + number, "EXPECTED_ID_VISIBLE"),
+            ("synthetic unidentified document layout", "OTHER_TEXT"),
+        ]
+        for text, suffix in cases:
+            with self.subTest(suffix=suffix):
+                result = proof.classify_pdf_layout_diagnostic(text, number)
+                self.assertEqual(result, "DOCUMENT_LAYOUT_UNVERIFIED_" + suffix)
+                self.assertIn(result, proof.PDF_DOCUMENT_STATES)
+                self.assertNotIn(number, result)
+                self.assertNotEqual(result, "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY")
+
+    def test_title_variant_does_not_relax_existing_proof(self):
+        document = ("T A X I N V O I C E\nInvoice Number: 209126000001\n"
+                    "Total Amount (KRW): 1,100\nInvoice Issue Date: 2026-11-02")
+        self.assertEqual(proof.classify_invoice_document_text(document, "209126000001", 1100),
+                         "DOCUMENT_LAYOUT_UNVERIFIED")
+        self.assertEqual(proof.classify_pdf_layout_diagnostic(document, "209126000001"),
+                         "DOCUMENT_LAYOUT_UNVERIFIED_ENGLISH_TAX_TITLE_VARIANT")
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (
