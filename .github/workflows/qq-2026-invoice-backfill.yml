@@ -26,7 +26,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qq-historical-invoice-backfill-shared-2026
+  # PRs run synthetic tests only; do not queue them behind authenticated previews.
+  # All live events retain the exact shared group and non-canceling behavior.
+  group: ${{ github.event_name == 'pull_request' && format('qq-historical-invoice-backfill-pr-{0}', github.event.pull_request.number) || 'qq-historical-invoice-backfill-shared-2026' }}
   cancel-in-progress: false
 jobs:
   offline-tests:
