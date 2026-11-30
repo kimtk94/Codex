@@ -200,7 +200,45 @@ def candidate_sink_summary(candidates, extracted, revenue):
 def read_candidate_sinks(session):
     from unified_followup_sync import DST,get
     return (get(session,SHEET,"CSS Tax Invoice Extract","A1:L10001"),
-            get(session,DST,"Revenue Invoice Base","A1:R10001"))
+            get(session,DST,"Revenue Invoice Base","A1:R10001"),
+            get(session,SHEET,"CSS Tax Invoice List","A1:N10001"),
+            get(session,DST,"CSS Invoice Gap Review","A1:L10001"),
+            get(session,DST,"BI Revenue Lifecycle Monthly","A1:L1001"),
+            get(session,DST,"BI Revenue Net VAT Monthly","A1:I1001"))
+
+
+def candidate_monthly_summary(candidates, extracted, revenue, canonical, gaps, monthly, net):
+    """Exact overlap with the annual audit; never a new revenue authorization."""
+    from annual_gap_membership_audit import index, gross_krw, value, covered_monthly_membership
+    if any(len(rows)>=10001 for rows in (extracted,revenue,canonical,gaps)) or any(
+            len(rows)>=1001 for rows in (monthly,net)):
+        raise ValueError("CANDIDATE_MONTHLY_RANGE_CAP")
+    e=index(extracted,0,1,{0:"invoice_number",1:"amount_krw",5:"attachment_filename",
+                          6:"subject",7:"received_at",8:"imap_uid",10:"validation_status"})
+    r=index(revenue,0,3,{0:"Invoice No",3:"Revenue KRW (Tax Invoice)"})
+    c=index(canonical,2,3,{0:"invoice_month",2:"invoice_number",3:"amount_krw"})
+    g=index(gaps,0,2,{0:"Invoice Number",1:"Issue Month",2:"Gross KRW (VAT incl)",
+                     7:"Review Classification",8:"Owner Verified"})
+    verified=covered_monthly_membership(e,monthly,net)
+    counts=dict.fromkeys(("covered_annual_gap_member","covered_other",
+                          "not_covered","identity_or_amount_hold"),0)
+    months=dict.fromkeys(("2026-10","2026-11","2026-12","other"),0)
+    for inv,row in candidates.items():
+        if not re.fullmatch(r"209126\d{6}",inv):
+            counts["identity_or_amount_hold"]+=1
+            continue
+        amount=gross_krw(value(row,2))
+        if any(inv in table and gross_krw(value(table[inv],col))!=amount
+               for table,col in ((e,1),(r,3),(c,3),(g,2))):
+            counts["identity_or_amount_hold"]+=1
+        elif inv not in verified:
+            counts["not_covered"]+=1
+        else:
+            counts["covered_annual_gap_member" if inv in g and inv not in c and inv not in r
+                   else "covered_other"]+=1
+            month=verified[inv][0]
+            months[month if month in months else "other"]+=1
+    return {"classification":counts,"covered_month_counts":months}
 
 
 def preview_candidate_membership(session,candidates,expected):
@@ -212,7 +250,13 @@ def preview_candidate_membership(session,candidates,expected):
         return {"candidate_count":0,"status":"NO_CANDIDATES"}
     try:
         before=read_candidate_sinks(session)
-        counts=candidate_sink_summary(candidates,*before)
+        counts=candidate_sink_summary(candidates,*before[:2])
+        monthly={"status":"UNVERIFIED","reason":"MONTHLY_PARITY_OR_SCHEMA"}
+        try:
+            monthly={"status":"DIAGNOSTIC_ONLY",**candidate_monthly_summary(candidates,*before)}
+        except Exception:
+            # Sink membership is still independently useful; no claim of monthly parity.
+            pass
         after=read_candidate_sinks(session)
         if before!=after:
             result["reason"]="SOURCE_DRIFT"
@@ -222,7 +266,7 @@ def preview_candidate_membership(session,candidates,expected):
         result["reason"]="SOURCE_READ_OR_SCHEMA"
         return result
     return {"candidate_count":expected,"status":"DIAGNOSTIC_ONLY",
-            "classification":counts}
+            "classification":counts,"monthly":monthly}
 
 
 def google_sheet_scopes(mode):

@@ -326,13 +326,32 @@ def classify_preview(returncode, stdout, stderr):
             if (type(count) is int and 0<=count<=10000 and
                     count==report["preview_counts"]["new_in_memory"]):
                 status=raw.get("status")
-                if status=="DIAGNOSTIC_ONLY" and set(raw)=={"candidate_count","status","classification"}:
+                if status=="DIAGNOSTIC_ONLY" and set(raw) in (
+                        {"candidate_count","status","classification"},
+                        {"candidate_count","status","classification","monthly"}):
                     c=raw["classification"]
                     if (isinstance(c,dict) and set(c)==keys and
                             all(type(v) is int and 0<=v<=count for v in c.values()) and
                             sum(c.values())==count):
                         report["candidate_membership"]={"status":status,"candidate_count":count,
                                                         "classification":c}
+                        monthly=raw.get("monthly")
+                        if isinstance(monthly,dict):
+                            mc=monthly.get("classification")
+                            months=monthly.get("covered_month_counts")
+                            mkeys={"covered_annual_gap_member","covered_other",
+                                   "not_covered","identity_or_amount_hold"}
+                            monthkeys={"2026-10","2026-11","2026-12","other"}
+                            if (set(monthly)=={"status","classification","covered_month_counts"}
+                                and monthly["status"]=="DIAGNOSTIC_ONLY"
+                                and isinstance(mc,dict) and set(mc)==mkeys
+                                and isinstance(months,dict) and set(months)==monthkeys
+                                and all(type(v) is int and 0<=v<=count for v in [*mc.values(),*months.values()])
+                                and sum(mc.values())==count
+                                and sum(months.values())==mc["covered_annual_gap_member"]+mc["covered_other"]):
+                                report["candidate_membership"]["monthly"]=monthly
+                            elif monthly=={"status":"UNVERIFIED","reason":"MONTHLY_PARITY_OR_SCHEMA"}:
+                                report["candidate_membership"]["monthly"]=monthly
                 elif status=="NO_CANDIDATES" and count==0 and set(raw)=={"candidate_count","status"}:
                     report["candidate_membership"]={"status":status,"candidate_count":0}
                 elif (status=="UNVERIFIED" and set(raw)=={"candidate_count","status","reason"}

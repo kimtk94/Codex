@@ -49,12 +49,8 @@ def nonnegative(v):
         return 0
     return gross_krw(text)
 
-def audit(gaps,extracted,canonical,backfill,base_rows,monthly,net):
-    G=index(gaps,0,2,{0:"Invoice Number",1:"Issue Month",2:"Gross KRW (VAT incl)",7:"Review Classification",8:"Owner Verified"})
-    E=index(extracted,0,1,{0:"invoice_number",1:"amount_krw",5:"attachment_filename",6:"subject",7:"received_at",8:"imap_uid",10:"validation_status"})
-    C=index(canonical,2,3,{0:"invoice_month",2:"invoice_number",3:"amount_krw"})
-    B=index(backfill,0,2,{0:"invoice_number",1:"issued_month",2:"amount_krw",7:"imap_uid",9:"evidence"})
-    R=index(base_rows,0,3,{0:"Invoice No",1:"Year-Month",3:"Revenue KRW (Tax Invoice)"})
+def covered_monthly_membership(E,monthly,net):
+    """Return exact verified IDs only after covered gross/net/count parity."""
     M=monthly_index(monthly,{0:"Month",1:"Actual Invoice KRW",5:"Invoice Count"})
     N=monthly_index(net,{0:"Month",1:"Issued Invoice Gross KRW (VAT incl)",2:"Issued Net Revenue KRW (VAT excl)",4:"Issued Invoice Count"})
     verified={}
@@ -80,6 +76,16 @@ def audit(gaps,extracted,canonical,backfill,base_rows,monthly,net):
             continue
         if [nonnegative(value(m,1)),nonnegative(value(m,5))]!=[expected[0],expected[2]] or [nonnegative(value(n,i)) for i in (1,2,4)]!=expected:
             raise ValueError("GAP_AUDIT_MONTHLY_PARITY")
+    return verified
+
+
+def audit(gaps,extracted,canonical,backfill,base_rows,monthly,net):
+    G=index(gaps,0,2,{0:"Invoice Number",1:"Issue Month",2:"Gross KRW (VAT incl)",7:"Review Classification",8:"Owner Verified"})
+    E=index(extracted,0,1,{0:"invoice_number",1:"amount_krw",5:"attachment_filename",6:"subject",7:"received_at",8:"imap_uid",10:"validation_status"})
+    C=index(canonical,2,3,{0:"invoice_month",2:"invoice_number",3:"amount_krw"})
+    B=index(backfill,0,2,{0:"invoice_number",1:"issued_month",2:"amount_krw",7:"imap_uid",9:"evidence"})
+    R=index(base_rows,0,3,{0:"Invoice No",1:"Year-Month",3:"Revenue KRW (Tax Invoice)"})
+    verified=covered_monthly_membership(E,monthly,net)
     counts=Counter()
     lineage=Counter()
     month_counts=Counter()
