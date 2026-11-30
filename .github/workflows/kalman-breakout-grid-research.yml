@@ -1245,3 +1245,28 @@ jobs:
           path: timeout-grid.json
           retention-days: 14
           if-no-files-found: error
+
+  checkpoint-discovery:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Discover candidate archive metadata without modifying pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: python research/kalman_breakout_grid/checkpoint_discovery.py "$GITHUB_REPOSITORY" "$EXPECTED_BRANCH" checkpoint-discovery.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-discovery
+          path: checkpoint-discovery.json
+          retention-days: 14
+          if-no-files-found: error
