@@ -409,7 +409,42 @@ RECONSTRUCTION_STATES = (
 )
 
 
-def reconstruct_bodystructure_with_state(rows):
+CONTROL_LAYOUTS = (
+    "FOLD_ONLY", "TAB_ONLY", "CRLF_WITHOUT_WSP", "BARE_CR_LF",
+    "NUL", "DEL", "OTHER_CONTROL", "MIXED",
+)
+CONTROL_CONTEXTS = ("NAME_HINT", "FILENAME_HINT", "OTHER_OR_UNKNOWN")
+
+
+def rejected_control_layout(literal):
+    """Classify bounded rejected ASCII bytes; never return or normalize data."""
+    if b"\x00" in literal:
+        return "NUL" if not any((b < 32 and b != 0) or b == 127 for b in literal) else "MIXED"
+    if b"\x7f" in literal:
+        return "DEL" if not any(b < 32 for b in literal) else "MIXED"
+    if any(b < 32 and b not in (9, 10, 13) for b in literal):
+        return "OTHER_CONTROL" if not any(b in (9, 10, 13) for b in literal) else "MIXED"
+    # RFC 5322 folding shape is only a hint, not proof of a valid header.
+    if re.search(rb"\r\n[ \t]+", literal):
+        remainder = re.sub(rb"\r\n[ \t]+", b"", literal)
+        return "FOLD_ONLY" if not any(b < 32 for b in remainder) else "MIXED"
+    if b"\r\n" in literal:
+        remainder = literal.replace(b"\r\n", b"")
+        return "CRLF_WITHOUT_WSP" if not any(b < 32 for b in remainder) else "MIXED"
+    if b"\r" in literal or b"\n" in literal:
+        return "BARE_CR_LF" if b"\t" not in literal else "MIXED"
+    return "TAB_ONLY"
+
+
+def rejected_control_context(frame):
+    """Suffix hint only; not parsed MIME parameter identity."""
+    match = re.search(rb'(?:^|[ (])"(NAME|FILENAME)" \{[0-9]{1,5}\}$', frame, re.I)
+    if not match:
+        return "OTHER_OR_UNKNOWN"
+    return "NAME_HINT" if match.group(1).upper() == b"NAME" else "FILENAME_HINT"
+
+
+def reconstruct_bodystructure_with_state(rows, control_diagnostics=None):
     """Return fixed reason and private bytes; preserve the existing strict limits."""
     if not isinstance(rows, (list, tuple)):
         return "ROW_CONTAINER", None
@@ -445,6 +480,9 @@ def reconstruct_bodystructure_with_state(rows):
         if has_control and has_nonascii:
             return "LITERAL_MIXED_CONTROL_NONASCII", None
         if has_control:
+            if control_diagnostics is not None:
+                control_diagnostics["layout"] = rejected_control_layout(literal)
+                control_diagnostics["context"] = rejected_control_context(frame)
             return "LITERAL_CONTROL", None
         if has_nonascii:
             # Classification only: neither valid UTF-8 nor other encodings
@@ -747,6 +785,10 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
     totals["blank_month_metadata_preflight_attempted"] = 0
     for reason in RECONSTRUCTION_STATES:
         totals["blank_month_metadata_reconstruction_" + reason.lower()] = 0
+    for layout in CONTROL_LAYOUTS:
+        totals["blank_month_control_layout_" + layout.lower()] = 0
+    for context in CONTROL_CONTEXTS:
+        totals["blank_month_control_context_" + context.lower()] = 0
     for shape in ("RECONSTRUCTION_UNSUPPORTED", "FRAME_UNSUPPORTED", "UID_FIRST", "UID_LAST"):
         totals["blank_month_metadata_envelope_" + shape.lower()] = 0
     for state in PREFLIGHT_DIAGNOSTICS:
@@ -856,8 +898,12 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                 # Diagnostic only: reuse the existing BODYSTRUCTURE reply, not
                 # an attachment FETCH. Never authorize a date or a write.
                 totals["blank_month_metadata_preflight_attempted"] += 1
-                reason, _ = reconstruct_bodystructure_with_state(payload)
+                control = {}
+                reason, _ = reconstruct_bodystructure_with_state(payload, control)
                 totals["blank_month_metadata_reconstruction_" + reason.lower()] += 1
+                if reason == "LITERAL_CONTROL":
+                    totals["blank_month_control_layout_" + control["layout"].lower()] += 1
+                    totals["blank_month_control_context_" + control["context"].lower()] += 1
                 shape, _, _ = bodystructure_envelope(status, payload)
                 totals["blank_month_metadata_envelope_" + shape.lower()] += 1
                 state = attachment_metadata_state(
