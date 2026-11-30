@@ -1270,3 +1270,70 @@ jobs:
           path: checkpoint-discovery.json
           retention-days: 14
           if-no-files-found: error
+
+  checkpoint-lineage:
+    if: github.event.action == 'synchronize'
+    needs: checkpoint-discovery
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: checkpoint-discovery
+          path: discovery/
+      - name: Select complete metadata candidates for audit only
+        id: candidates
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report=json.loads(Path("discovery/checkpoint-discovery.json").read_text())
+          if report["status"] != "CANDIDATE_ONLY":
+              raise SystemExit("discovery boundary HOLD")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for key,name in (("training","training-backfill-smoke"),("warmup","training-warmup-smoke")):
+                  item=report["candidates"][name]
+                  candidate=item["candidate"]
+                  if item["truncated"] or not candidate or type(candidate["run_id"]) is not int:
+                      raise SystemExit("candidate unavailable or truncated HOLD")
+                  print(key+"="+str(candidate["run_id"]),file=f)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46355046292
+          name: training-backfill-smoke
+          path: lineage-old-training/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46349164595
+          name: training-warmup-smoke
+          path: lineage-old-warmup/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidates.outputs.training }}
+          name: training-backfill-smoke
+          path: lineage-new-training/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.candidates.outputs.warmup }}
+          name: training-warmup-smoke
+          path: lineage-new-warmup/
+      - name: Audit cumulative quote and HOLD preservation without changing pins
+        run: python research/kalman_breakout_grid/checkpoint_lineage.py lineage-old-training lineage-new-training lineage-old-warmup lineage-new-warmup checkpoint-lineage.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-lineage
+          path: checkpoint-lineage.json
+          retention-days: 14
+          if-no-files-found: error
