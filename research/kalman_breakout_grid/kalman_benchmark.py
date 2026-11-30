@@ -75,6 +75,7 @@ def replay(ticks,qr):
             sums={k:math.fsum(x[k] for x in traded) for k in ("gross_mid","spread","fee","slippage")}
             if not math.isclose(sums["gross_mid"]-sums["spread"]-sums["fee"]-sums["slippage"],v["net_pnl"],abs_tol=1e-8):
                 raise ValueError("cost reconciliation HOLD")
+            sums["fee_cost"]=sums.pop("fee")
             rows.append(dict(model=model,fee=fee,slip=slip,pnl=v["net_pnl"],
                 fills=v["fills"],placements=v["placements"],filled_baskets=len(traded),
                 close_reasons=dict(Counter(x["reason"] for x in traded)),**sums))
@@ -116,7 +117,7 @@ def archive(root):
                 v=[a for h in rows[s] for a in h["scenarios"] if (a["model"],a["fee"],a["slip"])==(m,fee,slip)]
                 if len(v)!=len(blocks):
                     raise ValueError("paired coverage HOLD")
-                sums={k:math.fsum(x[k] for x in v) for k in ("pnl","gross_mid","spread","fee","slippage")}
+                sums={k:math.fsum(x[k] for x in v) for k in ("pnl","gross_mid","spread","fee_cost","slippage")}
                 summary.append(dict(symbol=s,model=m,execution_fee=fee,execution_slip=slip,
                     hours=len(v),fills=sum(x["fills"] for x in v),placements=sum(x["placements"] for x in v),
                     traded_hours=sum(x["fills"]>0 for x in v),**sums))
