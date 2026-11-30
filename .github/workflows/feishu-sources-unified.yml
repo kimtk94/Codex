@@ -194,6 +194,9 @@ jobs:
 
   lifecycle:
     needs: ingest
+    concurrency:
+      group: sales-issued-monthly-publish
+      cancel-in-progress: false
     if: ${{ needs.ingest.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
