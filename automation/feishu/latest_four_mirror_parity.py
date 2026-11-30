@@ -126,6 +126,40 @@ def fetch_mirror_snapshot(client):
    time.sleep(1+attempt*2)
  raise RuntimeError("MIRROR_BATCH_READ_EXHAUSTED")
 
+def receipt_tail_evidence(headers,rows,old_headers,old_rows):
+ """Report structural drift and old/new populated tails without exposing labels."""
+ from collections import Counter
+ def clean(h):
+  return "" if h is None else str(h)
+ def stable_label(h):
+  # Generated placeholders and dedup suffixes are not semantic identifiers.
+  return bool(h.strip()) and not re.fullmatch(r"Column [0-9]+",h,re.I) and not re.search(r" \[[0-9]+\]$",h)
+ old=[clean(v) for v in old_headers]
+ new=[clean(v) for v in headers]
+ old_counts=Counter(old)
+ new_counts=Counter(new)
+ def populated(data,pos):
+  return sum(1 for row in data if len(row)>=pos and row[pos-1] is not None and str(row[pos-1])!="")
+ evidence=[]
+ for pos in range(14,max(len(old),len(new))+1):
+  left=old[pos-1] if pos<=len(old) else ""
+  right=new[pos-1] if pos<=len(new) else ""
+  if left==right:continue
+  entry={"position":pos,"old_populated_rows":populated(old_rows,pos),
+         "latest_populated_rows":populated(rows,pos),
+         "old_header_present":bool(left),"latest_header_present":bool(right),
+         "old_label_unique_in_latest":bool(stable_label(left) and old_counts[left]==new_counts[left]==1),
+         "latest_label_unique_in_old":bool(stable_label(right) and old_counts[right]==new_counts[right]==1)}
+  # Positions are diagnostics only, not an approved mapping.
+  if entry["old_label_unique_in_latest"]:entry["old_label_latest_position"]=new.index(left)+1
+  if entry["latest_label_unique_in_old"]:entry["latest_label_old_position"]=old.index(right)+1
+  evidence.append(entry)
+ return {"status":"DIAGNOSTIC_ONLY","old_width":len(old),"latest_width":len(new),
+         "changed_positions":evidence,
+         "old_populated_unmapped_positions":sum(e["old_populated_rows"]>0 and not e["old_label_unique_in_latest"] for e in evidence),
+         "mapping_approved":False}
+
+
 def receipt_recovery_delta(headers,rows,mirror,expected_count):
  """Compare private rows in memory. No row identities, amounts or values leave."""
  from collections import Counter
@@ -154,6 +188,7 @@ def receipt_recovery_delta(headers,rows,mirror,expected_count):
  full_headers_equal=key(headers,width)==key(mirror[0],width)
  return {"status":"DELTA_ONLY_NOT_WRITE_APPROVAL","core_13":counts(13),
          "full_headers_equal":full_headers_equal,
+         "tail_evidence":receipt_tail_evidence(headers,rows,mirror[0],mirror[1:]),
          "full_row":counts(width) if full_headers_equal else None,
          "old_rows":expected_count,"latest_rows":len(rows),
          "payment_certified":False,"mirror_writes":0}
