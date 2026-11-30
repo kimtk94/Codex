@@ -50,6 +50,14 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("receipt_recovery_writer.py",r)
         self.assertIn("inputs.apply == true && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off'",f)
 
+    def test_dispatch_off_choice_is_literal_string(self):
+        f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
+        head=f.split("  schedule:",1)[0]
+        self.assertEqual(head.count("default: 'off'"),3)
+        self.assertEqual(head.count("options: ['off',"),3)
+        self.assertNotIn("default: off",head)
+        self.assertNotIn("options: [off,",head)
+
     def test_flat_recovery_is_mutually_exclusive(self):
         f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
         flat=f.split("  flat-recovery:",1)[1].split("  # Stage source files",1)[0]
