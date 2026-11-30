@@ -211,6 +211,28 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
 
+    def test_preview_legacy_uid_hint_requires_current_original_identity(self):
+        old=["209126000701","","1000","AMEA2026042239","H209SC26065705",
+             "SQ","INBOX","101","old.pdf","FILENAME_PARSED","now"]
+        for epoch in ("123","456"):
+            for current_id,blocked in (("209126000701",False),
+                                       ("209126000702",True)):
+                with self.subTest(epoch=epoch,blocked=blocked):
+                    mail=FakeMail({101:[attachment(current_id)]},epoch=epoch)
+                    sheets=FakeSheet(initial=[old])
+                    output=io.StringIO()
+                    with self.assertRaises(SystemExit) as result:
+                        run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+                    self.assertEqual(result.exception.code,2)
+                    self.assertTrue(any(q=="(BODYSTRUCTURE)" for _,q in mail.calls))
+                    self.assertIn('"LEGACY_UID_HINT_RECHECKED": 1',output.getvalue())
+                    self.assertIn("blocked="+str(int(blocked)),output.getvalue())
+                    if blocked:
+                        self.assertIn('"LEGACY_UID_HINT_IDENTITY_UNVERIFIED": 1',output.getvalue())
+                        self.assertIn("would_update_cursor_folders=0",output.getvalue())
+                    self.assertEqual(sheets.puts,[])
+                    self.assertEqual(sheets.cursor[1][3],"100")
+
     def test_preview_final_epoch_recheck_blocks_changed_or_missing_epoch(self):
         class ChangedMail(FakeMail):
             def __init__(self, final_epoch):
