@@ -13,6 +13,8 @@ from warmup_resume import validate_checkpoint
 
 LENGTHS = (34,60,120)
 FEATURES = ("macd","hist","rsi","adx")
+EXIT_LATENCIES_MS = (0,50,100,250,500,1000)
+LATENCY_RULES = ("control","macd")
 
 def path_summary(trace, v):
     """Reconcile filled and empty baskets; retain observed execution identity."""
@@ -56,7 +58,7 @@ def cost_path_pair(low, high, low_profile, high_profile):
                 fee_delta=hi["fee"]-lo["fee"],slippage_delta=hi["slippage"]-lo["slippage"],
                 status="NO_FILL_BOTH" if not low["fills"] and not high["fills"] else "OBSERVED_PATH_DIAGNOSTIC")
 
-def evaluate(parts, hour):
+def evaluate(parts, hour, latency_stress=False):
     history, target = split_block(parts,hour)
     start = timestamp(hour)
     # Common scale known at the first target quote, never future prices.
@@ -68,7 +70,7 @@ def evaluate(parts, hour):
     for t in scored:
         first.setdefault(int(t.ts//60),t)
     atr = prior_atr(hist+scored)
-    snapshots, scenarios = {}, []
+    snapshots, scenarios, latency_rows = {}, [], []
     for length in LENGTHS:
         context = [t for t in hist if t.ts >= start-length*60]
         feats = prior_features(context+scored)
@@ -97,6 +99,28 @@ def evaluate(parts, hour):
                     raise ValueError("warmup trading leakage")
                 scenarios.append(dict(length=length,rule=rule,fee=fee,slip=slip,pnl=v["net_pnl"],
                     fills=v["fills"],placements=v["placements"],path=path_summary(trace,v),status="TRADED" if v["fills"] else "NO_FILL" if v["placements"] else "NO_PLACEMENT"))
+                if latency_stress and length==120 and rule in LATENCY_RULES:
+                    reference = path_summary(trace,v)
+                    for delay in EXIT_LATENCIES_MS:
+                        delayed_trace=[]
+                        delayed=simulate(scored,cfg,step_at=step_at,trace=delayed_trace.append,
+                                         exit_latency_ms=delay)
+                        summary=path_summary(delayed_trace,delayed)
+                        if delay==0 and (delayed!=v or summary!=reference):
+                            raise ValueError("zero latency parity HOLD")
+                        requests=delayed.get("exit_requests",[])
+                        completed=[x for x in requests if not x["censored"]]
+                        if any(x["exit_ts"]-x["intent_ts"]+1e-9<delay/1000 for x in completed):
+                            raise ValueError("early delayed exit HOLD")
+                        identity=lambda p:[(b["start"],b["end"],b["reason"],b["fills"]) for b in p["baskets"]]
+                        censored=delayed.get("latency_censored",0)
+                        latency_rows.append(dict(rule=rule,fee=fee,slip=slip,delay_ms=delay,
+                            pnl=delayed["net_pnl"],delta_pnl=delayed["net_pnl"]-v["net_pnl"],
+                            fills=delayed["fills"],placements=delayed["placements"],
+                            mdd=delayed["max_drawdown"],same_path=identity(summary)==identity(reference),
+                            exit_requests=requests,censored=censored,
+                            status="HOLD_CENSORED" if censored else "TRADED" if delayed["fills"] else "NO_FILL",
+                            path=summary))
     if len(COST_PROFILES)!=2:
         raise ValueError("paired cost profiles required")
     indexed={(s["length"],s["rule"],s["fee"],s["slip"]):s for s in scenarios}
@@ -111,7 +135,8 @@ def evaluate(parts, hour):
         comparisons.append(dict(a=a,b=b,minutes=len(pairs),
             mean_abs_delta={k:sum(abs(x["features"][k]-y["features"][k]) for x,y in pairs)/len(pairs) for k in FEATURES},
             gate_disagreements={r:sum(x["gates"][r]!=y["gates"][r] for x,y in pairs) for r in RULES}))
-    return dict(scored_ticks=len(scored),scored_minutes=len(first),snapshots=snapshots,comparisons=comparisons,scenarios=scenarios,cost_paths=cost_paths,
+    return dict(scored_ticks=len(scored),scored_minutes=len(first),snapshots=snapshots,comparisons=comparisons,scenarios=scenarios,cost_paths=cost_paths,exit_latency=latency_rows,
+                latency_note="Exit-only stress, immediate entry and cancellation assumed; terminal marks are not executable delayed exits. No parameter selection.",
                 cost_path_note="Fixed low execution path repricing is arithmetic, not an executable counterfactual; residual includes changed fill/exit/placement path. Unit size fixed at one.")
 
 def fixture(kind):
@@ -148,7 +173,7 @@ def archive(training,bundle):
         b=blocks[(row["symbol"],row["hour_utc"])]
         parts=[read_pair(cache,dict(b,hour_utc=h)) for h in b["warmup_hours_utc"]]
         parts.append(read_pair(training/"train",b))
-        out.append(dict(symbol=b["symbol"],hour_utc=b["hour_utc"],result=evaluate(parts,b["hour_utc"])))
+        out.append(dict(symbol=b["symbol"],hour_utc=b["hour_utc"],result=evaluate(parts,b["hour_utc"],latency_stress=True)))
     return dict(status="EXPLORATORY_ONLY" if out else "HOLD_NO_COMPLETE_BLOCKS",readiness=ready["counts"],rows=out)
 
 if __name__=="__main__":
@@ -165,5 +190,8 @@ if __name__=="__main__":
         print("WARMUP_SENSITIVITY "+json.dumps(dict(status=result["status"],readiness=result["readiness"],blocks=len(result["rows"]))))
         for row in result["rows"]:
             print("COST_PATH "+json.dumps(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],pairs=row["result"]["cost_paths"]),allow_nan=False))
+            print("EXIT_LATENCY "+json.dumps(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],
+                  rows=[{k:v for k,v in x.items() if k not in ("path","exit_requests")}
+                        for x in row["result"]["exit_latency"]]),allow_nan=False))
     else:
         print("SYNTHETIC_SENSITIVITY "+json.dumps({k:v["comparisons"] for k,v in result["cases"].items()}))
