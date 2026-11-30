@@ -1516,3 +1516,31 @@ jobs:
           path: order-latency-93h.json
           retention-days: 14
           if-no-files-found: error
+
+  training-cost-attribution-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-cost-attribution-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify frozen training and paired control artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15350960614 sha256:e82c6da077649efee48b608f46a690b9ed32d99cf807901de8120fe2095d99fb cost-control
+      - name: Trace identical cost gate and reconcile every scenario
+        run: python research/kalman_breakout_grid/cost_attribution_pilot.py candidate-93h cost-control/cost-gate-93h.json cost-attribution-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-cost-attribution-93h
+          path: cost-attribution-93h.json
+          retention-days: 14
+          if-no-files-found: error
