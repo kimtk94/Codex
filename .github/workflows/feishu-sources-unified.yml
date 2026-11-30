@@ -42,18 +42,18 @@ on:
       receipt_recovery_mode:
         description: 'Receipt-only recovery: off, preview, or explicit apply'
         type: choice
-        options: [off, preview, apply]
-        default: off
+        options: ['off', preview, apply]
+        default: 'off'
       flat_source:
         description: 'Independent flat source'
         type: choice
-        options: [off, prepayment, outstanding]
-        default: off
+        options: ['off', prepayment, outstanding]
+        default: 'off'
       flat_mode:
         description: 'Independent flat source operation'
         type: choice
-        options: [off, archive, preview, apply]
-        default: off
+        options: ['off', archive, preview, apply]
+        default: 'off'
   schedule:
     - cron: '25 0,3,6,9,12,15,18,21 * * *' # 09:25,12:25,15:25,18:25,21:25,00:25,03:25,06:25 KST
 permissions:
