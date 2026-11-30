@@ -125,7 +125,7 @@ def build(raw, historical, history_dir, staging, stage_dir, now):
         created=date_of(cell(r,ix["Created Date"]))
         email=cell(r,ix["Email"]).lower()
         if not created or not email or len(emails(email))!=1:
-            raise ValueError("Missing Lead created date/email: "+lid)
+            raise ValueError("Missing Lead created date/email")
         matches=by_email.get(email,[])
         after=sorted((m for m in matches if m["at"]>=created),key=lambda m:m["at"])
         before=sorted((m for m in matches if m["at"]<created),key=lambda m:m["at"])
