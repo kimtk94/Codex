@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only candidate adjustments to original Invoice month, never tax reversal."""
+"""Source read-only cancellation audit and separate management projection; never tax reversal."""
 import datetime as dt
 import json
 import re
@@ -51,7 +51,7 @@ def audit(mail,invoices):
     for row in invoices[1:]:
         subject=cell(row,6)
         key=exact_key(subject)
-        if key not in cancelled or not ISSUED.match(subject) or cell(row,10) not in ALLOWED:
+        if not key or not ISSUED.match(subject) or cell(row,10) not in ALLOWED:
             continue
         number=cell(row,0)
         stamp=timestamp(cell(row,7))
@@ -90,14 +90,110 @@ def audit(mail,invoices):
             "candidate_adjustments_by_original_month":dict(sorted(months.items())),
             "official_tax_reversal_proved":0,"business_writes":0}
 
+TAB="BI Revenue Cancellation Adjusted"
+HEAD=["Original Month","Issued Invoice Count (before adjustment)",
+      "Issued Gross KRW (before adjustment)","Issued Net KRW (before adjustment)",
+      "Cancellation Candidate Count","Cancellation Gross KRW","Cancellation Net KRW",
+      "Adjusted Invoice Count (management)","Adjusted Gross KRW (management)",
+      "Adjusted Net KRW (management)","Evidence State","Verified At KST"]
+
+def integer(value):
+    value=str(value).replace(",","").replace("₩","").strip()
+    if not re.fullmatch(r"\d+",value):
+        raise ValueError("CANCELLATION_PROJECTION_NUMBER_INVALID")
+    return int(value)
+
+def management_rows(report,net_rows,lifecycle_rows,now):
+    """Keep canonical issued amounts separate and never invent a historical baseline."""
+    if not net_rows or net_rows[0][:5]!=["Month","Issued Invoice Gross KRW (VAT incl)",
+            "Issued Net Revenue KRW (VAT excl)","Issued Net Revenue kUSD @1500",
+            "Issued Invoice Count"]:
+        raise ValueError("CANCELLATION_NET_SCHEMA")
+    if not lifecycle_rows or lifecycle_rows[0][:6]!=["Month","Actual Invoice KRW",
+            "Pending Verified KRW","Forecast KRW","Combined KRW (verified + estimate)","Invoice Count"]:
+        raise ValueError("CANCELLATION_LIFECYCLE_SCHEMA")
+    def index(rows):
+        out={}
+        for row in rows[1:]:
+            month=cell(row,0)
+            if not month:continue
+            if month in out:raise ValueError("CANCELLATION_DUPLICATE_MONTH")
+            out[month]=row
+        return out
+    net=index(net_rows)
+    life=index(lifecycle_rows)
+    adjustments=report["candidate_adjustments_by_original_month"]
+    result=[HEAD]
+    stamp=now.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST")
+    for month in sorted(set(net)|set(adjustments)):
+        if not re.fullmatch(r"20\d{2}-(?:0[1-9]|1[0-2])",month):
+            raise ValueError("CANCELLATION_MONTH_INVALID")
+        adj=adjustments.get(month,{})
+        n=adj.get("invoice_count",0)
+        g=adj.get("candidate_gross_krw",0)
+        a=adj.get("candidate_net_krw",0)
+        if month not in net:
+            result.append([month,"","","",n,g,a,"","","",
+                           "BASELINE_NOT_AVAILABLE;CANDIDATE_ONLY",stamp])
+            continue
+        row=net[month]
+        count,gross,amount=integer(cell(row,4)),integer(cell(row,1)),integer(cell(row,2))
+        if cell(row,8)!="INVOICE_FILENAME_VERIFIED_NET;PENDING_VAT_UNVERIFIED":
+            raise ValueError("CANCELLATION_NET_NOT_VERIFIED")
+        if month not in life or (gross,count)!=(integer(cell(life[month],1)),integer(cell(life[month],5))):
+            raise ValueError("CANCELLATION_CANONICAL_PARITY")
+        if not (0<=n<=count and 0<=g<=gross and 0<=a<=amount):
+            raise ValueError("CANCELLATION_EXCEEDS_CANONICAL")
+        if not (count or gross or amount or n):continue
+        status="MANAGEMENT_ONLY;TAX_REVERSAL_UNVERIFIED;QQ_COVERAGE_REVIEW"
+        if report["ambiguous_keys"] or report["rejected_notices"] or report["no_matching_invoice"]:
+            status+=";UNRESOLVED_NOTICE_REVIEW"
+        result.append([month,count,gross,amount,n,g,a,count-n,gross-g,amount-a,status,stamp])
+    if len(result)<2:raise ValueError("CANCELLATION_NO_MONTHLY_ROWS")
+    return result
+
+def validate_existing(previous,generated):
+    if not previous:return
+    if previous[0]!=HEAD:raise ValueError("CANCELLATION_FOREIGN_TAB")
+    new={cell(r,0):r for r in generated[1:]}
+    seen=set()
+    for row in previous[1:]:
+        month=cell(row,0)
+        if not month or month in seen or month not in new:
+            raise ValueError("CANCELLATION_PROJECTION_SHRINK_HOLD")
+        seen.add(month)
+        if any(integer(cell(row,i))>integer(cell(new[month],i)) for i in (4,5,6)):
+            raise ValueError("CANCELLATION_PRIOR_ADJUSTMENT_REVIEW")
+
+def verify_readback(expected,observed):
+    if len(expected)!=len(observed) or observed[0]!=HEAD:
+        raise ValueError("CANCELLATION_READBACK_SCHEMA")
+    for a,b in zip(expected[1:],observed[1:]):
+        for i in range(len(HEAD)):
+            if isinstance(a[i],int):
+                if integer(cell(b,i))!=a[i]:
+                    raise ValueError("CANCELLATION_READBACK_AMOUNT")
+            elif cell(b,i)!=a[i]:
+                raise ValueError("CANCELLATION_READBACK_VALUE")
+
 def main():
     import incremental_sync as css
-    from unified_followup_sync import SRC,get
+    from unified_followup_sync import SRC,DST,get,put,ensure
     session=css.authorize()
     # Full source columns: staging exceeds 10k rows.
     report=audit(get(session,SRC,"CSS Git Ingest","A:R"),
                  get(session,SRC,"CSS Tax Invoice Extract","A:L"))
     print("STATEMENT_CANCELLATION_MONTHLY_AUDIT "+json.dumps(report,sort_keys=True))
+    rows=management_rows(report,get(session,DST,"BI Revenue Net VAT Monthly","A1:I120"),
+                         get(session,DST,"BI Revenue Lifecycle Monthly","A1:L120"),
+                         dt.datetime.now(dt.timezone.utc))
+    ensure(session,DST,TAB)
+    previous=get(session,DST,TAB,"A:L")
+    validate_existing(previous,rows)
+    put(session,DST,TAB,"A1",rows,"RAW")
+    verify_readback(rows,get(session,DST,TAB,"A:L"))
+    print("CANCELLATION_MANAGEMENT_READBACK_PASS months="+str(len(rows)-1)+
+          " canonical_invoice_writes=0 tax_reversal_writes=0")
 
 if __name__=="__main__":
     main()

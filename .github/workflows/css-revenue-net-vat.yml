@@ -69,12 +69,12 @@ jobs:
       - name: Reconcile current issued Invoice lifecycle from original CSS receipts
         if: github.event_name == 'workflow_dispatch'
         run: python automation/css_mail/revenue_lifecycle_monthly.py
-      - name: Report original-month Statement cancellation candidates (read-only)
-        run: python automation/css_mail/statement_cancelled_monthly_audit.py
       - name: Publish only VAT-excluded derived Revenue tab after source parity
         run: python automation/css_mail/revenue_net_vat_publish.py
       - name: Publish canonical source authority after net VAT readback
         run: python automation/css_mail/revenue_source_authority.py
+      - name: Publish separate cancellation-adjusted management Monthly and verify readback
+        run: python automation/css_mail/statement_cancelled_monthly_audit.py
       - name: Sync only verified mail-issued monthly totals to Feishu
         if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.publish_feishu == true) }}
         env:
