@@ -37,3 +37,14 @@ class GapTests(unittest.TestCase):
         self.assertEqual(gross_krw("4,438,500 KRW"),4438500)
         for value in ("1,100 USD","1,00 KRW","1.1 KRW","NaN"):
             with self.assertRaises(ValueError):gross_krw(value)
+
+    def test_formatted_zero_monthly_values(self):
+        args=fixture()
+        args[5].append(["2026-12","₩0","","","","0"])
+        args[6].append(["2026-12","0","0.00","","0"])
+        self.assertEqual(audit(*args)["gap_count"],2)
+        from annual_gap_membership_audit import nonnegative
+        for value in ("₩0","0.00","0 KRW","0"):
+            self.assertEqual(nonnegative(value),0)
+        for value in ("","-1","0 USD","0.1"):
+            with self.assertRaises(ValueError):nonnegative(value)

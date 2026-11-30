@@ -43,7 +43,11 @@ def monthly_index(rows,required):
     return out
 
 def nonnegative(v):
-    return 0 if v=="0" else won(v)
+    text=str(v).strip()
+    # A numeric zero with Sheets currency formatting is still a known zero.
+    if re.fullmatch(r"(?:₩\s*)?0(?:\.0+)?(?:\s+KRW)?",text):
+        return 0
+    return gross_krw(text)
 
 def audit(gaps,extracted,canonical,backfill,base_rows,monthly,net):
     G=index(gaps,0,2,{0:"Invoice Number",1:"Issue Month",2:"Gross KRW (VAT incl)",7:"Review Classification",8:"Owner Verified"})
