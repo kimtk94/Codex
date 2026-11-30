@@ -398,43 +398,63 @@ def bound_message_id(im, uid):
         return "FETCH_OR_PARSE_UNVERIFIED", None
 
 
-def reconstruct_bodystructure_rows(rows):
-    """Bounded imaplib literal reconstruction; never expose raw response."""
-    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 33:
-        return None
+RECONSTRUCTION_STATES = (
+    "OK", "ROW_CONTAINER", "ROW_COUNT", "SINGLE_FRAME_SIZE",
+    "TERMINATOR_TYPE", "TERMINATOR_PREFIX", "LITERAL_TUPLE_SHAPE",
+    "CONTINUATION_PREFIX", "FRAME_SIZE", "LITERAL_SIZE",
+    "LITERAL_MARKER", "LITERAL_LENGTH_MISMATCH", "LITERAL_CHARACTERS",
+    "RECONSTRUCTED_SIZE",
+)
+
+
+def reconstruct_bodystructure_with_state(rows):
+    """Return fixed reason and private bytes; preserve the existing strict limits."""
+    if not isinstance(rows, (list, tuple)):
+        return "ROW_CONTAINER", None
+    if not 1 <= len(rows) <= 33:
+        return "ROW_COUNT", None
     if len(rows) == 1 and isinstance(rows[0], bytes):
-        return rows[0] if len(rows[0]) <= 65536 else None
-    if not isinstance(rows[-1], bytes) or not rows[-1].startswith((b" ", b")")):
-        return None
+        return ("OK", rows[0]) if len(rows[0]) <= 65536 else ("SINGLE_FRAME_SIZE", None)
+    if not isinstance(rows[-1], bytes):
+        return "TERMINATOR_TYPE", None
+    if not rows[-1].startswith((b" ", b")")):
+        return "TERMINATOR_PREFIX", None
     chunks = []
     total = 0
     for index, item in enumerate(rows[:-1]):
         if (not isinstance(item, tuple) or len(item) != 2
             or not all(isinstance(v, bytes) for v in item)):
-            return None
+            return "LITERAL_TUPLE_SHAPE", None
         frame, literal = item
         if index and not frame.startswith((b" ", b")")):
-            return None
-        if len(frame) > 65536 or not 0 < len(literal) <= 4096:
-            return None
+            return "CONTINUATION_PREFIX", None
+        if len(frame) > 65536:
+            return "FRAME_SIZE", None
+        if not 0 < len(literal) <= 4096:
+            return "LITERAL_SIZE", None
         marker = re.search(rb"(?: |\()\{([0-9]{1,5})\}$", frame)
-        if not marker or int(marker.group(1)) != len(literal):
-            return None
-        # Only printable ASCII literal strings are accepted. Quote/escape
-        # before parsing so payload parentheses cannot become grammar.
+        if not marker:
+            return "LITERAL_MARKER", None
+        if int(marker.group(1)) != len(literal):
+            return "LITERAL_LENGTH_MISMATCH", None
+        # Preserve strict printable ASCII only, with grammar-safe escaping.
         if any(byte < 32 or byte > 126 for byte in literal):
-            return None
+            return "LITERAL_CHARACTERS", None
         prefix = frame[:marker.start() + 1]
         quoted = b'"' + literal.replace(b"\\", b"\\\\").replace(b'"', b'\\"') + b'"'
         total += len(prefix) + len(quoted)
         if total > 65536:
-            return None
+            return "RECONSTRUCTED_SIZE", None
         chunks.extend((prefix, quoted))
     if total + len(rows[-1]) > 65536:
-        return None
+        return "RECONSTRUCTED_SIZE", None
     chunks.append(rows[-1])
-    return b"".join(chunks)
+    return "OK", b"".join(chunks)
 
+
+def reconstruct_bodystructure_rows(rows):
+    """Compatibility wrapper; never expose raw response in diagnostics."""
+    return reconstruct_bodystructure_with_state(rows)[1]
 
 def bodystructure_envelope(status, rows):
     """Recognize two bounded UID/BODYSTRUCTURE orders; no raw diagnostics."""
@@ -711,6 +731,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                   "mime_fetch_unavailable"):
         totals[label] = 0
     totals["blank_month_metadata_preflight_attempted"] = 0
+    for reason in RECONSTRUCTION_STATES:
+        totals["blank_month_metadata_reconstruction_" + reason.lower()] = 0
     for shape in ("RECONSTRUCTION_UNSUPPORTED", "FRAME_UNSUPPORTED", "UID_FIRST", "UID_LAST"):
         totals["blank_month_metadata_envelope_" + shape.lower()] = 0
     for state in PREFLIGHT_DIAGNOSTICS:
@@ -820,6 +842,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                 # Diagnostic only: reuse the existing BODYSTRUCTURE reply, not
                 # an attachment FETCH. Never authorize a date or a write.
                 totals["blank_month_metadata_preflight_attempted"] += 1
+                reason, _ = reconstruct_bodystructure_with_state(payload)
+                totals["blank_month_metadata_reconstruction_" + reason.lower()] += 1
                 shape, _, _ = bodystructure_envelope(status, payload)
                 totals["blank_month_metadata_envelope_" + shape.lower()] += 1
                 state = attachment_metadata_state(

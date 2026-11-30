@@ -146,6 +146,31 @@ class BodystructurePreflightTests(unittest.TestCase):
         self.assertEqual(proof.select_attachment_preflight("OK", rows, "411", "synthetic.pdf"),
                          ("PREFLIGHT_UID_MISMATCH", None, None))
 
+    def test_reconstruction_rejection_categories_preserve_strict_contract(self):
+        cases = (
+            (None, "ROW_CONTAINER"),
+            ([], "ROW_COUNT"),
+            ([b"x" * 65537], "SINGLE_FRAME_SIZE"),
+            ([None], "TERMINATOR_TYPE"),
+            ([(b"X {3}", b"abc"), b"OTHER"], "TERMINATOR_PREFIX"),
+            ([b"X {3}", b")"], "LITERAL_TUPLE_SHAPE"),
+            ([(b"X {3}", b"abc"), (b"OTHER {3}", b"abc"), b")"], "CONTINUATION_PREFIX"),
+            ([(b"X" * 65537 + b" {3}", b"abc"), b")"], "FRAME_SIZE"),
+            ([(b"X {4097}", b"a" * 4097), b")"], "LITERAL_SIZE"),
+            ([(b"X", b"abc"), b")"], "LITERAL_MARKER"),
+            ([(b"X {4}", b"abc"), b")"], "LITERAL_LENGTH_MISMATCH"),
+            ([(b"X {3}", b"a\nb"), b")"], "LITERAL_CHARACTERS"),
+            ([(b"X {3}", b"abc"), b")" * 65536], "RECONSTRUCTED_SIZE"),
+        )
+        self.assertEqual({state for _, state in cases} | {"OK"}, set(proof.RECONSTRUCTION_STATES))
+        for rows, expected in cases:
+            with self.subTest(state=expected):
+                self.assertEqual(proof.reconstruct_bodystructure_with_state(rows), (expected, None))
+                self.assertIsNone(proof.reconstruct_bodystructure_rows(rows))
+        rows = [(b"X {3}", b"abc"), b")"]
+        self.assertEqual(proof.reconstruct_bodystructure_with_state(rows), ("OK", b'X "abc")'))
+        self.assertEqual(proof.reconstruct_bodystructure_rows(rows), b'X "abc")')
+
     def test_literal_length_boundary_and_grammar_injection(self):
         self.assertEqual(proof.reconstruct_bodystructure_rows([(b'X {3}', b'a"b'), b')']),
                          b'X "a\\"b")')
@@ -404,6 +429,9 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(result["blank_month_metadata_preflight_attempted"], 1)
         self.assertEqual(result["blank_month_metadata_preflight_part_candidate_only"], 1)
         self.assertEqual(result["blank_month_metadata_envelope_uid_first"], 1)
+        self.assertEqual(result["blank_month_metadata_reconstruction_ok"], 1)
+        self.assertEqual(sum(result["blank_month_metadata_reconstruction_" + reason.lower()]
+                             for reason in proof.RECONSTRUCTION_STATES), 1)
         self.assertEqual(result["original_invoice_issue_date_proved"], 0)
         self.assertEqual(result["business_writes"], 0)
         self.assertEqual(result["qq_cursor_writes"], 0)
