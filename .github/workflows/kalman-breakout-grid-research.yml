@@ -551,6 +551,99 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  training-session-factorial:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Evaluate paired cost thresholds on 71 frozen training hours
+        run: python research/kalman_breakout_grid/cost_gate.py training-backfill cost-gate-expanded.json
+      - name: Separate session and cost gates with chronological strata
+        run: |
+          python - <<'PY'
+          import json, math
+          from collections import defaultdict
+          from pathlib import Path
+          src = json.loads(Path("cost-gate-expanded.json").read_text())
+          if src["source_coverage"] != dict(reusable_uncertified=71, prior_hold=10, pending=279):
+              raise ValueError("source coverage HOLD")
+          if len(src["rows"]) != 71 or any(r["status"] != "EXPLORATORY_ONLY" for r in src["rows"]):
+              raise ValueError("incomplete paired hours HOLD")
+          groups = defaultdict(list)
+          seen = set()
+          detail = []
+          for r in src["rows"]:
+              s,h = r["symbol"],r["hour_utc"]
+              if (s,h) in seen or r["split"] != "train" or h[-2:] not in ("01","10","15"):
+                  raise ValueError("invalid hour identity HOLD")
+              seen.add((s,h))
+              profiles = defaultdict(dict)
+              for v in r["scenarios"]:
+                  k = (v["fee"],v["slip"])
+                  if v["threshold"] in profiles[k]:
+                      raise ValueError("duplicate threshold HOLD")
+                  profiles[k][v["threshold"]] = v
+              if set(profiles) != {(.25,.1),(.5,.25)}:
+                  raise ValueError("cost profile HOLD")
+              for (fee,slip), p in profiles.items():
+                  if set(p) != {0.,1.,2.,4.}:
+                      raise ValueError("threshold coverage HOLD")
+                  for session in (False,True):
+                      for gate in (False,True):
+                          active = not session or h[-2:] == "15"
+                          v = p[2. if gate else 0.]
+                          row = dict(symbol=s,hour=h,fee=fee,slip=slip,session=session,cost_gate=gate,
+                                     active=active,pnl=v["pnl"] if active else 0.,
+                                     fills=v["fills"] if active else 0,
+                                     placements=v["placements"] if active else 0)
+                          detail.append(row)
+                          period = "early" if h[:10] < "2024-03-01" else "late"
+                          for partition in (period,"all"):
+                              groups[s,fee,slip,partition,session,gate].append(row)
+          if len(detail) != 568:
+              raise ValueError("factorial coverage HOLD")
+          summary=[]
+          for (s,fee,slip,part,session,gate),v in sorted(groups.items()):
+              ctrl=groups[s,fee,slip,part,False,False]
+              if {x["hour"] for x in v} != {x["hour"] for x in ctrl}:
+                  raise ValueError("unmatched hours HOLD")
+              pnl=math.fsum(x["pnl"] for x in v)
+              fills=sum(x["fills"] for x in v)
+              summary.append(dict(symbol=s,fee=fee,slip=slip,partition=part,session=session,
+                  cost_gate=gate,hours=len(v),active_hours=sum(x["active"] for x in v),
+                  traded_hours=sum(x["fills"]>0 for x in v),fills=fills,
+                  placements=sum(x["placements"] for x in v),pnl=pnl,
+                  delta_control=pnl-math.fsum(x["pnl"] for x in ctrl),
+                  pnl_per_fill=pnl/fills if fills else None))
+          out=dict(status="EXPLORATORY_ONLY",source_run=46346647546,cutoff="2024-03-01",
+                   coverage=src["source_coverage"],rows=detail,summary=summary,
+                   note="Post-hoc fixed UTC15 and ATR/cost>=2 hypotheses, chronological descriptive strata inside already inspected training data, NOT OOS. Independent-hour resets allow session mask without modifying fills. No selection; no-trade not success.")
+          Path("session-factorial.json").write_text(json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("SESSION_FACTORIAL "+json.dumps(summary,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-session-factorial
+          path: |
+            cost-gate-expanded.json
+            session-factorial.json
+          retention-days: 14
+          if-no-files-found: error
+
   training-session-cost-expanded:
     if: github.event.action == 'synchronize'
     needs: synthetic-tests
