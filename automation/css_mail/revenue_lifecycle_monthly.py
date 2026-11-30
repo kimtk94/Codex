@@ -247,10 +247,69 @@ def assert_written_totals(rows, observed):
             raise RuntimeError("MONTHLY_WRITE_SNAPSHOT_MISMATCH")
 
 
-def merge_recomputed_with_forecast_retirements(old, new, stamp):
+def cancelled_pending_month_proof(statements, ledger, events, mail):
+    """Collect only independently verified, retired J+X amount evidence.
+
+    This is not a substitute for historical per-J membership. The merge
+    additionally requires a post-snapshot cancellation and exact old totals.
+    """
+    from statement_cancelled_monthly_audit import exact_key, timestamp
+    if not events:
+        return {}
+    if (not ledger or len(ledger[0])<15 or cell(ledger[0],14)!="Statement ID"
+            or cell(ledger[0],6)!="Statement State"):
+        raise RuntimeError("CANCELLED_PENDING_LEDGER_SCHEMA")
+    indexed={}
+    for row in ledger[1:]:
+        key=cell(row,14).strip().upper()
+        if key not in events:continue
+        if key in indexed:raise RuntimeError("CANCELLED_PENDING_LEDGER_DUPLICATE")
+        indexed[key]=row
+    # Bind verified original amount to the exact source notice UID/UIDVALIDITY.
+    notices=set()
+    for row in mail[1:]:
+        key=exact_key(cell(row,9))
+        if key not in events:continue
+        if (cell(row,3).upper()=="INBOX" and
+            cell(row,6).lower()=="css@novogene-amea.com" and
+            cell(row,15)=="INBOUND" and not cell(row,16) and
+            cell(row,2).isdigit() and cell(row,4).isdigit() and
+            timestamp(cell(row,5))==events[key][0] and
+            re.match(r"^\\s*(?:❗\\ufe0f?\\s*)?(?:Action Required:\\s*|Notice:\\s*)?(?:Final Report & )?(?:Statement Ready For Confirmation|Revised Statement)\\b",cell(row,9),re.I)):
+            notices.add((key,cell(row,2),cell(row,4)))
+    proof={}
+    seen=set()
+    for row in statements[1:]:
+        key=cell(row,0).strip().upper()
+        if key not in events:continue
+        if key in seen:raise RuntimeError("CANCELLED_PENDING_SOURCE_DUPLICATE")
+        seen.add(key)
+        old=indexed.get(key,[])
+        notice,cancel=events[key]
+        verified=timestamp(cell(row,9))
+        try:amount=int(cell(row,3))
+        except ValueError:continue
+        if (cell(row,8)!="AMOUNT_VERIFIED" or cell(row,4)!="KRW" or amount<=0
+            or exact_key(cell(row,10))!=key or timestamp(cell(row,5))!=notice
+            or (key,cell(row,6),cell(row,7)) not in notices
+            or not verified or verified<notice
+            or cell(old,6)!="STATEMENT_CANCELLED_UNISSUED"
+            or cell(old,11)!="CANCELLED_NO_PENDING_NO_ACTUAL"
+            or cell(old,5)!=str(amount) or any(cell(old,i) for i in (7,8,9))
+            or cell(old,2).upper()!=cell(row,1).upper()
+            or key!=cell(row,2).upper()+"-"+cell(row,1).upper()):
+            continue
+        month=notice.astimezone(KST).strftime("%Y-%m")
+        if month<FIRST:continue
+        proof.setdefault(month,[]).append((key,amount,verified,cancel))
+    return proof
+
+
+def merge_recomputed_with_forecast_retirements(old, new, stamp, cancellation_proof=None):
     """Keep old-only month keys, but clear unsupported *forecast* only rows.
 
-    Never remove an issued Invoice or any open/verified/unverified Statement.
+    Never remove an issued Invoice or unverified Statement. A fully verified
+    Pending-only month may retire only with matching cancellation evidence.
     All current source months are replaced from recomputed canonical amounts.
     No old monetary value is copied into a new month.
     """
@@ -280,6 +339,8 @@ def merge_recomputed_with_forecast_retirements(old, new, stamp):
     previous=index_months(old)
     current=index_months(new)
     retired=0
+    cancelled_retired=0
+    cancellation_proof=cancellation_proof or {}
     for month,row in previous.items():
         if month in current:
             continue
@@ -287,7 +348,29 @@ def merge_recomputed_with_forecast_retirements(old, new, stamp):
         # never be zeroed just to make a green pipeline.
         protected=(1,2,5,6,7,9)
         if any(as_number(row,col)>0 for col in protected):
-            raise RuntimeError("MONTHLY_OLD_ONLY_FINANCIAL_EVIDENCE_BLOCK")
+            # Do not use aggregate equality alone: cancellation must be newer
+            # than the old publication and amount verification must predate it.
+            try:
+                prior=dt.datetime.strptime(cell(row,11),"%Y-%m-%d %H:%M:%S KST").replace(tzinfo=KST)
+                now=dt.datetime.strptime(stamp,"%Y-%m-%d %H:%M:%S KST").replace(tzinfo=KST)
+            except ValueError:
+                raise RuntimeError("MONTHLY_OLD_ONLY_FINANCIAL_EVIDENCE_BLOCK")
+            evidence=[e for e in cancellation_proof.get(month,()) if e[2]<=prior<e[3]<=now]
+            keys={e[0] for e in evidence}
+            if (month=="UNSCHEDULED" or month<FIRST or
+                any(as_number(row,i)!=0 for i in (1,3,5,7,8,9)) or
+                as_number(row,2)<=0 or as_number(row,6)<=0 or
+                as_number(row,4)!=as_number(row,2) or
+                len(evidence)!=len(keys) or len(keys)!=as_number(row,6) or
+                sum(e[1] for e in evidence)!=as_number(row,2)):
+                raise RuntimeError("MONTHLY_OLD_ONLY_FINANCIAL_EVIDENCE_BLOCK")
+            current[month]=[month,0,0,0,0,0,0,0,0,0,
+                            "PENDING_RETIRED_VERIFIED_CANCELLATION",stamp]
+            cancelled_retired+=1
+            continue
+        if cell(row,10)=="PENDING_RETIRED_VERIFIED_CANCELLATION":
+            current[month]=[month,0,0,0,0,0,0,0,0,0,cell(row,10),stamp]
+            continue
         # Other old values can only represent forecast. The previous
         # workbook is backed up. Retain the month identity as an explicit
         # zero-value retired projection, without changing any current month.
@@ -299,6 +382,7 @@ def merge_recomputed_with_forecast_retirements(old, new, stamp):
     if len(result)<len(old):
         raise RuntimeError("MONTHLY_MERGE_SHRINK_UNEXPECTED")
     print("MONTHLY_FORECAST_RETIRED_MONTHS="+str(retired)+
+          " pending_cancelled_retired="+str(cancelled_retired)+
           " old_months="+str(len(previous))+
           " current_source_months="+str(len(new)-1)+
           " preserved_month_keys="+str(len(result)-1),flush=True)
@@ -313,7 +397,8 @@ def main():
     from statement_cancelled_monthly_audit import pending_cancelled_keys
     mail=get(s,SRC,'CSS Git Ingest','A:R')
     if not mail or mail[0][0]!='ingest_key':raise RuntimeError('CANCELLATION_SOURCE_SCHEMA')
-    cancelled=pending_cancelled_keys(mail,invoices)
+    events=pending_cancelled_keys(mail,invoices,with_evidence=True)
+    cancelled=set(events)
     stamp=dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST")
     try:
         old=get(s,DST,TAB,"A1:L100")
@@ -327,7 +412,11 @@ def main():
         # A forecast-only month can disappear when the original project's
         # expected completion changes. Never drop an old month silently;
         # retain its identity as an explicit zeroed forecast retirement.
-        rows=merge_recomputed_with_forecast_retirements(old,rows,stamp)
+        proof={}
+        if events:
+            ledger=get(s,DST,"CSS Batch Statement Ledger","A1:O200")
+            proof=cancelled_pending_month_proof(statements,ledger,events,mail)
+        rows=merge_recomputed_with_forecast_retirements(old,rows,stamp,proof)
         reconcile_pending(statements,invoices,lifecycle,rows,cancelled)
         if len(rows)<len(old):
             raise RuntimeError("Refuse to shrink existing monthly revenue ledger")

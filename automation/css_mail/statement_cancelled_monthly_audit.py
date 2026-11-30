@@ -27,7 +27,7 @@ def exact_key(subject):
     matches=KEY.findall(subject)
     return matches[0].upper() if len(matches)==1 else None
 
-def pending_cancelled_keys(mail,invoices):
+def pending_cancelled_keys(mail,invoices, *, with_evidence=False):
     """Conservative exact-key retirement for unissued Statement only.
 
     Any matching issuance notice (including uncertain Extract rows) prevents
@@ -55,14 +55,14 @@ def pending_cancelled_keys(mail,invoices):
             cancelled[key].add(stamp)
         elif re.match(r"^\s*(?:❗\ufe0f?\s*)?(?:Action Required:\s*|Notice:\s*)?(?:Final Report & )?(?:Statement Ready For Confirmation|Revised Statement)\b",subject,re.I):
             ready[key].add(stamp)
-    result=set()
+    result={}
     for key,stamps in cancelled.items():
         if key in invoice_keys:continue
         if len(stamps)!=1 or any(v>=max(stamps) for v in ready.get(key,())):
             raise RuntimeError("PENDING_CANCELLATION_REISSUE_REVIEW")
         if ready.get(key):
-            result.add(key)
-    return result
+            result[key]=(max(ready[key]),next(iter(stamps)))
+    return result if with_evidence else set(result)
 
 def audit(mail,invoices):
     if not mail or mail[0][:17]!=["ingest_key","message_id","imap_uid","folder","uidvalidity","received_at","from_email","recipient_to","cc","subject","amea_numbers","h_project_numbers","sam_numbers","batch_numbers","fetched_at_utc","direction","in_reply_to"]:
