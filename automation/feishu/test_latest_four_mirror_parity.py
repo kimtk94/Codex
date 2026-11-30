@@ -238,6 +238,44 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
                                h+["Label","Other"],[[""]*13+["x","y"]])
   self.assertFalse(result["changed_positions"][0]["latest_label_unique_in_old"])
   self.assertFalse(result["mapping_approved"])
+ def test_common_projection_empty_removed_tail_compares_all_shared_cells(self):
+  from latest_four_mirror_parity import receipt_recovery_delta
+  h=headers()["Payment Receipt"]+[f"Tail {i}" for i in range(14,21)]
+  old_header=h+[f"Column {i}" for i in range(21,53)]
+  old=["PRIVATE_ROW"]+[""]*18+["old"]
+  new=["PRIVATE_ROW"]+[""]*18+["new"]
+  same=["PRIVATE_SAME"]
+  result=receipt_recovery_delta(h,[new,same,same],[old_header,old,same],2)
+  common=result["common_projection"]
+  self.assertEqual(common["status"],"EXACT_PROJECTED_DELTA_ONLY")
+  self.assertEqual(common["width"],20)
+  self.assertEqual(result["core_13"]["unchanged"],2)
+  self.assertEqual(common["row_counts"],{"unchanged":1,"old_only":1,"latest_only":2,
+                      "old_duplicate_rows":0,"latest_duplicate_rows":1})
+  self.assertEqual(common["old_only_preservation_required"],1)
+  self.assertTrue(common["duplicate_review_required"])
+  self.assertFalse(common["replacement_approved"])
+  self.assertIsNone(result["full_row"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+ def test_common_projection_refuses_populated_removed_or_added_tail(self):
+  from latest_four_mirror_parity import receipt_recovery_delta
+  h=headers()["Payment Receipt"]
+  for latest,old,newrows,oldrows in (
+      (h,h+["Tail"],[["x"]],[["x"]+[""]*12+[0]]),
+      (h+["Tail"],h,[["x"]+[""]*12+[False]],[["x"]])):
+   with self.subTest(latest_width=len(latest)):
+    common=receipt_recovery_delta(latest,newrows,[old]+oldrows,1)["common_projection"]
+    self.assertEqual(common["status"],"HOLD")
+    self.assertIsNone(common["row_counts"])
+    self.assertEqual(common["old_rows_with_excluded_values"]+common["latest_rows_with_excluded_values"],1)
+    self.assertFalse(common["replacement_approved"])
+ def test_common_projection_refuses_different_shared_headers(self):
+  from latest_four_mirror_parity import receipt_recovery_delta
+  h=headers()["Payment Receipt"]
+  common=receipt_recovery_delta(h+["New"],[["x"]],[h+["Old"],["x"]],1)["common_projection"]
+  self.assertEqual(common["status"],"HOLD")
+  self.assertFalse(common["prefix_headers_equal"])
+  self.assertIsNone(common["row_counts"])
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
