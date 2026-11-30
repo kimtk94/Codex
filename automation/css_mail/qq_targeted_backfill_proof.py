@@ -398,6 +398,131 @@ def bound_message_id(im, uid):
         return "FETCH_OR_PARSE_UNVERIFIED", None
 
 
+def select_attachment_preflight(status, rows, uid, expected_filename):
+    """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
+
+    Only a single UID-bound nonliteral response is supported. Reject literal
+    extensions, message/rfc822, ambiguous names and unknown structures rather
+    than guessing section numbers or fetching a potentially oversized part.
+    """
+    if not isinstance(uid, str) or not valid_epoch(uid):
+        return "PREFLIGHT_UID_INVALID", None, None
+    if (not isinstance(expected_filename, str) or not expected_filename
+        or len(expected_filename) > 512 or not expected_filename.isascii()
+        or not expected_filename.lower().endswith(".pdf")):
+        return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
+    if (status != "OK" or not isinstance(rows, (list, tuple)) or len(rows) != 1
+        or not isinstance(rows[0], bytes) or len(rows[0]) > 65536):
+        return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
+    frame = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", rows[0], re.I)
+    if not frame:
+        return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
+    if frame.group(1) != uid.encode("ascii"):
+        return "PREFLIGHT_UID_MISMATCH", None, None
+    raw = frame.group(2)
+    # Tokenize only quoted ASCII strings, integers, NIL and parentheses.
+    # An IMAP literal marker or unrecognized token is never normalized.
+    # Parentheses can be immediately followed by a quoted token.
+    token_re = re.compile(rb'\s*(\(|\)|"(?:[^"\\\x00-\x1f\x7f-\xff]|\\["\\])*"|(?:[0-9]{1,10}|NIL)(?=\s|\(|\)|$))', re.I)
+    pos = 0
+    stack = []
+    root = None
+    count = 0
+    try:
+        while pos < len(raw):
+            match = token_re.match(raw, pos)
+            if not match:
+                raise ValueError()
+            pos = match.end()
+            token = match.group(1)
+            count += 1
+            if count > 4096:
+                raise ValueError()
+            if token == b"(":
+                if len(stack) >= 16:
+                    raise ValueError()
+                node = []
+                if stack:
+                    stack[-1].append(node)
+                elif root is not None:
+                    raise ValueError()
+                else:
+                    root = node
+                stack.append(node)
+            elif token == b")":
+                if not stack:
+                    raise ValueError()
+                stack.pop()
+            else:
+                if not stack:
+                    raise ValueError()
+                if token.startswith(b'"'):
+                    value = re.sub(rb'\\(["\\])', rb'\1', token[1:-1]).decode("ascii")
+                elif token.upper() == b"NIL":
+                    value = None
+                else:
+                    value = int(token)
+                stack[-1].append(value)
+        if stack or not root:
+            raise ValueError()
+        def params(value):
+            if value is None:
+                return {}
+            if not isinstance(value, list) or len(value) % 2:
+                raise ValueError()
+            out = {}
+            for key, val in zip(value[::2], value[1::2]):
+                if not isinstance(key, str) or not isinstance(val, str):
+                    raise ValueError()
+                key = key.upper()
+                if key in out or "*" in key:
+                    raise ValueError()
+                out[key] = val
+            return out
+
+        matches = []
+        def visit(node, path):
+            if not isinstance(node, list) or not node or len(path) > 8:
+                raise ValueError()
+            if isinstance(node[0], list):
+                n = 0
+                while n < len(node) and isinstance(node[n], list):
+                    visit(node[n], path + [n + 1])
+                    n += 1
+                if n >= len(node) or not isinstance(node[n], str):
+                    raise ValueError()
+                return
+            if len(node) < 7 or not all(isinstance(v, str) for v in (node[0], node[1], node[5])) or type(node[6]) is not int:
+                raise ValueError()
+            kind, subtype = node[0].upper(), node[1].upper()
+            if kind == "MESSAGE" or kind not in ("APPLICATION", "TEXT", "IMAGE", "AUDIO", "VIDEO", "FONT", "MODEL"):
+                raise ValueError()
+            disposition_index = 9 if kind == "TEXT" else 8
+            names = params(node[2])
+            disposition = node[disposition_index] if len(node) > disposition_index else None
+            disp_name = None
+            disp_params = {}
+            if disposition is not None:
+                if not isinstance(disposition, list) or len(disposition) != 2 or not isinstance(disposition[0], str):
+                    raise ValueError()
+                disp_name = disposition[0].upper()
+                disp_params = params(disposition[1])
+            name, filename = names.get("NAME"), disp_params.get("FILENAME")
+            if expected_filename in (name, filename):
+                if (kind, subtype, node[5].upper(), disp_name) != ("APPLICATION", "PDF", "BASE64", "ATTACHMENT") or filename != expected_filename or (name is not None and name != filename):
+                    raise ValueError()
+                matches.append((".".join(map(str, path or [1])), node[6]))
+        visit(root, [])
+    except (ValueError, TypeError, UnicodeError):
+        return "PREFLIGHT_STRUCTURE_UNVERIFIED", None, None
+    if len(matches) != 1:
+        return "PREFLIGHT_PART_NOT_UNIQUE", None, None
+    section, octets = matches[0]
+    if not 0 < octets <= 4 * 1024 * 1024:
+        return "PREFLIGHT_SIZE_UNVERIFIED", None, None
+    return "PREFLIGHT_PART_CANDIDATE_ONLY", section, octets
+
+
 def bound_attachment_literal(status, rows, uid, section, limit):
     """Offline contract for one exact UID/section FETCH literal; no IMAP call."""
     if not isinstance(uid, str) or not valid_epoch(uid):

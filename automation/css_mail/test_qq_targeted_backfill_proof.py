@@ -78,6 +78,42 @@ class DocumentDateContractTests(unittest.TestCase):
 
 
 
+
+class BodystructurePreflightTests(unittest.TestCase):
+    def part(self, filename="synthetic.pdf", size=1024):
+        return (f'("APPLICATION" "PDF" ("NAME" "{filename}") NIL NIL "BASE64" '
+                f'{size} NIL ("ATTACHMENT" ("FILENAME" "{filename}")))').encode()
+
+    def response(self, structure, uid="410"):
+        return [b"1 (UID "+uid.encode()+b" BODYSTRUCTURE "+structure+b")"]
+
+    def test_unique_nested_section_and_size(self):
+        text = b'("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" 10 1)'
+        nested = b"("+text+b" "+self.part()+b' "MIXED")'
+        root = b"("+text+b" "+nested+b' "MIXED")'
+        self.assertEqual(proof.select_attachment_preflight("OK", self.response(root), "410", "synthetic.pdf"),
+                         ("PREFLIGHT_PART_CANDIDATE_ONLY", "2.2", 1024))
+        self.assertEqual(proof.select_attachment_preflight("OK", self.response(self.part()), "410", "synthetic.pdf"),
+                         ("PREFLIGHT_PART_CANDIDATE_ONLY", "1", 1024))
+
+    def test_duplicate_wrong_uid_and_size_hold(self):
+        duplicate = b"("+self.part()+self.part()+b' "MIXED")'
+        cases = [
+            (self.response(duplicate), "PREFLIGHT_PART_NOT_UNIQUE"),
+            (self.response(self.part(size=4194305)), "PREFLIGHT_SIZE_UNVERIFIED"),
+            (self.response(self.part(size=0)), "PREFLIGHT_SIZE_UNVERIFIED"),
+            (self.response(self.part(), uid="411"), "PREFLIGHT_UID_MISMATCH"),
+            (self.response(self.part("other.pdf")), "PREFLIGHT_PART_NOT_UNIQUE"),
+            (self.response(self.part().replace(b'"BASE64"', b'"7BIT"')), "PREFLIGHT_STRUCTURE_UNVERIFIED"),
+            (self.response(self.part().replace(b'"NAME"', b'"NAME*"')), "PREFLIGHT_STRUCTURE_UNVERIFIED"),
+            ([(b"1 (UID 410 BODYSTRUCTURE {5}", b"hello"), b")"], "PREFLIGHT_RESPONSE_UNSUPPORTED"),
+        ]
+        for rows, state in cases:
+            with self.subTest(state=state):
+                self.assertEqual(proof.select_attachment_preflight("OK", rows, "410", "synthetic.pdf"),
+                                 (state, None, None))
+
+
 class AttachmentFrameContractTests(unittest.TestCase):
     def replies(self, uid="410", section="2", filename="synthetic.pdf", content=b"%PDF-1.7\nsynthetic"):
         import base64
