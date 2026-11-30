@@ -802,3 +802,37 @@ jobs:
           path: histdata-pilot/
           retention-days: 14
           if-no-files-found: error
+
+  training-contrarian-grid:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: training-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46325365504
+          name: training-checkpoint-comparison
+          path: reference/
+      - name: Paired contrarian direction ablation
+        run: python research/kalman_breakout_grid/contrarian_grid.py training-checkpoint reference/checkpoint-comparison.json contrarian-grid.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-contrarian-grid
+          path: contrarian-grid.json
+          retention-days: 14
+          if-no-files-found: error
