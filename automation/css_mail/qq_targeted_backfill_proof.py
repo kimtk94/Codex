@@ -65,7 +65,7 @@ def classify_invoice_document_text(text, expected_number, expected_amount):
         return "DOCUMENT_FIELDS_UNVERIFIED"
     if numbers[0] != expected_number:
         return "DOCUMENT_ID_MISMATCH"
-    if not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.00)?", amounts[0]):
+    if len(amounts[0]) > 24 or not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.00)?", amounts[0]):
         return "DOCUMENT_AMOUNT_UNVERIFIED"
     if int(amounts[0].split(".", 1)[0].replace(",", "")) != expected_amount:
         return "DOCUMENT_AMOUNT_MISMATCH"
