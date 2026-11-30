@@ -1012,6 +1012,92 @@ def classify_pdf_layout_diagnostic(text, expected_number):
     return "DOCUMENT_LAYOUT_UNVERIFIED_OTHER_TEXT"
 
 
+# A closed, finite diagnostic protocol. Each bit describes a predefined
+# signal, not a value or a proven association between labels and values.
+KOREAN_PDF_SIGNALS = (
+    "tax_title", "approval_or_invoice_label", "written_date_label",
+    "issued_date_label", "gross_label", "expected_id_token",
+    "expected_gross_token", "valid_2026_date_token",
+)
+KOREAN_PDF_PREFIX = "DOCUMENT_LAYOUT_UNVERIFIED_KOREAN_TEXT"
+KOREAN_PDF_MASK_MAX = (1 << len(KOREAN_PDF_SIGNALS)) - 1
+
+
+def korean_pdf_shape(text, expected_number, expected_amount):
+    """Return a fixed bitmask; no source text, actual date or financial value."""
+    import unicodedata
+    if not isinstance(text, str) or not 0 < len(text) <= 100000:
+        return None
+    normalized = unicodedata.normalize("NFKC", text)
+    compact = re.sub(r"\s+", "", normalized)
+    def present(labels):
+        return any(label in compact for label in labels)
+    valid_date = False
+    for match in re.finditer(r"(?<![0-9])2026[ \t]*(?:[-./]|년)[ \t]*([0-9]{1,2})[ \t]*(?:[-./]|월)[ \t]*([0-9]{1,2})(?![0-9])", normalized):
+        try:
+            dt.date(2026, int(match.group(1)), int(match.group(2)))
+            valid_date = True
+            break
+        except ValueError:
+            continue
+    id_token = (isinstance(expected_number, str)
+                and bool(re.fullmatch(r"[0-9]{10,15}", expected_number))
+                and bool(re.search(r"(?<![0-9])" + re.escape(expected_number) + r"(?![0-9])", normalized)))
+    gross_token = False
+    if type(expected_amount) is int and 0 < expected_amount < 10**15:
+        for token in (str(expected_amount), f"{expected_amount:,}"):
+            if re.search(r"(?<![0-9,])" + re.escape(token) + r"(?![0-9,])", normalized):
+                gross_token = True
+                break
+    bits = (
+        present(("세금계산서",)),
+        present(("승인번호", "세금계산서번호", "계산서번호", "청구서번호")),
+        present(("작성일자", "작성일", "작성년월일")),
+        present(("발행일자", "발행일", "발급일자", "발급일")),
+        present(("합계금액", "총합계", "청구금액", "총금액", "공급대가")),
+        id_token, gross_token, valid_date,
+    )
+    return sum(1 << i for i, value in enumerate(bits) if value)
+
+
+def korean_pdf_diagnostic_code(plain, layout):
+    def valid(mask):
+        return type(mask) is int and 0 <= mask <= KOREAN_PDF_MASK_MAX
+    if not valid(plain):
+        return KOREAN_PDF_PREFIX
+    return KOREAN_PDF_PREFIX + ":" + str(plain) + ":" + (str(layout) if valid(layout) else "NA")
+
+
+def decode_korean_pdf_diagnostic(code):
+    if not isinstance(code, str) or len(code) > 100:
+        return None
+    match = re.fullmatch(re.escape(KOREAN_PDF_PREFIX) + r":([0-9]{1,3}):([0-9]{1,3}|NA)", code)
+    if not match:
+        return None
+    plain = int(match.group(1))
+    layout = None if match.group(2) == "NA" else int(match.group(2))
+    if plain > KOREAN_PDF_MASK_MAX or (layout is not None and layout > KOREAN_PDF_MASK_MAX):
+        return None
+    if code != korean_pdf_diagnostic_code(plain, layout):
+        return None
+    return plain, layout
+
+
+def accumulate_korean_pdf_shape(totals, code):
+    """Convert private worker protocol to aggregate counters only."""
+    pair = decode_korean_pdf_diagnostic(code)
+    if pair is None:
+        return code
+    for mode, mask in zip(("plain", "layout"), pair):
+        if mask is None:
+            totals["pdf_korean_" + mode + "_unavailable"] += 1
+            continue
+        totals["pdf_korean_" + mode + "_available"] += 1
+        for i, signal in enumerate(KOREAN_PDF_SIGNALS):
+            totals["pdf_korean_" + mode + "_" + signal] += int(bool(mask & (1 << i)))
+    return KOREAN_PDF_PREFIX
+
+
 PDF_DOCUMENT_STATES = frozenset({
     "DOCUMENT_TEXT_UNAVAILABLE", "DOCUMENT_EXPECTATION_INVALID",
     "DOCUMENT_LAYOUT_UNVERIFIED", "DOCUMENT_FIELDS_UNVERIFIED",
@@ -1046,7 +1132,26 @@ def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
         text = "\n".join(pages)
         result = classify_invoice_document_text(text, expected_number, expected_amount)
         if result == "DOCUMENT_LAYOUT_UNVERIFIED":
-            return classify_pdf_layout_diagnostic(text, expected_number)
+            diagnostic = classify_pdf_layout_diagnostic(text, expected_number)
+            if diagnostic == KOREAN_PDF_PREFIX:
+                plain = korean_pdf_shape(text, expected_number, expected_amount)
+                layout = None
+                try:
+                    layout_pages = []
+                    layout_length = 0
+                    for page in reader.pages:
+                        value = page.extract_text(extraction_mode="layout")
+                        if not isinstance(value, str):
+                            raise ValueError()
+                        layout_length += len(value)
+                        if layout_length > 100000:
+                            raise ValueError()
+                        layout_pages.append(value)
+                    layout = korean_pdf_shape("\n".join(layout_pages), expected_number, expected_amount)
+                except Exception:
+                    pass
+                return korean_pdf_diagnostic_code(plain, layout)
+            return diagnostic
         if result == "DOCUMENT_TEXT_UNAVAILABLE" and not text.strip():
             return "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT"
         return result
@@ -1075,7 +1180,7 @@ def pdf_worker_main():
         result = extract_pdf_document_candidate(pdf, obj["number"], obj["amount"])
     except Exception:
         result = "PDF_WORKER_UNAVAILABLE"
-    print(result if result in PDF_DOCUMENT_STATES else "PDF_WORKER_UNAVAILABLE")
+    print(result if result in PDF_DOCUMENT_STATES or decode_korean_pdf_diagnostic(result) is not None else "PDF_WORKER_UNAVAILABLE")
     return 0
 
 
@@ -1099,7 +1204,7 @@ def isolated_pdf_candidate(pdf, number, amount):
             input=payload, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=12, check=False, env=env)
         result = completed.stdout.decode("ascii").strip()
-        if completed.returncode == 0 and result in PDF_DOCUMENT_STATES:
+        if completed.returncode == 0 and (result in PDF_DOCUMENT_STATES or decode_korean_pdf_diagnostic(result) is not None):
             return result
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
         pass
@@ -1176,6 +1281,9 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
     for state in sorted(PDF_LAYOUT_STATES):
         totals["pdf_result_" + state.lower()] = 0
     totals["pdf_result_document_layout_unverified"] = 0
+    for mode in ("plain", "layout"):
+        for signal in ("available", "unavailable") + KOREAN_PDF_SIGNALS:
+            totals["pdf_korean_" + mode + "_" + signal] = 0
     pdf_allowed = pdf_document_probe is True and mime_header_probe is True and blank_count <= MAX_PDF_PROBES
     totals["pdf_document_probe_scope_blocked"] = int(pdf_document_probe is True and not pdf_allowed)
     probe_allowed = mime_header_probe is True and blank_count <= MAX_MIME_HEADER_PROBES
@@ -1331,6 +1439,7 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
                     if pdf_allowed and isinstance(binding, tuple):
                         totals["pdf_document_probe_attempted"] += 1
                         document_state = probe_pdf_document(im, uid, binding, e)
+                        document_state = accumulate_korean_pdf_shape(totals, document_state)
                         totals["pdf_result_" + document_state.lower()] += 1
                         if document_state in PDF_LAYOUT_STATES:
                             totals["pdf_result_document_layout_unverified"] += 1
