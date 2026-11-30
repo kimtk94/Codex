@@ -837,6 +837,22 @@ PREFLIGHT_DIAGNOSTICS = (
 )
 
 
+def folded_stored_filename(filename, expected, parser):
+    """Unfold a persisted filename for comparison only; preserve all WSP."""
+    if (not isinstance(filename, str) or not filename.isascii()
+        or len(filename) > 512 or filename != filename.strip()
+        or not filename.lower().endswith(".pdf")
+        or rejected_control_layout(filename.encode("ascii")) != "FOLD_ONLY"):
+        return None
+    normalized = filename.replace("\r\n", "")
+    if (not normalized or normalized != normalized.strip()
+        or FOLDED_NAME_MARKER in normalized
+        or any(ord(ch) < 32 or ord(ch) > 126 for ch in normalized)
+        or not parsed_matches(parser(normalized), expected)):
+        return None
+    return normalized
+
+
 def attachment_metadata_state(status, rows, uid, expected, parser, fold_diagnostics=None):
     """Bind exact persisted Extract filename to strict UID-bound MIME parameters.
 
@@ -853,7 +869,13 @@ def attachment_metadata_state(status, rows, uid, expected, parser, fold_diagnost
         return "PREFLIGHT_FILENAME_UNVERIFIED"
     state, _, _ = select_attachment_preflight(status, rows, uid, filename)
     if state == "PREFLIGHT_RESPONSE_UNSUPPORTED":
-        candidate, _, _ = select_attachment_preflight(status, rows, uid, filename,
+        normalized = folded_stored_filename(filename, expected, parser)
+        if fold_diagnostics is not None:
+            fold_diagnostics["stored_expectation"] = (
+                "FOLD_UNFOLDED" if normalized is not None else
+                "STRICT_OR_UNSUPPORTED")
+        candidate, _, _ = select_attachment_preflight(status, rows, uid,
+            normalized if normalized is not None else filename,
             folded_name_diagnostic=True, fold_diagnostics=fold_diagnostics)
         if fold_diagnostics is not None:
             fold_diagnostics["result"] = candidate
@@ -894,6 +916,7 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
     for state in PREFLIGHT_DIAGNOSTICS:
         totals["blank_month_metadata_" + state.lower()] = 0
     fold_states = {
+        "stored_expectation": ("FOLD_UNFOLDED", "STRICT_OR_UNSUPPORTED"),
         "comparison": FOLD_COMPARE_STATES,
         "block": FOLD_BLOCK_STATES,
         "reconstruction": RECONSTRUCTION_STATES + ("FETCH_STATUS_UNVERIFIED",),
