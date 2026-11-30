@@ -10,6 +10,13 @@ from revenue_lifecycle_monthly import FIRST
 def value(row,i):
     return str(row[i]).strip() if i<len(row) and row[i] is not None else ""
 
+def gross_krw(raw):
+    # Legacy canonical Sheets values explicitly carry a KRW suffix.
+    text=str(raw).strip()
+    if not re.fullmatch(r"(?:₩\s*)?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.0+)?(?:\s+KRW)?",text):
+        raise ValueError("GAP_AUDIT_INVALID_KRW_FORMAT")
+    return won(re.sub(r"\s+KRW$","",text))
+
 def index(rows,key,amount,required):
     if not rows or any(value(rows[0],i)!=label for i,label in required.items()):
         raise ValueError("GAP_AUDIT_SCHEMA")
@@ -20,7 +27,7 @@ def index(rows,key,amount,required):
         if not inv:continue
         if not re.fullmatch(r"209126\d{6}",inv):continue
         if inv in out:raise ValueError("GAP_AUDIT_DUPLICATE_ID")
-        won(value(row,amount))
+        gross_krw(value(row,amount))
         out[inv]=row
     return out
 
@@ -73,9 +80,9 @@ def audit(gaps,extracted,canonical,backfill,base_rows,monthly,net):
     lineage=Counter()
     month_counts=Counter()
     for inv,row in G.items():
-        amount=won(value(row,2))
+        amount=gross_krw(value(row,2))
         for table,col in ((E,1),(C,3),(B,2),(R,3)):
-            if inv in table and won(value(table[inv],col))!=amount:
+            if inv in table and gross_krw(value(table[inv],col))!=amount:
                 raise ValueError("GAP_AUDIT_AMOUNT_CONFLICT")
         if inv in C or inv in R:
             counts["already_in_canonical_or_revenue_base"]+=1
