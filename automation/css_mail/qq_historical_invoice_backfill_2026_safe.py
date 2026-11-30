@@ -302,6 +302,19 @@ def main():
         last_bound_search=None
         isolated_probe_attempted=False
         for folder in names:
+            # A LIST-declared non-selectable mailbox must never enter the
+            # primary IMAP selection/search path, even if a broken server
+            # returns EXAMINE OK or a plausible epoch. Preserve full-scope HOLD.
+            # Other listed folders (including descendants) remain in names.
+            if (mode=="PREVIEW" and year==2026 and
+                    "\\noselect" in mailbox_flags.get(folder,set())):
+                unfinished=True
+                preview_block_reasons["NOSELECT_LIST_QUARANTINED"]+=1
+                if not isolated_probe_attempted:
+                    isolated_probe_attempted=True
+                    for label in probe_noselect_isolated(folder):
+                        preview_block_reasons[label]+=1
+                continue
             prior_bound_search=last_bound_search
             last_bound_search=None
             status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
