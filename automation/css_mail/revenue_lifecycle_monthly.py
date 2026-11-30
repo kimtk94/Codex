@@ -7,12 +7,13 @@ Only >=2026-10 is treated as covered by this validated new QQ source.
 """
 import datetime as dt
 import decimal
+import json
 import re
 import sys
 
 import incremental_sync as css
 from tax_invoice_extract import extract
-from unified_followup_sync import DST, SRC, KST, get, put
+from unified_followup_sync import DST, SRC, KST, get, put, req, base, ensure
 
 TAB="BI Revenue Lifecycle Monthly"
 HEAD=["Month","Actual Invoice KRW","Pending Verified KRW","Forecast KRW",
@@ -21,6 +22,8 @@ HEAD=["Month","Actual Invoice KRW","Pending Verified KRW","Forecast KRW",
       "Data Quality","Snapshot KST"]
 ALLOWED={"FILENAME_PARSED","VERIFIED_LEGACY_FILENAME","EXISTS_IN_LEGACY"}
 FIRST="2026-10"
+MEMBERS_TAB="BI Revenue Pending Membership"
+MEMBERS_HEAD=["Month","Snapshot KST","J+X membership JSON"]
 
 def cell(r,n):
     return str(r[n]) if n<len(r) and r[n] is not None else ""
@@ -120,7 +123,7 @@ def compute(invoice_rows,lifecycle_rows,now):
     return rows
 
 
-def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows, cancelled=()):
+def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows, cancelled=(), *, membership=None):
     """Fail closed unless each source-verified J+X appears once in monthly Pending.
 
     Three independent layers must agree: QQ original Statement evidence,
@@ -166,6 +169,7 @@ def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows
         source[key]=record
 
     lifecycle={}
+    all_keys=set()
     expected={}
     for row in lifecycle_rows[1:]:
         x=cell(row,0).upper()
@@ -174,8 +178,9 @@ def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows
         keys=[j+"-"+x for j in js]
         if len(set(keys))!=len(keys):
             raise RuntimeError("DUPLICATE_PROJECT_STATEMENT "+x)
-        if any(k in issued or k in lifecycle or k in cancelled for k in keys):
+        if any(k in issued or k in all_keys or k in cancelled for k in keys):
             raise RuntimeError("ISSUED_OR_DUPLICATE_PENDING "+x)
+        all_keys.update(keys)
         known=[k for k in keys if k in source]
         missing=[k for k in keys if k not in source]
         # An open Statement with unverified amount is a real unresolved
@@ -207,6 +212,9 @@ def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows
         slot[0]+=amount
         slot[1]+=len(keys)
         slot[2]+=len(missing)
+        if membership is not None:
+            members=membership.setdefault(month,{})
+            for k in keys:members[k]=source[k][0] if k in source else None
         for k in known:lifecycle[k]=source[k]
     if set(source)!=set(lifecycle):
         raise RuntimeError("SOURCE_STATEMENT_MISSING_FROM_LIFECYCLE "+
@@ -305,7 +313,67 @@ def cancelled_pending_month_proof(statements, ledger, events, mail):
     return proof
 
 
-def merge_recomputed_with_forecast_retirements(old, new, stamp, cancellation_proof=None):
+def membership_index(history):
+    """Validate append/replace history; index latest snapshot per month."""
+    if not history:return {}
+    if history[0]!=MEMBERS_HEAD:raise RuntimeError("PENDING_MEMBERSHIP_SCHEMA")
+    latest={}
+    for row in history[1:]:
+        if len(row)!=3:raise RuntimeError("PENDING_MEMBERSHIP_ROW")
+        month,stamp,encoded=row
+        if not re.fullmatch(r"20[0-9]{2}-(?:0[1-9]|1[0-2])",month):
+            if month!="UNSCHEDULED":raise RuntimeError("PENDING_MEMBERSHIP_MONTH")
+        try:
+            dt.datetime.strptime(stamp,"%Y-%m-%d %H:%M:%S KST")
+            entries=json.loads(encoded,object_pairs_hook=_unique_pairs)
+        except (ValueError,TypeError):raise RuntimeError("PENDING_MEMBERSHIP_INVALID")
+        if not isinstance(entries,dict) or any(
+            not re.fullmatch(r"J\d{3}-X\d+SC\d+-Z\d+",k) or
+            (v is not None and (type(v) is not int or v<=0))
+            for k,v in entries.items()):
+            raise RuntimeError("PENDING_MEMBERSHIP_INVALID")
+        if month in latest and stamp<=latest[month][0]:
+            raise RuntimeError("PENDING_MEMBERSHIP_TIME_CONFLICT")
+        latest[month]=(stamp,entries)
+    return latest
+
+
+def _unique_pairs(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:raise ValueError("duplicate JSON member")
+        result[key]=value
+    return result
+
+
+def membership_history(history, rows, membership):
+    """Keep changed compositions; refresh only the latest unchanged entry."""
+    latest=membership_index(history)
+    out=[list(r) for r in history] if history else [MEMBERS_HEAD]
+    last={r[0]:i for i,r in enumerate(out[1:],1)}
+    for row in rows[1:]:
+        month,stamp=cell(row,0),cell(row,11)
+        entries=membership.get(month,{})
+        if (len(entries)!=int(row[6]) or
+            sum(v is None for v in entries.values())!=int(row[7]) or
+            sum(v for v in entries.values() if v is not None)!=int(row[2])):
+            raise RuntimeError("PENDING_MEMBERSHIP_TOTAL_MISMATCH")
+        record=[month,stamp,json.dumps(entries,sort_keys=True,separators=(",",":"))]
+        if month in latest:
+            old_stamp,old_entries=latest[month]
+            if stamp<old_stamp or (stamp==old_stamp and entries!=old_entries):
+                raise RuntimeError("PENDING_MEMBERSHIP_TIME_CONFLICT")
+            if entries==old_entries:
+                out[last[month]]=record
+                continue
+        out.append(record)
+    if len(out)>2000 or any(len(r[2])>45000 for r in out[1:]):
+        raise RuntimeError("PENDING_MEMBERSHIP_CAPACITY")
+    membership_index(out)
+    return out
+
+
+def merge_recomputed_with_forecast_retirements(old, new, stamp, cancellation_proof=None, prior_membership=None):
     """Keep old-only month keys, but clear unsupported *forecast* only rows.
 
     Never remove an issued Invoice or unverified Statement. A fully verified
@@ -341,6 +409,7 @@ def merge_recomputed_with_forecast_retirements(old, new, stamp, cancellation_pro
     retired=0
     cancelled_retired=0
     cancellation_proof=cancellation_proof or {}
+    prior_membership=prior_membership or {}
     for month,row in previous.items():
         if month in current:
             continue
@@ -357,10 +426,12 @@ def merge_recomputed_with_forecast_retirements(old, new, stamp, cancellation_pro
                 raise RuntimeError("MONTHLY_OLD_ONLY_FINANCIAL_EVIDENCE_BLOCK")
             evidence=[e for e in cancellation_proof.get(month,()) if e[2]<=prior<e[3]<=now]
             keys={e[0] for e in evidence}
+            prior_stamp,prior_entries=prior_membership.get(month,("",{}))
             if (month=="UNSCHEDULED" or month<FIRST or
                 any(as_number(row,i)!=0 for i in (1,3,5,7,8,9)) or
                 as_number(row,2)<=0 or as_number(row,6)<=0 or
                 as_number(row,4)!=as_number(row,2) or
+                prior_stamp!=cell(row,11) or prior_entries!={e[0]:e[1] for e in evidence} or
                 len(evidence)!=len(keys) or len(keys)!=as_number(row,6) or
                 sum(e[1] for e in evidence)!=as_number(row,2)):
                 raise RuntimeError("MONTHLY_OLD_ONLY_FINANCIAL_EVIDENCE_BLOCK")
@@ -407,8 +478,14 @@ def main():
         if not lifecycle or lifecycle[0][0]!="Project / Sub-project" or len(lifecycle[0])!=24:
             raise RuntimeError("Lifecycle source not updated with pending amount evidence")
         if not old or old[0]!=HEAD:raise RuntimeError("Monthly revenue schema mismatch")
-        rows=compute(invoices,lifecycle,dt.datetime.now(dt.timezone.utc))
-        count,total=reconcile_pending(statements,invoices,lifecycle,rows,cancelled)
+        now=dt.datetime.strptime(stamp,"%Y-%m-%d %H:%M:%S KST").replace(tzinfo=KST)
+        rows=compute(invoices,lifecycle,now)
+        members={}
+        count,total=reconcile_pending(statements,invoices,lifecycle,rows,cancelled,membership=members)
+        # The separate generated tab keeps existing M:Q formulas untouched.
+        ensure(s,DST,MEMBERS_TAB)
+        history=get(s,DST,MEMBERS_TAB,"A:C")
+        prior=membership_index(history)
         # A forecast-only month can disappear when the original project's
         # expected completion changes. Never drop an old month silently;
         # retain its identity as an explicit zeroed forecast retirement.
@@ -416,15 +493,22 @@ def main():
         if events:
             ledger=get(s,DST,"CSS Batch Statement Ledger","A1:O200")
             proof=cancelled_pending_month_proof(statements,ledger,events,mail)
-        rows=merge_recomputed_with_forecast_retirements(old,rows,stamp,proof)
+        rows=merge_recomputed_with_forecast_retirements(old,rows,stamp,proof,prior)
         reconcile_pending(statements,invoices,lifecycle,rows,cancelled)
         if len(rows)<len(old):
             raise RuntimeError("Refuse to shrink existing monthly revenue ledger")
-        put(s,DST,TAB,"A1",rows,"RAW")
-        check=get(s,DST,TAB,"A1:L"+str(len(rows)))
-        assert_written_totals(rows,check)
         oct_row=next((r for r in rows[1:] if r[0]=="2026-10"),None)
         if not oct_row:raise RuntimeError("October 2026 monthly evidence missing")
+        next_history=membership_history(history,rows,members)
+        # Publish both ranges together; no separate financial/membership write.
+        req(s,"POST",base(DST)+"/values:batchUpdate",json={
+            "valueInputOption":"RAW","data":[
+                {"range":"'"+TAB+"'!A1","values":rows},
+                {"range":"'"+MEMBERS_TAB+"'!A1","values":next_history}]})
+        check=get(s,DST,TAB,"A1:L"+str(len(rows)))
+        assert_written_totals(rows,check)
+        observed=get(s,DST,MEMBERS_TAB,"A:C")
+        if observed!=next_history:raise RuntimeError("PENDING_MEMBERSHIP_READBACK_MISMATCH")
         put(s,DST,"Automation Health","A16",[[
             "Revenue Lifecycle",stamp,"PASS",
             "oct_invoice_count="+str(oct_row[5])+
