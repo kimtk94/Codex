@@ -133,6 +133,88 @@ def etax_critical_field_evidence(header):
     return {"status": "DIAGNOSTIC_ONLY", "fields": report}
 
 
+def etax_dated_crosswalk(previous, latest):
+    """Read-only exact header/row diagnostics, not an approved field mapping.
+
+    Inputs are bounded A1:AZ snapshots, with row 2 as the only header.
+    No raw labels, invoice IDs, cell values, or hashes leave this function.
+    """
+    from collections import Counter
+    result={"status":"HOLD","mapping_approved":False,"payment_certified":False,
+            "issuance_certified":False}
+    if any(not isinstance(grid,list) or not 2<=len(grid)<=10000 or
+           any(not isinstance(r,list) or len(r)>52 for r in grid)
+           for grid in (previous,latest)):
+        result["reason"]="ETAX_CROSSWALK_GRID_INVALID"
+        return result
+    old,new=previous[1],latest[1]
+    def label(v):return canonical_label(v) if isinstance(v,str) else ""
+    def index(h):
+        positions={}
+        for pos,v in enumerate(h,1):
+            if label(v):positions.setdefault(label(v),[]).append(pos)
+        return positions
+    oi,ni=index(old),index(new)
+    def nonempty(v):return v is not None and (not isinstance(v,str) or bool(v.strip()))
+    def at(r,p):return r[p-1] if 0<p<=len(r) else None
+    def data(grid):return [r for r in grid[2:] if any(nonempty(v) for v in r)]
+    od,nd=data(previous),data(latest)
+    def occupied(rows,p):return sum(nonempty(at(r,p)) for r in rows)
+    fields=[]
+    for p in range(1,len(old)+1):
+        key=label(old[p-1])
+        matches=ni.get(key,[]) if key else []
+        unique=bool(key and len(oi[key])==1 and len(matches)==1)
+        if unique and matches[0]==p:continue
+        fields.append({"previous_position":p,"previous_label_unique":bool(key and len(oi[key])==1),
+                       "latest_exact_label_positions":matches,
+                       "previous_populated_rows":occupied(od,p),
+                       "latest_same_position_populated_rows":occupied(nd,p),
+                       "unique_exact_label_match":unique})
+    result.update(status="DIAGNOSTIC_ONLY",previous_data_rows=len(od),latest_data_rows=len(nd),
+                  previous_header_width=len(old),latest_header_width=len(new),
+                  changed_or_ambiguous_previous_positions=fields,
+                  latest_unmatched_text_positions=[p for p,v in enumerate(new,1) if label(v) and label(v) not in oi],
+                  latest_nontext_positions=nontext_header_positions(new))
+    # ERP and CMS are independent exact identifiers. Do not pair rows by
+    # customer, row order, amount, or a fuzzy label. Exclude ambiguous keys.
+    key_names=("ERP Invoice Number","CMS Invoice Num")
+    positions=[]
+    for name in key_names:
+        k=canonical_label(name)
+        if len(oi.get(k,[]))!=1 or len(ni.get(k,[]))!=1:
+            result["row_overlap"]={"status":"HOLD","reason":"ETAX_KEY_HEADER_UNVERIFIED"}
+            return result
+        positions.append((oi[k][0],ni[k][0]))
+    import re
+    def keys(rows,cols):
+        out={}
+        for r in rows:
+            vals=tuple(at(r,p) for p in cols)
+            if all(isinstance(v,str) and re.fullmatch(r"[0-9]{10,15}",v.strip()) for v in vals):
+                out.setdefault(tuple(v.strip() for v in vals),[]).append(r)
+        return out
+    a=keys(od,[p for p,_ in positions]);b=keys(nd,[p for _,p in positions])
+    shared=[k for k in a.keys()&b.keys() if len(a[k])==len(b[k])==1]
+    comparisons=[]
+    for old_pos in (28,31,32,33,34):
+        k=label(at(old,old_pos))
+        candidates=ni.get(k,[]) if k and len(oi[k])==1 else []
+        if len(candidates)!=1:continue
+        p=candidates[0]
+        pairs=[(at(a[key][0],old_pos),at(b[key][0],p)) for key in shared]
+        comparisons.append({"previous_position":old_pos,"latest_position":p,
+                            "matched_rows":len(pairs),
+                            "exact_nonempty_scalar_equal":sum(isinstance(x,str) and isinstance(y,str) and bool(x.strip()) and x==y for x,y in pairs),
+                            "both_blank":sum(not nonempty(x) and not nonempty(y) for x,y in pairs)})
+    result["row_overlap"]={"status":"EXACT_UNIQUE_KEY_DIAGNOSTIC_ONLY",
+        "previous_valid_key_rows":sum(map(len,a.values())),"latest_valid_key_rows":sum(map(len,b.values())),
+        "previous_duplicate_key_groups":sum(len(v)>1 for v in a.values()),
+        "latest_duplicate_key_groups":sum(len(v)>1 for v in b.values()),
+        "shared_unique_keys":len(shared),"field_comparisons":comparisons}
+    return result
+
+
 def panel_for_position(pos):
     if 1<=pos<=4:return 1
     if 6<=pos<=8:return 2
@@ -258,6 +340,37 @@ def main():
                     pass
             print("ETAX_AB2_ARRAY_EVIDENCE:",
                   json.dumps(array_header_evidence(header[27],prior),sort_keys=True),flush=True)
+        if fmt=="eTax Invoice":
+            crosswalk={"status":"HOLD","mapping_approved":False}
+            try:
+                prior_sid=previous_etax_sheet(sheets,dt.datetime.now(ZoneInfo("Asia/Seoul")).date(),entry["date"])
+                def bounded_grid(sid):
+                    matches=[t for t in sheets if t.get("sheet_id")==sid]
+                    if not sid or len(matches)!=1:raise RuntimeError("ETAX_SOURCE_ID_UNVERIFIED")
+                    gp=matches[0].get("grid_properties",{})
+                    height,width=gp.get("row_count"),gp.get("column_count")
+                    if type(height) is not int or type(width) is not int or not 2<=height<=10000 or not 1<=width<=52:
+                        raise RuntimeError("ETAX_SOURCE_BOUNDS_UNVERIFIED")
+                    last=chr(64+width) if width<=26 else "A"+chr(64+width-26)
+                    interval=urllib.parse.quote(sid+"!A1:"+last+str(height),safe="!:")
+                    grid=(api(value_root+"/values/"+interval,bearer).get("valueRange") or {}).get("values")
+                    if not isinstance(grid,list) or not 2<=len(grid)<=height or any(not isinstance(r,list) or len(r)>width for r in grid):
+                        raise RuntimeError("ETAX_GRID_UNVERIFIED")
+                    return grid
+                if prior_sid:
+                    before=bounded_grid(prior_sid)
+                    after=bounded_grid(entry["sheet_id"])
+                    # API may omit trailing empty cells on differently sized reads.
+                    def trim(h):
+                        out=list(h)
+                        while out and out[-1] is None:out.pop()
+                        return out
+                    if trim(after[1])!=trim(header):raise RuntimeError("ETAX_HEADER_READ_DRIFT")
+                    crosswalk=etax_dated_crosswalk(before,after)
+                else:crosswalk["reason"]="ETAX_PREVIOUS_SOURCE_NOT_UNIQUE"
+            except Exception:
+                crosswalk={"status":"HOLD","reason":"ETAX_CROSSWALK_READ_UNVERIFIED","mapping_approved":False}
+            print("ETAX_DATED_CROSSWALK:",json.dumps(crosswalk,sort_keys=True),flush=True)
         try:
             fingerprint,width,duplicates=header_fingerprint(header)
             print("FORMAT:",fmt,"HEADER_COLUMNS:",width,"HEADER_FINGERPRINT:",fingerprint)
