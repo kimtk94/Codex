@@ -13,8 +13,9 @@ VAL = next(n for n in FUNCTIONS if n.name == "val")
 PARITY = next(n for n in FUNCTIONS if n.name == "followup_id_parity")
 FRESHNESS = next(n for n in FUNCTIONS if n.name == "freshness_class")
 OVERLAP = next(n for n in FUNCTIONS if n.name == "summarize_cutoff_overlap")
+ELIGIBLE = next(n for n in FUNCTIONS if n.name == "eligible_write_freshness")
 namespace = {"datetime": datetime}
-exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS,OVERLAP], type_ignores=[]), str(SOURCE), "exec"), namespace)
+exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS,OVERLAP,ELIGIBLE], type_ignores=[]), str(SOURCE), "exec"), namespace)
 
 class LeadAuditSafetyTest(unittest.TestCase):
     def test_freshness_class_distinguishes_missing_future_and_threshold(self):
@@ -28,6 +29,33 @@ class LeadAuditSafetyTest(unittest.TestCase):
             (now+datetime.timedelta(seconds=1),"FUTURE"),
         ):
             self.assertEqual(classify(timestamp,now),expected)
+
+    def test_admitted_outbound_freshness_gate(self):
+        now=datetime.datetime(2026,11,30,tzinfo=datetime.timezone.utc)
+        stale=now-datetime.timedelta(days=3)
+        future=now+datetime.timedelta(seconds=1)
+        for historical, admitted, expected in (
+            (None,None,"MISSING"),
+            (stale,None,"STALE"),
+            (stale,stale,"STALE"),
+            (now,None,"FRESH"),
+            (stale,now,"FRESH"),
+            (now-datetime.timedelta(days=2),None,"FRESH"),
+            (now,future,"FUTURE"),
+            (future,now,"FUTURE"),
+        ):
+            with self.subTest(expected=expected,historical=historical,admitted=admitted):
+                self.assertEqual(namespace["eligible_write_freshness"](historical,admitted,now),expected)
+
+    def test_admitted_stage_excludes_cutoff_and_guard_precedes_both_writers(self):
+        source=SOURCE.read_text(encoding="utf-8")
+        self.assertLess(source.index("if historical_cutoff and at<=historical_cutoff:"),
+                        source.index("admitted_stage_latest=at"))
+        self.assertIn("eligible_write_freshness(historical_outbound_latest,admitted_stage_latest,observed_at)",source)
+        self.assertIn('if eligible_freshness!="FRESH":',source)
+        self.assertIn("if not dry and (updates or sf_updates):",source)
+        self.assertLess(source.index("Lead admitted outbound evidence is not fresh; refusing writes"),
+                        source.index("api.batchUpdate"))
 
     def test_freshness_provenance_is_not_coverage_or_write_authority(self):
         source=SOURCE.read_text(encoding="utf-8")
