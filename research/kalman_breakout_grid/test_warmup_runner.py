@@ -99,6 +99,55 @@ class WarmupRunnerTests(unittest.TestCase):
             self.assertNotIn("private-path",state)
             self.assertEqual(json.loads(state)["holds"]["XAUUSD|2024-01-09T23"],failure)
 
+    def test_transient_retry_completes_block_and_clears_hold(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            def fail_second(row,path):
+                if row["hour_utc"].endswith("T00"):
+                    raise subprocess.CalledProcessError(1,["download"],
+                        stderr="urllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+                dense(row,path)
+            first=run(root/"train",root/"warm",downloader=fail_second)
+            self.assertEqual((first["acquired"],first["held"]),(1,1))
+            second=run(root/"train",root/"warm",downloader=dense,retry_transient=True)
+            self.assertEqual((second["attempts"],second["transient_retry_attempts"],second["held"]),(1,1,0))
+            self.assertEqual(second["readiness"]["READY_UNCERTIFIED"],1)
+
+    def test_transient_retry_cap_and_no_legacy_retry(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            def bad(row,path):
+                raise subprocess.CalledProcessError(1,["download"],
+                    stderr="urllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+            run(root/"train",root/"warm",downloader=bad)
+            for count in (1,2):
+                result=run(root/"train",root/"warm",downloader=bad,retry_transient=True)
+                self.assertEqual(result["transient_retry_attempts"],1)
+                self.assertEqual(result["failure"]["transient_retries"],count)
+            final=run(root/"train",root/"warm",downloader=lambda *a:self.fail("retry cap"),
+                      retry_transient=True)
+            self.assertEqual(final["attempts"],0)
+            self.assertEqual(final["held"],1)
+            state_path=root/"warm"/"state.json"
+            state=json.loads(state_path.read_text())
+            state["holds"]["XAUUSD|2024-01-09T23"].pop("failure")
+            state_path.write_text(json.dumps(state))
+            self.assertEqual(run(root/"train",root/"warm",downloader=lambda *a:self.fail("legacy retry"),
+                                 retry_transient=True)["attempts"],0)
+
+    def test_coverage_failure_never_auto_retried(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            run(root/"train",root/"warm",downloader=fake)
+            result=run(root/"train",root/"warm",downloader=lambda *a:self.fail("quality retry"),
+                       retry_transient=True)
+            self.assertEqual(result["attempts"],0)
+            self.assertEqual(result["transient_retry_attempts"],0)
+            self.assertEqual(result["blocked_target_blocks"],1)
+
     def test_bounds_and_separate_root(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
