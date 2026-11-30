@@ -4,17 +4,44 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 from collections import Counter
 
 SHEET = os.getenv("CSS_SHEET_ID", "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 YEAR = os.getenv("BACKFILL_YEAR", "2026")
 
+def readonly_get(session, url, *, phase="ROW_READ", **kwargs):
+    """Bounded GET-only retry for explicit transient HTTP statuses."""
+    allowed_phases={"ROW_READ","INGEST_INDEX","INGEST_BATCH","NAMED_READ"}
+    if phase not in allowed_phases:
+        raise ValueError("READ_PHASE_INVALID")
+    for attempt in range(3):
+        response=session.get(url,timeout=70,**kwargs)
+        code=getattr(response,"status_code",None)
+        if isinstance(code,int) and 400<=code<=599:
+            print("QQ_INVOICE_READ_HTTP phase="+phase+" status="+str(code)+
+                  " attempt="+str(attempt+1),flush=True)
+        if code not in (429,500,502,503,504) or attempt==2:
+            response.raise_for_status()
+            return response
+        delay=2**attempt
+        retry_after=getattr(response,"headers",{}).get("Retry-After")
+        if retry_after is not None:
+            value=str(retry_after).strip()
+            # Do not retry earlier than requested; reject unsupported or
+            # excessive delays rather than defeating a server rate limit.
+            if not re.fullmatch(r"[0-9]{1,4}",value) or int(value)>10:
+                response.raise_for_status()
+            delay=max(delay,int(value))
+        time.sleep(delay)
+    raise RuntimeError("READ_RETRY_EXHAUSTED")
+
+
 def load_rows(session, tab, bound):
     address = urllib.parse.quote("'" + tab + "'!A1:N" + str(bound), safe="")
     url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET + "/values/" + address
-    response = session.get(url, timeout=70)
-    response.raise_for_status()
+    response = readonly_get(session, url)
     rows = response.json().get("values", [])
     if not rows:
         raise RuntimeError("EMPTY_SOURCE_" + tab)
