@@ -218,6 +218,39 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(result["blank_month_qq_extract_uid_conflict"],1)
         self.assertEqual(result["business_writes"],0)
 
+    def test_legacy_conflict_current_epoch_comparison_is_diagnostic(self):
+        n="209126000002"; e=ext(n,uid="420")
+        q=qq(n,month="",uid="404")
+        q["imap_folder"]="INBOX"
+        targets,c,_=proof.pick_targets([q],[css("209126000010")],[e],cursor(),audit())
+        for old_entry, expected in (
+            (None,"not_in_current_search"),
+            ({"number":n},"current_identity_match"),
+            ({"number":"209126000003"},"current_identity_unverified"),
+            ({"number":n,"sender":"unknown@example.invalid"},"header_unverified"),
+        ):
+            FakeIMAP.entries={"420":{"number":n}}
+            if old_entry is not None:
+                FakeIMAP.entries["404"]=old_entry
+            with mock.patch.dict(os.environ,{"CSS_QQ_MAIL_ADDRESS":"test@example.com",
+                                              "CSS_QQ_MAIL_AUTH_CODE":"offline-test"}):
+                result=proof.check_imap(targets,c,{e["ingest_key"]:ingest(e)},
+                                        FakeIMAP,filenames,parser)
+            self.assertEqual(result["legacy_uid_comparison_"+expected],1)
+            self.assertEqual(result["blank_month_qq_extract_uid_conflict"],1)
+            self.assertEqual(result["approved_canonical_promotions"],0)
+            self.assertEqual(result["original_invoice_issue_date_proved"],0)
+            self.assertEqual(result["qq_cursor_writes"],0)
+            self.assertNotIn(n,json.dumps(result))
+
+    def test_unbound_legacy_folder_is_not_fetched(self):
+        im=mock.Mock()
+        for folder in ("","Archive"):
+            q={"imap_folder":folder,"imap_uid":"404"}
+            self.assertEqual(proof.compare_legacy_uid(im,q,{},{"404"},filenames,parser),
+                             "FOLDER_UNBOUND")
+        im.uid.assert_not_called()
+
     def test_wrong_original_sender_never_counts_as_proved(self):
         n="209126000001";e=ext(n)
         targets,c,_=proof.pick_targets([qq("209126000009")],
