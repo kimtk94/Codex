@@ -75,7 +75,9 @@ def download(path):
 def parse_stamp(value):
     if not re.fullmatch(r"[0-9]{8} [0-9]{9}",value) or value[:6]!=MONTH:
         raise ValueError("local timestamp/month HOLD")
-    dt=datetime.strptime(value,"%Y%m%d %H%M%S%f").replace(tzinfo=EST)
+    dt=datetime(int(value[:4]),int(value[4:6]),int(value[6:8]),
+                int(value[9:11]),int(value[11:13]),int(value[13:15]),
+                int(value[15:18])*1000,tzinfo=EST)
     return dt.astimezone(timezone.utc)
 
 def parse_archive(path):
