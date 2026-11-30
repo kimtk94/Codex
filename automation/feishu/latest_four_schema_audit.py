@@ -133,6 +133,23 @@ def etax_critical_field_evidence(header):
     return {"status": "DIAGNOSTIC_ONLY", "fields": report}
 
 
+def etax_identifier(value):
+    """Exact digit identifiers only; numeric conversion is diagnostic, not approval."""
+    import re
+    if value is None or (isinstance(value,str) and not value.strip()):
+        return None,"EMPTY"
+    if isinstance(value,str):
+        v=value.strip()
+        if re.fullmatch(r"[0-9]{10,15}",v):return v,"DIGIT_TEXT"
+        return None,"OTHER_TEXT"
+    if type(value) is int or (type(value) is float and value.is_integer() and 0<=value<=999999999999999):
+        v=str(int(value))
+        if re.fullmatch(r"[0-9]{10,15}",v):return v,"SAFE_INTEGER"
+    if type(value) in (int,float):return None,"UNSAFE_NUMBER"
+    if type(value) is bool:return None,"BOOLEAN"
+    return None,"NONSCALAR"
+
+
 def etax_dated_crosswalk(previous, latest):
     """Read-only exact header/row diagnostics, not an approved field mapping.
 
@@ -186,16 +203,30 @@ def etax_dated_crosswalk(previous, latest):
             result["row_overlap"]={"status":"HOLD","reason":"ETAX_KEY_HEADER_UNVERIFIED"}
             return result
         positions.append((oi[k][0],ni[k][0]))
-    import re
     def keys(rows,cols):
         out={}
         for r in rows:
-            vals=tuple(at(r,p) for p in cols)
-            if all(isinstance(v,str) and re.fullmatch(r"[0-9]{10,15}",v.strip()) for v in vals):
-                out.setdefault(tuple(v.strip() for v in vals),[]).append(r)
+            vals=tuple(etax_identifier(at(r,p))[0] for p in cols)
+            if all(v is not None for v in vals):out.setdefault(vals,[]).append(r)
         return out
+    def profile(rows,p):
+        return dict(Counter(etax_identifier(at(r,p))[1] for r in rows))
+    def overlap(a,b):
+        shared=[k for k in a.keys()&b.keys() if len(a[k])==len(b[k])==1]
+        return {"previous_valid_key_rows":sum(map(len,a.values())),
+                "latest_valid_key_rows":sum(map(len,b.values())),
+                "previous_duplicate_key_groups":sum(len(v)>1 for v in a.values()),
+                "latest_duplicate_key_groups":sum(len(v)>1 for v in b.values()),
+                "shared_unique_keys":len(shared)},shared
+    independent=[]
+    for kind,(op,np) in zip(("ERP","CMS"),positions):
+        report,_=overlap(keys(od,[op]),keys(nd,[np]))
+        independent.append({"key_type":kind,"previous_position":op,"latest_position":np,
+                            "previous_types":profile(od,op),"latest_types":profile(nd,np),**report})
+    result["identifier_evidence"]={"status":"DIAGNOSTIC_ONLY","independent_keys":independent,
+                                   "numeric_conversion_approved":False}
     a=keys(od,[p for p,_ in positions]);b=keys(nd,[p for _,p in positions])
-    shared=[k for k in a.keys()&b.keys() if len(a[k])==len(b[k])==1]
+    combined,shared=overlap(a,b)
     comparisons=[]
     for old_pos in (28,31,32,33,34):
         k=label(at(old,old_pos))
