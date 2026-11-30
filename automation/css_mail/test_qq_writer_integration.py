@@ -355,6 +355,42 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(mail.calls,[])
         self.assertEqual(sheets.cursor[1][3],"200")
 
+    def test_blocked_mailbox_scope_probe_never_authorizes_fetch_or_cursor(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        class ScopeMail(FakeMail):
+            def __init__(self, reply):
+                super().__init__({101:[attachment("209126000701")]},epoch="")
+                self.reply=reply
+            def list(self):
+                return "OK",[b'(\\\\All) "/" "Private Folder"']
+            def uid(self,cmd,uid,query,*args):
+                if cmd=="SEARCH" and "FROM" in args:
+                    return self.reply
+                return super().uid(cmd,uid,query,*args)
+        cases=[
+            (("OK",[b"101"]),"BLOCKED_SCOPE_SEARCH_VERIFIED",1),
+            (("OK",[b""]),"BLOCKED_SCOPE_SEARCH_VERIFIED",0),
+            (("OK",[b"999"]),"BLOCKED_SCOPE_SEARCH_INCONSISTENT",None),
+            (("NO",[]),"BLOCKED_SCOPE_SEARCH_UNVERIFIED",None),
+        ]
+        for reply,label,count in cases:
+            with self.subTest(label=label,count=count):
+                mail=ScopeMail(reply)
+                sheets=FakeSheet()
+                output=io.StringIO()
+                with self.assertRaises(SystemExit) as outcome:
+                    run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+                result=classify_preview(outcome.exception.code,output.getvalue(),"")
+                self.assertEqual(result["status"],"HOLD")
+                reasons=result["block_reason_counts"]
+                self.assertEqual(reasons["BLOCKED_MAILBOX_ROLE_ALL"],1)
+                self.assertEqual(reasons[label],1)
+                if count is not None:
+                    self.assertEqual(reasons["BLOCKED_SCOPE_SENDER_SUBJECT_CANDIDATES"],count)
+                self.assertEqual(mail.calls,[])
+                self.assertEqual(sheets.puts,[])
+                self.assertNotIn("Private Folder",str(result))
+
     def test_reselect_epoch_recovery_is_diagnostic_only(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview
         class RecoveringMail(FakeMail):
