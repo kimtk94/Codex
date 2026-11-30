@@ -558,6 +558,60 @@ class PdfLayoutDiagnosticTests(unittest.TestCase):
                          "DOCUMENT_LAYOUT_UNVERIFIED_ENGLISH_TAX_TITLE_VARIANT")
 
 
+class KoreanPdfShapeTests(unittest.TestCase):
+    def test_labels_and_values_are_only_independent_signals(self):
+        text = ("전자 세금 계산서\n승인번호 209126000001\n작성일자 2026년 11월 2일\n"
+                "발급일자 2026-11-03\n합계금액 1,100")
+        mask = proof.korean_pdf_shape(text, "209126000001", 1100)
+        self.assertEqual(mask, 255)
+        code = proof.korean_pdf_diagnostic_code(mask, 0)
+        self.assertEqual(proof.decode_korean_pdf_diagnostic(code), (255, 0))
+        from collections import Counter
+        totals = Counter()
+        self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code),
+                         proof.KOREAN_PDF_PREFIX)
+        self.assertEqual(totals["pdf_korean_plain_expected_id_token"], 1)
+        self.assertEqual(totals["pdf_korean_plain_written_date_label"], 1)
+        self.assertEqual(totals["pdf_korean_layout_expected_id_token"], 0)
+        self.assertNotIn("209126000001", code)
+        self.assertNotIn("2026", code)
+        self.assertNotIn("1100", code)
+        self.assertNotEqual(code, "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY")
+
+    def test_invalid_dates_and_partial_amount_or_id_not_counted(self):
+        text = "작성일자 2026-02-30 합계금액 11,100 승인번호 92091260000019"
+        mask = proof.korean_pdf_shape(text, "209126000001", 1100)
+        self.assertEqual(mask, (1 << 1) | (1 << 2) | (1 << 4))
+        for bad in (proof.KOREAN_PDF_PREFIX+":256:0",
+                    proof.KOREAN_PDF_PREFIX+":00:1",
+                    proof.KOREAN_PDF_PREFIX+":1:2026-11-02",
+                    proof.KOREAN_PDF_PREFIX+":1:2:3"):
+            self.assertIsNone(proof.decode_korean_pdf_diagnostic(bad))
+        self.assertIsNone(proof.korean_pdf_shape("", "209126000001", 1100))
+
+    def test_unavailable_layout_does_not_become_negative_evidence(self):
+        from collections import Counter
+        totals = Counter()
+        code = proof.korean_pdf_diagnostic_code(0, None)
+        self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code),
+                         proof.KOREAN_PDF_PREFIX)
+        self.assertEqual(totals["pdf_korean_plain_available"], 1)
+        self.assertEqual(totals["pdf_korean_layout_unavailable"], 1)
+        self.assertEqual(totals["pdf_korean_layout_available"], 0)
+
+    def test_isolated_worker_accepts_only_closed_diagnostic_protocol(self):
+        import subprocess
+        for code, expected in (
+            (proof.korean_pdf_diagnostic_code(12, 34), proof.korean_pdf_diagnostic_code(12, 34)),
+            (proof.KOREAN_PDF_PREFIX+":1:999", "PDF_WORKER_UNAVAILABLE"),
+            (proof.KOREAN_PDF_PREFIX+":1:2\nprivate", "PDF_WORKER_UNAVAILABLE"),
+        ):
+            result = subprocess.CompletedProcess([], 0, code.encode("ascii"), b"")
+            with mock.patch.object(proof.subprocess, "run", return_value=result):
+                self.assertEqual(proof.isolated_pdf_candidate(b"%PDF-1.7\nsynthetic", "209126000001", 1100),
+                                 expected)
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (
