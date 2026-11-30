@@ -48,22 +48,63 @@ def bound_header(status,rows,uid):
         return None
     return msg
 
+# Stable, aggregate-only reason codes. Never return arbitrary exception text.
+ORIGINAL_FAILURE_CODES={
+    "MISSING_INVOICE_ORIGINAL_FILENAME_NOT_FOUND":"ORIGINAL_FILENAME_NOT_FOUND_HOLD",
+    "MISSING_INVOICE_AMOUNTS_OR_AMEA_CONFLICT":"ORIGINAL_AMOUNT_OR_AMEA_HOLD",
+    "ORIGINAL_CONTRACT_MISMATCH":"ORIGINAL_CONTRACT_HOLD",
+    "ORIGINAL_PO_MISMATCH":"ORIGINAL_PO_HOLD",
+    "MISSING_INVOICE_STRICT_FILENAME_DOWNGRADED":"ORIGINAL_FILENAME_DOWNGRADED_HOLD",
+    "MISSING_INVOICE_FALLBACK_NOT_CORROBORATED":"ORIGINAL_FALLBACK_UNCORROBORATED_HOLD",
+}
+
+def original_failure_code(exc):
+    if not isinstance(exc,ValueError):
+        return "ORIGINAL_OTHER_VALIDATION_HOLD"
+    reason=str(exc)
+    # Match the complete known boolean-only diagnostic schema, not arbitrary
+    # exception content. Classify by first failing identity gate.
+    match=re.fullmatch(
+        r"ORIGINAL_TAX_INVOICE_EMAIL_IDENTITY_UNVERIFIED"
+        r":sender_css=(true|false):sender_novogene_domain=(true|false)"
+        r":official_notice=(true|false):invoice_terms=(true|false)"
+        r":subject_reply=(true|false):reply_header=(true|false)",reason)
+    if match:
+        css,domain,notice,terms,reply,header=match.groups()
+        if css=="false":return "ORIGINAL_SENDER_HOLD"
+        if reply=="true" or header=="true":return "ORIGINAL_REPLY_HOLD"
+        if notice=="false":return "ORIGINAL_NOTICE_HOLD"
+        return "ORIGINAL_IDENTITY_OTHER_HOLD"
+    return ORIGINAL_FAILURE_CODES.get(reason,"ORIGINAL_OTHER_VALIDATION_HOLD")
+
+def source_metadata_hold(row):
+    # Preserve the existing eligibility predicate, with fixed reason priority.
+    if value(row,6)!="INBOX":return "SOURCE_FOLDER_HOLD"
+    if not valid_epoch(value(row,7)):return "SOURCE_UID_HOLD"
+    if value(row,9) not in ("FILENAME_PARSED","SUBJECT_CORROBORATED_FILENAME"):
+        return "SOURCE_EVIDENCE_STATE_HOLD"
+    for column,reason in ((3,"SOURCE_AMEA_MISSING_HOLD"),
+                          (4,"SOURCE_CONTRACT_MISSING_HOLD"),
+                          (5,"SOURCE_PO_MISSING_HOLD"),
+                          (8,"SOURCE_FILENAME_MISSING_HOLD")):
+        if not value(row,column):return reason
+    return None
+
 def prove_one(im,inv,row):
     uid=value(row,7)
     filename=value(row,8)
     state=value(row,9)
-    if (value(row,6)!="INBOX" or not valid_epoch(uid) or
-        state not in ("FILENAME_PARSED","SUBJECT_CORROBORATED_FILENAME") or
-        not all(value(row,i) for i in (3,4,5,8))):
-        return "SOURCE_METADATA_HOLD"
+    reason = source_metadata_hold(row)
+    if reason:
+        return reason
     status,rows=im.uid("FETCH",uid,"(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO)])")
     msg=bound_header(status,rows,uid)
     if msg is None:return "HEADER_UID_BINDING_HOLD"
     expected=(value(row,1),gross_krw(value(row,2)),value(row,3),state,uid,value(row,4),value(row,5))
     try:
         original_proof(msg,[filename],inv,expected)
-    except (ValueError,TypeError):
-        return "ORIGINAL_HEADER_OR_FILENAME_HOLD"
+    except (ValueError,TypeError) as exc:
+        return original_failure_code(exc)
     status,rows=im.uid("FETCH",uid,"(UID BODYSTRUCTURE)")
     result,_,_=select_attachment_preflight(status,rows,uid,filename)
     if result=="PREFLIGHT_PART_CANDIDATE_ONLY":
