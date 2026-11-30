@@ -120,6 +120,20 @@ def sync_verified_pending(session, statement_rows, invoice_rows, cancelled=()):
             raise RuntimeError("Conflicting duplicate invoice number: " + number)
         entries[number] = new
 
+    # A retired J is terminal until explicit review. Missing cancellation
+    # evidence or a subsequently discovered same-J invoice cannot reopen it.
+    for key, (_, old) in existing.items():
+        if cell(old,6) == 'STATEMENT_CANCELLED_UNISSUED':
+            if key in invoices or key not in cancelled:
+                raise RuntimeError('PENDING_CANCELLED_TERMINAL_REVIEW')
+    # Validate every cancellation before starting any ledger writes.
+    for key in sorted(cancelled):
+        if key in invoices or key not in existing:continue
+        _, old = existing[key]
+        if any(cell(old,i) for i in (7,8,9)) or cell(old,6) not in (
+                'STATEMENT_ORIGINAL_VERIFIED_PENDING','STATEMENT_CANCELLED_UNISSUED'):
+            raise RuntimeError('PENDING_CANCELLATION_LEDGER_CONFLICT')
+
     # Transition existing pending entries when a matching Tax Invoice arrives.
     # Never create additional Actual revenue here; Revenue Lifecycle owns that.
     transitioned = 0
@@ -166,14 +180,17 @@ def sync_verified_pending(session, statement_rows, invoice_rows, cancelled=()):
     for key in sorted(cancelled):
         if key in invoices or key not in existing:continue
         row_number, old = existing[key]
-        if cell(old,7) or cell(old,8) or cell(old,6) not in (
-                'STATEMENT_ORIGINAL_VERIFIED_PENDING','STATEMENT_CANCELLED_UNISSUED'):
-            raise RuntimeError('PENDING_CANCELLATION_LEDGER_CONFLICT')
-        put(session,DST,ledger_tab,'G'+str(row_number),[['STATEMENT_CANCELLED_UNISSUED']], 'RAW')
-        put(session,DST,ledger_tab,'K'+str(row_number),[[
-            'ORIGINAL_CSS_CANCEL_NOTICE','CANCELLED_NO_PENDING_NO_ACTUAL',
-            'Original Statement evidence retained; exact J+X cancellation notice',
-            'Review before any same-J reissue']], 'RAW')
+        marker = 'Exact J+X original CSS cancellation notice'
+        evidence = cell(old,12)
+        if marker not in evidence.split(' | '):
+            evidence = ' | '.join(filter(None, (evidence, marker)))
+        target = ['STATEMENT_CANCELLED_UNISSUED', '', '', '',
+                  'ORIGINAL_CSS_CANCEL_NOTICE','CANCELLED_NO_PENDING_NO_ACTUAL',
+                  evidence,'Review before any same-J reissue']
+        # One contiguous update: retain A:F and O, including original amount,
+        # date and identity. Do not replace the existing original UID evidence.
+        if [cell(old,i) for i in range(6,14)] != target:
+            put(session,DST,ledger_tab,'G'+str(row_number),[target], 'RAW')
 
     # Only original-message verified, non-invoiced statements can be Pending.
     updated = 0

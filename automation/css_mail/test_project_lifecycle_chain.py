@@ -414,13 +414,14 @@ class StatementLedgerTransitionTests(unittest.TestCase):
                 + self.amea + "-KRW" + str(amount) + ".00.pdf",
                 subject,"2026-10-29T12:00:00+08:00","","","FILENAME_PARSED",""]
 
-    def calls(self, invoices, existing=True):
+    def calls(self, invoices, existing=True, cancelled=()):
         from unittest.mock import patch
         rows = [self.heading] + ([self.current] if existing else [])
         with patch.object(self.module, "get", return_value=rows), \
              patch.object(self.module, "put") as write:
             self.module.sync_verified_pending(None, self.source,
-                                              [["invoice_number"]] + invoices)
+                                              [["invoice_number"]] + invoices,
+                                              cancelled=cancelled)
         return [(a.args[3],a.args[4]) for a in write.call_args_list]
 
     def test_original_verified_source_creates_missing_j_row(self):
@@ -453,6 +454,29 @@ class StatementLedgerTransitionTests(unittest.TestCase):
         self.assertEqual(row[0],"STATEMENT_INVOICE_ALLOCATION_REVIEW")
         self.assertEqual(row[2],10000000)
         self.assertEqual(row[5],"INVOICE_ACTUAL_ONLY_REMAINING_BALANCE_UNVERIFIED")
+
+    def test_cancellation_preserves_evidence_and_is_idempotent(self):
+        self.current[12] = "Original UID evidence"
+        updates = self.calls([], cancelled={self.key})
+        self.assertEqual(len(updates), 1)
+        coord, values = updates[0]
+        self.assertEqual(coord, "G2")
+        row = values[0]
+        self.assertEqual(row[0], "STATEMENT_CANCELLED_UNISSUED")
+        self.assertEqual(row[5], "CANCELLED_NO_PENDING_NO_ACTUAL")
+        self.assertTrue(row[6].startswith("Original UID evidence | "))
+        self.current[6:14] = row
+        self.assertEqual(self.calls([], cancelled={self.key}), [])
+
+    def test_cancelled_cannot_reopen_if_source_disappears(self):
+        self.current[6] = "STATEMENT_CANCELLED_UNISSUED"
+        with self.assertRaisesRegex(RuntimeError, "TERMINAL_REVIEW"):
+            self.calls([])
+
+    def test_cancelled_same_j_invoice_requires_review(self):
+        self.current[6] = "STATEMENT_CANCELLED_UNISSUED"
+        with self.assertRaisesRegex(RuntimeError, "TERMINAL_REVIEW"):
+            self.calls([self.invoice("209126001100",22704000)])
 
     def test_replied_invoice_cannot_clear_pending(self):
         updates = self.calls([self.invoice("209126001100",22704000,reply=True)])
