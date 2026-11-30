@@ -444,13 +444,37 @@ def rejected_control_context(frame):
     return "NAME_HINT" if match.group(1).upper() == b"NAME" else "FILENAME_HINT"
 
 
-def reconstruct_bodystructure_with_state(rows, control_diagnostics=None):
+FOLDED_NAME_MARKER = "__QQ_FOLDED_NAME_CANDIDATE__"
+
+
+def exact_folded_name(literal, expected):
+    """Read-only compatibility check; no substring or arbitrary whitespace removal."""
+    if rejected_control_layout(literal) != "FOLD_ONLY":
+        return False
+    unfolded = literal.replace(b"\r\n", b"")
+    if unfolded == expected:
+        return True
+    # Observed legacy mail may use adjacent RFC 2047 B encoded words.
+    # Only complete, bounded ASCII/UTF-8 words with strict Base64 are considered.
+    word = rb"=\?(?:UTF-8|US-ASCII)\?B\?([A-Za-z0-9+/]+={0,2})\?="
+    if not re.fullmatch(word + rb"(?:[ \t]+" + word + rb")+", unfolded, re.I):
+        return False
+    try:
+        parts = re.findall(word, unfolded, re.I)
+        return b"".join(base64.b64decode(part, validate=True) for part in parts) == expected
+    except (ValueError, binascii.Error):
+        return False
+
+
+def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_expected=None):
     """Return fixed reason and private bytes; preserve the existing strict limits."""
     if not isinstance(rows, (list, tuple)):
         return "ROW_CONTAINER", None
     if not 1 <= len(rows) <= 33:
         return "ROW_COUNT", None
     if len(rows) == 1 and isinstance(rows[0], bytes):
+        if folded_expected is not None:
+            return "LITERAL_CONTROL", None  # no authenticated folded literal to bind
         return ("OK", rows[0]) if len(rows[0]) <= 65536 else ("SINGLE_FRAME_SIZE", None)
     if not isinstance(rows[-1], bytes):
         return "TERMINATOR_TYPE", None
@@ -458,6 +482,7 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None):
         return "TERMINATOR_PREFIX", None
     chunks = []
     total = 0
+    folded_count = 0
     for index, item in enumerate(rows[:-1]):
         if (not isinstance(item, tuple) or len(item) != 2
             or not all(isinstance(v, bytes) for v in item)):
@@ -483,7 +508,13 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None):
             if control_diagnostics is not None:
                 control_diagnostics["layout"] = rejected_control_layout(literal)
                 control_diagnostics["context"] = rejected_control_context(frame)
-            return "LITERAL_CONTROL", None
+            if (folded_expected is None or folded_count
+                or rejected_control_context(frame) != "NAME_HINT"
+                or not exact_folded_name(literal, folded_expected)):
+                return "LITERAL_CONTROL", None
+            folded_count += 1
+            # Preserve provenance until semantic NAME/FILENAME validation.
+            literal = FOLDED_NAME_MARKER.encode("ascii")
         if has_nonascii:
             # Classification only: neither valid UTF-8 nor other encodings
             # are accepted by the current strict reconstruction contract.
@@ -501,16 +532,19 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None):
     if total + len(rows[-1]) > 65536:
         return "RECONSTRUCTED_SIZE", None
     chunks.append(rows[-1])
-    return "OK", b"".join(chunks)
+    reconstructed = b"".join(chunks)
+    if folded_expected is not None and (folded_count != 1 or reconstructed.count(FOLDED_NAME_MARKER.encode("ascii")) != 1):
+        return "LITERAL_CONTROL", None
+    return "OK", reconstructed
 
 
 def reconstruct_bodystructure_rows(rows):
     """Compatibility wrapper; never expose raw response in diagnostics."""
     return reconstruct_bodystructure_with_state(rows)[1]
 
-def bodystructure_envelope(status, rows):
+def bodystructure_envelope(status, rows, folded_expected=None):
     """Recognize two bounded UID/BODYSTRUCTURE orders; no raw diagnostics."""
-    reconstructed = reconstruct_bodystructure_rows(rows) if status == "OK" else None
+    reconstructed = reconstruct_bodystructure_with_state(rows, folded_expected=folded_expected)[1] if status == "OK" else None
     if reconstructed is None:
         return "RECONSTRUCTION_UNSUPPORTED", None, None
     leading = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", reconstructed, re.I)
@@ -522,7 +556,7 @@ def bodystructure_envelope(status, rows):
     return "FRAME_UNSUPPORTED", None, None
 
 
-def select_attachment_preflight(status, rows, uid, expected_filename):
+def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False):
     """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
 
     A single UID-bound response may contain bounded printable ASCII literals.
@@ -535,7 +569,10 @@ def select_attachment_preflight(status, rows, uid, expected_filename):
         or len(expected_filename) > 512 or not expected_filename.isascii()
         or not expected_filename.lower().endswith(".pdf")):
         return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
-    _, observed_uid, raw = bodystructure_envelope(status, rows)
+    if folded_name_diagnostic and (FOLDED_NAME_MARKER in expected_filename or any(ord(ch) < 32 or ord(ch) > 126 for ch in expected_filename)):
+        return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
+    folded_expected = expected_filename.encode("ascii") if folded_name_diagnostic else None
+    _, observed_uid, raw = bodystructure_envelope(status, rows, folded_expected)
     if observed_uid is None or raw is None:
         return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
     if observed_uid != uid.encode("ascii"):
@@ -601,6 +638,7 @@ def select_attachment_preflight(status, rows, uid, expected_filename):
             return out
 
         matches = []
+        folded_matches = []
         def visit(node, path):
             if not isinstance(node, list) or not node or len(path) > 8:
                 raise ValueError()
@@ -628,18 +666,26 @@ def select_attachment_preflight(status, rows, uid, expected_filename):
                 disp_name = disposition[0].upper()
                 disp_params = params(disposition[1])
             name, filename = names.get("NAME"), disp_params.get("FILENAME")
+            folded_name = folded_name_diagnostic and name == FOLDED_NAME_MARKER
+            if folded_name:
+                name = expected_filename
             if expected_filename in (name, filename):
                 if (kind, subtype, node[5].upper(), disp_name) != ("APPLICATION", "PDF", "BASE64", "ATTACHMENT") or filename != expected_filename or (name is not None and name != filename):
                     raise ValueError()
                 matches.append((".".join(map(str, path or [1])), node[6]))
+                if folded_name:
+                    folded_matches.append(matches[-1])
         visit(root, [])
     except (ValueError, TypeError, UnicodeError):
         return "PREFLIGHT_STRUCTURE_UNVERIFIED", None, None
-    if len(matches) != 1:
+    if len(matches) != 1 or (folded_name_diagnostic and folded_matches != matches):
         return "PREFLIGHT_PART_NOT_UNIQUE", None, None
     section, octets = matches[0]
     if not 0 < octets <= 4 * 1024 * 1024:
         return "PREFLIGHT_SIZE_UNVERIFIED", None, None
+    if folded_name_diagnostic:
+        # The fallback never supplies a section to a subsequent FETCH.
+        return "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY", None, None
     return "PREFLIGHT_PART_CANDIDATE_ONLY", section, octets
 
 
@@ -741,6 +787,7 @@ PREFLIGHT_DIAGNOSTICS = (
     "PREFLIGHT_RESPONSE_UNSUPPORTED", "PREFLIGHT_UID_MISMATCH",
     "PREFLIGHT_STRUCTURE_UNVERIFIED", "PREFLIGHT_PART_NOT_UNIQUE",
     "PREFLIGHT_SIZE_UNVERIFIED", "PREFLIGHT_PART_CANDIDATE_ONLY",
+    "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY",
 )
 
 
@@ -759,6 +806,10 @@ def attachment_metadata_state(status, rows, uid, expected, parser):
         or not parsed_matches(parser(filename), expected)):
         return "PREFLIGHT_FILENAME_UNVERIFIED"
     state, _, _ = select_attachment_preflight(status, rows, uid, filename)
+    if state == "PREFLIGHT_RESPONSE_UNSUPPORTED":
+        candidate, _, _ = select_attachment_preflight(status, rows, uid, filename, folded_name_diagnostic=True)
+        if candidate == "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY":
+            return candidate
     return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
 
 
