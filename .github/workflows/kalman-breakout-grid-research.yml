@@ -498,7 +498,7 @@ jobs:
         run: python research/kalman_breakout_grid/warmup_resume.py training-backfill restored
       - name: Acquire at most two missing warmup hours
         id: acquire
-        run: python research/kalman_breakout_grid/warmup_runner.py training-backfill restored/warmup-workspace restored/warmup-acquire.json --limit 2
+        run: python research/kalman_breakout_grid/warmup_runner.py training-backfill restored/warmup-workspace restored/warmup-acquire.json --limit 2 --retry-transient
       - name: Validate new cumulative checkpoint
         if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
         id: validate
