@@ -612,6 +612,50 @@ class KoreanPdfShapeTests(unittest.TestCase):
                                  expected)
 
 
+class KoreanPdfLabelBindingTests(unittest.TestCase):
+    number = "209126000001"
+    amount = 1100
+
+    def classify(self, pages):
+        return proof.classify_korean_label_binding(pages, self.number, self.amount)
+
+    def test_unique_direct_labels_candidate_only(self):
+        for page in (
+            "승인번호: 209126000001\n합계금액: 1,100원\n발급일자: 2026-11-02",
+            "계산서번호\n209126000001\n총금액\n1100\n발행일\n2026년 11월 2일",
+            "승 인 번 호 209126000001\n합 계 금 액 1100\n발 급 일 자 2026.11.02.",
+        ):
+            with self.subTest(page=page):
+                self.assertEqual(self.classify([page]), "BOUND_FIELDS_CANDIDATE_ONLY")
+
+    def test_ambiguous_missing_cross_page_and_unbound_rejected(self):
+        base = "승인번호: 209126000001\n합계금액: 1100\n발급일자: 2026-11-02"
+        self.assertEqual(self.classify([base+"\n발급일: 2026-11-03"]), "LABEL_AMBIGUOUS")
+        self.assertEqual(self.classify([base.replace("발급일자","작성일자")]), "LABEL_MISSING")
+        self.assertEqual(self.classify(["승인번호: 209126000001\n합계금액: 1100","발급일자: 2026-11-02"]), "LABEL_SCOPE_UNVERIFIED")
+        self.assertEqual(self.classify([base.replace("합계금액: 1100","합계금액: 1100 2200")]), "VALUE_UNBOUND")
+        self.assertEqual(self.classify([base.replace("합계금액: 1100","자료 합계금액: 1100")]), "VALUE_UNBOUND")
+
+    def test_mismatch_and_invalid_issue_date(self):
+        base = "승인번호: 209126000001\n합계금액: 1100\n발급일자: 2026-11-02"
+        self.assertEqual(self.classify([base.replace(self.number,"209126000002")]), "ID_MISMATCH")
+        self.assertEqual(self.classify([base.replace("1100","1200")]), "AMOUNT_MISMATCH")
+        for value in ("2026-02-30","2025-11-02","2026-11/02","2026-11-02 2026-11-03"):
+            self.assertEqual(self.classify([base.replace("2026-11-02",value)]), "ISSUE_DATE_INVALID")
+
+    def test_candidate_only_protocol_does_not_promote_legacy_result(self):
+        from collections import Counter
+        code = proof.korean_pdf_diagnostic_code(254, None, "BOUND_FIELDS_CANDIDATE_ONLY")
+        self.assertEqual(proof.decode_korean_pdf_diagnostic(code), (254, None))
+        totals = Counter()
+        self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+        self.assertEqual(totals["pdf_korean_binding_bound_fields_candidate_only"], 1)
+        self.assertEqual(totals["original_invoice_issue_date_proved"], 0)
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(code+":RAW"))
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(proof.KOREAN_PDF_PREFIX+":1:NA:UNKNOWN"))
+        self.assertNotIn(self.number, code)
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (
