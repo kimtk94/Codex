@@ -219,5 +219,34 @@ class StatusShapeTests(unittest.TestCase):
         self.assertEqual(result["block_reason_counts"],
                          {"STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1})
 
+    def test_malformed_attribute_shape_categories_without_raw_values(self):
+        cases = [
+            (b"private-mailbox ()", {"EMPTY", "EPOCH_ABSENT"}),
+            (b"private-mailbox (MESSAGES 7 UIDVALIDITY)", {"ODD_COUNT"}),
+            (b"private-mailbox (PRIVATE_ATTRIBUTE 123456)", {"UNKNOWN_NAME", "EPOCH_ABSENT"}),
+            (b"private-mailbox (UIDVALIDITY 123456 UIDVALIDITY 123456)", {"DUPLICATE_NAME"}),
+            (b"private-mailbox (UIDVALIDITY secret-value)", {"NONNUMERIC_VALUE"}),
+            (b"private-mailbox (MESSAGES 7 UIDNEXT 123456)", {"EPOCH_ABSENT"}),
+        ]
+        for raw, expected in cases:
+            with self.subTest(expected=expected):
+                result = summarize_status_shape("OK", [raw])
+                self.assertEqual({x.removeprefix("STATUS_PROBE_ATTR_") for x in result
+                                  if x.startswith("STATUS_PROBE_ATTR_")}, expected)
+                self.assertNotIn("private-mailbox", str(result))
+                self.assertNotIn("123456", str(result))
+                self.assertNotIn("secret-value", str(result))
+
+    def test_public_classifier_preserves_only_allowlisted_attribute_labels(self):
+        out = "QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
+            "STATUS_PROBE_ATTR_EPOCH_ABSENT": 1,
+            "STATUS_PROBE_ATTR_UNKNOWN_NAME": 1,
+            "STATUS_PROBE_ATTR_PRIVATE_VALUE": 1})
+        result = classify_preview(2, out, "")
+        self.assertEqual(result["status"], "HOLD")
+        self.assertEqual(result["block_reason_counts"], {
+            "STATUS_PROBE_ATTR_EPOCH_ABSENT": 1,
+            "STATUS_PROBE_ATTR_UNKNOWN_NAME": 1})
+
 if __name__=="__main__":
     unittest.main()
