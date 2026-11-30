@@ -563,6 +563,34 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(proof.attachment_metadata_state("OK", [raw], "421",
                          expected, parser), "PREFLIGHT_UID_MISMATCH")
 
+    def test_stored_folded_name_is_unfolded_only_for_candidate_comparison(self):
+        n = "209126000002"
+        e = ext(n, uid="420")
+        plain = "TAX INVOICE-" + n + ".PDF"
+        folded = plain.replace(" ", "\r\n ", 1)
+        e["attachment_filename"] = folded
+        def rows(literal, filename=plain):
+            literal = literal.encode("ascii")
+            return [(b'1 (UID 420 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" {'
+                     + str(len(literal)).encode() + b"}", literal),
+                     b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" "'
+                     + filename.encode("ascii") + b'"))))']
+        diag = {}
+        self.assertEqual(proof.attachment_metadata_state("OK", rows(folded), "420", e, parser, diag),
+                         "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+        self.assertEqual(diag["stored_expectation"], "FOLD_UNFOLDED")
+        self.assertEqual(e["attachment_filename"], folded)
+        for bad in (folded.replace("\r\n ", "\n "), folded.replace("\r\n ", "\r\n\t"),
+                    folded.replace("\r\n ", "\r\n  "), folded + "\x00",
+                    folded.replace(n, "209126000003")):
+            self.assertNotEqual(proof.attachment_metadata_state("OK", rows(folded), "420",
+                                dict(e, attachment_filename=bad), parser),
+                                "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+        self.assertNotEqual(proof.attachment_metadata_state("OK", rows(folded, "wrong.pdf"), "420", e, parser),
+                            "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+        self.assertNotEqual(proof.attachment_metadata_state("OK", rows(folded), "421", e, parser),
+                            "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+
     def test_mismatched_qq_uid_is_held_without_source_mutation(self):
         n="209126000002"; e=ext(n,uid="420")
         targets,c,_=proof.pick_targets([qq(n,month="",uid="404")],
