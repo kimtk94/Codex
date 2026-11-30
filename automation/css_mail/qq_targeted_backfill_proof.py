@@ -4,6 +4,8 @@
 No sheet writes, no cursor updates, no PDF body downloads and no identifiers
 or amounts in stdout/CI artifact. Checking a source is NOT booking Revenue.
 """
+import base64
+import binascii
 from collections import Counter
 import datetime as dt
 from email.parser import BytesParser
@@ -394,6 +396,80 @@ def bound_message_id(im, uid):
         return "BOUND", value
     except (imaplib.IMAP4.error, OSError, ValueError, TypeError, UnicodeError):
         return "FETCH_OR_PARSE_UNVERIFIED", None
+
+
+def bound_attachment_literal(status, rows, uid, section, limit):
+    """Offline contract for one exact UID/section FETCH literal; no IMAP call."""
+    if not isinstance(uid, str) or not valid_epoch(uid):
+        return "ATTACHMENT_UID_INVALID", None
+    if not isinstance(section, str) or not re.fullmatch(r"[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,7}(?:\.MIME)?", section):
+        return "ATTACHMENT_SECTION_INVALID", None
+    if type(limit) is not int or not 0 < limit <= 4 * 1024 * 1024:
+        return "ATTACHMENT_LIMIT_INVALID", None
+    if status != "OK":
+        return "ATTACHMENT_FETCH_UNAVAILABLE", None
+    if (not isinstance(rows, (list, tuple)) or len(rows) != 2
+        or not isinstance(rows[0], tuple) or len(rows[0]) != 2
+        or not all(isinstance(v, bytes) for v in rows[0])
+        or rows[1] != b")"):
+        return "ATTACHMENT_FRAME_UNVERIFIED", None
+    frame, literal = rows[0]
+    if len(literal) > limit or len(frame) > 256:
+        return "ATTACHMENT_SIZE_UNVERIFIED", None
+    match = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODY\["
+                         + re.escape(section.encode("ascii"))
+                         + rb"\] \{([0-9]{1,10})\}", frame, re.I)
+    if not match or int(match.group(2)) != len(literal):
+        return "ATTACHMENT_FRAME_UNVERIFIED", None
+    if match.group(1) != uid.encode("ascii"):
+        return "ATTACHMENT_UID_MISMATCH", None
+    return "ATTACHMENT_LITERAL_BOUND", literal
+
+
+def classify_attachment_candidate(uid, section, expected_filename, mime_reply, body_reply):
+    """Synthetic/offline candidate only; caller must prove epoch and unique part.
+
+    No network, disk, PDF interpretation, or raw output. A caller must
+    independently establish the original message and bounded BODYSTRUCTURE
+    part size before retrieving these two replies.
+    """
+    if not isinstance(section, str) or not re.fullmatch(r"[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,7}", section):
+        return "ATTACHMENT_SECTION_INVALID"
+    if (not isinstance(expected_filename, str) or not expected_filename
+        or len(expected_filename) > 512 or not expected_filename.lower().endswith(".pdf")):
+        return "ATTACHMENT_FILENAME_UNVERIFIED"
+    if any(not isinstance(reply, (list, tuple)) or len(reply) != 2
+           for reply in (mime_reply, body_reply)):
+        return "ATTACHMENT_FRAME_UNVERIFIED"
+    state, literal = bound_attachment_literal(*mime_reply, uid, section + ".MIME", 16384)
+    if literal is None:
+        return state
+    try:
+        if not literal.endswith(b"\r\n\r\n"):
+            return "ATTACHMENT_MIME_UNVERIFIED"
+        header = BytesParser(policy=default).parsebytes(literal, headersonly=True)
+        if header.defects or header.get_payload() not in ("", None):
+            return "ATTACHMENT_MIME_UNVERIFIED"
+        for name in ("Content-Type", "Content-Disposition", "Content-Transfer-Encoding"):
+            values = header.get_all(name, [])
+            if len(values) != 1 or getattr(values[0], "defects", ()):
+                return "ATTACHMENT_MIME_UNVERIFIED"
+        if (header.get_content_type() != "application/pdf"
+            or header.get_content_disposition() != "attachment"
+            or str(header["Content-Transfer-Encoding"]).strip().lower() != "base64"):
+            return "ATTACHMENT_MIME_UNVERIFIED"
+        if header.get_filename() != expected_filename:
+            return "ATTACHMENT_FILENAME_MISMATCH"
+        state, literal = bound_attachment_literal(*body_reply, uid, section, 4 * 1024 * 1024)
+        if literal is None:
+            return state
+        encoded = re.sub(rb"[ \t\r\n]", b"", literal)
+        pdf = base64.b64decode(encoded, validate=True)
+        if len(pdf) > 3 * 1024 * 1024 or not re.match(rb"%PDF-[12]\.[0-9](?:\r\n|\r|\n)", pdf):
+            return "ATTACHMENT_PDF_SIGNATURE_UNVERIFIED"
+    except (ValueError, TypeError, UnicodeError, binascii.Error):
+        return "ATTACHMENT_DECODE_UNVERIFIED"
+    return "ATTACHMENT_FIELDS_MATCH_CANDIDATE_ONLY"
 
 
 def compare_conflicting_message_ids(im, qq, extract, current_candidates):

@@ -77,6 +77,57 @@ class DocumentDateContractTests(unittest.TestCase):
                          "DOCUMENT_EXPECTATION_INVALID")
 
 
+
+class AttachmentFrameContractTests(unittest.TestCase):
+    def replies(self, uid="410", section="2", filename="synthetic.pdf", content=b"%PDF-1.7\nsynthetic"):
+        import base64
+        def frame(part, payload):
+            return ("OK", [(f"1 (UID {uid} BODY[{part}] {{{len(payload)}}}".encode(),
+                            payload), b")"])
+        mime = (f"Content-Type: application/pdf\r\n"
+                f"Content-Disposition: attachment; filename=\"{filename}\"\r\n"
+                "Content-Transfer-Encoding: base64\r\n\r\n").encode()
+        return frame(section+".MIME", mime), frame(section, base64.b64encode(content))
+
+    def test_exact_uid_and_section_candidate_only(self):
+        mime, body = self.replies()
+        self.assertEqual(proof.classify_attachment_candidate("410", "2", "synthetic.pdf", mime, body),
+                         "ATTACHMENT_FIELDS_MATCH_CANDIDATE_ONLY")
+        self.assertEqual(proof.classify_attachment_candidate("411", "2", "synthetic.pdf", mime, body),
+                         "ATTACHMENT_UID_MISMATCH")
+        self.assertEqual(proof.classify_attachment_candidate("410", "3", "synthetic.pdf", mime, body),
+                         "ATTACHMENT_FRAME_UNVERIFIED")
+        self.assertEqual(proof.classify_attachment_candidate("410", "2", "other.pdf", mime, body),
+                         "ATTACHMENT_FILENAME_MISMATCH")
+
+    def test_literal_size_frame_and_invalid_pdf_fail_closed(self):
+        mime, body = self.replies(content=b"not a PDF")
+        self.assertEqual(proof.classify_attachment_candidate("410", "2", "synthetic.pdf", mime, body),
+                         "ATTACHMENT_PDF_SIGNATURE_UNVERIFIED")
+        status, rows = body
+        self.assertEqual(proof.bound_attachment_literal(status, rows, "410", "2", 1)[0],
+                         "ATTACHMENT_SIZE_UNVERIFIED")
+        self.assertEqual(proof.bound_attachment_literal(status, rows+[b")"], "410", "2", 1024)[0],
+                         "ATTACHMENT_FRAME_UNVERIFIED")
+        wrong = [(rows[0][0].split(b"{")[0]+b"{0}", rows[0][1]), b")"]
+        self.assertEqual(proof.bound_attachment_literal(status, wrong, "410", "2", 1024)[0],
+                         "ATTACHMENT_FRAME_UNVERIFIED")
+
+    def test_duplicate_mime_and_non_base64_are_rejected(self):
+        mime, body = self.replies()
+        for replacement in (
+            b"Content-Type: application/pdf\r\nContent-Type: application/pdf",
+            b"Content-Type: text/plain",
+        ):
+            payload = mime[1][0][1].replace(b"Content-Type: application/pdf", replacement)
+            changed = ("OK", [(f"1 (UID 410 BODY[2.MIME] {{{len(payload)}}}".encode(), payload), b")"])
+            self.assertEqual(proof.classify_attachment_candidate("410", "2", "synthetic.pdf", changed, body),
+                             "ATTACHMENT_MIME_UNVERIFIED")
+        corrupt = ("OK", [(b"1 (UID 410 BODY[2] {3}", b"!!!"), b")"])
+        self.assertEqual(proof.classify_attachment_candidate("410", "2", "synthetic.pdf", mime, corrupt),
+                         "ATTACHMENT_DECODE_UNVERIFIED")
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (
