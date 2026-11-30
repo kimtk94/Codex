@@ -192,5 +192,43 @@ class ReceiptRecoveryPreviewTests(unittest.TestCase):
   self.assertEqual(result["status"],"HOLD")
   self.assertNotIn("PRIVATE_",json.dumps(result))
 
+class ReceiptRecoveryDeltaTests(unittest.TestCase):
+ def test_delta_counts_multiplicity_and_does_not_certify(self):
+  from latest_four_mirror_parity import receipt_recovery_delta
+  h=headers()["Payment Receipt"]
+  old=["2026-10-26","PRIVATE_OLD","100","PRIVATE_ID"]
+  new=["2026-10-27","PRIVATE_NEW","200","PRIVATE_ID"]
+  result=receipt_recovery_delta(h,[old,new,new],[h,old,old],2)
+  self.assertEqual(result["core_13"],{"unchanged":1,"old_only":1,"latest_only":2,
+                    "old_duplicate_rows":1,"latest_duplicate_rows":1})
+  self.assertEqual(result["full_row"],result["core_13"])
+  self.assertFalse(result["payment_certified"])
+  self.assertEqual(result["mirror_writes"],0)
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+ def test_manifest_count_mismatch_and_core_header_drift_hold(self):
+  from latest_four_mirror_parity import receipt_recovery_delta
+  h=headers()["Payment Receipt"]
+  with self.assertRaisesRegex(RuntimeError,"COUNT_OR_SHAPE"):
+   receipt_recovery_delta(h,[["x"]],[h,["y"]],2)
+  changed=list(h);changed[4]="private separator"
+  with self.assertRaisesRegex(RuntimeError,"CORE_HEADER_CHANGED"):
+   receipt_recovery_delta(h,[["x"]],[changed,["y"]],1)
+  result=receipt_recovery_delta(h+["Tail"],[["x"]],[h,["x"]],1)
+  self.assertIsNone(result["full_row"])
+ def test_manifest_race_blocks_delta(self):
+  from latest_four_mirror_parity import fetch_receipt_delta_mirror
+  m=manifest();changed=manifest();changed[2][1]="2026-10-27"
+  fake=MirrorBatchReadTests.FakeClient([MirrorBatchReadTests.FakeResponse(200,
+       [{"values":changed},{"values":[headers()["Payment Receipt"],["x"]]}])])
+  with self.assertRaisesRegex(RuntimeError,"MANIFEST_CHANGED"):
+   fetch_receipt_delta_mirror(fake,m)
+ def test_delta_error_preserves_projection_but_not_write_approval(self):
+  preview,s,o,grid=ReceiptRecoveryPreviewTests().fixtures()
+  def fail():raise RuntimeError("PRIVATE_RESPONSE")
+  result=preview(o,s,{"row_count":1},lambda *_:grid,fail)
+  self.assertEqual(result["status"],"PREVIEW_READY_NOT_COMMITTED")
+  self.assertEqual(result["delta"]["status"],"HOLD")
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+
 if __name__=="__main__":unittest.main()
 
