@@ -427,6 +427,34 @@ class WriterIntegrationTests(unittest.TestCase):
                 self.assertEqual(sheets.puts,[])
                 self.assertNotIn("Private Folder",str(result))
 
+    def test_invalid_primary_search_never_fetches_or_writes(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        class MalformedSearchMail(FakeMail):
+            def __init__(self,reply):
+                super().__init__({101:[attachment("209126000701")]})
+                self.reply=reply
+            def uid(self,cmd,uid,query,*args):
+                if cmd=="SEARCH" and "TAX INVOICE" in str(args):
+                    return self.reply
+                return super().uid(cmd,uid,query,*args)
+        for rows,label in (([b"101",b"102"],"MULTI_ROW"),
+                           ([b"101 101"],"DUPLICATE_UID"),
+                           ([b"4294967296"],"INVALID_UID_TOKEN")):
+            with self.subTest(label=label):
+                mail=MalformedSearchMail(("OK",rows))
+                sheets=FakeSheet()
+                output=io.StringIO()
+                before=[list(r) for r in sheets.cursor]
+                with self.assertRaisesRegex(RuntimeError,"QQ_BACKFILL_SEARCH_UNAVAILABLE"):
+                    run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+                result=classify_preview(1,output.getvalue(),"RuntimeError: QQ_BACKFILL_SEARCH_UNAVAILABLE")
+                self.assertEqual(result["status"],"HOLD")
+                self.assertEqual(result["search_failure"]["row_class"],label)
+                self.assertEqual(result["search_failure"]["criterion"],"TAX")
+                self.assertEqual(mail.calls,[])
+                self.assertEqual(sheets.puts,[])
+                self.assertEqual(sheets.cursor,before)
+
     def test_noselect_isolated_before_primary_select_even_with_valid_epoch(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview
         class NoSelectMail(FakeMail):

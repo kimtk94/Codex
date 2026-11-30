@@ -9,7 +9,7 @@ from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from tax_invoice_extract import extract,bodystructure_filenames,imap_bodystructure_chunks
 from qq_safe_backfill_ingest import evaluate_candidate,safe_folder_checkpoint
-from qq_preview_diagnostic import summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape, summarize_isolated_control_shape
+from qq_preview_diagnostic import summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape, summarize_isolated_control_shape, validated_uid_search
 
 SHEET=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 TAB=os.getenv("BACKFILL_TAB","QQ Historical Invoice Backfill")
@@ -341,7 +341,16 @@ def main():
             found=set()
             for phrase in ('Invoice Issued','TAX INVOICE'):
                 status,found_rows=im.uid("SEARCH",None,"SINCE",start,"BEFORE",end,"SUBJECT",'"'+phrase+'"')
-                if status!="OK" or not found_rows or not isinstance(found_rows[0],bytes):
+                strict_preview = mode=="PREVIEW" and year==2026
+                if strict_preview:
+                    try:
+                        verified_uids=validated_uid_search(status,found_rows)
+                        invalid=False
+                    except ValueError:
+                        invalid=True
+                else:
+                    invalid=status!="OK" or not found_rows or not isinstance(found_rows[0],bytes)
+                if invalid:
                     # Public logs contain allowlisted classifications, not raw IMAP data.
                     summary=summarize_uid_search_reply(status,found_rows)
                     print("QQ_SAFE_SEARCH_FAILURE "+json.dumps({
@@ -350,7 +359,7 @@ def main():
                         "criterion": "ISSUED" if phrase=="Invoice Issued" else "TAX",
                         **summary},sort_keys=True),flush=True)
                     raise RuntimeError("QQ_BACKFILL_SEARCH_UNAVAILABLE")
-                found.update(found_rows[0].split())
+                found.update(verified_uids if strict_preview else found_rows[0].split())
             if mode=="PREVIEW" and year==2026 and uidvalidity and len(found)<=100000:
                 last_bound_search=found
             matches+=len(found)
@@ -411,12 +420,7 @@ def main():
                             probe_status,probe_rows=im.uid(
                                 "SEARCH",None,"SINCE",start,"BEFORE",end,
                                 "FROM",'"css@novogene-amea.com"',"SUBJECT",'"'+phrase+'"')
-                            if (probe_status!="OK" or not isinstance(probe_rows,(list,tuple))
-                                or len(probe_rows)!=1 or not isinstance(probe_rows[0],bytes)
-                                or any(not re.fullmatch(rb"[1-9][0-9]{0,9}",v)
-                                       for v in probe_rows[0].split())):
-                                raise ValueError("SCOPE_PROBE_UNVERIFIED")
-                            scoped.update(probe_rows[0].split())
+                            scoped.update(validated_uid_search(probe_status,probe_rows))
                         if not scoped.issubset(found):
                             preview_block_reasons["BLOCKED_SCOPE_SEARCH_INCONSISTENT"]+=1
                         else:

@@ -241,7 +241,8 @@ def classify_preview(returncode, stdout, stderr):
                 raw.get("criterion") in ("ISSUED", "TAX") and
                 raw.get("status_class") in ("OK", "NO", "BAD", "OTHER") and
                 raw.get("row_class") in ("BYTES", "NON_SEQUENCE",
-                                        "EMPTY_SEQUENCE", "FIRST_NOT_BYTES")
+                                        "EMPTY_SEQUENCE", "FIRST_NOT_BYTES", "MULTI_ROW",
+                                        "INVALID_UID_TOKEN", "DUPLICATE_UID")
             )
             if valid:
                 report["search_failure"] = {
@@ -317,17 +318,34 @@ def scan_receipt(returncode, stdout, diagnostic, started, finished, run_id, atte
 
 
 def summarize_uid_search_reply(status, rows):
-    """Classify one IMAP SEARCH response without copying any untrusted data."""
+    """Classify a complete SEARCH reply; never copy untrusted response data."""
     status_class = status if isinstance(status, str) and status in ("OK", "NO", "BAD") else "OTHER"
     if not isinstance(rows, (list, tuple)):
         row_class = "NON_SEQUENCE"
     elif not rows:
         row_class = "EMPTY_SEQUENCE"
+    elif len(rows) != 1:
+        row_class = "MULTI_ROW"
     elif not isinstance(rows[0], bytes):
         row_class = "FIRST_NOT_BYTES"
     else:
-        row_class = "BYTES"
+        tokens = rows[0].split()
+        if any(not re.fullmatch(rb"[1-9][0-9]{0,9}", token) or
+               int(token) > 4294967295 for token in tokens):
+            row_class = "INVALID_UID_TOKEN"
+        elif len(set(tokens)) != len(tokens):
+            row_class = "DUPLICATE_UID"
+        else:
+            row_class = "BYTES"
     return {"status_class": status_class, "row_class": row_class}
+
+
+def validated_uid_search(status, rows):
+    """Accept only complete, canonical uint32 UID results, including empty lists."""
+    info = summarize_uid_search_reply(status, rows)
+    if info != {"status_class": "OK", "row_class": "BYTES"}:
+        raise ValueError("QQ_BACKFILL_SEARCH_UNAVAILABLE")
+    return set(rows[0].split())
 
 
 
