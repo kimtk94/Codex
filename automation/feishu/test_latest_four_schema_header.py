@@ -218,6 +218,28 @@ class HeaderDiagnosticTests(unittest.TestCase):
         self.assertEqual(result["row_overlap"]["status"],"HOLD")
         self.assertFalse(result["mapping_approved"])
         self.assertEqual(etax_dated_crosswalk([[],h,a],[[],h,[0]*53])["status"],"HOLD")
+    def test_etax_identifier_preserves_exact_digits_and_rejects_unsafe_types(self):
+        from latest_four_schema_audit import etax_identifier
+        for v in ("12345678901",12345678901,12345678901.0):
+            self.assertEqual(etax_identifier(v)[0],"12345678901")
+        self.assertEqual(etax_identifier("01234567890")[0],"01234567890")
+        for v in (True,12345678901.5,float("inf"),float("nan"),10**16,"1.2345678901e10",{"text":"12345678901"},["12345678901"],None):
+            self.assertIsNone(etax_identifier(v)[0])
+    def test_etax_independent_identifier_overlap_without_imputing_missing_key(self):
+        import json
+        from latest_four_schema_audit import etax_dated_crosswalk
+        h=["ERP Invoice Number","CMS Invoice Num"]
+        old=[[12345678901,98765432101],[None,"98765432102"],[12345678903,"98765432103"]]
+        new=[["12345678901","98765432101"],[None,98765432102],[12345678904,"98765432103"]]
+        result=etax_dated_crosswalk([[],h]+old,[[],h]+new)
+        self.assertEqual(result["row_overlap"]["shared_unique_keys"],1)
+        erp,cms=result["identifier_evidence"]["independent_keys"]
+        self.assertEqual(erp["shared_unique_keys"],1)
+        self.assertEqual(cms["shared_unique_keys"],3)
+        self.assertEqual(erp["previous_types"]["EMPTY"],1)
+        self.assertEqual(cms["latest_types"]["SAFE_INTEGER"],1)
+        self.assertFalse(result["mapping_approved"])
+        self.assertNotIn("98765432102",json.dumps(result))
     def test_previous_etax_unique_selection_excludes_current(self):
         import datetime as dt
         sheets=[{"title":"eTax - Korea Invoice 11.30","sheet_id":"current"},
