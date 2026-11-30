@@ -265,7 +265,10 @@ def main():
         # Inspect INBOX before other mailboxes for both 2025 and 2026.
         # Keep scanning ALL other folders; any failed SEARCH stays a HOLD.
         names=prioritize_inbox_mailboxes(names)
+        last_bound_search=None
         for folder in names:
+            prior_bound_search=last_bound_search
+            last_bound_search=None
             status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
             if status!="OK":
                 # A failed EXAMINE cannot establish folder coverage.
@@ -300,6 +303,8 @@ def main():
                         **summary},sort_keys=True),flush=True)
                     raise RuntimeError("QQ_BACKFILL_SEARCH_UNAVAILABLE")
                 found.update(found_rows[0].split())
+            if mode=="PREVIEW" and year==2026 and uidvalidity and len(found)<=100000:
+                last_bound_search=found
             matches+=len(found)
             print("QQ_BACKFILL_FOLDER folder_count="+str(folders)+" candidates="+str(len(found)),flush=True)
             eligible=[u for u in sorted(found,key=lambda x:int(x)) if int(u)>checkpoint]
@@ -322,6 +327,32 @@ def main():
                     roles={label for flag,label in known_flags.items() if flag in flags}
                     for role in roles or {"UNCLASSIFIED"}:
                         preview_block_reasons["BLOCKED_MAILBOX_ROLE_"+role]+=1
+                    if "\\noselect" in flags:
+                        # Numeric UID overlap across folders is only a diagnostic:
+                        # it is never evidence of shared message identity.
+                        if prior_bound_search is None:
+                            preview_block_reasons["NOSELECT_PRIOR_SEARCH_UNAVAILABLE"]+=1
+                        else:
+                            preview_block_reasons["NOSELECT_PRIOR_NUMERIC_UID_OVERLAP"]+=len(found & prior_bound_search)
+                            label=("NOSELECT_PRIOR_NUMERIC_SET_EQUAL" if found==prior_bound_search
+                                   else "NOSELECT_PRIOR_NUMERIC_SET_DIFFERENT")
+                            preview_block_reasons[label]+=1
+                        # NOT ALL cannot match any message in a conforming
+                        # SEARCH. Nonempty output indicates unreliable search
+                        # semantics, not a reason to exclude this mailbox.
+                        try:
+                            control_status,control_rows=im.uid("SEARCH",None,"NOT","ALL")
+                            if (control_status!="OK" or not isinstance(control_rows,(list,tuple))
+                                or len(control_rows)!=1 or not isinstance(control_rows[0],bytes)
+                                or any(not re.fullmatch(rb"[1-9][0-9]{0,9}",v)
+                                       for v in control_rows[0].split())):
+                                raise ValueError("NOSELECT_CONTROL_UNVERIFIED")
+                            if control_rows[0].split():
+                                preview_block_reasons["NOSELECT_NEGATIVE_CONTROL_NONEMPTY"]+=1
+                            else:
+                                preview_block_reasons["NOSELECT_NEGATIVE_CONTROL_EMPTY"]+=1
+                        except (imaplib.IMAP4.error,OSError,ValueError,TypeError):
+                            preview_block_reasons["NOSELECT_NEGATIVE_CONTROL_UNVERIFIED"]+=1
                     try:
                         scoped=set()
                         for phrase in ('Invoice Issued','TAX INVOICE'):
