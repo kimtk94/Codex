@@ -439,6 +439,7 @@ def collect_2026_total(im, indexed, max_total):
     print("QQ_2026_BATCH_BUDGET="+str(max_total)+" allocated="+str(sum(quotas)))
     incoming = []
     skipped = 0
+    date_unverified = 0
     from mail_classification_2026 import since_2026
     for (folder, direction, uv, missed), quota in zip(folder_scans, quotas):
         selected = select_uids(missed, quota)
@@ -464,11 +465,22 @@ def collect_2026_total(im, indexed, max_total):
             row = decode_mail(payload, folder, direction, uv, uid.decode("ascii"))
             if not since_2026(row.get("Received At")):
                 skipped += 1
+                # Diagnostic only: retain the existing eligibility rule.
+                # An unavailable or timezone-naive Date is not proof of pre-2026 mail.
+                try:
+                    date = dt.datetime.fromisoformat(str(row.get("Received At") or "").replace("Z", "+00:00"))
+                    if date.tzinfo is None:
+                        date_unverified += 1
+                except (ValueError, TypeError):
+                    date_unverified += 1
                 continue
             incoming.append(row)
     if len(incoming) > max_total:
         raise SafeError("QQ_2026_BATCH_OVER_BUDGET")
+    print("QQ_2026_FETCHED="+str(skipped+len(incoming)))
     print("QQ_2026_CUTOFF_SKIPPED="+str(skipped))
+    print("QQ_2026_DATE_UNVERIFIED="+str(date_unverified))
+    print("QQ_2026_PRE_CUTOFF="+str(skipped-date_unverified))
     print("QQ_2026_SELECTED_VALID="+str(len(incoming)))
     return incoming
 
@@ -540,7 +552,10 @@ def run(mode):
                         continue
                     indexed[mail_key] = write_record(token, table_path, row)
                     added += 1
+            # Legacy scanned metric counts eligible rows, not IMAP FETCH calls.
             print("FEISHU_MAIL_SYNC_PASS added=" + str(added) + " scanned=" + str(len(new_rows)))
+            if backfill:
+                print("QQ_2026_SCANNED_SEMANTICS=ELIGIBLE_ROWS_NOT_FETCHED")
             print("OTHER_FEISHU_TABLE_WRITES=0 EXTERNAL_MAIL_SENDS=0")
             ingestion_verified = True
     except imaplib.IMAP4.abort:
