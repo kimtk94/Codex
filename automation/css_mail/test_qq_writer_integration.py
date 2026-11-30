@@ -211,6 +211,31 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
 
+    def test_preview_final_epoch_recheck_blocks_changed_or_missing_epoch(self):
+        class ChangedMail(FakeMail):
+            def __init__(self, final_epoch):
+                super().__init__({101:[attachment("209126000701")]})
+                self.final_epoch=final_epoch
+                self.select_count=0
+            def select(self,folder,readonly=False):
+                self.select_count+=1
+                if self.select_count==2:
+                    self.epoch=self.final_epoch
+                return super().select(folder,readonly)
+        for epoch,label in (("456","FINAL_EPOCH_CHANGED"),
+                            ("","FINAL_EPOCH_UNAVAILABLE")):
+            with self.subTest(label=label):
+                mail=ChangedMail(epoch)
+                sheets=FakeSheet()
+                output=io.StringIO()
+                with self.assertRaises(SystemExit) as outcome:
+                    run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+                self.assertEqual(outcome.exception.code,2)
+                self.assertEqual(mail.select_count,2)
+                self.assertEqual(sheets.puts,[])
+                self.assertIn('"'+label+'": 1',output.getvalue())
+                self.assertIn("would_update_cursor_folders=0 blocked=1",output.getvalue())
+
     def test_epoch_parser_requires_explicit_nonzero_unambiguous_epoch(self):
         cases = [
             ([b"123"], [], "123"),

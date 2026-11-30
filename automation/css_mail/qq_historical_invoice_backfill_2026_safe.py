@@ -398,6 +398,23 @@ def main():
                     # Stop at the first unresolved UID. Later UID successes
                     # must not move the durable cursor across this gap.
                     break
+            # PREVIEW is evidence only: independently reselect the mailbox
+            # after SEARCH/FETCH before reporting a clean epoch-bound scan.
+            # Do not change the legacy APPLY path or persist any checkpoint.
+            if mode=="PREVIEW" and uidvalidity:
+                try:
+                    final_status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
+                    final_epoch=resolve_uidvalidity(im,folder) if final_status=="OK" else None
+                except (imaplib.IMAP4.error,OSError,ValueError,TypeError,RuntimeError):
+                    final_epoch=None
+                if not final_epoch or final_epoch!=uidvalidity:
+                    unfinished=True
+                    preview_block_reasons[
+                        "FINAL_EPOCH_UNAVAILABLE" if not final_epoch else "FINAL_EPOCH_CHANGED"
+                    ]+=1
+                    # In-memory candidates are not approved or persisted.
+                    # Never propose a cursor for a folder with unstable identity.
+                    continue
             if processed_uids:
                 decision=safe_folder_checkpoint(checkpoint,processed_uids,outcomes)
                 if decision["checkpoint_safe"]>checkpoint:
