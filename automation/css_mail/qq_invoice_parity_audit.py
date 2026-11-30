@@ -25,15 +25,21 @@ def readonly_get(session, url, *, phase="ROW_READ", **kwargs):
         if code not in (429,500,502,503,504) or attempt==2:
             response.raise_for_status()
             return response
-        delay=2**attempt
+        # A Sheets 429 can span an entire quota window. The old 1s/2s
+        # retries were exhausted inside that window. Cool down only for 429;
+        # keep the short retry policy for transient server errors.
+        delay=(60+5*attempt) if code==429 else 2**attempt
         retry_after=getattr(response,"headers",{}).get("Retry-After")
         if retry_after is not None:
             value=str(retry_after).strip()
-            # Do not retry earlier than requested; reject unsupported or
-            # excessive delays rather than defeating a server rate limit.
-            if not re.fullmatch(r"[0-9]{1,4}",value) or int(value)>10:
+            max_wait=90 if code==429 else 10
+            # Respect server advice or stop; never shorten a requested wait.
+            if not re.fullmatch(r"[0-9]{1,4}",value) or int(value)>max_wait:
                 response.raise_for_status()
             delay=max(delay,int(value))
+        if code==429:
+            print("QQ_INVOICE_READ_COOLDOWN phase="+phase+
+                  " seconds="+str(delay),flush=True)
         time.sleep(delay)
     raise RuntimeError("READ_RETRY_EXHAUSTED")
 
