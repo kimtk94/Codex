@@ -79,6 +79,14 @@ class PersonalLeadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Missing Lead"):
             self.evidence()
 
+    def test_invalid_lead_email_error_does_not_expose_record_id(self):
+        self.raw[1][5]=""
+        self.raw[1][8]="SYNTHETIC_PRIVATE_ID"
+        with self.assertRaises(ValueError) as ctx:
+            self.evidence()
+        self.assertEqual(str(ctx.exception),"Missing Lead created date/email")
+        self.assertNotIn("SYNTHETIC_PRIVATE_ID",str(ctx.exception))
+
     def test_weekday_fallback_applies_only_strict_personal_evidence(self):
         # Code inspection: this backup cannot send email or update SFDC.
         root=Path(__file__).resolve().parents[2]
