@@ -279,6 +279,34 @@ class BodystructurePreflightTests(unittest.TestCase):
         self.assertEqual(diag["block"], "MULTIPLE_CONTROLS")
         self.assertEqual(diag["reconstruction"], "LITERAL_CONTROL")
 
+    def test_folded_pair_is_exact_same_part_candidate_only(self):
+        expected = "synthetic file.pdf"
+        literal = b"synthetic\r\n file.pdf"
+        def item(prefix, value):
+            return (prefix + b"{" + str(len(value)).encode() + b"}", value)
+        first = item(b'1 (UID 410 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" ', literal)
+        second = item(b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" ', literal)
+        rows = [first, second, b"))))"]
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "410", expected, True),
+                         ("PREFLIGHT_RESPONSE_UNSUPPORTED", None, None))
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "410", expected, True, allow_folded_pair=True),
+                         ("PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY", None, None))
+        for invalid in (
+            [first, item(second[0].rsplit(b"{", 1)[0], b"other\r\n file.pdf"), b"))))"],
+            [first, item(second[0].rsplit(b"{", 1)[0], b"synthetic\n file.pdf"), b"))))"],
+            [first, item(second[0].rsplit(b"{", 1)[0], b"synthetic\r\n  file.pdf"), b"))))"],
+            [first, item(b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("NAME" ', literal), b"))))"],
+            [first, second, item(b') ("FILENAME" ', literal), b"))))"],
+            [first, second, b')))) "' + proof.FOLDED_FILENAME_MARKER.encode() + b'"'],
+            [item(b'1 (UID 410 BODYSTRUCTURE (("APPLICATION" "PDF" ("NAME" ', literal),
+             item(b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" "synthetic file.pdf"))) ("APPLICATION" "PDF" NIL NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" ', literal),
+             b'))) "MIXED"))'],
+        ):
+            self.assertNotEqual(proof.select_attachment_preflight("OK", invalid, "410", expected, True, allow_folded_pair=True)[0],
+                                "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY")
+        self.assertNotEqual(proof.select_attachment_preflight("OK", rows, "411", expected, True, allow_folded_pair=True)[0],
+                            "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY")
+
     def test_literal_length_boundary_and_grammar_injection(self):
         self.assertEqual(proof.reconstruct_bodystructure_rows([(b'X {3}', b'a"b'), b')']),
                          b'X "a\\"b")')
