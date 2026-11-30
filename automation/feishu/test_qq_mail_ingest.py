@@ -94,6 +94,30 @@ class MailFeishuTests(unittest.TestCase):
             smoke.assert_not_called()
             write.assert_not_called()
 
+    def test_timeout_phase_is_safe_and_never_retries_writes(self):
+        for failing_phase, expected, expected_writes in (
+            ("existing", "FEISHU_INDEX", 0),
+            ("collect_from_imap", "IMAP_COLLECT", 0),
+            ("write_record", "FEISHU_WRITE", 1),
+        ):
+            with self.subTest(phase=failing_phase), \
+                 mock.patch.object(q, "required", side_effect=["mail", "pass"]), \
+                 mock.patch.object(q, "auth", return_value=("token", "/base")), \
+                 mock.patch.object(q, "find_table", return_value="tbl123"), \
+                 mock.patch.object(q, "ensure_table", return_value="/table"), \
+                 mock.patch.object(q, "existing", return_value={}) as index, \
+                 mock.patch.object(q, "collect_from_imap", return_value=[{"Mail Key": "synthetic"}]) as collect, \
+                 mock.patch.object(q, "write_record") as write, \
+                 mock.patch.object(q.imaplib, "IMAP4_SSL") as server:
+                im = server.return_value.__enter__.return_value
+                im.login.return_value = ("OK", [])
+                im.list.return_value = ("OK", [b'() "/" "Sent Messages"'])
+                {"existing": index, "collect_from_imap": collect, "write_record": write}[failing_phase].side_effect = TimeoutError("PRIVATE_DETAIL")
+                with self.assertRaises(q.SafeError) as error:
+                    q.run("sync")
+                self.assertEqual(str(error.exception), "QQ_MAIL_TIMEOUT_" + expected)
+                self.assertEqual(write.call_count, expected_writes)
+
     def test_html_sanitizes_script(self):
         m = email.message.EmailMessage()
         m.set_content('<p>Hello</p><script>secret</script>', subtype="html")
