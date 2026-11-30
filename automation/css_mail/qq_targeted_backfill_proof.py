@@ -398,12 +398,50 @@ def bound_message_id(im, uid):
         return "FETCH_OR_PARSE_UNVERIFIED", None
 
 
+def reconstruct_bodystructure_rows(rows):
+    """Bounded imaplib literal reconstruction; never expose raw response."""
+    if not isinstance(rows, (list, tuple)) or not 1 <= len(rows) <= 33:
+        return None
+    if len(rows) == 1 and isinstance(rows[0], bytes):
+        return rows[0] if len(rows[0]) <= 65536 else None
+    if not isinstance(rows[-1], bytes) or not rows[-1].startswith((b" ", b")")):
+        return None
+    chunks = []
+    total = 0
+    for index, item in enumerate(rows[:-1]):
+        if (not isinstance(item, tuple) or len(item) != 2
+            or not all(isinstance(v, bytes) for v in item)):
+            return None
+        frame, literal = item
+        if index and not frame.startswith((b" ", b")")):
+            return None
+        if len(frame) > 65536 or not 0 < len(literal) <= 4096:
+            return None
+        marker = re.search(rb"(?: |\()\{([0-9]{1,5})\}$", frame)
+        if not marker or int(marker.group(1)) != len(literal):
+            return None
+        # Only printable ASCII literal strings are accepted. Quote/escape
+        # before parsing so payload parentheses cannot become grammar.
+        if any(byte < 32 or byte > 126 for byte in literal):
+            return None
+        prefix = frame[:marker.start() + 1]
+        quoted = b'"' + literal.replace(b"\\", b"\\\\").replace(b'"', b'\\"') + b'"'
+        total += len(prefix) + len(quoted)
+        if total > 65536:
+            return None
+        chunks.extend((prefix, quoted))
+    if total + len(rows[-1]) > 65536:
+        return None
+    chunks.append(rows[-1])
+    return b"".join(chunks)
+
+
 def select_attachment_preflight(status, rows, uid, expected_filename):
     """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
 
-    Only a single UID-bound nonliteral response is supported. Reject literal
-    extensions, message/rfc822, ambiguous names and unknown structures rather
-    than guessing section numbers or fetching a potentially oversized part.
+    A single UID-bound response may contain bounded printable ASCII literals.
+    Reject unsupported extensions, message/rfc822, ambiguous names and
+    unknown structures rather than guessing section numbers or sizes.
     """
     if not isinstance(uid, str) or not valid_epoch(uid):
         return "PREFLIGHT_UID_INVALID", None, None
@@ -411,10 +449,10 @@ def select_attachment_preflight(status, rows, uid, expected_filename):
         or len(expected_filename) > 512 or not expected_filename.isascii()
         or not expected_filename.lower().endswith(".pdf")):
         return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
-    if (status != "OK" or not isinstance(rows, (list, tuple)) or len(rows) != 1
-        or not isinstance(rows[0], bytes) or len(rows[0]) > 65536):
+    reconstructed = reconstruct_bodystructure_rows(rows) if status == "OK" else None
+    if reconstructed is None:
         return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
-    frame = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", rows[0], re.I)
+    frame = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", reconstructed, re.I)
     if not frame:
         return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
     if frame.group(1) != uid.encode("ascii"):
