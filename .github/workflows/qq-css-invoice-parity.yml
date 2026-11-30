@@ -1,6 +1,11 @@
 name: QQ CSS Invoice Parity Audit
 on:
   workflow_dispatch:
+    inputs:
+      probe_mime_headers:
+        description: 'Read only exact folded PDF MIME headers (max 16; no PDF body or financial writes)'
+        type: boolean
+        default: false
   schedule:
     - cron: '20 2 * * *'
   pull_request:
@@ -158,6 +163,7 @@ jobs:
       CSS_QQ_MAIL_ADDRESS: ${{ secrets.CSS_QQ_MAIL_ADDRESS }}
       CSS_QQ_MAIL_AUTH_CODE: ${{ secrets.CSS_QQ_MAIL_AUTH_CODE }}
       QQ_TARGETED_PROOF_SUMMARY_PATH: qq-targeted-original-proof.json
+      QQ_MIME_HEADER_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.probe_mime_headers == true && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -182,6 +188,9 @@ jobs:
           allowed=("status","target_count","PRE_CURSOR_MISSING",
                    "POST_CURSOR_PENDING","BLANK_ISSUED_MONTH",
                    "original_mime_verified","fragmented_mime_legacy_parser_gap",
+                   "mime_header_probe_enabled","mime_header_probe_attempted",
+                   "mime_header_exact_match_candidate_only","mime_header_probe_unverified",
+                   "mime_header_probe_scope_blocked",
                    "replay_precursor_target_count","replay_source_proved_hold",
                    "replay_stage_writes_approved","replay_canonical_writes_approved",
                    "replay_official_issue_date_proved","replay_persisted_receipts",
