@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only reconciliation of Feishu project flags and issued CSS invoices.
 
-Writes only a derived QC tab. Project-level outstanding flags do not prove an
+Writes only the two existing derived QC/detail tabs. Project-level outstanding flags do not prove an
 invoice remains unpaid. No payments are marked settled without bank evidence.
 """
 import datetime as dt
@@ -171,15 +171,79 @@ def value_range(session, title, cellrange):
     q = urllib.parse.quote("'" + title.replace("'", "''") + "'!" + cellrange, safe="")
     return request(session, "GET", "/values/" + q).get("values", [])
 
+def receipt_manifest_row(manifest, receipts):
+    if not manifest or manifest[0][:6] != [
+        "Source", "Source Date", "Synced At KST", "Source ID", "Rows", "Schema"
+    ]:
+        raise RuntimeError("QC_RECEIPT_MANIFEST_HEADER")
+    matches = [r for r in manifest[1:] if r and r[0] == "Payment Receipt"]
+    if len(matches) != 1 or len(matches[0]) < 6:
+        raise RuntimeError("QC_RECEIPT_MANIFEST_IDENTITY")
+    row = matches[0]
+    if (not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(row[1]))
+            or not row[2] or not row[3] or str(row[5]) != "HEADER_MATCHED"
+            or str(row[4]) != str(len(receipts)-1)):
+        raise RuntimeError("QC_RECEIPT_MANIFEST_PARITY")
+    return row
+
+
+def read_raw(session, title, address):
+    q = urllib.parse.quote("'" + title.replace("'", "''") + "'!" + address, safe="")
+    return request(session, "GET", "/values/" + q +
+                   "?valueRenderOption=UNFORMATTED_VALUE").get("values", [])
+
+
+def rectangular(rows, width):
+    if any(len(r) > width for r in rows):
+        raise RuntimeError("QC_OUTPUT_WIDTH")
+    return [list(r) + [""] * (width-len(r)) for r in rows]
+
+
+def publish_verified(session, properties, stats, detail, out):
+    """Fail before any write; publish only the existing two derived tabs."""
+    if any(stats[k] for k in ("DUPLICATE_INVOICE_ID", "BRIDGE_CONFLICTS",
+                              "INVOICE_SUBJECT_CONFLICTS")):
+        raise RuntimeError("QC_CONFLICT_REVIEW_REQUIRED")
+    plans = [(DETAIL_TITLE, "L", 12, detail), (TITLE, "C", 3, out)]
+    payload = []
+    for title, last_col, width, rows in plans:
+        grid = properties.get(title, {}).get("gridProperties", {})
+        capacity = grid.get("rowCount", 0)
+        if (not isinstance(capacity, int) or not len(rows) <= capacity <= 10000
+                or grid.get("columnCount", 0) < width):
+            raise RuntimeError("QC_DESTINATION_CAPACITY_OR_IDENTITY")
+        prior = read_raw(session, title, "A1:" + last_col + str(capacity))
+        if not prior or len(prior) > len(rows):
+            raise RuntimeError("QC_DESTINATION_EMPTY_OR_SHRINK")
+        if title == DETAIL_TITLE:
+            if prior[0] != rows[0]:
+                raise RuntimeError("QC_DETAIL_HEADER_CHANGED")
+        elif (len(prior) < 2 or prior[0][0] != TITLE or prior[1] != rows[1]):
+            raise RuntimeError("QC_SUMMARY_HEADER_CHANGED")
+        payload.append({"range": "'" + title + "'!A1:" + last_col + str(len(rows)),
+                        "values": rectangular(rows, width)})
+    # Single explicit batch request; never retry an uncertain write.
+    resp = session.request("POST", "https://sheets.googleapis.com/v4/spreadsheets/" +
+                           SHEET + "/values:batchUpdate", timeout=45,
+                           json={"valueInputOption":"RAW", "data":payload})
+    if not resp.ok:
+        raise RuntimeError("QC_WRITE_HTTP_" + str(resp.status_code))
+    for title, last_col, width, rows in plans:
+        observed = read_raw(session, title, "A1:" + last_col + str(len(rows)))
+        if rectangular(observed, width) != rectangular(rows, width):
+            raise RuntimeError("QC_OUTPUT_READBACK_MISMATCH")
+
+
 def main():
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets"])
     session = AuthorizedSession(creds)
-    meta = request(session, "GET", "?fields=sheets.properties(title,sheetId)")
-    titles = {s["properties"]["title"] for s in meta["sheets"]}
+    meta = request(session, "GET", "?fields=sheets.properties(title,sheetId,gridProperties(rowCount,columnCount))")
+    properties = {s["properties"]["title"]: s["properties"] for s in meta["sheets"]}
+    titles = set(properties)
     if not {SOURCE_INVOICE, SOURCE_FEISHU, "Quote Invoice Ledger",
-            "CSS Tax Invoices", "Feishu Latest Receipts"}.issubset(titles):
+            "CSS Tax Invoices", "Feishu Latest Receipts", "Feishu Source Manifest", TITLE, DETAIL_TITLE}.issubset(titles):
         raise RuntimeError("REQUIRED_SOURCE_TABS_MISSING")
     invoices = value_range(session, SOURCE_INVOICE, "A1:P2000")
     projects = value_range(session, SOURCE_FEISHU, "A1:J2000")
@@ -251,7 +315,11 @@ def main():
         ])
     if len(detail) - 1 != stats["INVOICES"]:
         raise RuntimeError("DETAIL_INVOICE_COUNT_MISMATCH")
+    receipt_manifest_before = value_range(session,"Feishu Source Manifest","A1:G30")
     receipt_rows=value_range(session,"Feishu Latest Receipts","A1:M1000")
+    receipt_identity = receipt_manifest_row(receipt_manifest_before, receipt_rows)
+    if receipt_manifest_row(value_range(session,"Feishu Source Manifest","A1:G30"), receipt_rows) != receipt_identity:
+        raise RuntimeError("QC_RECEIPT_MANIFEST_CHANGED")
     gross_by_invoice={norm(row[0]):amount_int(row[2])
                       for row in detail[1:] if row and row[0]}
     receipt_stats=audit_receipt_candidates(receipt_rows,gross_by_invoice)
@@ -288,14 +356,7 @@ def main():
         ["Receipt missing date/amount review",receipt_stats["RECEIPT_DATE_REVIEW"]+receipt_stats["RECEIPT_AMOUNT_MISSING_REVIEW"],"Missing or unparsable source evidence"],
         ["Receipt candidate disposition","REVIEW_ONLY_NOT_PAID","No invoice paid status, cash totals, or original source rows are changed"],
     ]
-    if DETAIL_TITLE not in titles:
-        request(session, "POST", ":batchUpdate", json={"requests":[{"addSheet":{"properties":{"title":DETAIL_TITLE,"gridProperties":{"rowCount":1000,"columnCount":12,"frozenRowCount":1}}}}]})
-    detail_address = urllib.parse.quote("'" + DETAIL_TITLE + "'!A1:L" + str(len(detail)), safe="")
-    request(session, "PUT", "/values/" + detail_address + "?valueInputOption=RAW", json={"values":detail})
-    if TITLE not in titles:
-        request(session, "POST", ":batchUpdate", json={"requests":[{"addSheet":{"properties":{"title":TITLE,"gridProperties":{"rowCount":100,"columnCount":5,"frozenRowCount":2}}}}]})
-    address = urllib.parse.quote("'" + TITLE + "'!A1:C" + str(len(out)), safe="")
-    request(session, "PUT", "/values/" + address + "?valueInputOption=RAW", json={"values":out})
+    publish_verified(session, properties, stats, detail, out)
     print("PAYMENT_RECONCILIATION_QC_PASS invoices=%d projects=%d outstanding_flags=%d verified_invoice_links=%d" %
           (stats["INVOICES"], stats["FEISHU_PROJECTS"], stats["OUTSTANDING_FLAG_PROJECTS"], validated_links))
     print("PAYMENT_RECEIPT_CANDIDATES_REVIEW_ONLY linked=%d exact_candidate=%d grouped=%d duplicates=%d amount_review=%d date_or_missing=%d paid_certified=UNKNOWN" %
@@ -305,8 +366,6 @@ def main():
            receipt_stats["RECEIPT_DUPLICATE_REFERENCE_REVIEW"],
            receipt_stats["RECEIPT_AMOUNT_MISMATCH_REVIEW"],
            receipt_stats["RECEIPT_DATE_REVIEW"]+receipt_stats["RECEIPT_AMOUNT_MISSING_REVIEW"]))
-    if stats["DUPLICATE_INVOICE_ID"] or stats["BRIDGE_CONFLICTS"] or stats["INVOICE_SUBJECT_CONFLICTS"]:
-        raise RuntimeError("QC_CONFLICT_REVIEW_REQUIRED")
 
 if __name__ == "__main__":
     try:
