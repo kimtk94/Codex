@@ -64,6 +64,15 @@ class PoolRefreshTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"created date unavailable"):
             build_candidates([],leads,[],self.TODAY)
 
+    def test_unknown_mail_status_error_does_not_expose_values(self):
+        leads=personal_leads()
+        leads[1]["Lead ID"]="SYNTHETIC_PRIVATE_ID"
+        leads[1]["My Mail Status"]="SYNTHETIC_PRIVATE_STATUS"
+        with self.assertRaises(ValueError) as ctx:
+            build_candidates([],leads,[],self.TODAY)
+        self.assertEqual(str(ctx.exception),"Unknown personal Lead mail status")
+        self.assertNotIn("SYNTHETIC_PRIVATE",str(ctx.exception))
+
     def test_guard_exists_for_sent_lead_reentry(self):
         from pathlib import Path
         source = Path("nba_refresh_pool.py").read_text(encoding="utf-8")
