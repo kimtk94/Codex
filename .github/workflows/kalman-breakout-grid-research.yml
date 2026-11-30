@@ -551,6 +551,34 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  training-kalman-covariance:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Fit early dates and score fixed covariance on later training dates
+        run: python research/kalman_breakout_grid/kalman_covariance.py training-backfill kalman-covariance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-kalman-covariance
+          path: kalman-covariance.json
+          retention-days: 14
+          if-no-files-found: error
+
   training-session-factorial:
     if: github.event.action == 'synchronize'
     needs: synthetic-tests
