@@ -2,9 +2,50 @@
 """Offline, synthetic-only regression tests for read-only Invoice parity triage."""
 import json
 import unittest
+from unittest import mock
 
 from automation.css_mail import qq_invoice_parity_audit as audit
 
+
+class ReadonlyRetryTests(unittest.TestCase):
+    def response(self,code,headers=None):
+        result=mock.Mock(status_code=code,headers=headers or {})
+        if code>=400:
+            result.raise_for_status.side_effect=RuntimeError("private HTTP response")
+        return result
+
+    def test_transient_retries_get_only_then_success(self):
+        session=mock.Mock()
+        ok=self.response(200)
+        session.get.side_effect=[self.response(429,{"Retry-After":"3"}),self.response(503),ok]
+        with mock.patch.object(audit.time,"sleep") as sleep, mock.patch("builtins.print") as log:
+            result=audit.readonly_get(session,"private-url",phase="INGEST_BATCH",params=[("ranges","private")])
+        self.assertIs(result,ok)
+        self.assertEqual(session.get.call_count,3)
+        self.assertEqual(sleep.call_args_list,[mock.call(3),mock.call(2)])
+        self.assertNotIn("private",str(log.call_args_list))
+        session.post.assert_not_called()
+        session.put.assert_not_called()
+
+    def test_permanent_errors_and_long_retry_after_stop(self):
+        for code,headers in ((403,{}),(404,{}),(409,{}),(429,{"Retry-After":"60"}),(503,{"Retry-After":"Wed, 01 Jan 2027 00:00:00 GMT"})):
+            with self.subTest(code=code,headers=headers):
+                session=mock.Mock()
+                session.get.return_value=self.response(code,headers)
+                with mock.patch.object(audit.time,"sleep") as sleep:
+                    with self.assertRaisesRegex(RuntimeError,"private HTTP response"):
+                        audit.readonly_get(session,"private-url")
+                session.get.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_retry_exhaustion_preserves_failure(self):
+        session=mock.Mock()
+        session.get.return_value=self.response(429)
+        with mock.patch.object(audit.time,"sleep") as sleep:
+            with self.assertRaises(RuntimeError):
+                audit.readonly_get(session,"private-url")
+        self.assertEqual(session.get.call_count,3)
+        self.assertEqual(sleep.call_args_list,[mock.call(1),mock.call(2)])
 
 class InvoiceGapTriageTests(unittest.TestCase):
     def setUp(self):
