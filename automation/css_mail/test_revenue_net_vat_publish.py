@@ -1,7 +1,10 @@
 """No-credential VAT-excluded invoice evidence and fail-closed tests."""
 import datetime as dt
 import unittest
-from revenue_net_vat_publish import build, net_won
+from revenue_net_vat_publish import build, net_won, read_with_retry
+from unittest.mock import Mock, patch
+import requests
+import revenue_net_vat_publish as publisher
 
 NOW=dt.datetime(2026,10,30,18,30,tzinfo=dt.timezone(dt.timedelta(hours=9)))
 
@@ -116,6 +119,55 @@ class VatEvidenceTests(unittest.TestCase):
                 month(1622511,1)]
         with self.assertRaisesRegex(ValueError,"MISMATCH"):
             build([["invoice_number"],bad],ledger,NOW)
+
+class TransportReadTests(unittest.TestCase):
+    def test_transient_reads_retry_with_bounded_delays(self):
+        reader = Mock(side_effect=[requests.exceptions.ReadTimeout(), TimeoutError(), [["ok"]]])
+        sleep = Mock()
+        self.assertEqual(read_with_retry(reader, "LIFECYCLE_SOURCE", sleep), [["ok"]])
+        self.assertEqual(reader.call_count, 3)
+        self.assertEqual([c.args for c in sleep.call_args_list], [(5,), (15,)])
+
+    def test_transport_exhaustion_and_nontransport_fail_closed(self):
+        reader = Mock(side_effect=requests.exceptions.ConnectionError())
+        sleep = Mock()
+        with self.assertRaisesRegex(RuntimeError, "NET_VAT_READ_TRANSPORT_EXHAUSTED_POST_WRITE"):
+            read_with_retry(reader, "POST_WRITE", sleep)
+        self.assertEqual(reader.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        reader = Mock(side_effect=ValueError("SCHEMA"))
+        with self.assertRaisesRegex(ValueError, "SCHEMA"):
+            read_with_retry(reader, "EXISTING", Mock())
+        reader.assert_called_once()
+
+    def test_main_readback_retry_never_repeats_put(self):
+        rows = [publisher.HEAD, ["2026-10", 110, 100, "0.000", 1, 0, 0,
+                                 "2026-12-01 00:00:00 KST", "TEST"]]
+        reader = Mock(side_effect=[[], [], [], TimeoutError(), rows])
+        retry = lambda read, phase: read_with_retry(read, phase, Mock())
+        with patch.object(publisher.css, "authorize", return_value=object()), \
+             patch.object(publisher, "get", reader), \
+             patch.object(publisher, "build", return_value=rows), \
+             patch.object(publisher, "ensure") as ensure, \
+             patch.object(publisher, "put") as put, \
+             patch.object(publisher, "read_with_retry", side_effect=retry):
+            publisher.main()
+            put.assert_called_once()
+            ensure.assert_called_once()
+            self.assertEqual(reader.call_count, 5)
+
+    def test_failed_write_is_not_retried(self):
+        reader = Mock(side_effect=[[], [], []])
+        with patch.object(publisher.css, "authorize", return_value=object()), \
+             patch.object(publisher, "get", reader), \
+             patch.object(publisher, "build", return_value=[publisher.HEAD]), \
+             patch.object(publisher, "ensure"), \
+             patch.object(publisher, "put", side_effect=TimeoutError()) as put:
+            with self.assertRaises(TimeoutError):
+                publisher.main()
+            put.assert_called_once()
+            self.assertEqual(reader.call_count, 3)
+
 
 if __name__=="__main__":
     unittest.main()
