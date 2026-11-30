@@ -81,5 +81,32 @@ class FeedPeriodTests(unittest.TestCase):
                 feed.apply_updates("token", "/table", rows, 5)
 
 
+    def test_post_readback_reports_actual_residual_not_planned_remaining(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        unchanged = record("good", "2026-11-04T09:00:00+09:00",
+                           **{"Feed Lane": "CURRENT_30D",
+                              "Received KST": "2026-11-04 09:00:00",
+                              "Imported KST": "2026-11-05 21:00:00"})
+        stale = record("stale", "2026-02-11T08:00:00+09:00")
+        output = StringIO()
+        with redirect_stdout(output):
+            actual = feed.report_post_readback([unchanged, stale], NOW, 30, 0)
+        self.assertEqual(actual, 1)
+        self.assertIn("FEED_POST_READBACK_ROWS=2", output.getvalue())
+        self.assertIn("FEED_POST_READBACK_REMAINING=1", output.getvalue())
+        self.assertIn("FEED_POST_READBACK_PLAN_DELTA=1", output.getvalue())
+
+    def test_post_readback_without_updated_records_is_not_zero_drift_proof(self):
+        with mock.patch("builtins.print") as printed:
+            self.assertIsNone(feed.report_post_readback(None, NOW, 30, 0))
+        printed.assert_called_once_with("FEED_POST_READBACK_SKIPPED no_updated_records=1")
+
+    def test_post_readback_rejects_duplicate_mail_keys(self):
+        row = record("dup", "2026-11-01T00:00:00Z")
+        with self.assertRaisesRegex(SafeError, "DUPLICATE_FEED_MAIL_KEY"):
+            feed.report_post_readback([row, row], NOW, 30, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
