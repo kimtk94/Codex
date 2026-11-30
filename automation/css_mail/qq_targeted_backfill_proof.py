@@ -1060,25 +1060,118 @@ def korean_pdf_shape(text, expected_number, expected_amount):
     return sum(1 << i for i, value in enumerate(bits) if value)
 
 
-def korean_pdf_diagnostic_code(plain, layout):
+KOREAN_BINDING_STATES = frozenset({
+    "LABEL_SCOPE_UNVERIFIED", "LABEL_MISSING", "LABEL_AMBIGUOUS",
+    "VALUE_UNBOUND", "ID_MISMATCH", "AMOUNT_MISMATCH",
+    "ISSUE_DATE_INVALID", "BOUND_FIELDS_CANDIDATE_ONLY",
+})
+KOREAN_BINDING_LABELS = {
+    "id": ("세금계산서번호", "계산서번호", "승인번호", "청구서번호"),
+    "gross": ("합계금액", "총합계", "총금액", "공급대가", "청구금액"),
+    "date": ("발행일자", "발급일자", "발행일", "발급일"),
+}
+
+
+def classify_korean_label_binding(pages, expected_number, expected_amount):
+    """Narrow candidate only: unique explicit label and value on one page.
+
+    No title is inferred from the attachment. A written date is not an issue
+    date. Neither arbitrary number proximity nor cross-page joins are allowed.
+    """
+    import unicodedata
+    if (not isinstance(pages, list) or not 1 <= len(pages) <= 4
+            or any(not isinstance(p, str) for p in pages)
+            or sum(map(len, pages)) > 100000
+            or not isinstance(expected_number, str)
+            or not re.fullmatch(r"[0-9]{10,15}", expected_number)
+            or type(expected_amount) is not int or not 0 < expected_amount < 10**15):
+        return "LABEL_SCOPE_UNVERIFIED"
+    # Only intra-label horizontal whitespace is normalized; no joining lines.
+    patterns = {
+        key: "(?:" + "|".join("[ \\t]*".join(map(re.escape, label))
+                              for label in sorted(labels, key=len, reverse=True)) + ")"
+        for key, labels in KOREAN_BINDING_LABELS.items()
+    }
+    normalized = [unicodedata.normalize("NFKC", p) for p in pages]
+    locations = {}
+    for key, pattern in patterns.items():
+        found = []
+        # Count labels document-wide, including unbound occurrences.
+        for page_index, page in enumerate(normalized):
+            for line_index, line in enumerate(page.splitlines()):
+                for match in re.finditer(r"(?<![가-힣])" + pattern + r"(?![가-힣])", line):
+                    found.append((page_index, line_index, match.start(), match.end()))
+        if not found:
+            return "LABEL_MISSING"
+        if len(found) != 1:
+            return "LABEL_AMBIGUOUS"
+        locations[key] = found[0]
+    if len({v[0] for v in locations.values()}) != 1:
+        return "LABEL_SCOPE_UNVERIFIED"
+    values = {}
+    for key, (page_index, line_index, start, end) in locations.items():
+        lines = normalized[page_index].splitlines()
+        line = lines[line_index]
+        if line[:start].strip():
+            return "VALUE_UNBOUND"
+        tail = line[end:]
+        # Explicit colon/horizontal whitespace or a stand-alone label
+        # followed immediately by a single value line on the same page.
+        if tail.strip() in ("", ":"):
+            if line_index + 1 >= len(lines):
+                return "VALUE_UNBOUND"
+            value = lines[line_index + 1].strip()
+        elif re.match(r"(?:[ \t]*:[ \t]*|[ \t]+)", tail):
+            value = re.sub(r"^(?:[ \t]*:[ \t]*|[ \t]+)", "", tail).strip()
+        else:
+            return "VALUE_UNBOUND"
+        if not value or len(value) > 64:
+            return "VALUE_UNBOUND"
+        values[key] = value
+    if not re.fullmatch(r"[0-9]{10,15}", values["id"]):
+        return "VALUE_UNBOUND"
+    if values["id"] != expected_number:
+        return "ID_MISMATCH"
+    amount = re.fullmatch(r"([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:[ \t]*원)?", values["gross"])
+    if not amount or len(amount.group(1)) > 24:
+        return "VALUE_UNBOUND"
+    if int(amount.group(1).replace(",", "")) != expected_amount:
+        return "AMOUNT_MISMATCH"
+    date = re.fullmatch(r"2026([./-])([0-9]{1,2})\1([0-9]{1,2})\.?", values["date"])
+    korean = re.fullmatch(r"2026[ \t]*년[ \t]*([0-9]{1,2})[ \t]*월[ \t]*([0-9]{1,2})[ \t]*일", values["date"])
+    if not date and not korean:
+        return "ISSUE_DATE_INVALID"
+    try:
+        dt.date(2026, int(date.group(2) if date else korean.group(1)),
+                int(date.group(3) if date else korean.group(2)))
+    except ValueError:
+        return "ISSUE_DATE_INVALID"
+    return "BOUND_FIELDS_CANDIDATE_ONLY"
+
+
+def korean_pdf_diagnostic_code(plain, layout, binding=None):
     def valid(mask):
         return type(mask) is int and 0 <= mask <= KOREAN_PDF_MASK_MAX
     if not valid(plain):
         return KOREAN_PDF_PREFIX
-    return KOREAN_PDF_PREFIX + ":" + str(plain) + ":" + (str(layout) if valid(layout) else "NA")
+    code = KOREAN_PDF_PREFIX + ":" + str(plain) + ":" + (str(layout) if valid(layout) else "NA")
+    return code + ":" + binding if binding in KOREAN_BINDING_STATES else code
 
 
 def decode_korean_pdf_diagnostic(code):
     if not isinstance(code, str) or len(code) > 100:
         return None
-    match = re.fullmatch(re.escape(KOREAN_PDF_PREFIX) + r":([0-9]{1,3}):([0-9]{1,3}|NA)", code)
+    match = re.fullmatch(re.escape(KOREAN_PDF_PREFIX) + r":([0-9]{1,3}):([0-9]{1,3}|NA)(?::([A-Z_]{1,40}))?", code)
     if not match:
         return None
     plain = int(match.group(1))
     layout = None if match.group(2) == "NA" else int(match.group(2))
     if plain > KOREAN_PDF_MASK_MAX or (layout is not None and layout > KOREAN_PDF_MASK_MAX):
         return None
-    if code != korean_pdf_diagnostic_code(plain, layout):
+    binding = match.group(3)
+    if binding is not None and binding not in KOREAN_BINDING_STATES:
+        return None
+    if code != korean_pdf_diagnostic_code(plain, layout, binding):
         return None
     return plain, layout
 
@@ -1095,6 +1188,9 @@ def accumulate_korean_pdf_shape(totals, code):
         totals["pdf_korean_" + mode + "_available"] += 1
         for i, signal in enumerate(KOREAN_PDF_SIGNALS):
             totals["pdf_korean_" + mode + "_" + signal] += int(bool(mask & (1 << i)))
+    suffix = code.rsplit(":", 1)[-1]
+    if suffix in KOREAN_BINDING_STATES:
+        totals["pdf_korean_binding_" + suffix.lower()] += 1
     return KOREAN_PDF_PREFIX
 
 
@@ -1150,7 +1246,8 @@ def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
                     layout = korean_pdf_shape("\n".join(layout_pages), expected_number, expected_amount)
                 except Exception:
                     pass
-                return korean_pdf_diagnostic_code(plain, layout)
+                binding = classify_korean_label_binding(pages, expected_number, expected_amount)
+                return korean_pdf_diagnostic_code(plain, layout, binding)
             return diagnostic
         if result == "DOCUMENT_TEXT_UNAVAILABLE" and not text.strip():
             return "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT"
@@ -1281,6 +1378,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
     for state in sorted(PDF_LAYOUT_STATES):
         totals["pdf_result_" + state.lower()] = 0
     totals["pdf_result_document_layout_unverified"] = 0
+    for binding in sorted(KOREAN_BINDING_STATES):
+        totals["pdf_korean_binding_" + binding.lower()] = 0
     for mode in ("plain", "layout"):
         for signal in ("available", "unavailable") + KOREAN_PDF_SIGNALS:
             totals["pdf_korean_" + mode + "_" + signal] = 0
