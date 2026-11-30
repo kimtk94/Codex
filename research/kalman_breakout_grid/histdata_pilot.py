@@ -164,6 +164,7 @@ def run(out,source=None,progress=lambda stage: None):
         report=dict(status="READY_UNCERTIFIED",provider="HistData",instrument_class="provider_fx_quote",
             symbol=SYMBOL,source_page=PAGE,source_month=MONTH,source_sha256=digest,
             source_bytes=path.stat().st_size,source_rows=n,same_timestamp_pairs=duplicates,
+            acquisition="local_original_zip" if source else "provider_http",
             source_timezone="fixed UTC-05:00",history_ticks=len(history),target_ticks=len(target),hours=records,
             note="Independent training-only quotes, no exchange or executable liquidity certification; volume not used. Original ZIP hash retained, raw month not persisted.")
         (out/"manifest.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
@@ -172,13 +173,16 @@ def run(out,source=None,progress=lambda stage: None):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("out",type=Path)
+    p.add_argument("--source-zip",type=Path,help="Validate a manually obtained original provider ZIP without network requests")
     a=p.parse_args()
+    if a.source_zip is not None and (a.source_zip.is_symlink() or not a.source_zip.is_file()):
+        p.error("source ZIP must be a regular non-symlink file")
     state={"stage":"INITIALIZE"}
     def progress(stage):
         state["stage"]=stage
         print("HISTDATA_STAGE "+stage,flush=True)
     try:
-        run(a.out,progress=progress)
+        run(a.out,source=a.source_zip,progress=progress)
     except Exception as exc:
         # Never emit request tokens or raw provider HTML.
         a.out.mkdir(parents=True,exist_ok=True)
