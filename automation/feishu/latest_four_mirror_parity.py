@@ -346,7 +346,7 @@ def fetch_receipt_delta_mirror(client,initial_manifest):
  raise RuntimeError("RECEIPT_DELTA_READ_EXHAUSTED")
 
 
-def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None,identity_reader=None,archive_writer=None):
+def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None,identity_reader=None,archive_writer=None,recovery_writer=None):
  """Isolated, bounded read-only projection rehearsal, never an acceptance gate.
 
  Use the exact latest raw Receipt worksheet and row 2. Only aggregate shape
@@ -399,6 +399,11 @@ def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None
      if archive_writer is not None and result["archive_plan"]["status"]=="PRESERVATION_PLAN_READY_NOT_STORED":
       bundle=build_receipt_archive(headers,rows,first_mirror,report.get("row_count"),result["stability"])
       result["archive_storage"]=archive_writer(bundle,item)
+     if recovery_writer is not None and result["archive_plan"]["status"]=="PRESERVATION_PLAN_READY_NOT_STORED":
+      bundle=build_receipt_archive(headers,rows,first_mirror,report.get("row_count"),result["stability"])
+      result["recovery"]=recovery_writer(bundle,item,headers,rows,
+          lambda:receipt_snapshot_stability(grid,first_mirror,reader,mirror_reader,
+              identity_reader,(item["sheet_id"],item["date"],height,width)))
    except Exception as exc:
     code=str(exc) if isinstance(exc,RuntimeError) else ""
     allowed={"RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED","RECEIPT_MIRROR_HEADER_UNVERIFIED",
@@ -413,7 +418,7 @@ def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None
  return result
 
 
-def main(archive_only=False):
+def main(archive_only=False,recovery_mode=None):
  # Deferred import: synthetic unit tests require no live tokens or packages.
  from google.oauth2 import service_account
  from google.auth.transport.requests import AuthorizedSession
@@ -453,17 +458,24 @@ def main(archive_only=False):
    gp=matches[0].get("grid_properties",{})
    return (item.get("sheet_id"),item.get("date"),gp.get("row_count"),gp.get("column_count"))
   archive_writer=None
+  recovery_writer=None
+  if recovery_mode:
+   from receipt_recovery_writer import private_recovery_writer
+   recovery_writer=private_recovery_writer(manifest,recovery_mode)
   if archive_only:
    from receipt_archive_storage import private_archive_writer
    archive_writer=private_archive_writer(manifest_map(manifest)["Payment Receipt"])
   preview=receipt_recovery_preview(originals,selected,receipt,read_receipt,
-       lambda:fetch_receipt_delta_mirror(session,manifest),receipt_identity,archive_writer)
+       lambda:fetch_receipt_delta_mirror(session,manifest),receipt_identity,archive_writer,recovery_writer)
   print("RECEIPT_RECOVERY_PREVIEW "+json.dumps(preview,sort_keys=True),flush=True)
+  if recovery_mode:
+   if preview.get("recovery",{}).get("status") in ("RECOVERY_PREVIEW_READY","RECOVERY_WRITTEN_VERIFIED"):return 0
+   raise RuntimeError("RECEIPT_RECOVERY_HOLD")
   if archive_only:
    storage=preview.get("archive_storage",{})
    if storage.get("storage_readback_verified") is True:return 0
    raise RuntimeError("RECEIPT_ARCHIVE_STORAGE_HOLD")
- if archive_only:raise RuntimeError("RECEIPT_ARCHIVE_NOT_REQUIRED_OR_UNVERIFIED")
+ if archive_only or recovery_mode:raise RuntimeError("RECEIPT_ARCHIVE_NOT_REQUIRED_OR_UNVERIFIED")
  print("MIRROR_ROLE: STRUCTURAL_CROSS_CHECK; RAW_HEADER_GATE_NOT_OVERRIDDEN")
  print("SETTLEMENT_CERTIFIED: NO; ISSUANCE_CERTIFIED: NO; SOURCE_WRITES: 0")
  if blocked:raise RuntimeError("MIRROR_PARITY_BLOCKED_FORMATS="+",".join(blocked))
