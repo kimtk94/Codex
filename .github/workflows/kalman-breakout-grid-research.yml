@@ -537,7 +537,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 46344134731
+          run-id: 46344964743
           name: training-warmup-smoke
           path: warmup-checkpoint/
       - name: Evaluate only complete archived training blocks
@@ -548,6 +548,73 @@ jobs:
           path: |
             synthetic-sensitivity.json
             archive-sensitivity.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-crypto-trigger-audit:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46344961554
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Reconcile frozen crypto CFD touch and fill diagnostics
+        env:
+          PYTHONPATH: research/kalman_breakout_grid
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from collections import Counter
+          from backfill_resume import validate_restore
+          from backfill_plan import build_plan
+          from baseline import load_ticks
+          from trigger_diagnostics import evaluate, summarize
+          from directional_grid import evaluate as reference
+          root = Path("training-backfill")
+          coverage = validate_restore(root)
+          if coverage != dict(reusable_uncertified=61, prior_hold=10, pending=289):
+              raise ValueError("frozen training coverage HOLD")
+          rows, counts = [], Counter()
+          for h in build_plan()["rows"]:
+              s,t = h["symbol"],h["hour_utc"]
+              if h["split"] != "train" or s not in ("BTCUSD","ETHUSD"):
+                  continue
+              p = root/"train"/s/t/(t+".csv")
+              if not p.exists():
+                  continue
+              ticks = list(load_ticks(p))
+              actual, expected = evaluate(ticks), reference(ticks)
+              for a,b in zip(actual,expected,strict=True):
+                  if any(a[k] != b[k] for k in ("model","spacing","fee","slip","placements","fills","pnl")):
+                      raise ValueError("independent replay mismatch HOLD")
+                  rows.append(dict(a,symbol=s,hour_utc=t))
+              counts[s] += 1
+          if dict(counts) != {"BTCUSD":11,"ETHUSD":14} or len(rows) != 400:
+              raise ValueError("crypto scenario coverage HOLD")
+          result = dict(status="EXPLORATORY_ONLY",instrument_class="crypto_cfd_quote",
+                        source_run=46344961554,coverage=coverage,hours=dict(counts),
+                        rows=rows,summary=summarize(rows),
+                        note="Fixed training-only hypotheses; observed first-level quote touches, not guaranteed fills or independent returns. No selection.")
+          Path("crypto-trigger-audit.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("CRYPTO_TRIGGER_AUDIT "+json.dumps(result["summary"],allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-crypto-trigger-audit
+          path: crypto-trigger-audit.json
           retention-days: 14
           if-no-files-found: error
 
