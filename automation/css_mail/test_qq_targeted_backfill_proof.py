@@ -235,6 +235,10 @@ class BodystructurePreflightTests(unittest.TestCase):
         ):
             self.assertNotEqual(proof.select_attachment_preflight("OK", malformed, "410", expected, True)[0],
                                 "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+        spoof = self.response(self.part(expected).replace(b'"NAME" "'+expected.encode()+b'"',
+                              b'"NAME" "'+proof.FOLDED_NAME_MARKER.encode()+b'"'))
+        self.assertNotEqual(proof.select_attachment_preflight("OK", spoof, "410", expected, True)[0],
+                            "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
         self.assertFalse(proof.exact_folded_name(b"=?UTF-8?B?AAAA?=\r\n =?UTF-8?B?bad?=", expected.encode()))
 
     def test_literal_length_boundary_and_grammar_injection(self):
