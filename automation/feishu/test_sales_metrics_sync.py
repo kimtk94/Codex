@@ -31,6 +31,38 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(session.get.call_count,3)
         self.assertEqual(nap.call_count,2)
 
+    def test_google_sheets_read_timeout_recovers_with_fresh_response(self):
+        from requests.exceptions import ReadTimeout
+        response=mock.Mock(status_code=200,ok=True)
+        response.json.return_value={"values":[["Month"],["2026-11"]]}
+        session=mock.Mock()
+        session.get.side_effect=[ReadTimeout("redacted"),response]
+        with mock.patch.object(m.time,"sleep") as nap:
+            rows=m.req_sheet(session,"book","BI Revenue Cancellation Adjusted",10)
+        self.assertEqual(rows,[{"Month":"2026-11"}])
+        self.assertEqual(session.get.call_count,2)
+        nap.assert_called_once_with(2.0)
+
+    def test_google_sheets_timeout_exhaustion_fails_closed(self):
+        from requests.exceptions import ReadTimeout
+        session=mock.Mock()
+        session.get.side_effect=ReadTimeout("redacted")
+        with mock.patch.object(m.time,"sleep") as nap:
+            with self.assertRaisesRegex(SafeError,"SHEETS_READ_TIMEOUT_"):
+                m.req_sheet(session,"book","BI Revenue Cancellation Adjusted",10)
+        self.assertEqual(session.get.call_count,3)
+        self.assertEqual(nap.call_count,2)
+
+    def test_timeout_then_permanent_http_error_stops(self):
+        from requests.exceptions import ReadTimeout
+        session=mock.Mock()
+        session.get.side_effect=[ReadTimeout("redacted"),mock.Mock(status_code=403,ok=False)]
+        with mock.patch.object(m.time,"sleep") as nap:
+            with self.assertRaisesRegex(SafeError,"SHEETS_READ_FAILED_.*_403"):
+                m.req_sheet(session,"book","BI Revenue Cancellation Adjusted",10)
+        self.assertEqual(session.get.call_count,2)
+        nap.assert_called_once()
+
     def test_permanent_google_sheets_error_does_not_retry(self):
         class Response:
             ok=False
