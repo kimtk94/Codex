@@ -44,6 +44,20 @@ def freshness_class(latest, now):
     return "STALE" if age>2*86400 else "FRESH"
 
 
+def summarize_cutoff_overlap(historical_events, excluded_events):
+    """Recipient/time proxy only; not immutable mail identity or write authority."""
+    excluded = set(excluded_events)
+    historical = set(historical_events)
+    return {
+        "excluded_recipient_events": len(excluded_events),
+        "excluded_unique_recipient_time_pairs": len(excluded),
+        "excluded_pairs_also_in_historical": len(excluded & historical),
+        "excluded_pairs_not_in_historical": len(excluded - historical),
+        "immutable_identity_proved": False,
+        "coverage_proved": False,
+    }
+
+
 def main():
     dry=os.getenv("DRY_RUN","true").lower()!="false"
     raw=os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
@@ -122,6 +136,8 @@ def main():
     stage_sent=0
     stage_outbound_latest=None
     historical_cutoff=source_latest
+    historical_events={(addr,at) for addr, times in sent.items() for at in times}
+    excluded_events=[]
     for idx in range(1,max(len(details),len(flags))):
         if idx>=len(flags) or val(flags[idx],0).upper()!="OUTBOUND":
             continue
@@ -134,6 +150,7 @@ def main():
         if valid_recipients and (stage_outbound_latest is None or at>stage_outbound_latest):
             stage_outbound_latest=at
         if historical_cutoff and at<=historical_cutoff:
+            excluded_events.extend((recipient,at) for recipient in valid_recipients)
             continue
         for recipient in valid_recipients:
             sent.setdefault(recipient,[]).append(at)
@@ -145,6 +162,8 @@ def main():
     source_age_days=(datetime.datetime.now(datetime.timezone.utc)-source_latest.astimezone(datetime.timezone.utc)).total_seconds()/86400 if source_latest else None
     source_stale=source_age_days is None or source_age_days>2
     print("LEAD_SENT_AUDIT_CSS_STAGE_OUTBOUND_MATCHES="+str(stage_sent),flush=True)
+    print("LEAD_SENT_AUDIT_CUTOFF_OVERLAP="+json.dumps(
+        summarize_cutoff_overlap(historical_events,excluded_events),sort_keys=True),flush=True)
     # Separate raw feed freshness from qualifying sender/recipient evidence.
     # These fixed labels carry no personal data and do not change write gates.
     observed_at=datetime.datetime.now(datetime.timezone.utc)
