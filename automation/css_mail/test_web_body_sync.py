@@ -8,7 +8,7 @@ from email import policy
 from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import unquote
+from urllib.parse import unquote, parse_qs, urlsplit
 
 stub=types.ModuleType('incremental_sync')
 stub.COLS=["ingest_key","message_id","imap_uid","folder","uidvalidity",
@@ -51,7 +51,39 @@ def cache_row(uid,body="",folder="INBOX"):
     return r
 
 
+def batch_response(endpoint, records, crlf=False):
+    spans = parse_qs(urlsplit(endpoint).query)["ranges"]
+    return {"valueRanges": [
+        {"range": span, "values": [[r[index].replace('\n','\r\n')
+                                    if crlf and index == 9 else r[index]]
+                                   for r in records]}
+        for span, index in zip(spans, (0, 9, 21))
+    ]}
+
+
 class BodyTests(unittest.TestCase):
+    def test_batch_readback_rejects_wrong_range_order_header_and_shape(self):
+        import copy
+        records=[CACHE_HEAD,cache_row("41012","hello")]
+        calls=[]
+        def request(endpoint):
+            calls.append(endpoint)
+            return batch_response(endpoint,records)
+        observed=mod.readback_columns(request,4)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(observed[1][1],["hello"])
+        valid=batch_response(calls[0],records)
+        for mutation in ("order","range","header","width","missing"):
+            invalid=copy.deepcopy(valid)
+            items=invalid["valueRanges"]
+            if mutation=="order": items.reverse()
+            if mutation=="range": items[0]["range"]="Other!A1:A4"
+            if mutation=="header": items[1]["values"][0]=["Other"]
+            if mutation=="width": items[1]["values"][1]=["a","b"]
+            if mutation=="missing": items.pop()
+            with self.assertRaisesRegex(RuntimeError,"WEB_BODY_READBACK_BATCH_"):
+                mod.readback_columns(lambda endpoint: invalid,4)
+
     def test_failure_diagnostic_is_classified_and_redacted(self):
         import contextlib
         import io
@@ -171,9 +203,7 @@ class BodyTests(unittest.TestCase):
                 if "'CSS Mail Backfill Status'!A1:O1" in u:return {'values':[audit[0]]}
                 if "'CSS Mail Backfill Status'!A2:O2" in u:return {'values':audit[1:]}
                 if "'CSS Mail Inbox Raw'!A1:X10000" in u:return {'values':records}
-                if "'CSS Mail Inbox Raw'!A1:A" in u:return {'values':[[r[0]] for r in records]}
-                if "'CSS Mail Inbox Raw'!J1:J" in u:return {'values':[[r[9]] for r in records]}
-                if "'CSS Mail Inbox Raw'!V1:V" in u:return {'values':[[r[21]] for r in records]}
+                if '/values:batchGet?' in u:return batch_response(url,records)
                 raise AssertionError('Unexpected read')
             if method=='POST' and "'CSS Mail Inbox Raw'!A:X:append" in u:
                 records.extend(kwargs['json']['values'])
@@ -286,15 +316,11 @@ class BodyTests(unittest.TestCase):
                 if "'CSS Mail Backfill Status'!A2:O2" in u:
                     return {'values':[audit[1]] if len(audit)>1 else []}
                 if "'CSS Mail Inbox Raw'!A1:X10000" in u:return {'values':records}
-                if "'CSS Mail Inbox Raw'!A1:A" in u:
+                if '/values:batchGet?' in u:
                     if not timeouts:
                         timeouts.append('transient_read_timeout')
                         raise TimeoutError('test transient Sheets read timeout')
-                    return {'values':[[r[0]] for r in records]}
-                if "'CSS Mail Inbox Raw'!J1:J" in u:
-                    return {'values':[[r[9].replace('\n','\r\n')] for r in records]}
-                if "'CSS Mail Inbox Raw'!V1:V" in u:
-                    return {'values':[[r[21]] for r in records]}
+                    return batch_response(url,records,crlf=True)
                 raise AssertionError("Unexpected read "+u)
             if method=='PUT' and "'CSS Mail Backfill Status'!A2:O2" in u:
                 if len(audit)==1:audit.append(kwargs['json']['values'][0])
@@ -331,6 +357,7 @@ class BodyTests(unittest.TestCase):
         self.assertEqual(records[1][23],'HUMAN_REVIEW_UNCHANGED')
         self.assertEqual(records[1][18],'QQ_CSS_GIT_INGEST_HEADER')
         self.assertEqual(len([op for op in operations if op[0]=='POST']),1)
+        self.assertEqual(len([op for op in operations if '/values:batchGet?' in op[1]]),2)
         self.assertTrue(any("'CSS Mail Inbox Raw'!A1:A4" in url for _,url in operations))
         self.assertFalse(any("'CSS Mail Inbox Raw'!J1:J10000" in url for _,url in operations))
 
