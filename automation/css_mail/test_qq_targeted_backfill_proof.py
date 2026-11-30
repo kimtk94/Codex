@@ -25,7 +25,8 @@ def ext(num, uid="410", when="2026-10-29T15:30:00+00:00"):
     return {"invoice_number":num,"amount_krw":"1100","project_id":"AMEA-TEST",
             "h_project_number":"H-TEST","po_reference":"PO-TEST",
             "imap_uid":uid,"validation_status":"FILENAME_PARSED",
-            "ingest_key":"KEY-"+num,"extracted_at_utc":when}
+            "ingest_key":"KEY-"+num,"extracted_at_utc":when,
+            "attachment_filename":"TAX INVOICE-"+num+".PDF"}
 
 
 def cursor(uid="500", uv="1234"):
@@ -386,6 +387,23 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(result["qq_cursor_writes"], 0)
         self.assertNotIn(n, json.dumps(result))
         self.assertNotIn("1024", json.dumps(result))
+
+    def test_exact_extract_filename_not_legacy_candidate_cardinality(self):
+        n = "209126000002"
+        expected = ext(n, uid="420")
+        name = expected["attachment_filename"]
+        raw = (b'1 (UID 420 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" "' +
+               name.encode() + b'") NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" "' +
+               name.encode() + b'"))))')
+        self.assertEqual(proof.attachment_metadata_state("OK", [raw], "420",
+                         expected, parser), "PREFLIGHT_PART_CANDIDATE_ONLY")
+        for bad in ("", " " + name, "prefix-" + name, "TAX INVOICE-209126000003.PDF"):
+            with self.subTest(case=len(bad)):
+                state = proof.attachment_metadata_state("OK", [raw], "420",
+                            dict(expected, attachment_filename=bad), parser)
+                self.assertNotEqual(state, "PREFLIGHT_PART_CANDIDATE_ONLY")
+        self.assertEqual(proof.attachment_metadata_state("OK", [raw], "421",
+                         expected, parser), "PREFLIGHT_UID_MISMATCH")
 
     def test_mismatched_qq_uid_is_held_without_source_mutation(self):
         n="209126000002"; e=ext(n,uid="420")
