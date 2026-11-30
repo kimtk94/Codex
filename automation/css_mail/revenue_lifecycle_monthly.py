@@ -253,7 +253,7 @@ def cancelled_pending_month_proof(statements, ledger, events, mail):
     This is not a substitute for historical per-J membership. The merge
     additionally requires a post-snapshot cancellation and exact old totals.
     """
-    from statement_cancelled_monthly_audit import exact_key, timestamp
+    from statement_cancelled_monthly_audit import exact_key, timestamp, READY
     if not events:
         return {}
     if (not ledger or len(ledger[0])<15 or cell(ledger[0],14)!="Statement ID"
@@ -275,7 +275,7 @@ def cancelled_pending_month_proof(statements, ledger, events, mail):
             cell(row,15)=="INBOUND" and not cell(row,16) and
             cell(row,2).isdigit() and cell(row,4).isdigit() and
             timestamp(cell(row,5))==events[key][0] and
-            re.match(r"^\\s*(?:❗\\ufe0f?\\s*)?(?:Action Required:\\s*|Notice:\\s*)?(?:Final Report & )?(?:Statement Ready For Confirmation|Revised Statement)\\b",cell(row,9),re.I)):
+            READY.match(cell(row,9))):
             notices.add((key,cell(row,2),cell(row,4)))
     proof={}
     seen=set()

@@ -10,6 +10,7 @@ from tax_invoice_extract import extract
 KEY=re.compile(r"\bJ\d{3}-X\d+SC\d+-Z\d+\b",re.I)
 CANCEL=re.compile(r"^\s*(?:❗\ufe0f?\s*)?(?:Notice:\s*)?Statement Cancelled\s*[–—-]",re.I)
 ISSUED=re.compile(r"^\s*❗?\ufe0f?\s*Notice:\s*Invoice Issued\s*&\s*Statement Confirmed\b",re.I)
+READY=re.compile(r"^\s*(?:❗\ufe0f?\s*)?(?:Action Required:\s*|Notice:\s*)?(?:Final Report & )?(?:Statement Ready For Confirmation|Revised Statement)\b",re.I)
 ALLOWED={"FILENAME_PARSED","VERIFIED_LEGACY_FILENAME","EXISTS_IN_LEGACY"}
 KST=ZoneInfo("Asia/Seoul")
 
@@ -53,7 +54,7 @@ def pending_cancelled_keys(mail,invoices, *, with_evidence=False):
             invoice_keys.add(key)
         elif CANCEL.match(subject):
             cancelled[key].add(stamp)
-        elif re.match(r"^\s*(?:❗\ufe0f?\s*)?(?:Action Required:\s*|Notice:\s*)?(?:Final Report & )?(?:Statement Ready For Confirmation|Revised Statement)\b",subject,re.I):
+        elif READY.match(subject):
             ready[key].add(stamp)
     result={}
     for key,stamps in cancelled.items():
