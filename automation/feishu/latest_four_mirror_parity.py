@@ -186,7 +186,29 @@ def receipt_recovery_delta(headers,rows,mirror,expected_count):
   raise RuntimeError("RECEIPT_MIRROR_CORE_HEADER_CHANGED")
  width=max(len(headers),len(mirror[0]))
  full_headers_equal=key(headers,width)==key(mirror[0],width)
+ # Exact shared prefix plus empty excluded tails permits a diagnostic
+ # projected comparison, not a semantic mapping or replacement approval.
+ common_width=min(len(headers),len(mirror[0]))
+ def populated_tail(data):
+  return sum(any(v is not None and str(v)!="" for v in row[common_width:]) for row in data)
+ old_tail=populated_tail(mirror[1:])
+ latest_tail=populated_tail(rows)
+ prefix_equal=(headers[:common_width]==mirror[0][:common_width])
+ common={"status":"HOLD","width":common_width,
+         "prefix_headers_equal":prefix_equal,
+         "old_rows_with_excluded_values":old_tail,
+         "latest_rows_with_excluded_values":latest_tail,
+         "row_counts":None,"replacement_approved":False}
+ if prefix_equal and not old_tail and not latest_tail:
+  delta=counts(common_width)
+  if (delta["unchanged"]+delta["old_only"]!=expected_count or
+      delta["unchanged"]+delta["latest_only"]!=len(rows)):
+   raise RuntimeError("RECEIPT_COMMON_COUNT_MISMATCH")
+  common.update(status="EXACT_PROJECTED_DELTA_ONLY",row_counts=delta,
+                old_only_preservation_required=delta["old_only"],
+                duplicate_review_required=bool(delta["old_duplicate_rows"] or delta["latest_duplicate_rows"]))
  return {"status":"DELTA_ONLY_NOT_WRITE_APPROVAL","core_13":counts(13),
+         "common_projection":common,
          "full_headers_equal":full_headers_equal,
          "tail_evidence":receipt_tail_evidence(headers,rows,mirror[0],mirror[1:]),
          "full_row":counts(width) if full_headers_equal else None,
