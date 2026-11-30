@@ -133,6 +133,10 @@ def summarize(qq_rows, css_rows, extract_rows, audits, now=None):
         "collected_at": max(ingests).isoformat() if ingests else None,
         "latest_extract_at": max(all_ingests).isoformat() if all_ingests else None,
         "backfill_scan_at": scanned.isoformat(),
+        "backfill_scan_age_hours": round(age_hours, 3),
+        "backfill_scan_sla_hours": MAX_AGE_HOURS,
+        "backfill_scan_freshness": "STALE" if age_hours > MAX_AGE_HOURS else "FRESH",
+        "backfill_scan_evidence": "PERSISTED_SCAN_COMPLETE_AUDIT",
         "sink_updated_at": None,  # CSS List has no actual destination update timestamp.
         "verified_at": now.isoformat(),
         "missing_count": len(before_scan),
@@ -145,7 +149,8 @@ def summarize(qq_rows, css_rows, extract_rows, audits, now=None):
             "An Extract-only invoice collected after the last QQ scan is pending, not SINK_LAG.",
             "Extract rows are not independent original MIME proof or consent to post Revenue.",
             "Blank QQ invoice months and unlinked old Extract rows require provenance review.",
-            "Cannot infer sink_updated_at from invoice issued_at or Google Sheet edit time."
+            "Cannot infer sink_updated_at from invoice issued_at or Google Sheet edit time.",
+            "Read-only verification time or a PREVIEW run cannot refresh persisted scan evidence."
         ],
     }
     return result
