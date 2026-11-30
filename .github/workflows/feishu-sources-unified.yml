@@ -157,6 +157,9 @@ jobs:
     # The authoritative VAT parity compares the just-materialized lifecycle.
     # Do not race the independent lifecycle writer (2026-11 parity drift).
     needs: [ingest, lifecycle]
+    concurrency:
+      group: sales-issued-monthly-publish
+      cancel-in-progress: false
     if: ${{ needs.ingest.result == 'success' && needs.lifecycle.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
