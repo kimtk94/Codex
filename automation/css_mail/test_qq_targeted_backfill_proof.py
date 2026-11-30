@@ -209,6 +209,34 @@ class BodystructurePreflightTests(unittest.TestCase):
             ("LITERAL_LENGTH_MISMATCH", None))
         self.assertEqual(diagnostics, {})
 
+    def test_folded_name_exact_candidate_only_never_fetch_section(self):
+        import base64
+        expected = "synthetic file.pdf"
+        plain = b"synthetic\r\n file.pdf"
+        encoded = (b"=?UTF-8?B?" + base64.b64encode(b"synthetic ") + b"?=\r\n "
+                   b"=?US-ASCII?B?" + base64.b64encode(b"file.pdf") + b"?=")
+        def rows(literal, filename=expected, uid="410", field="NAME", size=1024):
+            return [(f'1 (UID {uid} BODYSTRUCTURE ("APPLICATION" "PDF" ("{field}" '.encode()
+                     + b"{" + str(len(literal)).encode() + b"}", literal),
+                    f') NIL NIL "BASE64" {size} NIL ("ATTACHMENT" ("FILENAME" "{filename}"))))'.encode()]
+        for literal in (plain, encoded):
+            self.assertEqual(proof.select_attachment_preflight("OK", rows(literal), "410", expected),
+                             ("PREFLIGHT_RESPONSE_UNSUPPORTED", None, None))
+            self.assertEqual(proof.select_attachment_preflight("OK", rows(literal), "410", expected, True),
+                             ("PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY", None, None))
+        for malformed in (
+            rows(b"synthetic\r\n  file.pdf"), rows(b"synthetic\n file.pdf"),
+            rows(b"synthetic\r\n\tfile.pdf"), rows(b"synthetic\r\n file.pdf\x00"),
+            rows(plain, filename="other.pdf"), rows(plain, uid="411"),
+            rows(plain, field="FILENAME"), rows(plain, size=4194305),
+            rows(b"prefix " + plain),
+            rows(plain, filename=proof.FOLDED_NAME_MARKER),
+            rows(plain) + [b")"],
+        ):
+            self.assertNotEqual(proof.select_attachment_preflight("OK", malformed, "410", expected, True)[0],
+                                "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+        self.assertFalse(proof.exact_folded_name(b"=?UTF-8?B?AAAA?=\r\n =?UTF-8?B?bad?=", expected.encode()))
+
     def test_literal_length_boundary_and_grammar_injection(self):
         self.assertEqual(proof.reconstruct_bodystructure_rows([(b'X {3}', b'a"b'), b')']),
                          b'X "a\\"b")')
