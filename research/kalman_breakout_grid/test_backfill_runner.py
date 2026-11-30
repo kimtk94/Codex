@@ -1,10 +1,11 @@
 import hashlib
 import json
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
-from backfill_runner import run
+from backfill_runner import run, failure_record
 from download_hour import SCALE
 
 
@@ -51,6 +52,62 @@ class BackfillRunnerTests(unittest.TestCase):
             path.write_text("corrupt")
             self.assertEqual(run(root, 1, downloader=fake)["counts"]["HOLD_CORRUPT"], 1)
             self.assertEqual(path.read_text(), "corrupt")
+
+    def test_structured_failure_categories(self):
+        cases = [
+            ("urllib.error.HTTPError: HTTP Error 503: Service Unavailable", "HTTP_TRANSIENT", 503, True),
+            ("urllib.error.HTTPError: HTTP Error 429: Too Many Requests", "HTTP_TRANSIENT", 429, True),
+            ("urllib.error.HTTPError: HTTP Error 404: Not Found", "HTTP_NOT_FOUND", 404, False),
+            ("urllib.error.HTTPError: HTTP Error 403: Forbidden", "HTTP_OTHER", 403, False),
+            ("urllib.error.URLError: <urlopen error [Errno 104] Connection reset by peer>", "CONNECTION_RESET", None, True),
+            ("urllib.error.URLError: <urlopen error timed out>", "TIMEOUT", None, True),
+            ("TimeoutError: timed out", "TIMEOUT", None, True),
+            ("urllib.error.URLError: <urlopen error DNS failure>", "NETWORK_OTHER", None, True),
+            ("_lzma.LZMAError: corrupt data", "SOURCE_DATA_INVALID", None, False),
+            ("ValueError: invalid quote ordering or prices", "SOURCE_DATA_INVALID", None, False),
+            ("arbitrary private output", "SUBPROCESS_UNKNOWN", None, False),
+        ]
+        for stderr, category, code, retry in cases:
+            with self.subTest(category=category, code=code):
+                exc = subprocess.CalledProcessError(1, ["private-path"], stderr="private-token\n" + stderr)
+                self.assertEqual(failure_record(exc, "fetch"), dict(schema_version=1, stage="fetch",
+                    category=category, http_status=code, retry_candidate=retry))
+        self.assertEqual(failure_record(subprocess.TimeoutExpired(["secret"], 180), "fetch")["category"], "TIMEOUT")
+        self.assertEqual(failure_record(ValueError("secret"), "validate")["category"], "DATA_VALIDATION")
+        self.assertEqual(failure_record(OSError("secret"), "publish")["category"], "PUBLISH_FAILURE")
+
+    def test_structured_hold_persistence_and_legacy_restore(self):
+        from backfill_resume import validate_restore
+        def failed(row, path):
+            raise subprocess.CalledProcessError(1, ["private-path"],
+                stderr="private-token\nurllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = run(root, 1, downloader=failed)
+            hold = next(root.rglob("*.hold.json"))
+            record = json.loads(hold.read_text())
+            self.assertEqual(record["failure"]["http_status"], 503)
+            self.assertTrue(record["failure"]["retry_candidate"])
+            self.assertNotIn("private-token", hold.read_text())
+            self.assertNotIn("private-path", hold.read_text())
+            self.assertEqual(report["counts"]["HOLD_FETCH"], 1)
+            self.assertEqual(validate_restore(root)["prior_hold"], 1)
+            record.pop("failure")
+            record["error"] = "legacy subprocess failure"
+            hold.write_text(json.dumps(record))
+            self.assertEqual(validate_restore(root)["prior_hold"], 1)
+
+    def test_validation_stage_is_not_network_retry(self):
+        def broken(row, path):
+            fake(row, path)
+            path.write_text("corrupt")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, 1, downloader=broken)
+            failure = json.loads(next(root.rglob("*.hold.json")).read_text())["failure"]
+            self.assertEqual(failure["category"], "DATA_VALIDATION")
+            self.assertFalse(failure["retry_candidate"])
+            self.assertFalse(list(root.rglob("*.csv")))
 
     def test_lock_limit_and_plan_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
