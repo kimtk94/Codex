@@ -12,8 +12,9 @@ DATE = next(n for n in FUNCTIONS if n.name == "date")
 VAL = next(n for n in FUNCTIONS if n.name == "val")
 PARITY = next(n for n in FUNCTIONS if n.name == "followup_id_parity")
 FRESHNESS = next(n for n in FUNCTIONS if n.name == "freshness_class")
+OVERLAP = next(n for n in FUNCTIONS if n.name == "cutoff_overlap_summary")
 namespace = {"datetime": datetime}
-exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS], type_ignores=[]), str(SOURCE), "exec"), namespace)
+exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS,OVERLAP], type_ignores=[]), str(SOURCE), "exec"), namespace)
 
 class LeadAuditSafetyTest(unittest.TestCase):
     def test_freshness_class_distinguishes_missing_future_and_threshold(self):
@@ -36,6 +37,32 @@ class LeadAuditSafetyTest(unittest.TestCase):
         self.assertIn('"coverage_proved":False',source)
         self.assertIn("if not dry and source_stale:",source)
         self.assertIn("if historical_cutoff and at<=historical_cutoff:",source)
+
+    def test_cutoff_overlap_counts_distinct_pairs_without_identity_claim(self):
+        at=namespace["date"]("2026-11-25T12:00:00+09:00")
+        same=namespace["date"]("2026-11-25T03:00:00Z")
+        older=at-datetime.timedelta(days=1)
+        sent={"a@example.invalid":[at,at]}
+        excluded=[("a@example.invalid",same),("a@example.invalid",same),
+                  ("a@example.invalid",older),("b@example.invalid",at)]
+        before={k:list(v) for k,v in sent.items()}
+        self.assertEqual(namespace["cutoff_overlap_summary"](sent,excluded),
+                         {"excluded_distinct_pairs":3,"historical_pair_present":1,
+                          "historical_pair_absent_review":2,"identity_verified":False})
+        self.assertEqual(sent,before)
+        self.assertEqual(len(excluded),4)
+
+    def test_cutoff_overlap_empty_is_not_verified_identity(self):
+        self.assertEqual(namespace["cutoff_overlap_summary"]({},[]),
+                         {"excluded_distinct_pairs":0,"historical_pair_present":0,
+                          "historical_pair_absent_review":0,"identity_verified":False})
+
+    def test_cutoff_overlap_does_not_admit_excluded_evidence(self):
+        source=SOURCE.read_text(encoding="utf-8")
+        self.assertIn("if historical_cutoff and at<=historical_cutoff:\n"
+                      "            excluded_pairs.update((recipient,at) for recipient in valid_recipients)\n"
+                      "            continue",source)
+        self.assertIn("LEAD_SENT_AUDIT_CUTOFF_OVERLAP=",source)
 
     def test_naive_timestamp_uses_kst(self):
         self.assertEqual(namespace["date"]("2026-10-26T12:00:00").utcoffset(), datetime.timedelta(hours=9))
