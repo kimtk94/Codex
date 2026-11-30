@@ -496,7 +496,7 @@ class WriterIntegrationTests(unittest.TestCase):
     def test_noselect_isolated_probe_never_fetches_or_selects_prior_mailbox(self):
         cases=[
             ("NO",None,None,["NOSELECT_ISOLATED_SELECT_REJECTED"]),
-            ("OK","",("OK",[b"101"]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_UNAVAILABLE","NOSELECT_ISOLATED_SEARCH_NONEMPTY","NOSELECT_ISOLATED_SEARCH_OK","NOSELECT_ISOLATED_CONTROL_NONEMPTY"]),
+            ("OK","",("OK",[b"101"]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_UNAVAILABLE","NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_EMPTY","NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_OK","NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_NONEMPTY","NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_MALFORMED_ATTRIBUTE","NOSELECT_ISOLATED_SEARCH_NONEMPTY","NOSELECT_ISOLATED_SEARCH_OK","NOSELECT_ISOLATED_CONTROL_NONEMPTY"]),
             ("OK","123",("OK",[b""]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE","NOSELECT_ISOLATED_SEARCH_EMPTY","NOSELECT_ISOLATED_SEARCH_OK","NOSELECT_ISOLATED_CONTROL_EMPTY"]),
             ("OK","123",("NO",[]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE","NOSELECT_ISOLATED_SEARCH_EMPTY_SEQUENCE","NOSELECT_ISOLATED_SEARCH_NO","NOSELECT_ISOLATED_CONTROL_UNVERIFIED"]),
         ]
@@ -517,6 +517,31 @@ class WriterIntegrationTests(unittest.TestCase):
                     probe.uid.assert_not_called()
                 else:
                     probe.uid.assert_called_once_with("SEARCH",None,"NOT","ALL")
+
+    def test_noselect_epoch_failure_detail_and_strict_control_are_diagnostic(self):
+        cases=[
+            (("NO",[b"private mailbox"]), "STATUS_NOT_OK", [b"1 1"], "DUPLICATE_UID"),
+            (("OK",[b'"Other" (UIDVALIDITY 123)']), "MAILBOX_MISMATCH", [b"4294967296"], "INVALID_UID_TOKEN"),
+            (("OK",[b'"Private Folder" (MESSAGES 0)']), "ATTRIBUTE_ABSENT", [b"0"], "INVALID_UID_TOKEN"),
+        ]
+        for status,detail,control,shape in cases:
+            with self.subTest(detail=detail):
+                probe=mock.MagicMock()
+                probe.__enter__.return_value=probe
+                probe.login.return_value=("OK",[])
+                probe.select.return_value=("OK",[])
+                probe.response.return_value=("OK",[])
+                probe.status.return_value=status
+                probe.uid.return_value=("OK",control)
+                with mock.patch.dict(os.environ,{"CSS_QQ_MAIL_ADDRESS":"test@example.invalid","CSS_QQ_MAIL_AUTH_CODE":"offline-placeholder"}),mock.patch.object(writer.imaplib,"IMAP4_SSL",return_value=probe):
+                    labels=writer.probe_noselect_isolated("Private Folder")
+                self.assertIn("NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_"+detail,labels)
+                self.assertIn("NOSELECT_ISOLATED_SEARCH_"+shape,labels)
+                self.assertIn("NOSELECT_ISOLATED_CONTROL_UNVERIFIED",labels)
+                self.assertNotIn("Private Folder",str(labels))
+                self.assertNotIn("4294967296",str(labels))
+                probe.status.assert_called_once()
+                probe.uid.assert_called_once_with("SEARCH",None,"NOT","ALL")
 
     def test_reselect_epoch_recovery_is_diagnostic_only(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview

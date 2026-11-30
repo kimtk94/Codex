@@ -134,6 +134,28 @@ BLOCK_CAUSE_FIELDS = (
     "NOSELECT_ISOLATED_SELECT_OK",
     "NOSELECT_ISOLATED_EPOCH_UNAVAILABLE",
     "NOSELECT_ISOLATED_EPOCH_AVAILABLE",
+    "NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_EMPTY",
+    "NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_NONEMPTY",
+    "NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_UNKNOWN",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_OK",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_NO",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_BAD",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_OTHER",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_UNKNOWN",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_EMPTY",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_NONEMPTY",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_UNKNOWN",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_EMPTY",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_UNSUPPORTED_SHAPE",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_MALFORMED_ATTRIBUTE",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_MAILBOX_MISMATCH",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_ATTRIBUTE_ABSENT",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_INVALID_EPOCH",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_EPOCH_CONFLICT",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_MULTIPLE_FAILURES",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_STATUS_NOT_OK",
+    "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_UNKNOWN",
+    "NOSELECT_ISOLATED_SEARCH_DUPLICATE_UID",
     "NOSELECT_ISOLATED_CONTROL_UNVERIFIED",
     "NOSELECT_ISOLATED_CONTROL_NONEMPTY",
     "NOSELECT_ISOLATED_CONTROL_EMPTY",
@@ -415,21 +437,29 @@ def summarize_status_shape(status, rows):
     return result
 
 
+def isolated_epoch_labels(diagnostic):
+    """Fixed classifications from the existing isolated epoch lookup; no raw values."""
+    fields = {
+        "selected_response": ("EMPTY", "NONEMPTY"),
+        "status_class": ("OK", "NO", "BAD", "OTHER"),
+        "status_response": ("EMPTY", "NONEMPTY"),
+        "status_detail": ("EMPTY", "UNSUPPORTED_SHAPE", "MALFORMED_ATTRIBUTE", "MAILBOX_MISMATCH", "ATTRIBUTE_ABSENT", "INVALID_EPOCH", "EPOCH_CONFLICT", "MULTIPLE_FAILURES", "STATUS_NOT_OK"),
+    }
+    labels = []
+    for key, allowed in fields.items():
+        value = diagnostic.get(key)
+        if value not in allowed:
+            value = "UNKNOWN"
+        labels.append("NOSELECT_ISOLATED_EPOCH_" + key.upper() + "_" + value)
+    return labels
+
+
 def summarize_isolated_control_shape(status, rows):
     """Fixed diagnostic categories only; never establish mailbox identity."""
-    code = status if isinstance(status, str) and status in ("OK", "NO", "BAD") else "OTHER"
-    labels = {"NOSELECT_ISOLATED_SEARCH_" + code}
-    if not isinstance(rows, (list, tuple)):
-        shape = "NON_SEQUENCE"
-    elif not rows:
-        shape = "EMPTY_SEQUENCE"
-    elif len(rows) != 1:
-        shape = "MULTI_ROW"
-    elif not isinstance(rows[0], bytes):
-        shape = "FIRST_NOT_BYTES"
-    elif any(not re.fullmatch(rb"[1-9][0-9]{0,9}", v) for v in rows[0].split()):
-        shape = "INVALID_UID_TOKEN"
-    else:
+    info = summarize_uid_search_reply(status, rows)
+    labels = {"NOSELECT_ISOLATED_SEARCH_" + info["status_class"]}
+    shape = info["row_class"]
+    if shape == "BYTES":
         shape = "NONEMPTY" if rows[0].split() else "EMPTY"
     labels.add("NOSELECT_ISOLATED_SEARCH_" + shape)
     return sorted(labels)
