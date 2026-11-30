@@ -297,6 +297,43 @@ class ProofTests(unittest.TestCase):
                 proof.check_imap(targets,c,{e["ingest_key"]:ingest(e)},
                                  FakeIMAP,filenames,parser)
 
+    def test_final_epoch_recheck_rejects_changed_or_unavailable_snapshot(self):
+        n="209126000001"; e=ext(n)
+        targets,c,_=proof.pick_targets([qq("209126000009")],
+                      [css("209126000010")],[e],cursor(),audit())
+        FakeIMAP.entries={"410":{"number":n}}
+        for mode, expected in (
+            ("stable", None),
+            ("changed", "IMAP_UIDVALIDITY_CHANGED"),
+            ("unavailable", "IMAP_EPOCH_UNAVAILABLE"),
+            ("select_failed", "IMAP_FINAL_READONLY_SELECT_FAILED"),
+        ):
+            class FinalIMAP(FakeIMAP):
+                selects=0
+                def select(self,folder,readonly=False):
+                    self.selects += 1
+                    result=super().select(folder,readonly)
+                    if self.selects == 2:
+                        if mode == "changed":
+                            self.epoch="5678"
+                        elif mode == "unavailable":
+                            self.epoch="invalid"
+                        elif mode == "select_failed":
+                            return "NO",[]
+                    return result
+            with self.subTest(mode=mode), mock.patch.dict(os.environ,{
+                    "CSS_QQ_MAIL_ADDRESS":"test@example.com",
+                    "CSS_QQ_MAIL_AUTH_CODE":"offline-test"}):
+                args=(targets,c,{e["ingest_key"]:ingest(e)},FinalIMAP,filenames,parser)
+                if expected:
+                    with self.assertRaisesRegex(ValueError,expected):
+                        proof.check_imap(*args)
+                else:
+                    result=proof.check_imap(*args)
+                    self.assertEqual(result["final_epoch_revalidated"],1)
+                    self.assertEqual(result["business_writes"],0)
+                    self.assertEqual(result["qq_cursor_writes"],0)
+
     def test_original_search_flags_absent_uid_without_guessing(self):
         n="209126000001"; e=ext(n,uid="410")
         targets,c,_=proof.pick_targets([qq("209126000009")],

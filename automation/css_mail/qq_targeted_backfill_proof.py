@@ -455,6 +455,14 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                     totals["imap_arrival_metadata_unavailable"] += 1
                 # Mail arrival time is *not* an official invoice issue date.
                 totals["original_invoice_issue_date_proved"] += 0
+        # Re-EXAMINE after evidence collection; repeated observation is not
+        # an atomic snapshot or authorization to write.
+        status, _ = im.select("INBOX", readonly=True)
+        if status != "OK":
+            raise ValueError("IMAP_FINAL_READONLY_SELECT_FAILED")
+        if resolve_epoch(im) != str(cursor["uidvalidity"]):
+            raise ValueError("IMAP_UIDVALIDITY_CHANGED")
+        totals["final_epoch_revalidated"] = 1
         im.logout()
     totals.update(summarize_replay(targets, replay_evidence))
     totals["business_writes"] = 0
@@ -540,6 +548,7 @@ if __name__ == "__main__":
             "error_code": str(err) if isinstance(err, ValueError) and
                           str(err) in {
                               "IMAP_UIDVALIDITY_CHANGED", "IMAP_EPOCH_UNAVAILABLE",
+                              "IMAP_FINAL_READONLY_SELECT_FAILED",
                               "INGEST_EVIDENCE_MISSING", "QQ_CURSOR_OR_AUDIT_NOT_UNIQUE",
                               "QQ_SCAN_NOT_COMPLETE", "TARGET_SCOPE_TOO_LARGE"
                           } else type(err).__name__,
