@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Read-only, bounded IMAP diagnostic for QQ historical invoice Backfill gaps.
 
-No sheet writes, no cursor updates, no PDF body downloads and no identifiers
-or amounts in stdout/CI artifact. Checking a source is NOT booking Revenue.
+No sheet writes or cursor updates. Default mode reads metadata only; explicitly
+opted-in bounded PDF content is processed in memory with no raw output or storage.
+No identifiers or amounts in stdout/CI artifact. Checking a source is NOT booking Revenue.
 """
 import base64
 import binascii
@@ -17,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import subprocess
 
 # Work both as a package (unit tests) and as an Actions script entrypoint.
 if __package__:
@@ -30,7 +32,10 @@ else:
 
 SHEET = os.getenv("CSS_SHEET_ID", "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 MAX_TARGETS = 64  # bounded read-only proof; never silently truncate or authorize writes
-MAX_MIME_HEADER_PROBES = 16  # manual opt-in only; no attachment body FETCH
+MAX_MIME_HEADER_PROBES = 16  # manual opt-in only
+MAX_PDF_PROBES = 16
+MAX_PDF_ENCODED_BYTES = 4 * 1024 * 1024
+MAX_PDF_BYTES = 3 * 1024 * 1024
 
 
 class TargetScopeTooLarge(ValueError):
@@ -916,7 +921,7 @@ def attachment_metadata_state(status, rows, uid, expected, parser, fold_diagnost
     return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
 
 
-def probe_folded_mime_header(im, status, rows, uid, expected, parser):
+def probe_folded_mime_header(im, status, rows, uid, expected, parser, *, return_binding=False):
     """Independent UID/section-bound MIME header proof, never PDF body proof.
 
     The stored folded filename must normalize exactly and match all invoice
@@ -959,12 +964,139 @@ def probe_folded_mime_header(im, status, rows, uid, expected, parser):
             return "MIME_HEADER_FILENAME_MISMATCH"
         if not parsed_matches(parser(observed), expected):
             return "MIME_HEADER_IDENTITY_MISMATCH"
+        if return_binding is True:
+            return ("MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY", section, octets)
         return "MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY"
     except (OSError, imaplib.IMAP4.error, ValueError, TypeError, UnicodeError):
         return "MIME_HEADER_FETCH_OR_PARSE_UNVERIFIED"
 
 
-def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime_header_probe=False):
+# The subprocess returns only these fixed, non-sensitive classifications.
+PDF_DOCUMENT_STATES = frozenset({
+    "DOCUMENT_TEXT_UNAVAILABLE", "DOCUMENT_EXPECTATION_INVALID",
+    "DOCUMENT_LAYOUT_UNVERIFIED", "DOCUMENT_FIELDS_UNVERIFIED",
+    "DOCUMENT_ID_MISMATCH", "DOCUMENT_AMOUNT_UNVERIFIED",
+    "DOCUMENT_AMOUNT_MISMATCH", "DOCUMENT_DATE_UNVERIFIED",
+    "DOCUMENT_DATE_OUTSIDE_SCOPE", "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY",
+    "PDF_PARSE_UNVERIFIED", "PDF_PAGE_SCOPE_UNVERIFIED",
+    "PDF_ENCRYPTED_UNVERIFIED", "PDF_WORKER_UNAVAILABLE",
+})
+
+
+def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
+    """Worker-only pure classification; never emit PDF text or date."""
+    import io
+    from pypdf import PdfReader
+    try:
+        reader = PdfReader(io.BytesIO(pdf), strict=True)
+        if reader.is_encrypted:
+            return "PDF_ENCRYPTED_UNVERIFIED"
+        if not 1 <= len(reader.pages) <= 4:
+            return "PDF_PAGE_SCOPE_UNVERIFIED"
+        pages = []
+        length = 0
+        for page in reader.pages:
+            value = page.extract_text()
+            if not isinstance(value, str):
+                return "DOCUMENT_TEXT_UNAVAILABLE"
+            length += len(value)
+            if length > 100000:
+                return "DOCUMENT_TEXT_UNAVAILABLE"
+            pages.append(value)
+        return classify_invoice_document_text("\n".join(pages), expected_number, expected_amount)
+    except Exception:
+        return "PDF_PARSE_UNVERIFIED"
+
+
+def pdf_worker_main():
+    """Isolated Linux worker with bounded memory, CPU and input. No raw output."""
+    try:
+        import resource
+        import logging
+        import warnings
+        resource.setrlimit(resource.RLIMIT_AS, (384 * 1024 * 1024,) * 2)
+        resource.setrlimit(resource.RLIMIT_CPU, (8, 8))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        logging.disable(logging.CRITICAL)
+        warnings.simplefilter("ignore")
+        data = sys.stdin.buffer.read(MAX_PDF_ENCODED_BYTES + 4097)
+        if len(data) > MAX_PDF_ENCODED_BYTES + 4096:
+            raise ValueError()
+        obj = json.loads(data)
+        pdf = base64.b64decode(obj["pdf"], validate=True)
+        if not 0 < len(pdf) <= MAX_PDF_BYTES:
+            raise ValueError()
+        result = extract_pdf_document_candidate(pdf, obj["number"], obj["amount"])
+    except Exception:
+        result = "PDF_WORKER_UNAVAILABLE"
+    print(result if result in PDF_DOCUMENT_STATES else "PDF_WORKER_UNAVAILABLE")
+    return 0
+
+
+def isolated_pdf_candidate(pdf, number, amount):
+    """Run parser in a time/memory-limited subprocess; discard private stderr."""
+    if (not isinstance(pdf, bytes) or not 0 < len(pdf) <= MAX_PDF_BYTES
+            or not re.match(rb"%PDF-[12]\.[0-9](?:\r\n|\r|\n)", pdf)):
+        return "PDF_PARSE_UNVERIFIED"
+    if not isinstance(number, str) or not re.fullmatch(r"[0-9]{10,15}", number):
+        return "DOCUMENT_EXPECTATION_INVALID"
+    if type(amount) is not int or not 0 < amount < 10**15:
+        return "DOCUMENT_EXPECTATION_INVALID"
+    try:
+        payload = json.dumps({"pdf": base64.b64encode(pdf).decode("ascii"),
+                              "number": number, "amount": amount}).encode("ascii")
+        # Do not inherit the parent job's mail/Sheets credentials.
+        env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "SYSTEMROOT")
+               if key in os.environ}
+        completed = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "--pdf-worker"],
+            input=payload, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=12, check=False, env=env)
+        result = completed.stdout.decode("ascii").strip()
+        if completed.returncode == 0 and result in PDF_DOCUMENT_STATES:
+            return result
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return "PDF_WORKER_UNAVAILABLE"
+
+
+def probe_pdf_document(im, uid, binding, expected):
+    """One bounded PEEK, exact advertised size and UID/section/offset only."""
+    if not isinstance(binding, tuple) or len(binding) != 3:
+        return "PDF_HEADER_BINDING_UNVERIFIED"
+    state, section, octets = binding
+    if (state != "MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY"
+            or not isinstance(uid, str) or not valid_epoch(uid)
+            or not isinstance(section, str)
+            or not re.fullmatch(r"[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,7}", section)
+            or type(octets) is not int or not 0 < octets < MAX_PDF_ENCODED_BYTES):
+        return "PDF_HEADER_BINDING_UNVERIFIED"
+    try:
+        number = str(expected.get("invoice_number") or "").strip()
+        amount = int(str(expected.get("amount_krw") or "").strip())
+        if not re.fullmatch(r"[0-9]{10,15}", number) or not 0 < amount < 10**15:
+            return "DOCUMENT_EXPECTATION_INVALID"
+        status, rows = im.uid("FETCH", uid, "(UID BODY.PEEK[" + section
+                              + "]<0." + str(octets + 1) + ">)")
+        if (status != "OK" or not isinstance(rows, (tuple, list)) or len(rows) != 2
+                or not isinstance(rows[0], tuple) or len(rows[0]) != 2
+                or not all(isinstance(x, bytes) for x in rows[0]) or rows[1] != b")"):
+            return "PDF_LITERAL_UNVERIFIED"
+        frame, literal = rows[0]
+        if len(frame) > 256 or len(literal) != octets:
+            return "PDF_LITERAL_SIZE_UNVERIFIED"
+        pattern = (rb"[1-9][0-9]{0,9} \(UID " + re.escape(uid.encode("ascii"))
+                   + rb" BODY\[" + re.escape(section.encode("ascii"))
+                   + rb"\]<0> \{" + str(octets).encode("ascii") + rb"\}")
+        if not re.fullmatch(pattern, frame, re.I):
+            return "PDF_LITERAL_UNVERIFIED"
+        pdf = base64.b64decode(re.sub(rb"[ \t\r\n]", b"", literal), validate=True)
+        return isolated_pdf_candidate(pdf, number, amount)
+    except (OSError, imaplib.IMAP4.error, ValueError, TypeError, UnicodeError, binascii.Error):
+        return "PDF_FETCH_OR_DECODE_UNVERIFIED"
+
+
+def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime_header_probe=False, pdf_document_probe=False):
     """Use readonly EXAMINE and metadata-only FETCH; fail closed on missing UID epoch."""
     totals = Counter()
     # Stable zero-valued diagnostics make audit output and test assertions
@@ -991,6 +1123,12 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
     totals["mime_header_probe_unverified"] = 0
     totals["mime_header_probe_scope_blocked"] = 0
     blank_count = sum(t["category"] == "BLANK_ISSUED_MONTH" for t in targets)
+    totals["pdf_document_probe_enabled"] = int(pdf_document_probe is True)
+    totals["pdf_document_probe_attempted"] = 0
+    totals["pdf_document_fields_match_candidate_only"] = 0
+    totals["pdf_document_probe_unverified"] = 0
+    pdf_allowed = pdf_document_probe is True and mime_header_probe is True and blank_count <= MAX_PDF_PROBES
+    totals["pdf_document_probe_scope_blocked"] = int(pdf_document_probe is True and not pdf_allowed)
     probe_allowed = mime_header_probe is True and blank_count <= MAX_MIME_HEADER_PROBES
     if mime_header_probe is True and not probe_allowed:
         totals["mime_header_probe_scope_blocked"] = 1
@@ -1138,8 +1276,17 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
                 q = target["qq"]
                 if probe_allowed:
                     totals["mime_header_probe_attempted"] += 1
-                    header_state = probe_folded_mime_header(im, status, payload, uid, e, parser)
+                    binding = probe_folded_mime_header(im, status, payload, uid, e, parser, return_binding=pdf_allowed)
+                    header_state = binding[0] if isinstance(binding, tuple) else binding
                     totals[header_state.lower()] += 1
+                    if pdf_allowed and isinstance(binding, tuple):
+                        totals["pdf_document_probe_attempted"] += 1
+                        document_state = probe_pdf_document(im, uid, binding, e)
+                        totals["pdf_result_" + document_state.lower()] += 1
+                        if document_state == "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY":
+                            totals["pdf_document_fields_match_candidate_only"] += 1
+                        else:
+                            totals["pdf_document_probe_unverified"] += 1
                     if header_state != "MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY":
                         totals["mime_header_probe_unverified"] += 1
                 if norm(q.get("imap_uid")) != norm(e.get("imap_uid")):
@@ -1197,7 +1344,8 @@ def main():
     report = check_imap(
         targets, checkpoint, ingest, imaplib.IMAP4_SSL,
         bodystructure_filenames, extract,
-        mime_header_probe=os.getenv("QQ_MIME_HEADER_PROBE", "") == "true")
+        mime_header_probe=os.getenv("QQ_MIME_HEADER_PROBE", "") == "true",
+        pdf_document_probe=os.getenv("QQ_PDF_DOCUMENT_PROBE", "") == "true")
     # Second live readback after original IMAP verification. This detects
     # intervening changes but DOES NOT provide atomic compare-and-swap.
     after = {
@@ -1243,6 +1391,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--pdf-worker"]:
+        sys.exit(pdf_worker_main())
     try:
         output = main()
         result = 2  # Known unlinked source data remains HOLD until approval.
