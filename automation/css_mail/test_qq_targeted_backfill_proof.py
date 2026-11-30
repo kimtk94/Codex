@@ -41,6 +41,42 @@ def ingest(e,uv="1234"):
             "folder":"INBOX","uidvalidity":uv}
 
 
+
+class DocumentDateContractTests(unittest.TestCase):
+    def test_only_narrow_explicit_fields_match_without_private_output(self):
+        document = ("TAX INVOICE\nInvoice No: 209126000001\n"
+                    "Total Amount (KRW): 1,100.00\nIssue Date: 2026-11-23\n"
+                    "Due Date: 2026-12-31\nPRIVATE CUSTOMER")
+        result = proof.classify_invoice_document_text(document, "209126000001", 1100)
+        self.assertEqual(result, "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY")
+        for private in ("209126000001", "1100", "2026-11-23", "PRIVATE"):
+            self.assertNotIn(private, result)
+
+    def test_conflicts_and_non_issue_dates_fail_closed(self):
+        base = ("TAX INVOICE\nInvoice No: 209126000001\n"
+                "Total (KRW): 1100\nIssue Date: 2026-11-23")
+        cases = [
+            (base.replace("209126000001","209126000002"), "DOCUMENT_ID_MISMATCH"),
+            (base.replace("1100","1000"), "DOCUMENT_AMOUNT_MISMATCH"),
+            (base.replace("1100","1,10"), "DOCUMENT_AMOUNT_UNVERIFIED"),
+            (base.replace("1100","9"*5000), "DOCUMENT_AMOUNT_UNVERIFIED"),
+            (base.replace("Issue Date","Received Date"), "DOCUMENT_FIELDS_UNVERIFIED"),
+            (base+"\nInvoice Date: 2026-11-23", "DOCUMENT_FIELDS_UNVERIFIED"),
+            (base+"\nInvoice No: 209126000001", "DOCUMENT_FIELDS_UNVERIFIED"),
+            (base.replace("2026-11-23","2026-02-30"), "DOCUMENT_DATE_UNVERIFIED"),
+            (base.replace("2026-11-23","11/23/2026"), "DOCUMENT_DATE_UNVERIFIED"),
+            (base.replace("2026-11-23","2025-11-23"), "DOCUMENT_DATE_OUTSIDE_SCOPE"),
+            (base.replace("TAX INVOICE","STATEMENT"), "DOCUMENT_LAYOUT_UNVERIFIED"),
+            ("", "DOCUMENT_TEXT_UNAVAILABLE"),
+        ]
+        for document, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(proof.classify_invoice_document_text(
+                    document, "209126000001", 1100), expected)
+        self.assertEqual(proof.classify_invoice_document_text(base, "209126000001", True),
+                         "DOCUMENT_EXPECTATION_INVALID")
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (

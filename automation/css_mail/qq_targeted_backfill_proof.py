@@ -38,6 +38,48 @@ ISSUED = re.compile(r"^\s*(?:❗️\s*)?Notice:\s*Invoice Issued\s*&\s*Statement
 REPLY = re.compile(r"^\s*(?:re|fw|fwd|회신|답장|전달)\s*[:：]", re.I)
 
 
+def classify_invoice_document_text(text, expected_number, expected_amount):
+    """Synthetic/offline document-text contract, not authenticated PDF proof.
+
+    Recognize a deliberately narrow English layout. Return only fixed
+    categories, never the document, ID, amount, date or a write authorization.
+    The caller must independently bind the document to the original MIME
+    attachment and verify the extraction before accepting an issue date.
+    """
+    if not isinstance(text, str) or not text or len(text) > 100000:
+        return "DOCUMENT_TEXT_UNAVAILABLE"
+    if not isinstance(expected_number, str) or not re.fullmatch(r"[0-9]{10,15}", expected_number):
+        return "DOCUMENT_EXPECTATION_INVALID"
+    if type(expected_amount) is not int or expected_amount <= 0:
+        return "DOCUMENT_EXPECTATION_INVALID"
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if sum(line.upper() == "TAX INVOICE" for line in lines) != 1:
+        return "DOCUMENT_LAYOUT_UNVERIFIED"
+    def fields(label):
+        prefix = re.compile(r"^" + label + r"[ \t]*:", re.I)
+        return [line.split(":", 1)[1].strip() for line in lines if prefix.match(line)]
+    numbers = fields(r"Invoice[ \t]+(?:No\.?|Number)")
+    amounts = fields(r"Total[ \t]+(?:Amount[ \t]+)?\(KRW\)")
+    dates = fields(r"(?:Invoice[ \t]+Issue[ \t]+Date|Invoice[ \t]+Date|Issue[ \t]+Date)")
+    if len(numbers) != 1 or len(amounts) != 1 or len(dates) != 1:
+        return "DOCUMENT_FIELDS_UNVERIFIED"
+    if numbers[0] != expected_number:
+        return "DOCUMENT_ID_MISMATCH"
+    if len(amounts[0]) > 24 or not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.00)?", amounts[0]):
+        return "DOCUMENT_AMOUNT_UNVERIFIED"
+    if int(amounts[0].split(".", 1)[0].replace(",", "")) != expected_amount:
+        return "DOCUMENT_AMOUNT_MISMATCH"
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", dates[0]):
+        return "DOCUMENT_DATE_UNVERIFIED"
+    try:
+        date = dt.date.fromisoformat(dates[0])
+    except ValueError:
+        return "DOCUMENT_DATE_UNVERIFIED"
+    if date.year != 2026:
+        return "DOCUMENT_DATE_OUTSIDE_SCOPE"
+    return "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY"
+
+
 def norm(x):
     return str(x or "").strip().upper()
 
