@@ -1,5 +1,6 @@
 import hashlib
 import json
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime,timedelta
@@ -52,6 +53,33 @@ class WarmupRunnerTests(unittest.TestCase):
             result=run(root/"train",root/"warm",downloader=fake)
             self.assertEqual(result["warmup_pairs"],0)
             self.assertEqual(result["held"],1)
+            quality=result["failure"]["quality"]
+            self.assertEqual(quality["minute_coverage"],1)
+            self.assertEqual(quality["required_minutes"],60)
+            self.assertEqual(quality["max_gap_including_edges_seconds"],3600)
+            self.assertEqual(quality["max_allowed_gap_seconds"],120)
+            self.assertTrue(quality["incomplete_minutes"])
+            self.assertTrue(quality["excessive_gap"])
+            self.assertEqual(result["failure"]["failure"]["category"],"DATA_VALIDATION")
+            self.assertFalse(result["failure"]["failure"]["retry_candidate"])
+
+    def test_provider_failure_is_structured_and_redacted(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            def bad(row,path):
+                raise subprocess.CalledProcessError(1,["private-path"],
+                    stderr="private-token\nurllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+            result=run(root/"train",root/"warm",downloader=bad)
+            failure=result["failure"]
+            self.assertEqual(failure["failure"]["category"],"HTTP_TRANSIENT")
+            self.assertEqual(failure["failure"]["http_status"],503)
+            self.assertEqual(failure["failure"]["stage"],"fetch")
+            self.assertNotIn("quality",failure)
+            state=(root/"warm"/"state.json").read_text()
+            self.assertNotIn("private-token",state)
+            self.assertNotIn("private-path",state)
+            self.assertEqual(json.loads(state)["holds"]["XAUUSD|2024-01-09T23"],failure)
 
     def test_bounds_and_separate_root(self):
         with tempfile.TemporaryDirectory() as d:
