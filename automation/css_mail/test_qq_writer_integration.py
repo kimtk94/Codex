@@ -423,17 +423,49 @@ class WriterIntegrationTests(unittest.TestCase):
                 mail=NoSelectMail(uids,control)
                 sheets=FakeSheet()
                 output=io.StringIO()
-                with self.assertRaises(SystemExit) as outcome:
-                    run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+                with mock.patch.object(writer,"probe_noselect_isolated",return_value=["NOSELECT_ISOLATED_SELECT_REJECTED"]) as isolated:
+                    with self.assertRaises(SystemExit) as outcome:
+                        run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+                if label=="NOSELECT_NEGATIVE_CONTROL_NONEMPTY":
+                    isolated.assert_called_once_with("Private Folder")
+                else:
+                    isolated.assert_not_called()
                 result=classify_preview(outcome.exception.code,output.getvalue(),"")
                 self.assertEqual(result["status"],"HOLD")
                 reasons=result["block_reason_counts"]
                 self.assertEqual(reasons["BLOCKED_MAILBOX_ROLE_NOSELECT"],1)
+                if label=="NOSELECT_NEGATIVE_CONTROL_NONEMPTY":
+                    self.assertEqual(reasons["NOSELECT_ISOLATED_SELECT_REJECTED"],1)
                 self.assertEqual(reasons[label],1)
                 self.assertEqual(reasons[comparison],1)
                 self.assertEqual(reasons["NOSELECT_PRIOR_NUMERIC_UID_OVERLAP"],overlap)
                 self.assertEqual(sheets.puts,[])
                 self.assertNotIn("Private Folder",str(result))
+
+    def test_noselect_isolated_probe_never_fetches_or_selects_prior_mailbox(self):
+        cases=[
+            ("NO",None,None,["NOSELECT_ISOLATED_SELECT_REJECTED"]),
+            ("OK","",("OK",[b"101"]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_UNAVAILABLE","NOSELECT_ISOLATED_CONTROL_NONEMPTY"]),
+            ("OK","123",("OK",[b""]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE","NOSELECT_ISOLATED_CONTROL_EMPTY"]),
+            ("OK","123",("NO",[]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE","NOSELECT_ISOLATED_CONTROL_UNVERIFIED"]),
+        ]
+        for select_status,epoch,control,expected in cases:
+            with self.subTest(expected=expected):
+                probe=mock.MagicMock()
+                probe.__enter__.return_value=probe
+                probe.login.return_value=("OK",[])
+                probe.select.return_value=(select_status,[])
+                probe.response.return_value=("OK",[epoch.encode()]) if epoch else ("OK",[])
+                probe.status.return_value=("OK",[b'"Private Folder" ()'])
+                probe.uid.return_value=control
+                with mock.patch.dict(os.environ,{"CSS_QQ_MAIL_ADDRESS":"test@example.invalid","CSS_QQ_MAIL_AUTH_CODE":"offline-placeholder"}), mock.patch.object(writer.imaplib,"IMAP4_SSL",return_value=probe) as connect:
+                    self.assertEqual(writer.probe_noselect_isolated("Private Folder"),expected)
+                connect.assert_called_once_with("imap.exmail.qq.com",993,timeout=20)
+                probe.select.assert_called_once_with('"Private Folder"',readonly=True)
+                if select_status=="NO":
+                    probe.uid.assert_not_called()
+                else:
+                    probe.uid.assert_called_once_with("SEARCH",None,"NOT","ALL")
 
     def test_reselect_epoch_recovery_is_diagnostic_only(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview

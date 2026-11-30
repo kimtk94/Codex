@@ -127,6 +127,39 @@ def resolve_uidvalidity(im, folder, diagnostic=None):
         diagnostic["status_detail"] = "STATUS_NOT_OK"
     raise RuntimeError("UIDVALIDITY_UNAVAILABLE_AFTER_STATUS")
 
+def probe_noselect_isolated(folder):
+    """Fresh authenticated session, no prior selected mailbox; diagnostic only."""
+    labels=[]
+    try:
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=20) as probe:
+            status,_=probe.login(os.environ["CSS_QQ_MAIL_ADDRESS"],os.environ["CSS_QQ_MAIL_AUTH_CODE"])
+            if status!="OK":
+                return ["NOSELECT_ISOLATED_AUTH_UNVERIFIED"]
+            status,_=probe.select('"'+folder.replace('"','')+'"',readonly=True)
+            if status!="OK":
+                return ["NOSELECT_ISOLATED_SELECT_REJECTED"]
+            labels.append("NOSELECT_ISOLATED_SELECT_OK")
+            try:
+                resolve_uidvalidity(probe,folder)
+            except RuntimeError as exc:
+                if str(exc)!="UIDVALIDITY_UNAVAILABLE_AFTER_STATUS":
+                    raise
+                labels.append("NOSELECT_ISOLATED_EPOCH_UNAVAILABLE")
+            else:
+                labels.append("NOSELECT_ISOLATED_EPOCH_AVAILABLE")
+            status,rows=probe.uid("SEARCH",None,"NOT","ALL")
+            if (status!="OK" or not isinstance(rows,(list,tuple)) or len(rows)!=1
+                or not isinstance(rows[0],bytes)
+                or any(not re.fullmatch(rb"[1-9][0-9]{0,9}",v) for v in rows[0].split())):
+                labels.append("NOSELECT_ISOLATED_CONTROL_UNVERIFIED")
+            else:
+                labels.append("NOSELECT_ISOLATED_CONTROL_NONEMPTY" if rows[0].split()
+                              else "NOSELECT_ISOLATED_CONTROL_EMPTY")
+    except (imaplib.IMAP4.error,OSError,ValueError,TypeError,RuntimeError):
+        labels.append("NOSELECT_ISOLATED_PROBE_ERROR")
+    return labels
+
+
 def google_sheet_scopes(mode):
     """PREVIEW must use a read-only OAuth token, even for a writer SA."""
     if mode=="PREVIEW":
@@ -266,6 +299,7 @@ def main():
         # Keep scanning ALL other folders; any failed SEARCH stays a HOLD.
         names=prioritize_inbox_mailboxes(names)
         last_bound_search=None
+        isolated_probe_attempted=False
         for folder in names:
             prior_bound_search=last_bound_search
             last_bound_search=None
@@ -349,6 +383,10 @@ def main():
                                 raise ValueError("NOSELECT_CONTROL_UNVERIFIED")
                             if control_rows[0].split():
                                 preview_block_reasons["NOSELECT_NEGATIVE_CONTROL_NONEMPTY"]+=1
+                                if not isolated_probe_attempted:
+                                    isolated_probe_attempted=True
+                                    for label in probe_noselect_isolated(folder):
+                                        preview_block_reasons[label]+=1
                             else:
                                 preview_block_reasons["NOSELECT_NEGATIVE_CONTROL_EMPTY"]+=1
                         except (imaplib.IMAP4.error,OSError,ValueError,TypeError):
