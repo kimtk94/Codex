@@ -252,6 +252,32 @@ class WriterIntegrationTests(unittest.TestCase):
             writer.candidate_sink_summary(cand,e+[e[1]],r)
         self.assertEqual(writer.preview_candidate_membership(None,cand,8)["reason"],"COUNT_MISMATCH")
 
+    def test_monthly_candidate_overlap_requires_gross_net_count_parity(self):
+        from test_annual_gap_membership_audit import fixture
+        gap,e,c,q,r,m,n=fixture()
+        inv=e[1][0]
+        missing="209126001999"
+        candidates={inv:[inv,"","1100"],missing:[missing,"","2200"]}
+        snapshot=(e,r,c,gap,m,n)
+        result=writer.candidate_monthly_summary(candidates,*snapshot)
+        self.assertEqual(result["classification"],{
+            "covered_annual_gap_member":1,"covered_other":0,
+            "not_covered":1,"identity_or_amount_hold":0})
+        self.assertEqual(result["covered_month_counts"]["2026-10"],1)
+        with mock.patch.object(writer,"read_candidate_sinks",return_value=snapshot):
+            report=writer.preview_candidate_membership(None,candidates,2)
+            self.assertEqual(report["monthly"]["classification"],result["classification"])
+        m[1][1]=1101
+        with mock.patch.object(writer,"read_candidate_sinks",return_value=snapshot):
+            report=writer.preview_candidate_membership(None,candidates,2)
+            self.assertEqual(report["classification"]["extract_only"],1)
+            self.assertEqual(report["monthly"],{"status":"UNVERIFIED","reason":"MONTHLY_PARITY_OR_SCHEMA"})
+        m[1][1]=1100
+        c.append(["2026-10","",inv,"1100"])
+        self.assertEqual(writer.candidate_monthly_summary(candidates,*snapshot)["classification"]["covered_other"],1)
+        c[-1][-1]="2200"
+        self.assertEqual(writer.candidate_monthly_summary(candidates,*snapshot)["classification"]["identity_or_amount_hold"],1)
+
     def test_preview_failed_folder_select_is_incomplete_even_with_verified_inbox(self):
         class FailedOtherMail(FakeMail):
             def list(self):

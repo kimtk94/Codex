@@ -391,6 +391,26 @@ class IsolatedControlShapeTests(unittest.TestCase):
             self.assertNotIn("candidate_membership",report(bad))
             self.assertNotIn("private",json.dumps(report(bad)))
 
+    def test_monthly_candidate_membership_requires_exact_aggregate_partition(self):
+        marker=("QQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=1 "
+                "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0\n"
+                "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")
+        counts={"extract_only":1,"revenue_base_only":0,"both_sinks":0,"absent_from_both":0,
+                "amount_conflict":0,"unsupported_invoice_id":0}
+        mc={"covered_annual_gap_member":1,"covered_other":0,"not_covered":0,"identity_or_amount_hold":0}
+        months={"2026-10":1,"2026-11":0,"2026-12":0,"other":0}
+        valid={"status":"DIAGNOSTIC_ONLY","classification":mc,"covered_month_counts":months}
+        def report(m):
+            raw={"candidate_count":1,"status":"DIAGNOSTIC_ONLY","classification":counts,"monthly":m}
+            return classify_preview(2,marker+"\nQQ_PREVIEW_CANDIDATE_MEMBERSHIP "+json.dumps(raw),"")
+        self.assertEqual(report(valid)["candidate_membership"]["monthly"],valid)
+        self.assertEqual(report(valid)["status"],"HOLD")
+        for bad in ({**valid,"covered_month_counts":{**months,"2026-11":1}},
+                    {**valid,"classification":{**mc,"covered_annual_gap_member":True}},
+                    {**valid,"private":"customer@example.invalid"}):
+            self.assertNotIn("monthly",report(bad)["candidate_membership"])
+            self.assertNotIn("private",json.dumps(report(bad)))
+
     def test_public_shape_labels_do_not_promote_hold(self):
         out = ("QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
             "NOSELECT_ISOLATED_SEARCH_NO": 1,

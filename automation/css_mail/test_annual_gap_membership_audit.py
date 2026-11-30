@@ -21,6 +21,16 @@ class GapTests(unittest.TestCase):
     def test_split_prevents_monthly_double_count(self):
         result=audit(*fixture())
         self.assertEqual(result["classification"],{"already_in_covered_monthly":1,"backfill_only_original_recovery":1})
+    def test_reusable_monthly_membership_proves_exact_id_after_parity(self):
+        from annual_gap_membership_audit import index,covered_monthly_membership
+        args=fixture()
+        E=index(args[1],0,1,{0:"invoice_number",1:"amount_krw"})
+        self.assertEqual(covered_monthly_membership(E,args[5],args[6]),
+                         {"209126001032":("2026-10",1100)})
+        args[6][1][2]=1001
+        with self.assertRaisesRegex(ValueError,"MONTHLY_PARITY"):
+            covered_monthly_membership(E,args[5],args[6])
+
     def test_monthly_mismatch_and_amount_conflict_block(self):
         args=fixture();args[5][1][1]=1101
         with self.assertRaisesRegex(ValueError,"MONTHLY_PARITY"):audit(*args)
