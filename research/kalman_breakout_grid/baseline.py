@@ -30,7 +30,7 @@ class Config:
     capital: float
 
 def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
-             exit_latency_ms=0, activation_latency_ms=0, cancel_latency_ms=0):
+             exit_latency_ms=0, activation_latency_ms=0, cancel_latency_ms=0, capacity_at=None):
     """Optional exit-only latency stress: cancel pending entries at close intent,
     execute open positions on first observed quote at/after intent + delay.
     Optional placement activation and cancellation delays are separate stresses.
@@ -43,6 +43,8 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
         raise ValueError("invalid order latency")
     if (activation_latency_ms or cancel_latency_ms) and (oco or exit_latency_ms):
         raise ValueError("combined OCO/exit latency not supported")
+    if capacity_at is not None and (oco or exit_latency_ms or activation_latency_ms or cancel_latency_ms):
+        raise ValueError("dynamic capacity combinations not supported")
     c = cfg
     positive = (c.step, c.units, c.take, c.stop, c.max_seconds,
                 c.max_gap, c.max_spread_ratio, c.capital)
@@ -60,6 +62,9 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
     prev = None
     n = skipped = fills = 0
     max_open = 0
+    basket_capacity = c.max_positions
+    capacity_skips = 0
+    placed_capacities = []
     placements = empty_closes = warmup_skips = spread_skips = 0
     placed_steps = []
     min_equity = c.capital
@@ -186,7 +191,7 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
                     pending[:] = [(side, level) for side, level in pending if side == chosen]
             for side, level in pending[:]:
                 if (side == 1 and t.ask >= level) or (side == -1 and t.bid <= level):
-                    if len(positions) >= c.max_positions:
+                    if len(positions) >= basket_capacity:
                         break
                     entry = (max(t.ask,level)+c.slippage if side == 1
                              else min(t.bid,level)-c.slippage)
@@ -198,7 +203,7 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
                     fills += 1
                     if cancel_intent is not None:
                         late_fills += 1
-            if len(positions) >= c.max_positions:
+            if len(positions) >= basket_capacity:
                 pending.clear()
             max_open = max(max_open,len(positions))
             pnl = liquidation(t)
@@ -241,6 +246,26 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
                 skipped += 1
                 continue
             pending[:] = [(side,level) for side,level in pending if side == direction]
+        basket_capacity = c.max_positions if capacity_at is None else capacity_at(t)
+        if type(basket_capacity) is not int or not 0 <= basket_capacity <= c.max_positions:
+            raise ValueError("invalid basket capacity")
+        if basket_capacity == 0:
+            pending.clear()
+            capacity_skips += 1
+            skipped += 1
+            continue
+        if capacity_at is not None:
+            # Freeze the cap at placement; keep at most that many levels per side.
+            # Existing aggregate fill cap/cancel semantics are unchanged.
+            seen = {1:0,-1:0}
+            kept = []
+            for order in pending:
+                side = order[0]
+                if seen[side] < basket_capacity:
+                    kept.append(order)
+                    seen[side] += 1
+            pending[:] = kept
+            placed_capacities.append(basket_capacity)
         start = t.ts
         if trace is not None:
             placement = dict(step=step,spread=t.ask-t.bid,mid=mid)
@@ -273,6 +298,8 @@ def simulate(ticks, cfg, step_at=None, trace=None, oco=False, direction_at=None,
                       activation_wait_ticks=activation_wait_ticks, late_fills=late_fills,
                       cancel_requests=cancel_requests,
                       cancel_censored=sum(x["censored"] for x in cancel_requests))
+    if capacity_at is not None:
+        result.update(capacity_skips=capacity_skips, placed_capacities=placed_capacities)
     return result
 
 def load_ticks(path):
