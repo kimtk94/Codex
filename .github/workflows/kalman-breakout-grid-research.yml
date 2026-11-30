@@ -1859,3 +1859,53 @@ jobs:
             warmup-chain-lineage.json
           retention-days: 14
           if-no-files-found: error
+
+  training-warmup-sensitivity-108h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-sensitivity-108h-15352239885'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable 108h training and 24h warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15353165299 sha256:0bea694e169fd8f7cf97e36b17f448280421a9b16d34ae539b0eb819957794e4 training-108h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352239885 sha256:2c0c527c5f4e1bc3ca8d463469b0a92c151c3e0b6a7b23de1bef5f0b66c479a5 warmup-24h
+      - name: Reuse frozen causal initialization and indicator ablation
+        run: python research/kalman_breakout_grid/warmup_sensitivity.py sensitivity-108h.json --training training-108h --bundle warmup-24h
+      - name: Check complete block and scenario inventory
+        run: |
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_breakout_grid")
+          from warmup_sensitivity import LENGTHS,RULES,COST_PROFILES,EXIT_LATENCIES_MS,LATENCY_RULES
+          from backfill_resume import validate_restore
+          from warmup_resume import validate_checkpoint
+          if validate_restore("training-108h")!=dict(reusable_uncertified=108,prior_hold=10,pending=242):
+              raise ValueError("source training inventory HOLD")
+          w=validate_checkpoint("training-108h","warmup-24h")
+          r=json.loads(Path("sensitivity-108h.json").read_text())
+          rows=r["rows"]
+          if w["warmup_pairs"]!=24 or r["status"]!="EXPLORATORY_ONLY" or len(rows)!=10 or len({(x["symbol"],x["hour_utc"]) for x in rows})!=10 or r["readiness"]!=w["readiness"]:
+              raise ValueError("source block inventory HOLD")
+          expected=len(LENGTHS)*len(RULES)*len(COST_PROFILES)
+          latency=len(EXIT_LATENCIES_MS)*len(LATENCY_RULES)*len(COST_PROFILES)
+          if any(x["result"]["scored_minutes"]!=60 or len(x["result"]["scenarios"])!=expected or len(x["result"]["exit_latency"])!=latency for x in rows):
+              raise ValueError("scenario inventory HOLD")
+          print("SENSITIVITY_108H_INVENTORY "+json.dumps(dict(blocks=len(rows),scenarios=len(rows)*expected,latency_scenarios=len(rows)*latency,scored_ticks=sum(x["result"]["scored_ticks"] for x in rows),status="EXPLORATORY_ONLY")))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-sensitivity-108h
+          path: sensitivity-108h.json
+          retention-days: 14
+          if-no-files-found: error
