@@ -44,6 +44,20 @@ def freshness_class(latest, now):
     return "STALE" if age>2*86400 else "FRESH"
 
 
+def cutoff_overlap_summary(sent, excluded_pairs):
+    """Count distinct recipient/timestamp pairs, not unique mail identities.
+
+    Diagnostic only: an absent pair is a review candidate, not verified
+    sent evidence or authority to update any audit or decision.
+    """
+    pairs=set(excluded_pairs)
+    matched=sum(at in sent.get(recipient, ()) for recipient, at in pairs)
+    return {"excluded_distinct_pairs":len(pairs),
+            "historical_pair_present":matched,
+            "historical_pair_absent_review":len(pairs)-matched,
+            "identity_verified":False}
+
+
 def main():
     dry=os.getenv("DRY_RUN","true").lower()!="false"
     raw=os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
@@ -122,6 +136,7 @@ def main():
     stage_sent=0
     stage_outbound_latest=None
     historical_cutoff=source_latest
+    excluded_pairs=set()
     for idx in range(1,max(len(details),len(flags))):
         if idx>=len(flags) or val(flags[idx],0).upper()!="OUTBOUND":
             continue
@@ -134,10 +149,13 @@ def main():
         if valid_recipients and (stage_outbound_latest is None or at>stage_outbound_latest):
             stage_outbound_latest=at
         if historical_cutoff and at<=historical_cutoff:
+            excluded_pairs.update((recipient,at) for recipient in valid_recipients)
             continue
         for recipient in valid_recipients:
             sent.setdefault(recipient,[]).append(at)
             stage_sent+=1
+    print("LEAD_SENT_AUDIT_CUTOFF_OVERLAP="+json.dumps(
+        cutoff_overlap_summary(sent,excluded_pairs),sort_keys=True),flush=True)
     stage_dates=[date(val(row,0)) for row in details[1:] if row]
     stage_latest=max((x for x in stage_dates if x),default=None)
     if stage_latest and (not source_latest or stage_latest>source_latest):
