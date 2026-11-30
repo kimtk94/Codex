@@ -135,6 +135,8 @@ def receipt_recovery_delta(headers,rows,mirror,expected_count):
   raise RuntimeError("RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED")
  if validate_structure("Payment Receipt",mirror[0])!="MIRROR_STRUCTURAL_MATCH":
   raise RuntimeError("RECEIPT_MIRROR_HEADER_UNVERIFIED")
+ if any(any(v is not None and str(v)!="" for v in row[len(mirror[0]):]) for row in mirror[1:]):
+  raise RuntimeError("RECEIPT_MIRROR_UNNAMED_DATA")
  def key(row,width):
   cells=tuple("" if v is None else str(v) for v in row[:width])
   return cells+("",)*(width-len(cells))
@@ -226,7 +228,7 @@ def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None
    except Exception as exc:
     code=str(exc) if isinstance(exc,RuntimeError) else ""
     allowed={"RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED","RECEIPT_MIRROR_HEADER_UNVERIFIED",
-             "RECEIPT_MIRROR_CORE_HEADER_CHANGED","RECEIPT_DELTA_BATCH_INCOMPLETE",
+             "RECEIPT_MIRROR_CORE_HEADER_CHANGED","RECEIPT_MIRROR_UNNAMED_DATA","RECEIPT_DELTA_BATCH_INCOMPLETE",
              "RECEIPT_DELTA_MANIFEST_CHANGED"}
     result["delta"]={"status":"HOLD","reason":code if code in allowed else "RECEIPT_DELTA_READ_UNVERIFIED"}
  except Exception as exc:

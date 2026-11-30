@@ -213,6 +213,8 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   changed=list(h);changed[4]="private separator"
   with self.assertRaisesRegex(RuntimeError,"CORE_HEADER_CHANGED"):
    receipt_recovery_delta(h,[["x"]],[changed,["y"]],1)
+  with self.assertRaisesRegex(RuntimeError,"UNNAMED_DATA"):
+   receipt_recovery_delta(h,[["x"]],[h,[""]*len(h)+["PRIVATE_ORPHAN"]],1)
   result=receipt_recovery_delta(h+["Tail"],[["x"]],[h,["x"]],1)
   self.assertIsNone(result["full_row"])
  def test_manifest_race_blocks_delta(self):
