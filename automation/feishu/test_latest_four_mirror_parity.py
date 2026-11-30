@@ -474,6 +474,34 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   self.assertEqual(props[0]["gridProperties"]["rowCount"],3)
   self.assertEqual(state["posts"],2)
   self.assertEqual(state["manifest"][2],manifest_rows[2])
+ def test_current_receipt_requires_exact_content_and_stable_manifest(self):
+  from latest_four_mirror_parity import receipt_current_readback
+  h=headers()["Payment Receipt"]
+  rows=[["PRIVATE_ROW"],["PRIVATE_ROW"]]
+  report={"status":"MIRROR_MATCH_RAW_UNVERIFIED","checks":[],"row_count":2}
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,"source_equal":True,"mirror_equal":True}
+  result=receipt_current_readback(h,rows,[h]+rows,report,stable)
+  self.assertEqual(result["status"],"RECOVERY_ALREADY_CURRENT_VERIFIED")
+  self.assertEqual(result["mirror_writes"],0)
+  self.assertTrue(result["readback_verified"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+  for mirror in ([h,["PRIVATE_CHANGED"],rows[1]],[h]+rows+[["extra"]],[h,["=1+1"],rows[1]]):
+   self.assertEqual(receipt_current_readback(h,rows,mirror,report,stable)["reason"],"CURRENT_CONTENT_MISMATCH")
+  self.assertEqual(receipt_current_readback(h,rows,[h]+rows,dict(report,row_count=1),stable)["reason"],"CURRENT_MANIFEST_UNVERIFIED")
+  self.assertEqual(receipt_current_readback(h,rows,[h]+rows,report,dict(stable,mirror_equal=False))["reason"],"CURRENT_SNAPSHOT_UNSTABLE")
+ def test_current_receipt_preview_does_not_invoke_writer(self):
+  from unittest.mock import Mock
+  from latest_source_sync import shape,text
+  preview,s,o,grid=ReceiptRecoveryPreviewTests().fixtures()
+  h,rows,_=shape([[text(v) for v in r] for r in grid])
+  sid=s["Payment Receipt"]["sheet_id"]
+  identity=(sid,s["Payment Receipt"]["date"],30,13)
+  writer=Mock(side_effect=AssertionError("write prohibited"))
+  report={"status":"MIRROR_MATCH_RAW_UNVERIFIED","checks":[],"row_count":1}
+  result=preview(o,s,report,lambda *_:grid,lambda:[h]+rows,lambda:identity,
+                 recovery_writer=writer,verify_current=True)
+  self.assertEqual(result["recovery"]["status"],"RECOVERY_ALREADY_CURRENT_VERIFIED")
+  writer.assert_not_called()
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
