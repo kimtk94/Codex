@@ -64,6 +64,20 @@ def snapshot_readback_equal(expected, observed):
     return True
 
 
+def validate_etax_raw_header(grid):
+    """Require the existing independent eTax raw schema before any projection."""
+    from latest_four_schema_audit import header_fingerprint, validate_header_scope
+    if len(grid) < 2 or not isinstance(grid[1], list):
+        raise RuntimeError("ETAX_RAW_HEADER_MISSING")
+    header = grid[1]
+    try:
+        _, _, duplicates = header_fingerprint(header)
+        validate_header_scope("eTax Invoice", header, duplicates)
+    except RuntimeError:
+        # Never echo a raw header or private cell.
+        raise RuntimeError("ETAX_RAW_HEADER_BLOCKED") from None
+
+
 def collect():
     now=dt.datetime.now(ZoneInfo('Asia/Seoul'));stamp=now.isoformat()
     auth=feishu('/open-apis/auth/v3/tenant_access_token/internal',payload={'app_id':require('FEISHU_APP_ID'),'app_secret':require('FEISHU_APP_SECRET')})
@@ -81,7 +95,14 @@ def collect():
         span=urllib.parse.quote(item['sheet_id']+'!A1:AZ'+str(count),safe='!:')
         data=feishu('/open-apis/sheets/v2/spreadsheets/'+TOKEN+'/values/'+span,token)
         grid=(data.get('valueRange') or {}).get('values') or []
+        if fmt == "eTax Invoice":
+            # Reject before text() can erase type evidence, and before publish().
+            validate_etax_raw_header(grid)
         headers,rows,schema=shape([[text(v) for v in r] for r in grid])
+        if fmt == "eTax Invoice":
+            from latest_four_mirror_parity import validate_structure
+            if schema != "HEADER_MATCHED" or validate_structure(fmt, headers) != "MIRROR_STRUCTURAL_MATCH":
+                raise RuntimeError("ETAX_PROJECTED_HEADER_BLOCKED")
         if not rows:raise RuntimeError('EMPTY_SOURCE_REFUSE_OVERWRITE')
         snapshots[fmt]={'title':DESTS[fmt],'headers':headers,'rows':rows,'schema':schema,'source_date':item['date'],'source_id':item['sheet_id'],'synced_at':stamp}
     prefix='/open-apis/bitable/v1/apps/'+urllib.parse.quote(require('FEISHU_BASE_APP_TOKEN'),safe='')
