@@ -4,14 +4,17 @@ import json,os,sys,urllib.parse
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from mail_canonical_merge_plan import get,legacy_key,staging_key,plan
+from incremental_sync import api as sheets_api
 
 BOOK=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 TAB="Canonical Mail Ledger"
 COLS=["canonical_key","source_table","source_row","legacy_uid","imap_folder","imap_uid","uidvalidity","message_id","received_at","from_name","from_email","recipient_to","cc","reply_to","subject","attachments","attachment_count","amea_numbers","h_project_numbers","sam_numbers","direction","fetched_at_utc","in_reply_to","references","migration_state","owner_verification","invoice_numbers"]
 def call(s,method,endpoint,**kw):
-    r=s.request(method,"https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+endpoint,timeout=90,**kw)
-    r.raise_for_status()
-    return r.json() if r.content else {}
+    # Shared policy retries explicit GET quota rejections only. An append
+    # is attempted exactly once; ambiguous commits are recovered by the next
+    # run's canonical key readback, never by blind POST retries.
+    return sheets_api(s,method,"https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+endpoint,
+                      request_timeout=90,**kw)
 def read(s,tab,area):
     return call(s,"GET","/values/"+urllib.parse.quote("'"+tab+"'!"+area,safe="")).get("values",[])
 def from_legacy(r,i):
@@ -52,4 +55,5 @@ def main():
 if __name__=="__main__":
     try:main()
     except Exception as e:
-        print("CANONICAL_SHADOW_FAILED "+type(e).__name__+":"+str(e)[:140],file=sys.stderr);sys.exit(1)
+        reason=str(e) if isinstance(e,RuntimeError) and str(e).startswith("Sheets ") else type(e).__name__
+        print("CANONICAL_SHADOW_FAILED "+reason,file=sys.stderr);sys.exit(1)
