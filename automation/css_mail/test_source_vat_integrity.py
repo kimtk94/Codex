@@ -2,6 +2,8 @@
 """Offline regressions: genuine QQ key format, timezone-safe freshness, net-of-VAT BI."""
 import datetime as dt
 import unittest
+from unittest.mock import Mock, patch
+import incremental_sync as sheets
 
 from mail_checkpoint_health_audit import valid_ingest_key, live_source_unhealthy
 from project_lifecycle_refresh import latest_source_timestamp
@@ -46,6 +48,63 @@ class IntegrityTests(unittest.TestCase):
             net_summary_from_gross_fact([("mRNA",1,0.001)])
         with self.assertRaisesRegex(RuntimeError,"INVALID_GROSS_FACT_RECORD"):
             net_summary_from_gross_fact([("Not a real category",1100,0.7)])
+
+
+class SheetsQuotaTests(unittest.TestCase):
+    def response(self, code, retry_after=None):
+        r = Mock(status_code=code, ok=code == 200, content=b"{}", headers={})
+        if retry_after is not None:
+            r.headers["Retry-After"] = retry_after
+        r.json.return_value = {"values": []} if code == 200 else {"error": {"status": "RESOURCE_EXHAUSTED"}}
+        return r
+
+    def test_get_retry_recovers_and_respects_retry_after(self):
+        session = Mock()
+        session.request.side_effect = [self.response(429, "25"), self.response(200)]
+        with patch.object(sheets.time, "sleep") as sleep, patch.object(sheets.random, "uniform", return_value=0):
+            self.assertEqual(sheets.api(session, "GET", "synthetic"), {"values": []})
+        self.assertEqual(session.request.call_count, 2)
+        sleep.assert_called_once_with(25)
+
+    def test_get_quota_retry_is_bounded(self):
+        session = Mock()
+        session.request.return_value = self.response(429)
+        with patch.object(sheets.time, "sleep") as sleep, patch.object(sheets.random, "uniform", return_value=0):
+            with self.assertRaisesRegex(RuntimeError, "HTTP=429"):
+                sheets.api(session, "GET", "synthetic")
+        self.assertEqual(session.request.call_count, 3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [10, 20])
+
+    def test_no_mutation_or_other_error_retry(self):
+        for method, code in [("POST", 429), ("PUT", 429), ("PATCH", 429),
+                             ("DELETE", 429), ("GET", 403), ("GET", 503)]:
+            with self.subTest(method=method, code=code):
+                session = Mock()
+                session.request.return_value = self.response(code)
+                with patch.object(sheets.time, "sleep") as sleep:
+                    with self.assertRaises(RuntimeError):
+                        sheets.api(session, method, "synthetic")
+                session.request.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_unsupported_retry_after_fails_closed(self):
+        for header in ("31", "invalid", "999999", "-1"):
+            session = Mock()
+            session.request.return_value = self.response(429, header)
+            with patch.object(sheets.time, "sleep") as sleep:
+                with self.assertRaisesRegex(RuntimeError, "HTTP=429"):
+                    sheets.api(session, "GET", "synthetic")
+            session.request.assert_called_once()
+            sleep.assert_not_called()
+
+    def test_transport_failure_not_retried(self):
+        session = Mock()
+        session.request.side_effect = TimeoutError("synthetic")
+        with patch.object(sheets.time, "sleep") as sleep:
+            with self.assertRaises(TimeoutError):
+                sheets.api(session, "GET", "synthetic")
+        session.request.assert_called_once()
+        sleep.assert_not_called()
 
 
 if __name__=="__main__":
