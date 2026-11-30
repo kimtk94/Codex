@@ -53,11 +53,23 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
         manifest_range="A1:"+col(mg["columnCount"])+str(mg["rowCount"])
         new=[headers]+rows
         height=max(len(old),len(new));width=max(len(old[0]),len(headers))
-        if height>gp["rowCount"] or width>gp["columnCount"]:raise RuntimeError("TARGET_CAPACITY")
+        if height>10001 or width>52:raise RuntimeError("TARGET_CAPACITY")
+        grown_rows=max(height,gp["rowCount"])
+        grown_cols=max(width,gp["columnCount"])
+        growth=grown_rows!=gp["rowCount"] or grown_cols!=gp["columnCount"]
+        result.update(target_rows_before=gp["rowCount"],target_rows_required=height,
+                      target_rows_after=grown_rows,target_columns_before=gp["columnCount"],
+                      target_columns_after=grown_cols,capacity_growth_required=growth)
+        post_target_range="A1:"+col(grown_cols)+str(grown_rows)
         if any(len(r)>width for r in new+old):raise RuntimeError("ROW_WIDTH")
         if any(not isinstance(v,str) or v.startswith("=") for r in new for v in r):
             raise RuntimeError("NEW_VALUE_UNVERIFIED")
         def read_preflight():
+            latest_props=[v["properties"] for v in api("GET","?fields=sheets.properties").get("sheets",[])]
+            for expected_prop in (p,m,arc):
+                found=[v for v in latest_props if v.get("title")==expected_prop["title"]]
+                if len(found)!=1 or found[0].get("sheetId")!=expected_prop["sheetId"] or found[0].get("gridProperties")!=expected_prop["gridProperties"]:
+                    raise RuntimeError("TARGET_METADATA_CHANGED")
             current=read(target,target_range,"FORMULA")
             manifest=read(mt,manifest_range,"FORMULA")
             # Generated source panels are string-only; refuse formulas, extra
@@ -84,6 +96,10 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
           {"updateCells":{"range":{"sheetId":m["sheetId"],"startRowIndex":i,
               "endRowIndex":i+1,"startColumnIndex":1,"endColumnIndex":6},
               "rows":cells([updated[1:6]]),"fields":"userEnteredValue"}}]
+        if growth:
+            requests.insert(0,{"updateSheetProperties":{"properties":{"sheetId":p["sheetId"],
+                "gridProperties":{"rowCount":grown_rows,"columnCount":grown_cols}},
+                "fields":"gridProperties.rowCount,gridProperties.columnCount"}})
         stable=recheck()
         if stable.get("status")!="REPEATED_OBSERVATIONS_EQUAL" or not all(
             stable.get(k) is True for k in ("identity_equal","source_equal","mirror_equal")):
@@ -91,7 +107,7 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
         read_preflight()
         result.update(old_rows=len(old)-1,new_rows=len(rows),archive_verified=True,
                       old_only_preserved=len(bundle["old_only_sheet_rows"]),
-                      target_requests=2,other_manifest_rows_unchanged=True)
+                      target_requests=len(requests),other_manifest_rows_unchanged=True)
         if mode=="preview":
             result["status"]="RECOVERY_PREVIEW_READY"
             return result
@@ -101,14 +117,18 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
             result["mirror_write_acknowledged"]=True
         except Exception:
             pass
-        if not exact_grid(new,read(target,target_range)) or not exact_grid(next_manifest,read(mt,manifest_range)):
+        post_props=[v["properties"] for v in api("GET","?fields=sheets.properties").get("sheets",[])]
+        found=[v for v in post_props if v.get("title")==target]
+        if len(found)!=1 or found[0].get("sheetId")!=p["sheetId"] or found[0].get("gridProperties",{}).get("rowCount")!=grown_rows or found[0].get("gridProperties",{}).get("columnCount")!=grown_cols:
+            raise RuntimeError("POST_CAPACITY_MISMATCH")
+        if not exact_grid(new,read(target,post_target_range,"FORMULA")) or not exact_grid(next_manifest,read(mt,manifest_range,"FORMULA")):
             raise RuntimeError("POST_READBACK_MISMATCH")
         # Confirm the archive itself still matches.
         if read(title,"A1:A"+str(len(expected)))!=expected:raise RuntimeError("POST_ARCHIVE_MISMATCH")
         result.update(status="RECOVERY_WRITTEN_VERIFIED",readback_verified=True)
     except Exception as exc:
         allowed={"MODE","SHEET_IDENTITY","ARCHIVE_SHAPE","ARCHIVE_CONTENT","TARGET_BOUNDS",
-                 "MANIFEST_BOUNDS","TARGET_CAPACITY","ROW_WIDTH","NEW_VALUE_UNVERIFIED",
+                 "MANIFEST_BOUNDS","TARGET_CAPACITY","TARGET_METADATA_CHANGED","POST_CAPACITY_MISMATCH","ROW_WIDTH","NEW_VALUE_UNVERIFIED",
                  "TARGET_FORMULA_OR_TYPE","PRECONDITION_CHANGED","MANIFEST_ROW","MANIFEST_WIDTH",
                  "SOURCE_DRIFT","POST_READBACK_MISMATCH","POST_ARCHIVE_MISMATCH"}
         result["reason"]=str(exc) if str(exc) in allowed else "RECOVERY_UNVERIFIED"

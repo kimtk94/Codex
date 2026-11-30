@@ -424,7 +424,12 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
    if suffix.startswith("?"):return {"sheets":[{"properties":p} for p in props]}
    if method=="POST":
     state["posts"]+=1
-    a,b=kw["json"]["requests"]
+    requests=kw["json"]["requests"]
+    if len(requests)==3:
+     grow=requests.pop(0)["updateSheetProperties"]
+     self.assertEqual(grow["properties"]["sheetId"],1)
+     props[0]["gridProperties"]=grow["properties"]["gridProperties"]
+    a,b=requests
     self.assertEqual([a["updateCells"]["range"]["sheetId"],b["updateCells"]["range"]["sheetId"]],[1,2])
     self.assertEqual(b["updateCells"]["range"]["startColumnIndex"],1)
     def decode(req):return [[v["userEnteredValue"]["stringValue"] for v in r["values"]] for r in req["updateCells"]["rows"]]
@@ -454,6 +459,21 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   self.assertEqual(state["manifest"][2],manifest_rows[2])
   self.assertFalse(result["payment_certified"])
   self.assertNotIn("PRIVATE_",json.dumps(result))
+  # Repeat against a fresh, physically undersized generated target.
+  state["target"]=old
+  state["manifest"]=manifest_rows
+  props[0]["gridProperties"]={"rowCount":2,"columnCount":52}
+  preview=run("preview")
+  self.assertEqual(preview["status"],"RECOVERY_PREVIEW_READY")
+  self.assertTrue(preview["capacity_growth_required"])
+  self.assertEqual(preview["target_rows_after"],3)
+  self.assertEqual(preview["target_requests"],3)
+  self.assertEqual(state["posts"],1)
+  result=run("apply")
+  self.assertEqual(result["status"],"RECOVERY_WRITTEN_VERIFIED")
+  self.assertEqual(props[0]["gridProperties"]["rowCount"],3)
+  self.assertEqual(state["posts"],2)
+  self.assertEqual(state["manifest"][2],manifest_rows[2])
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
