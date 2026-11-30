@@ -445,6 +445,7 @@ def rejected_control_context(frame):
 
 
 FOLDED_NAME_MARKER = "__QQ_FOLDED_NAME_CANDIDATE__"
+FOLDED_FILENAME_MARKER = "__QQ_FOLDED_FILENAME_CANDIDATE__"
 
 
 def exact_folded_name(literal, expected):
@@ -494,7 +495,7 @@ def folded_comparison_state(literal, expected):
     return "PLAIN_MISMATCH"
 
 
-def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_expected=None, fold_diagnostics=None):
+def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_expected=None, fold_diagnostics=None, allow_folded_pair=False):
     """Return fixed reason and private bytes; preserve the existing strict limits."""
     if not isinstance(rows, (list, tuple)):
         return "ROW_CONTAINER", None
@@ -539,22 +540,31 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_
             if folded_expected is None:
                 return "LITERAL_CONTROL", None
             if folded_count:
+                # Only one additional literal, exactly the folded FILENAME.
+                # Its independent value must equal the persisted expectation.
+                # The semantic parser must bind both markers to the same part.
+                if not (allow_folded_pair and folded_count == 1
+                        and rejected_control_context(frame) == "FILENAME_HINT"
+                        and rejected_control_layout(literal) == "FOLD_ONLY"
+                        and literal.replace(b"\r\n", b"") == folded_expected):
+                    if fold_diagnostics is not None:
+                        fold_diagnostics["block"] = "MULTIPLE_CONTROLS"
+                    return "LITERAL_CONTROL", None
+                folded_count += 1
+                literal = FOLDED_FILENAME_MARKER.encode("ascii")
+            else:
+                if rejected_control_context(frame) != "NAME_HINT":
+                    if fold_diagnostics is not None:
+                        fold_diagnostics["block"] = "CONTEXT_UNSUPPORTED"
+                    return "LITERAL_CONTROL", None
                 if fold_diagnostics is not None:
-                    fold_diagnostics["block"] = "MULTIPLE_CONTROLS"
-                return "LITERAL_CONTROL", None
-            if rejected_control_context(frame) != "NAME_HINT":
-                if fold_diagnostics is not None:
-                    fold_diagnostics["block"] = "CONTEXT_UNSUPPORTED"
-                return "LITERAL_CONTROL", None
-            if fold_diagnostics is not None:
-                fold_diagnostics["comparison"] = folded_comparison_state(literal, folded_expected)
-            if not exact_folded_name(literal, folded_expected):
-                if fold_diagnostics is not None:
-                    fold_diagnostics["block"] = "NAME_MISMATCH"
-                return "LITERAL_CONTROL", None
-            folded_count += 1
-            # Preserve provenance until semantic NAME/FILENAME validation.
-            literal = FOLDED_NAME_MARKER.encode("ascii")
+                    fold_diagnostics["comparison"] = folded_comparison_state(literal, folded_expected)
+                if not exact_folded_name(literal, folded_expected):
+                    if fold_diagnostics is not None:
+                        fold_diagnostics["block"] = "NAME_MISMATCH"
+                    return "LITERAL_CONTROL", None
+                folded_count += 1
+                literal = FOLDED_NAME_MARKER.encode("ascii")
         if has_nonascii:
             # Classification only: neither valid UTF-8 nor other encodings
             # are accepted by the current strict reconstruction contract.
@@ -573,8 +583,11 @@ def reconstruct_bodystructure_with_state(rows, control_diagnostics=None, folded_
         return "RECONSTRUCTED_SIZE", None
     chunks.append(rows[-1])
     reconstructed = b"".join(chunks)
-    if folded_expected is not None and (folded_count != 1 or reconstructed.count(FOLDED_NAME_MARKER.encode("ascii")) != 1):
-        return "LITERAL_CONTROL", None
+    if folded_expected is not None:
+        if (folded_count not in ((1, 2) if allow_folded_pair else (1,))
+            or reconstructed.count(FOLDED_NAME_MARKER.encode("ascii")) != 1
+            or reconstructed.count(FOLDED_FILENAME_MARKER.encode("ascii")) != folded_count - 1):
+            return "LITERAL_CONTROL", None
     return "OK", reconstructed
 
 
@@ -582,10 +595,11 @@ def reconstruct_bodystructure_rows(rows):
     """Compatibility wrapper; never expose raw response in diagnostics."""
     return reconstruct_bodystructure_with_state(rows)[1]
 
-def bodystructure_envelope(status, rows, folded_expected=None, fold_diagnostics=None):
+def bodystructure_envelope(status, rows, folded_expected=None, fold_diagnostics=None, allow_folded_pair=False):
     """Recognize two bounded UID/BODYSTRUCTURE orders; no raw diagnostics."""
     reason, reconstructed = (reconstruct_bodystructure_with_state(
-        rows, folded_expected=folded_expected, fold_diagnostics=fold_diagnostics)
+        rows, folded_expected=folded_expected, fold_diagnostics=fold_diagnostics,
+        allow_folded_pair=allow_folded_pair)
         if status == "OK" else ("FETCH_STATUS_UNVERIFIED", None))
     if fold_diagnostics is not None:
         fold_diagnostics["reconstruction"] = reason
@@ -600,7 +614,7 @@ def bodystructure_envelope(status, rows, folded_expected=None, fold_diagnostics=
     return "FRAME_UNSUPPORTED", None, None
 
 
-def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False, fold_diagnostics=None):
+def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False, fold_diagnostics=None, allow_folded_pair=False):
     """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
 
     A single UID-bound response may contain bounded printable ASCII literals.
@@ -613,10 +627,10 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
         or len(expected_filename) > 512 or not expected_filename.isascii()
         or not expected_filename.lower().endswith(".pdf")):
         return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
-    if folded_name_diagnostic and (FOLDED_NAME_MARKER in expected_filename or any(ord(ch) < 32 or ord(ch) > 126 for ch in expected_filename)):
+    if folded_name_diagnostic and (FOLDED_NAME_MARKER in expected_filename or FOLDED_FILENAME_MARKER in expected_filename or any(ord(ch) < 32 or ord(ch) > 126 for ch in expected_filename)):
         return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
     folded_expected = expected_filename.encode("ascii") if folded_name_diagnostic else None
-    envelope, observed_uid, raw = bodystructure_envelope(status, rows, folded_expected, fold_diagnostics)
+    envelope, observed_uid, raw = bodystructure_envelope(status, rows, folded_expected, fold_diagnostics, allow_folded_pair)
     if fold_diagnostics is not None:
         fold_diagnostics["envelope"] = envelope
     if observed_uid is None or raw is None:
@@ -685,6 +699,7 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
 
         matches = []
         folded_matches = []
+        paired_matches = []
         def visit(node, path):
             if not isinstance(node, list) or not node or len(path) > 8:
                 raise ValueError()
@@ -713,6 +728,11 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
                 disp_params = params(disposition[1])
             name, filename = names.get("NAME"), disp_params.get("FILENAME")
             folded_name = folded_name_diagnostic and name == FOLDED_NAME_MARKER
+            folded_filename = folded_name_diagnostic and filename == FOLDED_FILENAME_MARKER
+            if folded_filename:
+                if not (allow_folded_pair and folded_name):
+                    raise ValueError()
+                filename = expected_filename
             if folded_name:
                 name = expected_filename
             if expected_filename in (name, filename):
@@ -721,6 +741,8 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
                 matches.append((".".join(map(str, path or [1])), node[6]))
                 if folded_name:
                     folded_matches.append(matches[-1])
+                if folded_filename:
+                    paired_matches.append(matches[-1])
         visit(root, [])
     except (ValueError, TypeError, UnicodeError):
         return "PREFLIGHT_STRUCTURE_UNVERIFIED", None, None
@@ -731,6 +753,10 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
         return "PREFLIGHT_SIZE_UNVERIFIED", None, None
     if folded_name_diagnostic:
         # The fallback never supplies a section to a subsequent FETCH.
+        if FOLDED_FILENAME_MARKER.encode("ascii") in raw:
+            if paired_matches != matches:
+                return "PREFLIGHT_STRUCTURE_UNVERIFIED", None, None
+            return "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY", None, None
         return "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY", None, None
     return "PREFLIGHT_PART_CANDIDATE_ONLY", section, octets
 
@@ -833,7 +859,7 @@ PREFLIGHT_DIAGNOSTICS = (
     "PREFLIGHT_RESPONSE_UNSUPPORTED", "PREFLIGHT_UID_MISMATCH",
     "PREFLIGHT_STRUCTURE_UNVERIFIED", "PREFLIGHT_PART_NOT_UNIQUE",
     "PREFLIGHT_SIZE_UNVERIFIED", "PREFLIGHT_PART_CANDIDATE_ONLY",
-    "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY",
+    "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY", "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY",
 )
 
 
@@ -846,7 +872,7 @@ def folded_stored_filename(filename, expected, parser):
         return None
     normalized = filename.replace("\r\n", "")
     if (not normalized or normalized != normalized.strip()
-        or FOLDED_NAME_MARKER in normalized
+        or FOLDED_NAME_MARKER in normalized or FOLDED_FILENAME_MARKER in normalized
         or any(ord(ch) < 32 or ord(ch) > 126 for ch in normalized)
         or not parsed_matches(parser(normalized), expected)):
         return None
@@ -876,10 +902,11 @@ def attachment_metadata_state(status, rows, uid, expected, parser, fold_diagnost
                 "STRICT_OR_UNSUPPORTED")
         candidate, _, _ = select_attachment_preflight(status, rows, uid,
             normalized if normalized is not None else filename,
-            folded_name_diagnostic=True, fold_diagnostics=fold_diagnostics)
+            folded_name_diagnostic=True, fold_diagnostics=fold_diagnostics,
+            allow_folded_pair=normalized is not None)
         if fold_diagnostics is not None:
             fold_diagnostics["result"] = candidate
-        if candidate == "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY":
+        if candidate in ("PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY", "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY"):
             return candidate
     return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
 
