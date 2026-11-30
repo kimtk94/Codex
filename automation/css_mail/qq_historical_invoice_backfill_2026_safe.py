@@ -250,10 +250,15 @@ def main():
         if status!="OK":raise RuntimeError("IMAP_LIST_FAILED")
         print("QQ_SAFE_STAGE=IMAP_MAILBOXES_LISTED",flush=True)
         names=[]
+        mailbox_flags={}
         for item in listing or []:
             line=item.decode("utf-8","replace")
             mt=re.search(r' (?:"([^"]+)"|([^ "]+))$',line)
-            if mt:names.append(mt.group(1) or mt.group(2))
+            if mt:
+                name=mt.group(1) or mt.group(2)
+                names.append(name)
+                flags=re.match(r'^\(([^()]*)\)',line)
+                mailbox_flags[name]=set(flags.group(1).lower().split()) if flags else set()
         # On historical backfills, prioritize INBOX over Sent Messages: source
         # invoice notifications arrive inbound; a capped scan must not spend
         # the entire run on outgoing quotations or statements.
@@ -305,6 +310,37 @@ def main():
                 preview_block_reasons["UIDVALIDITY_MISSING_WITH_CANDIDATES"]+=1
                 # Count skipped search candidates, not unique invoices or actual lost mail.
                 preview_block_reasons["UIDVALIDITY_UNSCANNED_SEARCH_CANDIDATES"]+=len(eligible)
+                # Diagnose the blocked mailbox scope without trusting an
+                # unbound UID or narrowing the authoritative scan.
+                if mode=="PREVIEW" and year==2026:
+                    flags=mailbox_flags.get(folder,set())
+                    known_flags={"\\all":"ALL","\\archive":"ARCHIVE",
+                                 "\\sent":"SENT","\\trash":"TRASH",
+                                 "\\junk":"JUNK","\\drafts":"DRAFTS",
+                                 "\\noselect":"NOSELECT","\\nonexistent":"NONEXISTENT",
+                                 "\\virtual":"VIRTUAL"}
+                    roles={label for flag,label in known_flags.items() if flag in flags}
+                    for role in roles or {"UNCLASSIFIED"}:
+                        preview_block_reasons["BLOCKED_MAILBOX_ROLE_"+role]+=1
+                    try:
+                        scoped=set()
+                        for phrase in ('Invoice Issued','TAX INVOICE'):
+                            probe_status,probe_rows=im.uid(
+                                "SEARCH",None,"SINCE",start,"BEFORE",end,
+                                "FROM",'"css@novogene-amea.com"',"SUBJECT",'"'+phrase+'"')
+                            if (probe_status!="OK" or not isinstance(probe_rows,(list,tuple))
+                                or len(probe_rows)!=1 or not isinstance(probe_rows[0],bytes)
+                                or any(not re.fullmatch(rb"[1-9][0-9]{0,9}",v)
+                                       for v in probe_rows[0].split())):
+                                raise ValueError("SCOPE_PROBE_UNVERIFIED")
+                            scoped.update(probe_rows[0].split())
+                        if not scoped.issubset(found):
+                            preview_block_reasons["BLOCKED_SCOPE_SEARCH_INCONSISTENT"]+=1
+                        else:
+                            preview_block_reasons["BLOCKED_SCOPE_SEARCH_VERIFIED"]+=1
+                            preview_block_reasons["BLOCKED_SCOPE_SENDER_SUBJECT_CANDIDATES"]+=len(scoped)
+                    except (imaplib.IMAP4.error,OSError,ValueError,TypeError):
+                        preview_block_reasons["BLOCKED_SCOPE_SEARCH_UNVERIFIED"]+=1
                 # Independently inspect the alternate STATUS response shape,
                 # only in PREVIEW and only for a blocked folder with candidates.
                 # Never use this reply to recover epoch, cursor, or eligibility.
