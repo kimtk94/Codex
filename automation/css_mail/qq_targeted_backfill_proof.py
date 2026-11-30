@@ -972,6 +972,46 @@ def probe_folded_mime_header(im, status, rows, uid, expected, parser, *, return_
 
 
 # The subprocess returns only these fixed, non-sensitive classifications.
+# Fixed categories only. No source text, values, positions or per-invoice output.
+PDF_LAYOUT_STATES = frozenset({
+    "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT",
+    "DOCUMENT_LAYOUT_UNVERIFIED_LOW_TEXT",
+    "DOCUMENT_LAYOUT_UNVERIFIED_KOREAN_TAX_TITLE",
+    "DOCUMENT_LAYOUT_UNVERIFIED_ENGLISH_TAX_TITLE_VARIANT",
+    "DOCUMENT_LAYOUT_UNVERIFIED_OTHER_INVOICE_TITLE",
+    "DOCUMENT_LAYOUT_UNVERIFIED_KOREAN_TEXT",
+    "DOCUMENT_LAYOUT_UNVERIFIED_EXPECTED_ID_VISIBLE",
+    "DOCUMENT_LAYOUT_UNVERIFIED_OTHER_TEXT",
+})
+
+
+def classify_pdf_layout_diagnostic(text, expected_number):
+    """Diagnostic only, deliberately never changes a document's HOLD result."""
+    import unicodedata
+    if not isinstance(text, str) or len(text) > 100000:
+        return "DOCUMENT_LAYOUT_UNVERIFIED_OTHER_TEXT"
+    normalized = unicodedata.normalize("NFKC", text)
+    visible = [ch for ch in normalized if ch.isalnum()]
+    if not visible:
+        return "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT"
+    if len(visible) < 20:
+        return "DOCUMENT_LAYOUT_UNVERIFIED_LOW_TEXT"
+    # Allow whitespace between title glyphs only for diagnosis; never for proof.
+    compact = re.sub(r"\s+", "", normalized).upper()
+    if "세금계산서" in compact:
+        return "DOCUMENT_LAYOUT_UNVERIFIED_KOREAN_TAX_TITLE"
+    if "TAXINVOICE" in compact:
+        return "DOCUMENT_LAYOUT_UNVERIFIED_ENGLISH_TAX_TITLE_VARIANT"
+    if "INVOICE" in compact:
+        return "DOCUMENT_LAYOUT_UNVERIFIED_OTHER_INVOICE_TITLE"
+    if re.search(r"[\uac00-\ud7a3]", normalized):
+        return "DOCUMENT_LAYOUT_UNVERIFIED_KOREAN_TEXT"
+    if (isinstance(expected_number, str) and re.fullmatch(r"[0-9]{10,15}", expected_number)
+            and re.search(r"(?<![0-9])" + re.escape(expected_number) + r"(?![0-9])", normalized)):
+        return "DOCUMENT_LAYOUT_UNVERIFIED_EXPECTED_ID_VISIBLE"
+    return "DOCUMENT_LAYOUT_UNVERIFIED_OTHER_TEXT"
+
+
 PDF_DOCUMENT_STATES = frozenset({
     "DOCUMENT_TEXT_UNAVAILABLE", "DOCUMENT_EXPECTATION_INVALID",
     "DOCUMENT_LAYOUT_UNVERIFIED", "DOCUMENT_FIELDS_UNVERIFIED",
@@ -980,7 +1020,7 @@ PDF_DOCUMENT_STATES = frozenset({
     "DOCUMENT_DATE_OUTSIDE_SCOPE", "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY",
     "PDF_PARSE_UNVERIFIED", "PDF_PAGE_SCOPE_UNVERIFIED",
     "PDF_ENCRYPTED_UNVERIFIED", "PDF_WORKER_UNAVAILABLE",
-})
+}) | PDF_LAYOUT_STATES
 
 
 def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
@@ -1003,7 +1043,13 @@ def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
             if length > 100000:
                 return "DOCUMENT_TEXT_UNAVAILABLE"
             pages.append(value)
-        return classify_invoice_document_text("\n".join(pages), expected_number, expected_amount)
+        text = "\n".join(pages)
+        result = classify_invoice_document_text(text, expected_number, expected_amount)
+        if result == "DOCUMENT_LAYOUT_UNVERIFIED":
+            return classify_pdf_layout_diagnostic(text, expected_number)
+        if result == "DOCUMENT_TEXT_UNAVAILABLE" and not text.strip():
+            return "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT"
+        return result
     except Exception:
         return "PDF_PARSE_UNVERIFIED"
 
@@ -1127,6 +1173,9 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
     totals["pdf_document_probe_attempted"] = 0
     totals["pdf_document_fields_match_candidate_only"] = 0
     totals["pdf_document_probe_unverified"] = 0
+    for state in sorted(PDF_LAYOUT_STATES):
+        totals["pdf_result_" + state.lower()] = 0
+    totals["pdf_result_document_layout_unverified"] = 0
     pdf_allowed = pdf_document_probe is True and mime_header_probe is True and blank_count <= MAX_PDF_PROBES
     totals["pdf_document_probe_scope_blocked"] = int(pdf_document_probe is True and not pdf_allowed)
     probe_allowed = mime_header_probe is True and blank_count <= MAX_MIME_HEADER_PROBES
@@ -1283,6 +1332,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
                         totals["pdf_document_probe_attempted"] += 1
                         document_state = probe_pdf_document(im, uid, binding, e)
                         totals["pdf_result_" + document_state.lower()] += 1
+                        if document_state in PDF_LAYOUT_STATES:
+                            totals["pdf_result_document_layout_unverified"] += 1
                         if document_state == "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY":
                             totals["pdf_document_fields_match_candidate_only"] += 1
                         else:
