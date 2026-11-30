@@ -163,7 +163,7 @@ def main():
         from google.oauth2 import service_account
         from google.auth.transport.requests import AuthorizedSession
         import urllib.parse
-        from qq_invoice_parity_audit import SHEET, load_rows
+        from qq_invoice_parity_audit import SHEET, load_rows, readonly_get
         from invoice_provenance_triage import (
             summarize as lineage_triage, load_ingest_subset, source_relevant_keys)
         credentials = service_account.Credentials.from_service_account_info(
@@ -180,8 +180,7 @@ def main():
             address = urllib.parse.quote("'" + tab + "'!" + cells, safe="")
             url = ("https://sheets.googleapis.com/v4/spreadsheets/" + SHEET +
                    "/values/" + address)
-            response = session.get(url, timeout=70)
-            response.raise_for_status()
+            response = readonly_get(session, url, phase="NAMED_READ")
             values = response.json().get("values", [])
             if not values:
                 raise ValueError("ADDITIONAL_AUDIT_TAB_EMPTY")
