@@ -28,7 +28,11 @@ def archive_payload(bundle,old_meta,latest):
     digest=hashlib.sha256(encoded.encode("ascii")).hexdigest()
     chunks=[encoded[i:i+CHUNK] for i in range(0,len(encoded),CHUNK)]
     if not 1<=len(chunks)<=MAX_CHUNKS:raise RuntimeError("ARCHIVE_SIZE_LIMIT")
-    return PREFIX+digest[:32],[[MARKER]]+[[part] for part in chunks]
+    fmt=bundle.get("source_format","Payment Receipt")
+    prefixes={"Payment Receipt":PREFIX,"Prepayments":"Prepayment Archive v1 ",
+              "Payment Outstanding":"Outstanding Archive v1 "}
+    if fmt not in prefixes:raise RuntimeError("ARCHIVE_FORMAT_UNAUTHORIZED")
+    return prefixes[fmt]+digest[:32],[[MARKER]]+[[part] for part in chunks]
 
 
 def store_archive(api_call,bundle,old_meta,latest):

@@ -50,6 +50,16 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("receipt_recovery_writer.py",r)
         self.assertIn("inputs.apply == true && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off'",f)
 
+    def test_flat_recovery_is_mutually_exclusive(self):
+        f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
+        flat=f.split("  flat-recovery:",1)[1].split("  # Stage source files",1)[0]
+        self.assertIn("github.ref == 'refs/heads/main'",flat)
+        self.assertIn("inputs.apply == false && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off'",flat)
+        self.assertIn("flat_source_recovery.py",flat)
+        for part in ("receipt-archive","receipt-recovery","ingest"):
+            line=next(l for l in f.split("  "+part+":",1)[1].splitlines() if "if:" in l)
+            self.assertIn("inputs.flat_source == 'off' && inputs.flat_mode == 'off'",line)
+
     def test_legacy_autoruns_are_disabled(self):
         for name in (
             "feishu-sales-metrics.yml",

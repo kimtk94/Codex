@@ -22,13 +22,17 @@ def exact_grid(left,right):
     return rows(left)==rows(right) and all(isinstance(v,str) for r in left+right for v in r)
 
 
-def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
+def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode,fmt="Payment Receipt"):
     result={"status":"HOLD","mirror_write_acknowledged":False,
             "readback_verified":False,"payment_certified":False}
     try:
         if mode not in ("preview","apply"):raise RuntimeError("MODE")
         old=bundle["old_mirror"]
-        old_meta=manifest_map(initial_manifest)["Payment Receipt"]
+        targets={"Payment Receipt":"Feishu Latest Receipts","Prepayments":"Feishu Latest Prepayments",
+                 "Payment Outstanding":"Feishu Latest Outstanding"}
+        if fmt not in targets or bundle.get("source_format","Payment Receipt")!=fmt:
+            raise RuntimeError("FORMAT_UNAUTHORIZED")
+        old_meta=manifest_map(initial_manifest)[fmt]
         title,expected=archive_payload(bundle,old_meta,latest)
         props=[s["properties"] for s in api("GET","?fields=sheets.properties").get("sheets",[])]
         def prop(name):
@@ -42,7 +46,7 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
             return api("GET","/values/"+addr+"?valueRenderOption="+render).get("values",[])
         if read(title,"A1:A"+str(len(expected)))!=expected:raise RuntimeError("ARCHIVE_CONTENT")
         result["archive_verified"]=True
-        target="Feishu Latest Receipts";mt="Feishu Source Manifest"
+        target=targets[fmt];mt="Feishu Source Manifest"
         p=prop(target);m=prop(mt);gp=p["gridProperties"];mg=m["gridProperties"]
         if not 13<=gp["columnCount"]<=52 or not 2<=gp["rowCount"]<=10002:
             raise RuntimeError("TARGET_BOUNDS")
@@ -80,7 +84,7 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
                 raise RuntimeError("PRECONDITION_CHANGED")
             return manifest
         manifest=read_preflight()
-        positions=[i for i,r in enumerate(manifest) if r and r[0]=="Payment Receipt"]
+        positions=[i for i,r in enumerate(manifest) if r and r[0]==fmt]
         if len(positions)!=1:raise RuntimeError("MANIFEST_ROW")
         i=positions[0]
         if len(manifest[i])!=7:raise RuntimeError("MANIFEST_WIDTH")
@@ -127,7 +131,7 @@ def recovery(api,bundle,latest,headers,rows,initial_manifest,recheck,mode):
         if read(title,"A1:A"+str(len(expected)))!=expected:raise RuntimeError("POST_ARCHIVE_MISMATCH")
         result.update(status="RECOVERY_WRITTEN_VERIFIED",readback_verified=True)
     except Exception as exc:
-        allowed={"MODE","SHEET_IDENTITY","ARCHIVE_SHAPE","ARCHIVE_CONTENT","TARGET_BOUNDS",
+        allowed={"MODE","FORMAT_UNAUTHORIZED","SHEET_IDENTITY","ARCHIVE_SHAPE","ARCHIVE_CONTENT","TARGET_BOUNDS",
                  "MANIFEST_BOUNDS","TARGET_CAPACITY","TARGET_METADATA_CHANGED","POST_CAPACITY_MISMATCH","ROW_WIDTH","NEW_VALUE_UNVERIFIED",
                  "TARGET_FORMULA_OR_TYPE","PRECONDITION_CHANGED","MANIFEST_ROW","MANIFEST_WIDTH",
                  "SOURCE_DRIFT","POST_READBACK_MISMATCH","POST_ARCHIVE_MISMATCH"}
