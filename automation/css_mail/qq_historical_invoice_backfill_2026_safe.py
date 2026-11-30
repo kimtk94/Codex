@@ -9,7 +9,7 @@ from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from tax_invoice_extract import extract,bodystructure_filenames,imap_bodystructure_chunks
 from qq_safe_backfill_ingest import evaluate_candidate,safe_folder_checkpoint
-from qq_preview_diagnostic import summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape
+from qq_preview_diagnostic import summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape, summarize_isolated_control_shape
 
 SHEET=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 TAB=os.getenv("BACKFILL_TAB","QQ Historical Invoice Backfill")
@@ -148,6 +148,7 @@ def probe_noselect_isolated(folder):
             else:
                 labels.append("NOSELECT_ISOLATED_EPOCH_AVAILABLE")
             status,rows=probe.uid("SEARCH",None,"NOT","ALL")
+            labels.extend(summarize_isolated_control_shape(status, rows))
             if (status!="OK" or not isinstance(rows,(list,tuple)) or len(rows)!=1
                 or not isinstance(rows[0],bytes)
                 or any(not re.fullmatch(rb"[1-9][0-9]{0,9}",v) for v in rows[0].split())):

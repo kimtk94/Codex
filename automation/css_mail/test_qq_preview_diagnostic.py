@@ -240,3 +240,39 @@ class StatusShapeTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class IsolatedControlShapeTests(unittest.TestCase):
+    def test_fixed_status_and_response_shape(self):
+        from automation.css_mail.qq_preview_diagnostic import summarize_isolated_control_shape
+        for status, rows, expected_status, shape in (
+            ("OK", [b""], "OK", "EMPTY"),
+            ("OK", [b"123 456"], "OK", "NONEMPTY"),
+            ("NO", None, "NO", "NON_SEQUENCE"),
+            ("BAD", [], "BAD", "EMPTY_SEQUENCE"),
+            ("OK", [b"", b""], "OK", "MULTI_ROW"),
+            ("OK", [None], "OK", "FIRST_NOT_BYTES"),
+            ("OK", [b"private@example.invalid"], "OK", "INVALID_UID_TOKEN"),
+            ("private@example.invalid", [b"987654"], "OTHER", "NONEMPTY"),
+        ):
+            with self.subTest(shape=shape):
+                labels = summarize_isolated_control_shape(status, rows)
+                self.assertEqual(set(labels), {
+                    "NOSELECT_ISOLATED_SEARCH_" + expected_status,
+                    "NOSELECT_ISOLATED_SEARCH_" + shape})
+                self.assertNotIn("private", str(labels))
+                self.assertNotIn("987654", str(labels))
+
+    def test_public_shape_labels_do_not_promote_hold(self):
+        out = ("QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
+            "NOSELECT_ISOLATED_SEARCH_NO": 1,
+            "NOSELECT_ISOLATED_SEARCH_NON_SEQUENCE": 1,
+            "NOSELECT_ISOLATED_SEARCH_PRIVATE": 123}) +
+            "\nQQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=0 "
+            "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0\n"
+            "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")
+        report = classify_preview(2, out, "")
+        self.assertEqual(report["status"], "HOLD")
+        self.assertEqual(report["block_reason_counts"], {
+            "NOSELECT_ISOLATED_SEARCH_NO": 1,
+            "NOSELECT_ISOLATED_SEARCH_NON_SEQUENCE": 1})
