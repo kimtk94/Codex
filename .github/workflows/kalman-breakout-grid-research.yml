@@ -1490,3 +1490,29 @@ jobs:
           path: cost-gate-93h.json
           retention-days: 14
           if-no-files-found: error
+
+  training-order-latency-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-order-latency-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify frozen training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+      - name: Paired activation and cancellation latency stress
+        run: python research/kalman_breakout_grid/order_latency_pilot.py candidate-93h order-latency-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-order-latency-93h
+          path: order-latency-93h.json
+          retention-days: 14
+          if-no-files-found: error
