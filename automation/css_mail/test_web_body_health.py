@@ -23,12 +23,10 @@ class HealthTests(unittest.TestCase):
         statuses=statuses if statuses is not None else [
             ["Classification"],["WEB_REVIEW_CACHE"],["BODY_EMPTY_MIME"],
             ["WEB_REVIEW_CACHE"],["HEADER_ONLY_BODY_PENDING"]]
-        def reading(_session,tab,area):
-            if tab!=m.CACHE:raise AssertionError(tab)
-            if area=="A1:A1000":return ids
-            if area=="V1:V1000":return statuses
-            raise AssertionError(area)
-        with patch.object(m,"read",side_effect=reading):
+        def reading(_session,start,end):
+            self.assertEqual((start,end),(1,1000))
+            return ids,statuses
+        with patch.object(m,"read_cache_columns",side_effect=reading):
             return m.cached_summary(object())
 
     def test_counts_distinguish_valid_mime_empty_and_header_only(self):
@@ -92,6 +90,29 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(original[2],record)
         self.assertEqual(original[1],before[1])
         self.assertEqual(original[3],before[3])
+
+    def test_batch_reads_only_two_columns_in_one_get(self):
+        from urllib.parse import urlparse,parse_qs
+        payload={"valueRanges":[
+            {"range":m.CACHE+"!A1:A1000","values":[["Mail UID"],["synthetic"]]},
+            {"range":"'"+m.CACHE+"'!V1:V1000","values":[["Classification"],["WEB_REVIEW_CACHE"]]}]}
+        with patch.object(src,"api",return_value=payload,create=True) as api:
+            self.assertEqual(m.read_cache_columns(object(),1,1000),
+                             (payload["valueRanges"][0]["values"],payload["valueRanges"][1]["values"]))
+            api.assert_called_once()
+            _,method,url=api.call_args.args
+            self.assertEqual(method,"GET")
+            self.assertEqual(parse_qs(urlparse(url).query)["ranges"],
+                             ["'"+m.CACHE+"'!A1:A1000","'"+m.CACHE+"'!V1:V1000"])
+
+    def test_batch_rejects_wrong_range_missing_column_and_oversized_rows(self):
+        left={"range":m.CACHE+"!A1:A1000","values":[["Mail UID"]]}
+        right={"range":m.CACHE+"!V1:V1000","values":[["Classification"]]}
+        for ranges in ([left],[right,left],[left,dict(right,values=[["x","y"]])]):
+            with self.subTest(count=len(ranges)):
+                with patch.object(src,"api",return_value={"valueRanges":ranges},create=True):
+                    with self.assertRaisesRegex(RuntimeError,"CSS_MAIL_CACHE_BATCH_"):
+                        m.read_cache_columns(object(),1,1000)
 
     def test_github_job_publishes_health_after_body_action(self):
         yaml=(Path(__file__).resolve().parents[2]/
