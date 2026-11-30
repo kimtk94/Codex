@@ -86,6 +86,12 @@ BLOCK_CAUSE_FIELDS = (
     "STATUS_PROBE_LIST_SHAPE",
     "STATUS_PROBE_BRACKETED_CODE",
     "STATUS_PROBE_NONASCII",
+    "STATUS_PROBE_ATTR_EMPTY",
+    "STATUS_PROBE_ATTR_ODD",
+    "STATUS_PROBE_ATTR_UNKNOWN_NAME",
+    "STATUS_PROBE_ATTR_DUPLICATE_NAME",
+    "STATUS_PROBE_ATTR_NONNUMERIC",
+    "STATUS_PROBE_ATTR_UIDVALIDITY_ABSENT",
     "EPOCH_RESELECT_FAILED",
     "EPOCH_RESELECT_UNAVAILABLE",
     "EPOCH_RESELECT_AVAILABLE",
@@ -272,8 +278,25 @@ def summarize_status_shape(status, rows):
             result.add("STATUS_PROBE_UIDVALIDITY_NUMERIC")
         if "(" in raw and ")" in raw:
             result.add("STATUS_PROBE_PARENTHESES")
-        if re.fullmatch(r".+?\s+\([^()]*\)\s*", raw):
+        attr_list = re.fullmatch(r".+?\s+\(([^()]*)\)\s*", raw)
+        if attr_list:
             result.add("STATUS_PROBE_LIST_SHAPE")
+            fields = attr_list.group(1).split()
+            allowed = {"MESSAGES", "RECENT", "UIDNEXT", "UIDVALIDITY",
+                       "UNSEEN", "HIGHESTMODSEQ", "SIZE", "DELETED"}
+            if not fields:
+                result.add("STATUS_PROBE_ATTR_EMPTY")
+            if len(fields) % 2:
+                result.add("STATUS_PROBE_ATTR_ODD")
+            names = [name.upper() for name in fields[::2]]
+            if any(name not in allowed for name in names):
+                result.add("STATUS_PROBE_ATTR_UNKNOWN_NAME")
+            if len(names) != len(set(names)):
+                result.add("STATUS_PROBE_ATTR_DUPLICATE_NAME")
+            if any(not re.fullmatch(r"[0-9]+", value) for value in fields[1::2]):
+                result.add("STATUS_PROBE_ATTR_NONNUMERIC")
+            if "UIDVALIDITY" not in names:
+                result.add("STATUS_PROBE_ATTR_UIDVALIDITY_ABSENT")
         if re.search(r"\[UIDVALIDITY\b", raw, re.I):
             result.add("STATUS_PROBE_BRACKETED_CODE")
     if not any(row is not None and row != b"" and row != "" for row in rows):
