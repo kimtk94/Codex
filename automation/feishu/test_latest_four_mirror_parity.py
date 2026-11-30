@@ -178,6 +178,41 @@ class FlatSourcePreviewTests(unittest.TestCase):
   self.assertEqual(flat_source_delta("Payment Outstanding",new,[h,["=1+1"]],1,self.stable())["reason"],"FLAT_VALUE_TYPE_OR_FORMULA")
 
 
+class FlatRecoveryScopeTests(unittest.TestCase):
+ def test_scoped_archive_preserves_all_rows_and_namespace(self):
+  from flat_source_recovery import prepare
+  from receipt_archive_storage import archive_payload
+  h=headers()["Prepayments"]
+  old=[h+["Column 20"],["PRIVATE_OLD"],["same"]]
+  latest=[h,["same"],["new"]]
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,"source_equal":True,"mirror_equal":True}
+  report={"row_count":2,"checks":["MIRROR_SOURCE_DATE_NOT_LATEST"]}
+  delta,_,_,bundle=prepare("Prepayments",latest,old,report,stable)
+  self.assertEqual(bundle["old_mirror"],old)
+  self.assertEqual(bundle["old_only_sheet_rows"],[2])
+  meta={"id":"old","date":"2026-11-23","synced_at":"stamp","schema":"HEADER_MATCHED","rows":"2"}
+  title,_=archive_payload(bundle,meta,{"sheet_id":"new","date":"2026-11-30"})
+  self.assertTrue(title.startswith("Prepayment Archive v1 "))
+  with self.assertRaisesRegex(RuntimeError,"FLAT_FORMAT_UNAUTHORIZED"):
+   prepare("eTax Invoice",latest,old,report,stable)
+ def test_same_identity_content_drift_does_not_bypass_archive(self):
+  from flat_source_recovery import run_scoped
+  from unittest.mock import Mock
+  fmt="Payment Outstanding";h=headers()[fmt]
+  m=manifest()
+  m[1][4]="1"
+  old=[h,["old"]];new=[h,["new"]]
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,"source_equal":True,"mirror_equal":True}
+  api=Mock(return_value={"sheets":[]})
+  result=run_scoped(api,fmt,"preview",new,old,{"row_count":1,"checks":[]},m,selected()[fmt],lambda:stable)
+  self.assertEqual(result["status"],"HOLD")
+  self.assertTrue(all(call.args[0]=="GET" for call in api.call_args_list))
+  api.reset_mock()
+  result=run_scoped(api,fmt,"apply",new,new,{"row_count":1,"checks":[]},m,selected()[fmt],lambda:stable)
+  self.assertEqual(result["status"],"FLAT_ALREADY_CURRENT_VERIFIED")
+  api.assert_not_called()
+
+
 class ReceiptRecoveryPreviewTests(unittest.TestCase):
  def fixtures(self):
   from latest_four_mirror_parity import receipt_recovery_preview
