@@ -358,6 +358,51 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   bundle=build_receipt_archive(h,[["x"],["x"],["y"]],mirror,2,stable)
   self.assertEqual(bundle["old_only_sheet_rows"],[])
   self.assertEqual(bundle["old_mirror"],mirror)
+ def test_private_archive_create_once_and_exact_readback(self):
+  from receipt_archive_storage import archive_payload,store_archive
+  bundle={"version":1,"old_mirror":[["Header"],["PRIVATE_VALUE",False]],
+          "old_only_sheet_rows":[2],"common_width":1}
+  meta={"id":"PRIVATE_ID","date":"2026-11-23","synced_at":"2026-11-30T09:00+09:00",
+        "schema":"HEADER_MATCHED","rows":"1"}
+  latest={"sheet_id":"PRIVATE_NEW","date":"2026-11-30"}
+  title,expected=archive_payload(bundle,meta,latest)
+  state={"props":[],"values":[],"posts":0}
+  def api(method,suffix,**kw):
+   if method=="POST":
+    state["posts"]+=1
+    a,b=kw["json"]["requests"]
+    state["props"]=[{"properties":a["addSheet"]["properties"]}]
+    state["values"]=[[r["values"][0]["userEnteredValue"]["stringValue"]]
+                     for r in b["updateCells"]["rows"]]
+    return {}
+   if suffix.startswith("?"):return {"sheets":state["props"]}
+   return {"values":state["values"]}
+  first=store_archive(api,bundle,meta,latest)
+  self.assertTrue(first["storage_readback_verified"])
+  self.assertEqual(state["values"],expected)
+  self.assertEqual(state["props"][0]["properties"]["title"],title)
+  second=store_archive(api,bundle,meta,latest)
+  self.assertEqual(second["status"],"ARCHIVE_ALREADY_VERIFIED")
+  self.assertEqual(state["posts"],1)
+  state["values"]=[["corrupt"]]
+  self.assertEqual(store_archive(api,bundle,meta,latest)["reason"],"ARCHIVE_EXISTING_CONTENT_MISMATCH")
+  self.assertEqual(state["posts"],1)
+  self.assertNotIn("PRIVATE_",json.dumps(first))
+  self.assertFalse(first["replacement_approved"])
+ def test_private_archive_uncertain_post_only_readback_never_replayed(self):
+  from receipt_archive_storage import store_archive
+  bundle={"version":1,"old_mirror":[["H"],["PRIVATE_VALUE"]],"old_only_sheet_rows":[2],"common_width":1}
+  meta={"id":"x","date":"2026-11-23","synced_at":"2026-11-30","schema":"HEADER_MATCHED","rows":"1"}
+  latest={"sheet_id":"y","date":"2026-11-30"}
+  calls=[]
+  def api(method,suffix,**kw):
+   calls.append(method)
+   if method=="POST":raise RuntimeError("PRIVATE_ERROR")
+   return {"sheets":[]}
+  result=store_archive(api,bundle,meta,latest)
+  self.assertEqual(calls,["GET","POST","GET"])
+  self.assertFalse(result["storage_readback_verified"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
