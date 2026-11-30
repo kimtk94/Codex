@@ -473,8 +473,51 @@ def collect_2026_total(im, indexed, max_total):
     return incoming
 
 
+def candidate_key_snapshot(im):
+    """Read-only IMAP INTERNALDATE candidate keys, not Date-header coverage."""
+    def number(raw):
+        if not isinstance(raw, bytes) or not re.fullmatch(rb"[1-9][0-9]{0,9}", raw):
+            raise SafeError("QQ_KEY_AUDIT_INVALID_UID_OR_EPOCH")
+        if int(raw) > 4294967295:
+            raise SafeError("QQ_KEY_AUDIT_INVALID_UID_OR_EPOCH")
+        return raw.decode("ascii")
+    result = set()
+    seen_folders = set()
+    for folder, direction in folders(im):
+        if folder in seen_folders:
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_FOLDER")
+        seen_folders.add(folder)
+        status, _ = im.select('"' + folder.replace('"', '') + '"', readonly=True)
+        if status != "OK":
+            raise SafeError("QQ_KEY_AUDIT_SELECT_FAILED")
+        status, values = im.response("UIDVALIDITY")
+        if status != "UIDVALIDITY" or not values or len(values) != 1:
+            raise SafeError("QQ_KEY_AUDIT_EPOCH_UNVERIFIED")
+        epoch = number(values[0])
+        status, data = im.uid("SEARCH", None, "SINCE", "31-Dec-2025")
+        if status != "OK" or not data or len(data) != 1 or not isinstance(data[0], bytes):
+            raise SafeError("QQ_KEY_AUDIT_SEARCH_FAILED")
+        uids = [number(x) for x in data[0].split()]
+        if len(uids) != len(set(uids)):
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_UID")
+        result.update(key(folder, epoch, uid) for uid in uids)
+    if len(seen_folders) != 2:
+        raise SafeError("QQ_KEY_AUDIT_SCOPE_UNVERIFIED")
+    return result
+
+
+def compare_candidate_keys(source, sink):
+    """Counts only; unmatched candidates are not confirmed missing mail."""
+    sink = set(sink) - {SMOKE_KEY}
+    if any(not re.fullmatch(r"[0-9a-f]{64}", k) for k in sink):
+        raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_KEY")
+    return {"source_candidates": len(source), "sink_keys": len(sink),
+            "matched": len(source & sink), "candidate_only": len(source - sink),
+            "sink_only": len(sink - source)}
+
+
 def run(mode):
-    if mode not in ("probe", "smoke", "sync", "backfill2026"):
+    if mode not in ("probe", "smoke", "sync", "backfill2026", "key-audit"):
         raise SafeError("INVALID_MODE")
     # Validate all required secrets before side effects.
     mail_user = required("CSS_QQ_MAIL_ADDRESS")
@@ -495,6 +538,21 @@ def run(mode):
             if mode == "probe":
                 print("STAGING_TABLE_EXISTS=" + str(bool(table_id)))
                 print("PROBE_PASS_WRITES_0")
+                phase = "IMAP_LOGOUT"
+                return
+            if mode == "key-audit":
+                if not table_id:
+                    raise SafeError("QQ_KEY_AUDIT_TABLE_MISSING")
+                phase = "IMAP_COLLECT"
+                source = candidate_key_snapshot(im)
+                phase = "FEISHU_INDEX"
+                sink = existing(token, base + "/tables/" + urllib.parse.quote(table_id, safe=""))
+                phase = "IMAP_COLLECT"
+                if source != candidate_key_snapshot(im):
+                    raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")
+                for label, count in compare_candidate_keys(source, sink).items():
+                    print("QQ_KEY_AUDIT_" + label.upper() + "=" + str(count))
+                print("QQ_KEY_AUDIT_SCOPE=INTERNALDATE_CANDIDATES_ONLY date_header_coverage=0 writes=0")
                 phase = "IMAP_LOGOUT"
                 return
             phase = "FEISHU_TABLE"
