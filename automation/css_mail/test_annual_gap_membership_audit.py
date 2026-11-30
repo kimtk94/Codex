@@ -27,7 +27,13 @@ class GapTests(unittest.TestCase):
         args=fixture();args[3][1][2]="2200"
         with self.assertRaisesRegex(ValueError,"AMOUNT_CONFLICT"):audit(*args)
     def test_stale_gap_canonical_and_duplicate(self):
-        args=fixture();args[2].append(["2026-10","","209126001032",1100])
+        args=fixture();args[2].append(["2026-10","","209126001032","1,100 KRW"])
         self.assertEqual(audit(*args)["classification"]["already_in_canonical_or_revenue_base"],1)
         args[0].append(args[0][1])
         with self.assertRaisesRegex(ValueError,"DUPLICATE_ID"):audit(*args)
+
+    def test_canonical_krw_suffix_strict(self):
+        from annual_gap_membership_audit import gross_krw
+        self.assertEqual(gross_krw("4,438,500 KRW"),4438500)
+        for value in ("1,100 USD","1,00 KRW","1.1 KRW","NaN"):
+            with self.assertRaises(ValueError):gross_krw(value)
