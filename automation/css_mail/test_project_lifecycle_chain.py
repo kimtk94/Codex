@@ -343,6 +343,30 @@ class LifecycleTests(unittest.TestCase):
         self.assertGreaterEqual(out[7],55)
         self.assertIn("contract-level",out[6])
 
+    def test_pending_cancelled_exact_key_and_reissue_hold(self):
+        from statement_cancelled_monthly_audit import pending_cancelled_keys
+        ready=source_mail(J1)
+        cancel=source_mail(J1)
+        cancel[2]="40006";cancel[5]="2026-11-02T10:00:00+08:00"
+        cancel[9]="Statement Cancelled – "+J1
+        mail=[["ingest_key"],ready,source_mail(J2),cancel]
+        self.assertEqual(pending_cancelled_keys(mail,[["invoice_number"]]),{J1})
+        self.assertEqual(set(candidates(mail,[["invoice_number"]])),{J2})
+        self.assertEqual(pending_cancelled_keys(mail,[["invoice_number"],inv(J1,"209126000989",1320000)]),set())
+        reopened=source_mail(J1);reopened[5]="2026-11-03T10:00:00+08:00"
+        with self.assertRaisesRegex(RuntimeError,"REISSUE_REVIEW"):
+            pending_cancelled_keys(mail+[reopened],[["invoice_number"]])
+
+    def test_cancelled_pending_not_forecast_and_other_j_retained(self):
+        data=fixtures()
+        data[4].append(notice(J1))
+        row=build(*data,cancelled={J1})[1]
+        self.assertEqual(row[16],"STATEMENT CANCELLED - NO PENDING")
+        self.assertEqual(row[20],"")
+        data[4].append(notice(J2))
+        row=build(*data,cancelled={J1})[1]
+        self.assertEqual(row[20],"J002")
+
     def test_original_notices_only_and_stale_invoice_filter(self):
         mail=[["ingest_key"],source_mail(J2)[:16]]  # Sheets trims empty Q:R for originals
         replied=source_mail(J1)
@@ -390,13 +414,14 @@ class StatementLedgerTransitionTests(unittest.TestCase):
                 + self.amea + "-KRW" + str(amount) + ".00.pdf",
                 subject,"2026-10-29T12:00:00+08:00","","","FILENAME_PARSED",""]
 
-    def calls(self, invoices, existing=True):
+    def calls(self, invoices, existing=True, cancelled=()):
         from unittest.mock import patch
         rows = [self.heading] + ([self.current] if existing else [])
         with patch.object(self.module, "get", return_value=rows), \
              patch.object(self.module, "put") as write:
             self.module.sync_verified_pending(None, self.source,
-                                              [["invoice_number"]] + invoices)
+                                              [["invoice_number"]] + invoices,
+                                              cancelled=cancelled)
         return [(a.args[3],a.args[4]) for a in write.call_args_list]
 
     def test_original_verified_source_creates_missing_j_row(self):
@@ -429,6 +454,29 @@ class StatementLedgerTransitionTests(unittest.TestCase):
         self.assertEqual(row[0],"STATEMENT_INVOICE_ALLOCATION_REVIEW")
         self.assertEqual(row[2],10000000)
         self.assertEqual(row[5],"INVOICE_ACTUAL_ONLY_REMAINING_BALANCE_UNVERIFIED")
+
+    def test_cancellation_preserves_evidence_and_is_idempotent(self):
+        self.current[12] = "Original UID evidence"
+        updates = self.calls([], cancelled={self.key})
+        self.assertEqual(len(updates), 1)
+        coord, values = updates[0]
+        self.assertEqual(coord, "G2")
+        row = values[0]
+        self.assertEqual(row[0], "STATEMENT_CANCELLED_UNISSUED")
+        self.assertEqual(row[5], "CANCELLED_NO_PENDING_NO_ACTUAL")
+        self.assertTrue(row[6].startswith("Original UID evidence | "))
+        self.current[6:14] = row
+        self.assertEqual(self.calls([], cancelled={self.key}), [])
+
+    def test_cancelled_cannot_reopen_if_source_disappears(self):
+        self.current[6] = "STATEMENT_CANCELLED_UNISSUED"
+        with self.assertRaisesRegex(RuntimeError, "TERMINAL_REVIEW"):
+            self.calls([])
+
+    def test_cancelled_same_j_invoice_requires_review(self):
+        self.current[6] = "STATEMENT_CANCELLED_UNISSUED"
+        with self.assertRaisesRegex(RuntimeError, "TERMINAL_REVIEW"):
+            self.calls([self.invoice("209126001100",22704000)])
 
     def test_replied_invoice_cannot_clear_pending(self):
         updates = self.calls([self.invoice("209126001100",22704000,reply=True)])

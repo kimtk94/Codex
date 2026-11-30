@@ -51,6 +51,70 @@ class RevenueLifecycleTests(unittest.TestCase):
                     merge_recomputed_with_forecast_retirements(
                         [list(HEAD),old_row],current,"NOW")
 
+    def test_verified_last_pending_month_retirement(self):
+        from revenue_lifecycle_monthly import cancelled_pending_month_proof
+        from statement_cancelled_monthly_audit import pending_cancelled_keys
+        key="J001-X209SC260910567-Z01"
+        def mail(subject,uid,stamp):
+            row=[""]*18
+            row[2]=uid;row[3]="INBOX";row[4]="123";row[5]=stamp
+            row[6]="css@novogene-amea.com";row[9]=subject;row[15]="INBOUND"
+            return row
+        notice="2026-10-28T10:00:00+09:00"
+        subject="Statement Ready For Confirmation – "+key
+        messages=[["ingest_key"],mail(subject,"10",notice),
+                  mail("Statement Cancelled – "+key,"11","2026-11-02T10:00:00+09:00")]
+        events=pending_cancelled_keys(messages,[["invoice_number"]],with_evidence=True)
+        statements=[["statement_key"],[key,key[5:],"J001","220000","KRW",notice,"10","123",
+                    "AMOUNT_VERIFIED","2026-10-29T12:00:00+09:00",subject]]
+        header=[""]*15;header[6]="Statement State";header[14]="Statement ID"
+        record=[""]*15;record[2]=key[5:];record[5]="220000"
+        record[6]="STATEMENT_CANCELLED_UNISSUED";record[11]="CANCELLED_NO_PENDING_NO_ACTUAL"
+        record[14]=key
+        proof=cancelled_pending_month_proof(statements,[header,record],events,messages)
+        old=[HEAD,["2026-10",0,220000,0,220000,0,1,0,0,0,"Q","2026-11-01 12:00:00 KST"]]
+        current=[HEAD,["2026-11",1000,0,0,1000,1,0,0,0,0,"Q","NOW"]]
+        stamp="2026-11-03 12:00:00 KST"
+        prior={"2026-10":(old[1][11],{key:220000})}
+        result=merge_recomputed_with_forecast_retirements(old,current,stamp,proof,prior)
+        self.assertEqual(result[1][1:10],[0]*9)
+        self.assertEqual(result[1][10],"PENDING_RETIRED_VERIFIED_CANCELLATION")
+        self.assertEqual(merge_recomputed_with_forecast_retirements(result,current,stamp,proof),result)
+        for missing in ({},{"2026-10":(old[1][11],{"J002-"+key[5:]:220000})},
+                        {"2026-10":("2026-11-01 11:00:00 KST",{key:220000})}):
+            with self.assertRaisesRegex(RuntimeError,"FINANCIAL_EVIDENCE_BLOCK"):
+                merge_recomputed_with_forecast_retirements(old,current,stamp,proof,missing)
+        for col in (1,2,3,5,6,7,8,9):
+            changed=[HEAD,list(old[1])];changed[1][col]+=1
+            with self.subTest(col=col), self.assertRaisesRegex(RuntimeError,"FINANCIAL_EVIDENCE_BLOCK"):
+                merge_recomputed_with_forecast_retirements(changed,current,stamp,proof,prior)
+        late=[HEAD,list(old[1])];late[1][11]="2026-11-02 12:00:00 KST"
+        with self.assertRaisesRegex(RuntimeError,"FINANCIAL_EVIDENCE_BLOCK"):
+            merge_recomputed_with_forecast_retirements(late,current,stamp,proof,prior)
+        statements[1][6]="99"
+        self.assertEqual(cancelled_pending_month_proof(statements,[header,record],events,messages),{})
+        with self.assertRaisesRegex(RuntimeError,"FINANCIAL_EVIDENCE_BLOCK"):
+            merge_recomputed_with_forecast_retirements(old,current,stamp,{})
+
+    def test_membership_history_preserves_changes_and_unknowns(self):
+        from revenue_lifecycle_monthly import membership_history,membership_index
+        key="J001-X209SC260910567-Z01"
+        row=["2026-10",0,220000,0,220000,0,1,0,0,0,"Q","2026-11-01 12:00:00 KST"]
+        history=membership_history([], [HEAD,row], {"2026-10":{key:220000}})
+        self.assertEqual(membership_index(history)["2026-10"],(row[11],{key:220000}))
+        row[11]="2026-11-01 13:00:00 KST"
+        history=membership_history(history,[HEAD,row],{"2026-10":{key:220000}})
+        self.assertEqual(len(history),2)
+        row[2]=row[4]=0;row[7]=1;row[11]="2026-11-01 14:00:00 KST"
+        with self.assertRaisesRegex(RuntimeError,"TOTAL_MISMATCH"):
+            membership_history(history,[HEAD,row],{})
+        changed=membership_history(history,[HEAD,row],{"2026-10":{key:None}})
+        self.assertEqual(len(changed),3)
+        self.assertEqual(changed[1],history[1])
+        self.assertEqual(membership_index(changed)["2026-10"][1],{key:None})
+        with self.assertRaisesRegex(RuntimeError,"TIME_CONFLICT"):
+            membership_history(changed,[HEAD,row],{"2026-10":{"J002-"+key[5:]:None}})
+
     def test_new_source_month_replaces_old_retired_month(self):
         old=[list(HEAD),["2027-02",0,0,0,0,0,0,0,0,0,
                         "FORECAST_RETIRED_NO_CURRENT_SOURCE","OLD"]]
