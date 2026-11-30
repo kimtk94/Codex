@@ -100,18 +100,43 @@ def api(method, path, token=None, data=None, action="feishu_api"):
     return obj.get("data") or {}
 
 
-def list_all(path, token, action):
+def list_all(path, token, action, *, strict=False):
     rows = []
     cursor = ""
+    seen_tokens = set()
+    expected_total = None
     for _ in range(1000):
         qs = urllib.parse.urlencode({"page_size": 100, **({"page_token": cursor} if cursor else {})})
         data = api("GET", path + "?" + qs, token, action=action)
+        if strict:
+            if (not isinstance(data, dict) or not isinstance(data.get("items"), list)
+                    or type(data.get("has_more")) is not bool):
+                raise SafeError("QQ_KEY_AUDIT_INVALID_PAGE")
+            if "total" in data:
+                total = data["total"]
+                if type(total) is not int or total < 0:
+                    raise SafeError("QQ_KEY_AUDIT_INVALID_PAGE_TOTAL")
+                if expected_total is not None and expected_total != total:
+                    raise SafeError("QQ_KEY_AUDIT_PAGE_TOTAL_CHANGED")
+                expected_total = total
+            if data["has_more"] and not data["items"]:
+                raise SafeError("QQ_KEY_AUDIT_EMPTY_CONTINUATION_PAGE")
         rows.extend(data.get("items") or [])
+        if strict and expected_total is not None and len(rows) > expected_total:
+            raise SafeError("QQ_KEY_AUDIT_PAGE_TOTAL_MISMATCH")
         if not data.get("has_more"):
+            if strict and expected_total is not None and len(rows) != expected_total:
+                raise SafeError("QQ_KEY_AUDIT_PAGE_TOTAL_MISMATCH")
             return rows
         next_cursor = data.get("page_token")
         if not next_cursor or next_cursor == cursor:
             raise SafeError(action + "_BAD_PAGINATION")
+        if strict:
+            if not isinstance(next_cursor, str) or not next_cursor.strip():
+                raise SafeError("QQ_KEY_AUDIT_INVALID_PAGE_TOKEN")
+            if next_cursor in seen_tokens:
+                raise SafeError("QQ_KEY_AUDIT_PAGE_TOKEN_CYCLE")
+            seen_tokens.add(next_cursor)
         cursor = next_cursor
     raise SafeError(action + "_PAGINATION_LIMIT")
 
@@ -511,7 +536,7 @@ def candidate_key_snapshot(im):
 
 def strict_candidate_sink_index(token, table_path):
     """Read-only audit index: reject malformed rows rather than silently omit them."""
-    records = list_all(table_path + "/records", token, "record_list")
+    records = list_all(table_path + "/records", token, "record_list", strict=True)
     indexed = {}
     seen_ids = set()
     for item in records:
@@ -574,10 +599,15 @@ def run(mode):
                 phase = "IMAP_COLLECT"
                 source = candidate_key_snapshot(im)
                 phase = "FEISHU_INDEX"
-                sink = strict_candidate_sink_index(token, base + "/tables/" + urllib.parse.quote(table_id, safe=""))
+                table_path = base + "/tables/" + urllib.parse.quote(table_id, safe="")
+                sink = strict_candidate_sink_index(token, table_path)
                 phase = "IMAP_COLLECT"
                 if source != candidate_key_snapshot(im):
                     raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")
+                phase = "FEISHU_INDEX"
+                if sink != strict_candidate_sink_index(token, table_path):
+                    raise SafeError("QQ_KEY_AUDIT_SINK_CHANGED")
+                print("QQ_KEY_AUDIT_SNAPSHOT=REPEATED_NON_ATOMIC")
                 for label, count in compare_candidate_keys(source[0], sink).items():
                     print("QQ_KEY_AUDIT_" + label.upper() + "=" + str(count))
                 print("QQ_KEY_AUDIT_SCOPE=INTERNALDATE_CANDIDATES_ONLY date_header_coverage=0 writes=0")

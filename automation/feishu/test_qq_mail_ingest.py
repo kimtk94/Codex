@@ -159,6 +159,42 @@ class MailFeishuTests(unittest.TestCase):
                 with self.assertRaises(q.SafeError):
                     q.candidate_key_snapshot(im)
 
+    def test_strict_pagination_rejects_incomplete_or_cyclic_pages(self):
+        def page(items, more, token=None, total=None):
+            result = {"items": items, "has_more": more}
+            if token is not None:
+                result["page_token"] = token
+            if total is not None:
+                result["total"] = total
+            return result
+        cases = (
+            ([{}], "INVALID_PAGE"),
+            ([page([], "false")], "INVALID_PAGE"),
+            ([page([], True, "a")], "EMPTY_CONTINUATION_PAGE"),
+            ([page([1], True, 123)], "INVALID_PAGE_TOKEN"),
+            ([page([1], False, total=True)], "INVALID_PAGE_TOTAL"),
+            ([page([1], True, "a", 2), page([2], False, total=3)], "PAGE_TOTAL_CHANGED"),
+            ([page([1], False, total=2)], "PAGE_TOTAL_MISMATCH"),
+            ([page([1], True, "a"), page([2], True, "b"), page([3], True, "a")], "PAGE_TOKEN_CYCLE"),
+        )
+        for pages, reason in cases:
+            with self.subTest(reason=reason), mock.patch.object(q, "api", side_effect=pages) as api:
+                with self.assertRaises(q.SafeError) as error:
+                    q.list_all("/records", "token", "read", strict=True)
+                self.assertEqual(str(error.exception), "QQ_KEY_AUDIT_" + reason)
+                self.assertEqual(api.call_count, len(pages))
+                self.assertTrue(all(call.args[0] == "GET" for call in api.call_args_list))
+
+    def test_strict_pagination_reads_complete_pages_and_preserves_legacy(self):
+        pages = [{"items": [1], "has_more": True, "page_token": "a", "total": 2},
+                 {"items": [2], "has_more": False, "total": 2}]
+        with mock.patch.object(q, "api", side_effect=pages) as api:
+            self.assertEqual(q.list_all("/records", "token", "read", strict=True), [1, 2])
+            self.assertEqual(api.call_count, 2)
+            self.assertIn("page_token=a", api.call_args_list[1].args[1])
+        with mock.patch.object(q, "api", return_value={}):
+            self.assertEqual(q.list_all("/records", "token", "read"), [])
+
     def test_strict_candidate_sink_rejects_all_invalid_rows(self):
         x, y = [q.key("INBOX", "7", str(i)) for i in (1, 2)]
         def row(rid, key):
@@ -187,7 +223,7 @@ class MailFeishuTests(unittest.TestCase):
                    {"record_id": "rec2", "fields": {"Mail Key": q.SMOKE_KEY}}]
         with mock.patch.object(q, "list_all", return_value=records) as read:
             self.assertEqual(q.strict_candidate_sink_index("token", "/table"), {x: "rec1", q.SMOKE_KEY: "rec2"})
-            read.assert_called_once_with("/table/records", "token", "record_list")
+            read.assert_called_once_with("/table/records", "token", "record_list", strict=True)
         with mock.patch.object(q, "list_all", return_value=records + [{"record_id": "rec3", "fields": {}}]):
             self.assertEqual(q.existing("token", "/table"), {x: "rec1", q.SMOKE_KEY: "rec2"})
             with self.assertRaisesRegex(q.SafeError, "BLANK_SINK_KEY"):
@@ -203,15 +239,17 @@ class MailFeishuTests(unittest.TestCase):
         x, y = q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2")
         epochs = frozenset({("INBOX", "7"), ("Sent", "8")})
         changed_epochs = frozenset({("INBOX", "7"), ("Sent", "9")})
-        for variant in ("stable", "keys_changed", "empty_epoch_changed"):
+        for variant in ("stable", "keys_changed", "empty_epoch_changed", "sink_changed"):
             stable = variant == "stable"
-            second = ({y}, epochs) if variant == "keys_changed" else ({x}, changed_epochs if not stable else epochs)
+            source_changed = variant in ("keys_changed", "empty_epoch_changed")
+            second = ({y}, epochs) if variant == "keys_changed" else ({x}, changed_epochs if variant == "empty_epoch_changed" else epochs)
+            sink_second = {x: "replacement"} if variant == "sink_changed" else {x: "rec"}
             with mock.patch.object(q, "required", return_value="synthetic"), \
                  mock.patch.object(q, "auth", return_value=("token", "/base")), \
                  mock.patch.object(q, "find_table", return_value="tbl"), \
                  mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))), \
                  mock.patch.object(q, "candidate_key_snapshot", side_effect=[({x}, epochs), second]), \
-                 mock.patch.object(q, "strict_candidate_sink_index", return_value={x: "rec"}) as strict, \
+                 mock.patch.object(q, "strict_candidate_sink_index", side_effect=[{x: "rec"}, sink_second]) as strict, \
                  mock.patch.object(q, "existing") as legacy, \
                  mock.patch.object(q, "ensure_table") as ensure, \
                  mock.patch.object(q, "write_record") as write, \
@@ -221,9 +259,10 @@ class MailFeishuTests(unittest.TestCase):
                 if stable:
                     q.run("key-audit")
                 else:
-                    with self.assertRaisesRegex(q.SafeError, "QQ_KEY_AUDIT_SOURCE_CHANGED"):
+                    reason = "SOURCE_CHANGED" if source_changed else "SINK_CHANGED"
+                    with self.assertRaisesRegex(q.SafeError, "QQ_KEY_AUDIT_" + reason):
                         q.run("key-audit")
-                strict.assert_called_once_with("token", "/base/tables/tbl")
+                self.assertEqual(strict.call_args_list, [mock.call("token", "/base/tables/tbl")] * (1 if source_changed else 2))
                 legacy.assert_not_called()
                 ensure.assert_not_called()
                 write.assert_not_called()
