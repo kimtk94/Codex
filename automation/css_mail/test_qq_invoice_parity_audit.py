@@ -22,13 +22,13 @@ class ReadonlyRetryTests(unittest.TestCase):
             result=audit.readonly_get(session,"private-url",phase="INGEST_BATCH",params=[("ranges","private")])
         self.assertIs(result,ok)
         self.assertEqual(session.get.call_count,3)
-        self.assertEqual(sleep.call_args_list,[mock.call(3),mock.call(2)])
+        self.assertEqual(sleep.call_args_list,[mock.call(60),mock.call(2)])
         self.assertNotIn("private",str(log.call_args_list))
         session.post.assert_not_called()
         session.put.assert_not_called()
 
     def test_permanent_errors_and_long_retry_after_stop(self):
-        for code,headers in ((403,{}),(404,{}),(409,{}),(429,{"Retry-After":"60"}),(503,{"Retry-After":"Wed, 01 Jan 2027 00:00:00 GMT"})):
+        for code,headers in ((403,{}),(404,{}),(409,{}),(429,{"Retry-After":"91"}),(503,{"Retry-After":"Wed, 01 Jan 2027 00:00:00 GMT"})):
             with self.subTest(code=code,headers=headers):
                 session=mock.Mock()
                 session.get.return_value=self.response(code,headers)
@@ -38,6 +38,15 @@ class ReadonlyRetryTests(unittest.TestCase):
                 session.get.assert_called_once()
                 sleep.assert_not_called()
 
+    def test_quota_retry_after_respected_within_budget(self):
+        session=mock.Mock()
+        session.get.side_effect=[self.response(429,{"Retry-After":"75"}),self.response(200)]
+        with mock.patch.object(audit.time,"sleep") as sleep:
+            audit.readonly_get(session,"private-url")
+        sleep.assert_called_once_with(75)
+        self.assertEqual(session.get.call_count,2)
+        session.post.assert_not_called()
+
     def test_retry_exhaustion_preserves_failure(self):
         session=mock.Mock()
         session.get.return_value=self.response(429)
@@ -45,7 +54,7 @@ class ReadonlyRetryTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 audit.readonly_get(session,"private-url")
         self.assertEqual(session.get.call_count,3)
-        self.assertEqual(sleep.call_args_list,[mock.call(1),mock.call(2)])
+        self.assertEqual(sleep.call_args_list,[mock.call(60),mock.call(65)])
 
 class InvoiceGapTriageTests(unittest.TestCase):
     def setUp(self):
