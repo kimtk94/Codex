@@ -28,7 +28,7 @@ def compare_readiness(old,new):
                 ready_added=sum(v["status"]=="READY_UNCERTIFIED" and before[k]["status"]!="READY_UNCERTIFIED" for k,v in after.items()),
                 ready_preserved=sum(r["status"]=="READY_UNCERTIFIED" for r in before.values()))
 
-def rebind(old_training,new_training,source,destination):
+def rebind(old_training,new_training,source,destination,expected_old=88,expected_new=98,expected_warmup=20):
     roots=[Path(p).resolve() for p in (old_training,new_training,source,destination)]
     if len(set(roots))!=4 or any(a in b.parents for a in roots for b in roots if a!=b):
         raise ValueError("independent roots required")
@@ -36,10 +36,10 @@ def rebind(old_training,new_training,source,destination):
     if destination.exists() or destination.is_symlink():
         raise ValueError("destination exists")
     old,new=validate_restore(old_training),validate_restore(new_training)
-    if old["reusable_uncertified"]!=88 or new["reusable_uncertified"]!=98:
+    if not 0 < expected_old <= expected_new <= 360 or old["reusable_uncertified"]!=expected_old or new["reusable_uncertified"]!=expected_new:
         raise ValueError("frozen training count HOLD")
     prior=validate_checkpoint(old_training,source)
-    if prior["warmup_pairs"]!=20:
+    if prior["warmup_pairs"]!=expected_warmup:
         raise ValueError("frozen warmup count HOLD")
     ot,nt=quote_inventory(old_training),quote_inventory(new_training)
     lineage=compare_inventory(ot,nt)
@@ -72,7 +72,10 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("old_training","new_training","source","destination","output"):
         p.add_argument(name,type=Path)
+    p.add_argument("--expected-old",type=int,default=88)
+    p.add_argument("--expected-new",type=int,default=98)
+    p.add_argument("--expected-warmup",type=int,default=20)
     a=p.parse_args()
-    r=rebind(a.old_training,a.new_training,a.source,a.destination)
+    r=rebind(a.old_training,a.new_training,a.source,a.destination,a.expected_old,a.expected_new,a.expected_warmup)
     a.output.write_text(json.dumps(r,indent=2,allow_nan=False)+"\n")
     print("WARMUP_REBIND "+json.dumps(r,allow_nan=False))

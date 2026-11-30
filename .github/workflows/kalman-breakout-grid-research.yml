@@ -1735,3 +1735,79 @@ jobs:
           path: warmup-98h-lineage.json
           retention-days: 14
           if-no-files-found: ignore
+
+  training-warmup-resume-103h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-103h-resume-15352172644'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable training and latest HOLD-bearing warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352230334 sha256:59cf6f5eecefdeb1f80b2e4520c0ff56413c344f67ae3f78bbdde71ca084d113 old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15351828886 sha256:08a1e8f122be1c4751c9008448f66cac5df24e68a0ce0d7d2161707a9891a526 training-103h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352172644 sha256:ce928080672e9b51928cc4a03938976676f965467f343490a156a88686e8c0a8 prior-warmup
+      - name: Rebind readiness preserving all HOLDs
+        run: |
+          python research/kalman_breakout_grid/warmup_rebind.py old-training training-103h prior-warmup rebound-warmup rebind-103h.json --expected-old 98 --expected-new 103 --expected-warmup 20
+          cp -a rebound-warmup candidate-warmup
+      - name: Acquire at most two warmup hours with bounded retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py training-103h candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2 --retry-transient
+      - name: Validate cumulative candidate
+        id: validate
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_resume.py training-103h candidate-warmup
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && steps.validate.outcome == 'success'
+        run: |
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_breakout_grid")
+          from checkpoint_lineage import quote_inventory,compare_inventory,warmup_holds,warmup_recoveries
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          a,b=Path("rebound-warmup"),Path("candidate-warmup")
+          t=Path("training-103h")
+          old,new=quote_inventory(a),quote_inventory(b)
+          p,q=validate_checkpoint(t,a),validate_checkpoint(t,b)
+          out=dict(status="EXPLORATORY_ONLY",training_artifact=15351828886,parent_warmup_artifact=15352172644,
+              old=p,new=q,quotes=compare_inventory(old,new),
+              holds=warmup_recoveries(warmup_holds(a),warmup_holds(b),old,new),
+              readiness=compare_readiness(report(t,a/"warmup-workspace/cache"),report(t,b/"warmup-workspace/cache")))
+          if q["warmup_pairs"]-p["warmup_pairs"] not in (0,1,2):
+              raise ValueError("acquisition bound HOLD")
+          Path("warmup-103h-lineage.json").write_text(json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("WARMUP_103H_LINEAGE "+json.dumps(out,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-candidate-103h
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-lineage-103h
+          path: |
+            rebind-103h.json
+            warmup-103h-lineage.json
+          retention-days: 14
+          if-no-files-found: error
