@@ -109,6 +109,61 @@ class BackfillRunnerTests(unittest.TestCase):
             self.assertFalse(failure["retry_candidate"])
             self.assertFalse(list(root.rglob("*.csv")))
 
+    def test_selective_retry_budget_and_persistent_cap(self):
+        def transient(row, path):
+            raise subprocess.CalledProcessError(1, ["download"],
+                stderr="urllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, 2, downloader=transient)
+            holds = sorted(root.rglob("*.hold.json"))
+            self.assertEqual(len(holds), 2)
+            for expected in (1, 2):
+                result = run(root, 1, downloader=transient, retry_transient=True)
+                self.assertEqual(result["attempts"], 1)
+                self.assertEqual(result["transient_retry_attempts"], 1)
+                self.assertEqual(max(json.loads(p.read_text()).get("transient_retries", 0)
+                                     for p in holds), expected)
+            result = run(root, 1, downloader=fake, retry_transient=True)
+            self.assertEqual(result["transient_retry_attempts"], 1)
+            self.assertEqual(result["counts"]["FETCHED_UNCERTIFIED"], 1)
+            self.assertEqual(len(list(root.rglob("*.hold.json"))), 1)
+            result = run(root, 1, downloader=fake, retry_transient=True)
+            self.assertEqual(result["transient_retry_attempts"], 0)
+            self.assertEqual(result["counts"]["HOLD_PRIOR_FAILURE"], 1)
+
+    def test_selective_retry_excludes_legacy_and_invalid_records(self):
+        from backfill_runner import transient_retry_count
+        def transient(row, path):
+            raise subprocess.CalledProcessError(1, ["download"],
+                stderr="urllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, 1, downloader=transient)
+            hold = next(root.rglob("*.hold.json"))
+            original = json.loads(hold.read_text())
+            from backfill_plan import build_plan
+            row = next(r for r in build_plan()["rows"] if r["symbol"] == original["symbol"]
+                       and r["hour_utc"] == original["hour_utc"] and r["split"] == "train")
+            self.assertEqual(transient_retry_count(hold, row), 0)
+            import copy
+            for patch in ({"failure": None}, {"symbol": "OTHER"}, {"transient_retries": True},
+                          {"transient_retries": 2}, {"transient_retries": -1},
+                          {"failure": dict(original["failure"], stage="validate")},
+                          {"failure": dict(original["failure"], http_status=404)},
+                          {"failure": dict(original["failure"], category="NETWORK_OTHER", http_status=None)},
+                          {"failure": dict(original["failure"], retry_candidate=False)}):
+                bad = copy.deepcopy(original)
+                bad.update(patch)
+                hold.write_text(json.dumps(bad))
+                self.assertIsNone(transient_retry_count(hold, row))
+            hold.write_text(json.dumps(dict(original, failure=None)))
+            report = run(root, 1, downloader=fake, retry_transient=True)
+            self.assertEqual(report["transient_retry_attempts"], 0)
+            self.assertEqual(report["counts"]["HOLD_PRIOR_FAILURE"], 1)
+            with self.assertRaises(ValueError):
+                run(root, 1, retry_hold=True, retry_transient=True, downloader=fake)
+
     def test_lock_limit_and_plan_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
