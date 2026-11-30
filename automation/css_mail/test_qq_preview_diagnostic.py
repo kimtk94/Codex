@@ -339,6 +339,24 @@ class IsolatedControlShapeTests(unittest.TestCase):
                 self.assertNotIn("private", str(labels))
                 self.assertNotIn("987654", str(labels))
 
+    def test_isolated_epoch_labels_are_fixed_and_redacted(self):
+        from automation.css_mail.qq_preview_diagnostic import isolated_epoch_labels
+        labels=isolated_epoch_labels({"selected_response":"EMPTY","status_class":"NO",
+            "status_response":"NONEMPTY","status_detail":"private@example.invalid"})
+        self.assertEqual(labels,[
+            "NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_EMPTY",
+            "NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_NO",
+            "NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_NONEMPTY",
+            "NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_UNKNOWN"])
+        out=("QQ_BACKFILL_BLOCK_DIAGNOSTIC "+json.dumps({k:1 for k in labels})+
+            "\nQQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=0 "
+            "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0\n"
+            "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")
+        report=classify_preview(2,out,"")
+        self.assertEqual(report["status"],"HOLD")
+        self.assertEqual(report["block_reason_counts"],{k:1 for k in labels})
+        self.assertNotIn("private",str(report))
+
     def test_public_shape_labels_do_not_promote_hold(self):
         out = ("QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
             "NOSELECT_ISOLATED_SEARCH_NO": 1,
