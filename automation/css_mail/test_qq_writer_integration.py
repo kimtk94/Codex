@@ -537,7 +537,7 @@ class WriterIntegrationTests(unittest.TestCase):
     def test_noselect_isolated_probe_never_fetches_or_selects_prior_mailbox(self):
         cases=[
             ("NO",None,None,["NOSELECT_ISOLATED_SELECT_REJECTED"]),
-            ("OK","",("OK",[b"101"]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_UNAVAILABLE","NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_EMPTY","NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_OK","NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_NONEMPTY","NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_MALFORMED_ATTRIBUTE","NOSELECT_ISOLATED_SEARCH_NONEMPTY","NOSELECT_ISOLATED_SEARCH_OK","NOSELECT_ISOLATED_CONTROL_NONEMPTY"]),
+            ("OK","",("OK",[b"101"]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_UNAVAILABLE","NOSELECT_ISOLATED_EPOCH_SELECTED_RESPONSE_EMPTY","NOSELECT_ISOLATED_EPOCH_STATUS_CLASS_OK","NOSELECT_ISOLATED_EPOCH_STATUS_RESPONSE_NONEMPTY","NOSELECT_ISOLATED_EPOCH_STATUS_DETAIL_MALFORMED_ATTRIBUTE","NOSELECT_ISOLATED_STATUS_PROBE_ATTR_EMPTY","NOSELECT_ISOLATED_STATUS_PROBE_ATTR_UIDVALIDITY_ABSENT","NOSELECT_ISOLATED_STATUS_PROBE_BYTES","NOSELECT_ISOLATED_STATUS_PROBE_LIST_SHAPE","NOSELECT_ISOLATED_STATUS_PROBE_OK","NOSELECT_ISOLATED_STATUS_PROBE_PARENTHESES","NOSELECT_ISOLATED_SEARCH_NONEMPTY","NOSELECT_ISOLATED_SEARCH_OK","NOSELECT_ISOLATED_CONTROL_NONEMPTY"]),
             ("OK","123",("OK",[b""]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE","NOSELECT_ISOLATED_SEARCH_EMPTY","NOSELECT_ISOLATED_SEARCH_OK","NOSELECT_ISOLATED_CONTROL_EMPTY"]),
             ("OK","123",("NO",[]),["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE","NOSELECT_ISOLATED_SEARCH_EMPTY_SEQUENCE","NOSELECT_ISOLATED_SEARCH_NO","NOSELECT_ISOLATED_CONTROL_UNVERIFIED"]),
         ]
@@ -582,6 +582,31 @@ class WriterIntegrationTests(unittest.TestCase):
                 self.assertNotIn("Private Folder",str(labels))
                 self.assertNotIn("4294967296",str(labels))
                 probe.status.assert_called_once()
+                probe.uid.assert_called_once_with("SEARCH",None,"NOT","ALL")
+
+    def test_isolated_status_shape_uses_existing_reply_without_relaxing_hold(self):
+        for response,shape in (
+            (b'"Private Folder" ()',"ATTR_EMPTY"),
+            (b'"Private Folder" (UIDVALIDITY nil)',"ATTR_NONNUMERIC"),
+            (b'"Private Folder" (UIDVALIDITY 1 UIDVALIDITY 2)',"ATTR_DUPLICATE_NAME"),
+            (b'"Private Folder" (UIDVALIDITY)',"ATTR_ODD"),
+            (b'private@example.invalid',"BYTES")):
+            with self.subTest(shape=shape):
+                probe=mock.MagicMock()
+                probe.__enter__.return_value=probe
+                probe.login.return_value=("OK",[])
+                probe.select.return_value=("OK",[])
+                probe.response.return_value=("OK",[])
+                probe.status.return_value=("OK",[response])
+                probe.uid.return_value=("NO",[])
+                with mock.patch.dict(os.environ,{"CSS_QQ_MAIL_ADDRESS":"test@example.invalid","CSS_QQ_MAIL_AUTH_CODE":"offline-placeholder"}),mock.patch.object(writer.imaplib,"IMAP4_SSL",return_value=probe):
+                    labels=writer.probe_noselect_isolated("Private Folder")
+                self.assertIn("NOSELECT_ISOLATED_EPOCH_UNAVAILABLE",labels)
+                self.assertIn("NOSELECT_ISOLATED_STATUS_PROBE_"+shape,labels)
+                self.assertIn("NOSELECT_ISOLATED_CONTROL_UNVERIFIED",labels)
+                self.assertNotIn("private@example.invalid",str(labels))
+                self.assertNotIn("Private Folder",str(labels))
+                probe.status.assert_called_once_with('"Private Folder"',"(UIDVALIDITY)")
                 probe.uid.assert_called_once_with("SEARCH",None,"NOT","ALL")
 
     def test_reselect_epoch_recovery_is_diagnostic_only(self):
