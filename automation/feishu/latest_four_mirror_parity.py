@@ -324,8 +324,55 @@ def receipt_archive_plan(headers,rows,mirror,expected_count,stability):
  return result
 
 
-def fetch_receipt_delta_mirror(client,initial_manifest):
- ranges=["'Feishu Source Manifest'!A1:G10","'Feishu Latest Receipts'!A1:AZ10002"]
+def flat_source_delta(fmt,grid,mirror,expected_count,stability):
+ """Independent bounded comparison; no financial inference or write approval."""
+ from collections import Counter
+ from latest_four_schema_audit import header_fingerprint,validate_header_scope
+ from latest_source_sync import shape,text
+ from receipt_recovery_writer import exact_grid
+ result={"status":"HOLD","source_writes":0,"mirror_writes":0,"payment_certified":False,"replacement_approved":False}
+ try:
+  if fmt not in ("Prepayments","Payment Outstanding"):raise RuntimeError("FLAT_FORMAT")
+  if any(not isinstance(g,list) or not 2<=len(g)<=10001 or any(not isinstance(r,list) or len(r)>52 for r in g) for g in (grid,mirror)):
+   raise RuntimeError("FLAT_GRID")
+  if type(expected_count) is not int or len(mirror)!=expected_count+1:raise RuntimeError("FLAT_MANIFEST_COUNT")
+  try:
+   _,_,pairs=header_fingerprint(grid[0])
+   scope=validate_header_scope(fmt,grid[0],pairs)
+  except RuntimeError:raise RuntimeError("FLAT_RAW_HEADER") from None
+  normalized=[[text(v) for v in r] for r in grid]
+  h,rows,schema=shape(normalized)
+  expected_h,_,_=shape([normalized[0]+[""]*(len(h)-len(normalized[0]))])
+  expected_rows=[r+[""]*(len(h)-len(r)) for r in normalized[1:] if any(v.strip() for v in r)]
+  if schema!="HEADER_MATCHED" or h!=expected_h or rows!=expected_rows or not rows:raise RuntimeError("FLAT_PROJECTION")
+  if any(validate_structure(fmt,header)!="MIRROR_STRUCTURAL_MATCH" for header in (h,mirror[0])):raise RuntimeError("FLAT_CANONICAL_HEADER")
+  if any(not isinstance(v,str) or v.startswith("=") for r in mirror+[h]+rows for v in r):raise RuntimeError("FLAT_VALUE_TYPE_OR_FORMULA")
+  if any(any(v!="" for v in r[len(mirror[0]):]) for r in mirror[1:]):raise RuntimeError("FLAT_UNNAMED_DATA")
+  width=min(len(h),len(mirror[0]))
+  def tail(data):return sum(any(v!="" for v in r[width:]) for r in data)
+  result.update(raw_scope=scope,old_rows=expected_count,latest_rows=len(rows),
+                old_columns=len(mirror[0]),latest_columns=len(h),common_width=width,
+                prefix_headers_equal=h[:width]==mirror[0][:width],
+                old_rows_with_excluded_values=tail(mirror[1:]),latest_rows_with_excluded_values=tail(rows),
+                full_ordered_content_equal=exact_grid([h]+rows,mirror),
+                repeated_observations_equal=stability.get("status")=="REPEATED_OBSERVATIONS_EQUAL" and all(stability.get(k) is True for k in ("identity_equal","source_equal","mirror_equal")))
+  if not result["repeated_observations_equal"]:raise RuntimeError("FLAT_SNAPSHOT_UNSTABLE")
+  if not result["prefix_headers_equal"] or result["old_rows_with_excluded_values"] or result["latest_rows_with_excluded_values"]:raise RuntimeError("FLAT_COMMON_PROJECTION")
+  def key(r):return tuple(r[:width]+[""]*max(0,width-len(r)))
+  old,new=Counter(key(r) for r in mirror[1:]),Counter(key(r) for r in rows)
+  common,old_only,new_only=sum((old&new).values()),sum((old-new).values()),sum((new-old).values())
+  if common+old_only!=expected_count or common+new_only!=len(rows):raise RuntimeError("FLAT_COUNT_CONSERVATION")
+  result.update(status="FLAT_READONLY_DELTA_VERIFIED",unchanged=common,old_only=old_only,latest_only=new_only,
+                old_duplicate_excess=sum(v-1 for v in old.values()),latest_duplicate_excess=sum(v-1 for v in new.values()))
+ except Exception as exc:
+  allowed={"FLAT_FORMAT","FLAT_GRID","FLAT_MANIFEST_COUNT","FLAT_RAW_HEADER","FLAT_PROJECTION","FLAT_CANONICAL_HEADER","FLAT_VALUE_TYPE_OR_FORMULA","FLAT_UNNAMED_DATA","FLAT_SNAPSHOT_UNSTABLE","FLAT_COMMON_PROJECTION","FLAT_COUNT_CONSERVATION"}
+  result["reason"]=str(exc) if isinstance(exc,RuntimeError) and str(exc) in allowed else "FLAT_UNVERIFIED"
+ return result
+
+
+def fetch_receipt_delta_mirror(client,initial_manifest,fmt="Payment Receipt"):
+ if fmt not in ("Payment Receipt","Prepayments","Payment Outstanding"):raise RuntimeError("MIRROR_FORMAT_UNSUPPORTED")
+ ranges=["'Feishu Source Manifest'!A1:G10","'"+MIRRORS[fmt][0]+"'!A1:AZ10002"]
  url="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values:batchGet"
  for attempt in range(3):
   try:
@@ -507,6 +554,37 @@ def main(archive_only=False,recovery_mode=None):
    if storage.get("storage_readback_verified") is True:return 0
    raise RuntimeError("RECEIPT_ARCHIVE_STORAGE_HOLD")
  if archive_only or recovery_mode:raise RuntimeError("RECEIPT_ARCHIVE_NOT_REQUIRED_OR_UNVERIFIED")
+ for fmt in ("Payment Outstanding","Prepayments"):
+  diagnostic={"status":"HOLD","mirror_writes":0,"payment_certified":False}
+  try:
+   item=selected[fmt]
+   def identity():
+    current=api(endpoint,feishu_auth["tenant_access_token"]).get("sheets")
+    fresh,_=select(current,dt.datetime.now(ZoneInfo("Asia/Seoul")).date())
+    entry=(fresh or {}).get(fmt,{})
+    found=[x for x in current if x.get("sheet_id")==entry.get("sheet_id")]
+    if len(found)!=1:raise RuntimeError("FLAT_IDENTITY")
+    gp=found[0].get("grid_properties",{})
+    return (entry["sheet_id"],entry["date"],gp.get("row_count"),gp.get("column_count"))
+   ident=identity()
+   if ident[:2]!=(item["sheet_id"],item["date"]):raise RuntimeError("FLAT_IDENTITY")
+   def read_flat(sid,height,width):
+    if type(height) is not int or type(width) is not int or not 2<=height<=10000 or not 17<=width<=52:raise RuntimeError("FLAT_BOUNDS")
+    last=chr(64+width) if width<=26 else "A"+chr(64+width-26)
+    span=urllib.parse.quote(sid+"!A1:"+last+str(height),safe="!:")
+    root="/open-apis/sheets/v2/spreadsheets/"+urllib.parse.quote(TOKEN,safe="")
+    rows=(api(root+"/values/"+span,feishu_auth["tenant_access_token"]).get("valueRange") or {}).get("values")
+    if not isinstance(rows,list) or len(rows)>height or any(not isinstance(r,list) or len(r)>width for r in rows):raise RuntimeError("FLAT_GRID")
+    return rows
+   grid=read_flat(ident[0],ident[2],ident[3])
+   mirror_read=lambda:fetch_receipt_delta_mirror(session,manifest,fmt)
+   mirror=mirror_read()
+   stable=receipt_snapshot_stability(grid,mirror,read_flat,mirror_read,identity,ident)
+   report=next(r for r in reports if r["format"]==fmt)
+   diagnostic=flat_source_delta(fmt,grid,mirror,report["row_count"],stable)
+  except Exception:
+   diagnostic["reason"]="FLAT_READ_OR_IDENTITY_UNVERIFIED"
+  print("FLAT_SOURCE_PREVIEW "+json.dumps({"format":fmt,**diagnostic},sort_keys=True),flush=True)
  print("MIRROR_ROLE: STRUCTURAL_CROSS_CHECK; RAW_HEADER_GATE_NOT_OVERRIDDEN")
  print("SETTLEMENT_CERTIFIED: NO; ISSUANCE_CERTIFIED: NO; SOURCE_WRITES: 0")
  if blocked:raise RuntimeError("MIRROR_PARITY_BLOCKED_FORMATS="+",".join(blocked))
