@@ -551,6 +551,40 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  training-entry-expanded:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46349160286
+          name: training-backfill-smoke
+          path: training-backfill/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46349152226
+          name: training-breakout-entry-policy
+          path: reference/
+      - name: Reconcile previous events and inspect newly acquired training events
+        run: python research/kalman_breakout_grid/entry_expanded.py training-backfill reference/entry-policy.json entry-expanded.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-entry-expanded
+          path: entry-expanded.json
+          retention-days: 14
+          if-no-files-found: error
+
   training-breakout-entry-policy:
     if: github.event.action == 'synchronize'
     needs: synthetic-tests
