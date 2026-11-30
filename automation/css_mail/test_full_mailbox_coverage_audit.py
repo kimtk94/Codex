@@ -16,7 +16,9 @@ class CoverageTests(unittest.TestCase):
                                   {"INBOX|7|1"} if keys is None else keys, epoch)
         self.assertTrue(all(c.kwargs == {"readonly": True}
                             for c in im.select.call_args_list))
-        im.uid.assert_called_once_with("SEARCH", None, "ALL")
+        self.assertEqual(im.uid.call_count, 2)
+        self.assertTrue(all(c.args == ("SEARCH", None, "ALL")
+                            for c in im.uid.call_args_list))
         return result
 
     def test_exact_epoch_and_uid_membership(self):
@@ -46,6 +48,21 @@ class CoverageTests(unittest.TestCase):
             self.probe([b"1 2"], epochs=("7", "8"))
         with self.assertRaisesRegex(RuntimeError, "COUNT_CHANGED"):
             self.probe([b"1 2"], counts=(b"2", b"3"))
+
+    def test_same_count_uid_replacement_is_rejected(self):
+        im = Mock()
+        im.select.return_value = ("OK", [b"2"])
+        im.uid.side_effect = [("OK", [b"1 2"]), ("OK", [b"1 3"])]
+        with self.assertRaisesRegex(RuntimeError, "MAILBOX_UID_SET_CHANGED"):
+            mailbox_coverage(im, "INBOX", "INBOX", set(), Mock(return_value="7"))
+        self.assertEqual(im.uid.call_count, 2)
+
+    def test_second_search_malformed_is_rejected(self):
+        im = Mock()
+        im.select.return_value = ("OK", [b"2"])
+        im.uid.side_effect = [("OK", [b"1 2"]), ("OK", [b"1 1"])]
+        with self.assertRaisesRegex(ValueError, "SEARCH_UNAVAILABLE"):
+            mailbox_coverage(im, "INBOX", "INBOX", set(), Mock(return_value="7"))
 
     def test_select_count_and_epoch_fail_closed(self):
         for rows in ([b""], [b"01"], [b"1", b"2"], [None], [b"4294967296"]):
