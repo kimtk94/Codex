@@ -108,7 +108,7 @@ class RevenueAuditTests(unittest.TestCase):
     def test_mixed_gl_formats_preserve_october_totals(self):
         qq,etax,gap=examples()
         baseline=audit(qq,etax,gap)
-        etax[2][16]="13/11/2025"
+        etax[2][16]="10/06/2026"
         etax[3][16]="19/10/2026"
         result=audit(qq,etax,gap)
         self.assertEqual(result,baseline)
