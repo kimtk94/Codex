@@ -1427,3 +1427,66 @@ jobs:
           path: checkpoint-lineage.json
           retention-days: 14
           if-no-files-found: error
+
+  training-cost-gate-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-cost-gate-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: grid-cost-gate-93h-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact frozen training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+      - name: Evaluate fixed paired causal cost gates on 93 training hours
+        run: |
+          python - <<'PY'
+          import json, math, sys
+          from pathlib import Path
+          sys.path.insert(0, "research/kalman_breakout_grid")
+          from cost_gate import report, THRESHOLDS
+          from adaptive_pilot import COST_PROFILES
+
+          result = report(Path("candidate-93h"))
+          expected = dict(reusable_uncertified=93, prior_hold=10, pending=257)
+          if result["source_coverage"] != expected:
+              raise ValueError("source coverage HOLD")
+          rows = result["rows"]
+          identities = {(r["symbol"], r["hour_utc"]) for r in rows}
+          if len(rows) != 93 or len(identities) != 93:
+              raise ValueError("duplicate or missing hour HOLD")
+          keys = {(float(f), float(s), float(t)) for f,s in COST_PROFILES for t in THRESHOLDS}
+          for row in rows:
+              if row["split"] != "train" or row["status"] != "EXPLORATORY_ONLY":
+                  raise ValueError("training row HOLD")
+              values = row["scenarios"]
+              if len(values) != len(keys) or {(v["fee"], v["slip"], v["threshold"]) for v in values} != keys:
+                  raise ValueError("paired scenario coverage HOLD")
+              for v in values:
+                  if not math.isfinite(v["pnl"]) or (v["fills"] == 0 and v["pnl"] != 0):
+                      raise ValueError("PnL accounting HOLD")
+          output = dict(status="EXPLORATORY_ONLY", source_run_id=46358847814,
+                        source_artifact_id=15349054378,
+                        source_digest="sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8",
+                        scenarios=sum(len(r["scenarios"]) for r in rows),
+                        result=result)
+          Path("cost-gate-93h.json").write_text(json.dumps(output, indent=2, allow_nan=False)+"\n")
+          print("COST_GATE_93H " + json.dumps(dict(hours=len(rows), scenarios=output["scenarios"], aggregate=result["aggregate"]), allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-cost-gate-93h
+          path: cost-gate-93h.json
+          retention-days: 14
+          if-no-files-found: error
