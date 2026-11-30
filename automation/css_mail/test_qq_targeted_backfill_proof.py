@@ -114,9 +114,13 @@ class FakeIMAP:
             return "OK", [" ".join(selected).encode("ascii")]
         assert action == "FETCH"
         assert query in ("(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO)])",
-                         "(BODYSTRUCTURE)","(INTERNALDATE)")
+                         "(BODYSTRUCTURE)","(INTERNALDATE)","(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
         self.calls.append((uid,query))
         entry=self.entries[uid]
+        if query=="(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])":
+            literal=("Message-ID: <"+uid+"@example.invalid>\r\n\r\n").encode()
+            frame=("1 (UID "+uid+" BODY[HEADER.FIELDS (MESSAGE-ID)] {"+str(len(literal))+"}").encode()
+            return "OK",[(frame,literal),b")"]
         if "HEADER" in query:
             who=entry.get("sender","css@novogene-amea.com")
             header=("From: CSS <"+who+">\r\n"+
@@ -237,11 +241,48 @@ class ProofTests(unittest.TestCase):
                 result=proof.check_imap(targets,c,{e["ingest_key"]:ingest(e)},
                                         FakeIMAP,filenames,parser)
             self.assertEqual(result["legacy_uid_comparison_"+expected],1)
+            self.assertEqual(result["legacy_uid_message_id_"+("search_unbound" if old_entry is None else "current_message_id_different")],1)
             self.assertEqual(result["blank_month_qq_extract_uid_conflict"],1)
             self.assertEqual(result["approved_canonical_promotions"],0)
             self.assertEqual(result["original_invoice_issue_date_proved"],0)
             self.assertEqual(result["qq_cursor_writes"],0)
             self.assertNotIn(n,json.dumps(result))
+
+    def test_bound_message_id_requires_exact_fetch_frame(self):
+        literal=b"Message-ID: <private@example.invalid>\r\n\r\n"
+        frame=b"1 (UID 404 BODY[HEADER.FIELDS (MESSAGE-ID)] {%d}" % len(literal)
+        for rows,expected in (
+            ([(frame,literal),b")"],"BOUND"),
+            ([(frame.replace(b"UID 404",b"UID 405"),literal),b")"],"UID_MISMATCH"),
+            ([(frame,literal+b"x"),b")"],"FRAME_UNVERIFIED"),
+            ([(frame,literal),b")",b"extra"],"FRAME_UNVERIFIED"),
+            ([(b"1 (BODY[HEADER.FIELDS (MESSAGE-ID)] {42}",literal),b")"],"FRAME_UNVERIFIED"),
+        ):
+            im=mock.Mock()
+            im.uid.return_value=("OK",rows)
+            state,value=proof.bound_message_id(im,"404")
+            self.assertEqual(state,expected)
+            self.assertEqual(value,"<private@example.invalid>" if expected=="BOUND" else None)
+
+    def test_conflict_message_id_comparison_is_diagnostic_and_scope_bound(self):
+        q={"imap_folder":"INBOX","imap_uid":"404"}
+        e={"imap_uid":"420"}
+        im=mock.Mock()
+        for states,expected in (
+            ([("BOUND","<private@example.invalid>"),("BOUND","<private@example.invalid>")],"CURRENT_MESSAGE_ID_EQUAL"),
+            ([("BOUND","<private@example.invalid>"),("BOUND","<other@example.invalid>")],"CURRENT_MESSAGE_ID_DIFFERENT"),
+            ([("UID_MISMATCH",None),("BOUND","<private@example.invalid>")],"LEGACY_UID_MISMATCH"),
+            ([("BOUND","<private@example.invalid>"),("MESSAGE_ID_UNVERIFIED",None)],"EXTRACT_MESSAGE_ID_UNVERIFIED"),
+        ):
+            with mock.patch.object(proof,"bound_message_id",side_effect=states) as fetch:
+                result=proof.compare_conflicting_message_ids(im,q,e,{"404","420"})
+                self.assertEqual(result,expected)
+                self.assertNotIn("private",result)
+                self.assertEqual(fetch.call_count,2)
+        with mock.patch.object(proof,"bound_message_id") as fetch:
+            self.assertEqual(proof.compare_conflicting_message_ids(im,q,e,{"420"}),"SEARCH_UNBOUND")
+            self.assertEqual(proof.compare_conflicting_message_ids(im,dict(q,imap_folder="Archive"),e,{"404","420"}),"FOLDER_UNBOUND")
+            fetch.assert_not_called()
 
     def test_legacy_header_rejection_categories_do_not_expose_metadata(self):
         def response(sender="css@novogene-amea.com",
