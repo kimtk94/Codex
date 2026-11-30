@@ -217,19 +217,23 @@ def verify_readback(expected,observed):
 def main():
     import incremental_sync as css
     from unified_followup_sync import SRC,DST,get,put,ensure
+    from revenue_net_vat_publish import read_with_retry
     session=css.authorize()
+    def read(book,tab,area,phase):
+        return read_with_retry(lambda: get(session,book,tab,area),
+                               "CANCELLATION_"+phase)
     # Full source columns: staging exceeds 10k rows.
-    report=audit(get(session,SRC,"CSS Git Ingest","A:R"),
-                 get(session,SRC,"CSS Tax Invoice Extract","A:L"))
+    report=audit(read(SRC,"CSS Git Ingest","A:R","MAIL_SOURCE"),
+                 read(SRC,"CSS Tax Invoice Extract","A:L","INVOICE_SOURCE"))
     print("STATEMENT_CANCELLATION_MONTHLY_AUDIT "+json.dumps(report,sort_keys=True))
-    rows=management_rows(report,get(session,DST,"BI Revenue Net VAT Monthly","A1:I120"),
-                         get(session,DST,"BI Revenue Lifecycle Monthly","A1:L120"),
+    rows=management_rows(report,read(DST,"BI Revenue Net VAT Monthly","A1:I120","NET_SOURCE"),
+                         read(DST,"BI Revenue Lifecycle Monthly","A1:L120","LIFECYCLE_SOURCE"),
                          dt.datetime.now(dt.timezone.utc))
     ensure(session,DST,TAB)
-    previous=get(session,DST,TAB,"A:L")
+    previous=read(DST,TAB,"A:L","EXISTING")
     validate_existing(previous,rows)
     put(session,DST,TAB,"A1",rows,"RAW")
-    verify_readback(rows,get(session,DST,TAB,"A:L"))
+    verify_readback(rows,read(DST,TAB,"A:L","POST_WRITE"))
     print("CANCELLATION_MANAGEMENT_READBACK_PASS months="+str(len(rows)-1)+
           " canonical_invoice_writes=0 tax_reversal_writes=0")
 
