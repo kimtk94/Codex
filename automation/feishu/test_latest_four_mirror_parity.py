@@ -147,6 +147,37 @@ class MirrorBatchReadTests(unittest.TestCase):
   with self.assertRaisesRegex(RuntimeError,"MIRROR_BATCH_READ_INCOMPLETE"):
    fetch_mirror_snapshot(client)
 
+class FlatSourcePreviewTests(unittest.TestCase):
+ def stable(self):
+  return {"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,"source_equal":True,"mirror_equal":True}
+ def test_prepayment_delta(self):
+  from latest_four_mirror_parity import flat_source_delta
+  h=headers()["Prepayments"]
+  old=[h+["Column 20"],["PRIVATE_A"],["PRIVATE_A"],["PRIVATE_OLD"]]
+  new=[h,["PRIVATE_A"],["PRIVATE_A"],["PRIVATE_NEW"]]
+  result=flat_source_delta("Prepayments",new,old,3,self.stable())
+  self.assertEqual(result["status"],"FLAT_READONLY_DELTA_VERIFIED")
+  self.assertEqual((result["unchanged"],result["old_only"],result["latest_only"]),(2,1,1))
+  self.assertEqual(result["old_duplicate_excess"],1)
+  self.assertFalse(result["replacement_approved"])
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+ def test_unsafe_tail_and_snapshot_hold(self):
+  from latest_four_mirror_parity import flat_source_delta
+  h=headers()["Prepayments"]
+  old=[h+["Tail"],["x"]+[""]*18+["retained"]]
+  new=[h,["x"]]
+  self.assertEqual(flat_source_delta("Prepayments",new,old,1,self.stable())["reason"],"FLAT_COMMON_PROJECTION")
+  self.assertEqual(flat_source_delta("Prepayments",new,[h,["x"]],1,{})["reason"],"FLAT_SNAPSHOT_UNSTABLE")
+ def test_outstanding_exact_readback_and_formula_hold(self):
+  from latest_four_mirror_parity import flat_source_delta
+  h=headers()["Payment Outstanding"]
+  new=[h,["x"]]
+  result=flat_source_delta("Payment Outstanding",new,new,1,self.stable())
+  self.assertTrue(result["full_ordered_content_equal"])
+  self.assertEqual(result["unchanged"],1)
+  self.assertEqual(flat_source_delta("Payment Outstanding",new,[h,["=1+1"]],1,self.stable())["reason"],"FLAT_VALUE_TYPE_OR_FORMULA")
+
+
 class ReceiptRecoveryPreviewTests(unittest.TestCase):
  def fixtures(self):
   from latest_four_mirror_parity import receipt_recovery_preview
