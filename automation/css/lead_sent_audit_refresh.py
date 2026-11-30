@@ -44,6 +44,16 @@ def freshness_class(latest, now):
     return "STALE" if age>2*86400 else "FRESH"
 
 
+def eligible_write_freshness(historical_latest, admitted_stage_latest, now):
+    """Conservative write gate, not proof of full mailbox coverage."""
+    states = [freshness_class(at, now) for at in (historical_latest, admitted_stage_latest)]
+    if "FUTURE" in states:
+        return "FUTURE"
+    if "FRESH" in states:
+        return "FRESH"
+    return "STALE" if "STALE" in states else "MISSING"
+
+
 def summarize_cutoff_overlap(historical_events, excluded_events):
     """Recipient/time proxy only; not immutable mail identity or write authority."""
     excluded = set(excluded_events)
@@ -135,6 +145,7 @@ def main():
         raise RuntimeError("CSS Git Ingest scan limit reached")
     stage_sent=0
     stage_outbound_latest=None
+    admitted_stage_latest=None
     historical_cutoff=source_latest
     historical_events={(addr,at) for addr, times in sent.items() for at in times}
     excluded_events=[]
@@ -152,6 +163,8 @@ def main():
         if historical_cutoff and at<=historical_cutoff:
             excluded_events.extend((recipient,at) for recipient in valid_recipients)
             continue
+        if valid_recipients and (admitted_stage_latest is None or at>admitted_stage_latest):
+            admitted_stage_latest=at
         for recipient in valid_recipients:
             sent.setdefault(recipient,[]).append(at)
             stage_sent+=1
@@ -175,6 +188,8 @@ def main():
         "combined_feed":freshness_class(source_latest,observed_at),
         "coverage_proved":False,
     },sort_keys=True),flush=True)
+    eligible_freshness=eligible_write_freshness(historical_outbound_latest,admitted_stage_latest,observed_at)
+    print("LEAD_SENT_AUDIT_ADMITTED_OUTBOUND_FRESHNESS="+eligible_freshness,flush=True)
     updates=[];sf_updates=[];changed=0
     for lead_row,r in enumerate(leads[1:],start=2):
         lead_id=val(r,0);email=val(r,3).lower()
@@ -204,6 +219,12 @@ def main():
     print(json.dumps({"dry_run":dry,"source_mails":max(map(len,(dates,senders,recipients,directions)))-1,"sent_addresses":len(sent),"audit_updates":changed,"sfdc_updates":len(sf_updates),"source_latest":source_latest.isoformat() if source_latest else None,"source_stale":source_stale}))
     if not dry and source_stale:
         raise RuntimeError('Lead audit source is stale; refusing writes')
+    # A fresh unrelated feed is not fresh admitted outgoing evidence. Keep
+    # existing no-op runs non-mutating; block both writers when work is proposed.
+    if eligible_freshness!="FRESH":
+        print("LEAD_SENT_AUDIT_ELIGIBLE_EVIDENCE_HOLD="+eligible_freshness,flush=True)
+        if not dry and (updates or sf_updates):
+            raise RuntimeError('Lead admitted outbound evidence is not fresh; refusing writes')
     if not dry:
         if updates:
             api.batchUpdate(spreadsheetId=QQ,body={"valueInputOption":"RAW","data":updates}).execute()
