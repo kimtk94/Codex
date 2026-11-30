@@ -6,6 +6,10 @@ on:
         description: 'Read only exact folded PDF MIME headers (max 16; no PDF body or financial writes)'
         type: boolean
         default: false
+      probe_pdf_documents:
+        description: 'Opt-in bounded PDF fields candidate proof (also requires probe_mime_headers=true; no writes)'
+        type: boolean
+        default: false
   schedule:
     - cron: '20 2 * * *'
   pull_request:
@@ -68,6 +72,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install isolated PDF worker test dependency
+        run: python3 -m pip install 'pypdf>=5,<7'
       - name: Run synthetic invoice gap regression tests
         run: |
           python3 -m unittest automation.css_mail.test_qq_invoice_parity_audit -v
@@ -164,6 +170,7 @@ jobs:
       CSS_QQ_MAIL_AUTH_CODE: ${{ secrets.CSS_QQ_MAIL_AUTH_CODE }}
       QQ_TARGETED_PROOF_SUMMARY_PATH: qq-targeted-original-proof.json
       QQ_MIME_HEADER_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.probe_mime_headers == true && 'true' || 'false' }}
+      QQ_PDF_DOCUMENT_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.probe_pdf_documents == true && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -173,6 +180,9 @@ jobs:
           python-version: '3.11'
       - name: Install read-only mail and Sheets dependencies
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Install isolated PDF worker only for explicit document proof
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.probe_pdf_documents == true && inputs.probe_mime_headers == true }}
+        run: python3 -m pip install 'pypdf>=5,<7'
       - name: Test import and syntax
         run: python3 -m py_compile automation/css_mail/qq_targeted_backfill_proof.py
       - name: Diagnose prior-cursor original invoices and blank issue-month metadata (no writes)
@@ -191,6 +201,13 @@ jobs:
                    "mime_header_probe_enabled","mime_header_probe_attempted",
                    "mime_header_exact_match_candidate_only","mime_header_probe_unverified",
                    "mime_header_probe_scope_blocked",
+                   "pdf_document_probe_enabled","pdf_document_probe_attempted",
+                   "pdf_document_fields_match_candidate_only","pdf_document_probe_unverified",
+                   "pdf_document_probe_scope_blocked",
+                   "pdf_result_document_fields_match_candidate_only",
+                   "pdf_result_pdf_literal_unverified","pdf_result_pdf_literal_size_unverified",
+                   "pdf_result_document_fields_unverified","pdf_result_document_layout_unverified",
+                   "pdf_result_pdf_worker_unavailable",
                    "replay_precursor_target_count","replay_source_proved_hold",
                    "replay_stage_writes_approved","replay_canonical_writes_approved",
                    "replay_official_issue_date_proved","replay_persisted_receipts",
