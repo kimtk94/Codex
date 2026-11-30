@@ -58,6 +58,29 @@ def segment(received_at, now, recent_days=30):
     return "HISTORY_2026"
 
 
+def date_review_counts(records, now, recent_days):
+    """Aggregate DATE_REVIEW reasons without logging raw dates or identifiers."""
+    counts = {"EMPTY": 0, "INVALID": 0, "NAIVE": 0, "FUTURE": 0}
+    for record in records:
+        fields = record.get("fields") or {}
+        if plain_field(fields.get("Mail Key")).strip() == SMOKE_KEY:
+            continue
+        value = fields.get("Received At")
+        if segment(value, now, recent_days) != "DATE_REVIEW":
+            continue
+        raw = plain_field(value).strip()
+        if not raw:
+            counts["EMPTY"] += 1
+            continue
+        try:
+            parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except (ValueError, TypeError, OverflowError):
+            counts["INVALID"] += 1
+            continue
+        counts["NAIVE" if parsed.tzinfo is None else "FUTURE"] += 1
+    return counts
+
+
 def format_kst(value):
     date = parse_aware(value)
     return date.strftime("%Y-%m-%d %H:%M:%S") if date is not None else ""
@@ -213,6 +236,11 @@ def main():
     print("FEED_SOURCE_ROWS=" + str(sum(counts.values())))
     for lane, count in counts.items():
         print("FEED_SEGMENT_" + lane + "=" + str(count))
+    reasons = date_review_counts(records, now, recent_days)
+    if sum(reasons.values()) != counts["DATE_REVIEW"]:
+        raise SafeError("FEED_DATE_REVIEW_COUNT_MISMATCH")
+    for reason, count in reasons.items():
+        print("FEED_DATE_REVIEW_" + reason + "=" + str(count))
     print("FEED_PENDING_UPDATES=" + str(len(updates)))
     if mode == "plan":
         print("FEED_PLAN_PASS writes=0")
