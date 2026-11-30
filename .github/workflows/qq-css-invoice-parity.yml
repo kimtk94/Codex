@@ -106,8 +106,10 @@ jobs:
         run: python3 automation/css_mail/qq_invoice_parity_audit.py
 
   source-freshness-monitor:
+    needs: audit
+    # Serialize shared Sheets quota use; HOLD in earlier audit must not skip this job.
     # No secrets in PR; this job is independent of the known parity HOLD.
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 12
@@ -159,8 +161,10 @@ jobs:
           retention-days: 30
 
   qq-targeted-readonly-proof:
+    needs: source-freshness-monitor
+    # Serialize shared Sheets quota use; HOLD in earlier audit must not skip this job.
     # Reuses the existing 02:20 UTC schedule; never runs private IMAP on PR.
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 15
