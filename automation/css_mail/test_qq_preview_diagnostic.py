@@ -238,8 +238,6 @@ class StatusShapeTests(unittest.TestCase):
                          {"STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1,
                           "STATUS_PROBE_ATTR_UIDVALIDITY_ABSENT":1})
 
-if __name__=="__main__":
-    unittest.main()
 
 
 class IsolatedControlShapeTests(unittest.TestCase):
@@ -276,3 +274,6 @@ class IsolatedControlShapeTests(unittest.TestCase):
         self.assertEqual(report["block_reason_counts"], {
             "NOSELECT_ISOLATED_SEARCH_NO": 1,
             "NOSELECT_ISOLATED_SEARCH_NON_SEQUENCE": 1})
+
+if __name__=="__main__":
+    unittest.main()
