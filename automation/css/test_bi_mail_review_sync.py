@@ -5,7 +5,9 @@ import importlib.util
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+from googleapiclient.errors import HttpError
+from httplib2 import Response
 
 ROOT=Path(__file__).with_name("bi_mail_review_sync.py")
 spec=importlib.util.spec_from_file_location("bi_mail_review_sync",ROOT)
@@ -16,9 +18,10 @@ class FakeValues:
     def __init__(self, records):
         self.records=records
         self.writes=[]
-    def get(self,spreadsheetId,range,valueRenderOption):
-        name=range.split("!")[0].strip("'")
-        return FakeExecute({"values":self.records.get(name,[])})
+    def batchGet(self,spreadsheetId,ranges,valueRenderOption):
+        return FakeExecute({"valueRanges":[{"range":rect,"majorDimension":"ROWS",
+            "values":self.records.get(rect.split("!")[0].strip("'"),[])}
+            for rect in ranges]})
     def batchUpdate(self,spreadsheetId,body):
         self.writes.append(("update",body))
         return FakeExecute({})
@@ -62,6 +65,44 @@ class ReviewSyncTests(unittest.TestCase):
                 else:
                     app.main()
         return fake.vals.writes,out.getvalue()
+
+    def test_read_quota_retries_only_before_writes(self):
+        fake=FakeSheets({})
+        original=fake.vals.batchGet
+        quota=HttpError(Response({"status":"429"}),b"quota")
+        with patch.object(fake.vals,"batchGet",side_effect=[Mock(execute=Mock(side_effect=quota)),original(app.BOOK,["'"+name+"'!"+rect for name,rect in ((app.REVIEW,"A2:J1250"),(app.SOURCE,"A2:U1000"),(app.MAIL,"A2:L5500"),(app.SENDERS,"A2:F1000"))],"UNFORMATTED_VALUE")]) as call, patch.object(app.time,"sleep") as sleep:
+            self.assertEqual(app.read_inputs(fake),([],[],[],[]))
+            self.assertEqual(call.call_count,2)
+            sleep.assert_called_once_with(65)
+        self.assertEqual(fake.vals.writes,[])
+
+    def test_quota_exhausted_fails_closed(self):
+        fake=FakeSheets({})
+        quota=HttpError(Response({"status":"429"}),b"quota")
+        with patch.object(fake.vals,"batchGet",return_value=Mock(execute=Mock(side_effect=quota))) as call, patch.object(app.time,"sleep") as sleep, patch.object(app,"auth",return_value=fake),patch.dict(os.environ,{"DRY_RUN":"false"}):
+            with self.assertRaisesRegex(RuntimeError,"READ_QUOTA_HOLD"):
+                app.main()
+            self.assertEqual(call.call_count,3)
+            self.assertEqual(sleep.call_count,2)
+        self.assertEqual(fake.vals.writes,[])
+
+    def test_misaligned_batch_fails_before_any_write(self):
+        fake=FakeSheets({})
+        for bad in ({"valueRanges":[]},{"valueRanges":[{"range":"'wrong'!A2:J1250"}]*4}):
+            with self.subTest(bad=bad),patch.object(fake.vals,"batchGet",return_value=FakeExecute(bad)),patch.object(app,"auth",return_value=fake),patch.dict(os.environ,{"DRY_RUN":"false"}):
+                with self.assertRaisesRegex(RuntimeError,"READ_ALIGNMENT_HOLD"):
+                    app.main()
+            self.assertEqual(fake.vals.writes,[])
+
+    def test_non_quota_error_not_retried(self):
+        fake=FakeSheets({})
+        err=HttpError(Response({"status":"403"}),b"denied")
+        with patch.object(fake.vals,"batchGet",return_value=Mock(execute=Mock(side_effect=err))) as call,patch.object(app.time,"sleep") as sleep:
+            with self.assertRaises(HttpError):
+                app.read_inputs(fake)
+            self.assertEqual(call.call_count,1)
+            sleep.assert_not_called()
+        self.assertEqual(fake.vals.writes,[])
 
     def test_dry_run_does_not_write(self):
         records={app.REVIEW:[review("EXCLUDE_MAIL","inbox:1","a@test.com")],app.SOURCE:[source("inbox:1","a@test.com")],app.MAIL:[],app.SENDERS:[]}
