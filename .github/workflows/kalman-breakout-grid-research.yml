@@ -1628,3 +1628,38 @@ jobs:
           path: dynamic-capacity-93h.json
           retention-days: 14
           if-no-files-found: error
+
+  training-warmup-rebind-98h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-rebind-98h-15351009370'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact old and expanded training plus warmup archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15347946611 sha256:c52ddb4e987ab67d303bc0ac8b86560b6c5e324f516fd361c7f8269878a8e2af old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352230334 sha256:59cf6f5eecefdeb1f80b2e4520c0ff56413c344f67ae3f78bbdde71ca084d113 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15351009370 sha256:9bc0b6e5d05f8391d7fc9e0d618969723248779895e13a5395cd4fbe07c14e43 prior-warmup
+      - name: Rebind readiness without acquisition or plan rewrite
+        run: python research/kalman_breakout_grid/warmup_rebind.py old-training new-training prior-warmup rebound-warmup warmup-rebind.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-rebound-98h
+          path: rebound-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-rebind-audit
+          path: warmup-rebind.json
+          retention-days: 14
+          if-no-files-found: error
