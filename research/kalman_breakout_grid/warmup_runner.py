@@ -102,10 +102,18 @@ def run(training, workspace, limit=2, downloader=fetch, retry_transient=False):
                     else:
                         blocked_target_blocks += 1
                         continue
-                viable.append((missing, retry_key))
-        # Prefer completing a block, and an eligible recovery on equal cost.
+                viable.append((missing, retry_key, b["hour_utc"][:10]))
+        # Prioritize unrepresented target dates, then lower acquisition cost.
+        # Quote-blind: no returns or signal outcomes enter this ordering.
+        ready_dates = {}
+        for b in initial["rows"]:
+            if b["status"] == "READY_UNCERTIFIED":
+                day = b["hour_utc"][:10]
+                ready_dates[day] = ready_dates.get(day, 0) + 1
         selected_retry = None
-        for missing, retry_key in sorted(viable, key=lambda v: (len(v[0]), v[1] is None)):
+        for missing, retry_key, day in sorted(viable, key=lambda v: (
+                len(v[0]) > limit, ready_dates.get(v[2], 0),
+                len(v[0]), v[1] is None, v[2])):
             if retry_key is not None:
                 if selected_retry is not None and retry_key != selected_retry:
                     continue
