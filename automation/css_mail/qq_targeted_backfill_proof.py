@@ -654,6 +654,23 @@ def compare_conflicting_message_ids(im, qq, extract, current_candidates):
     return "CURRENT_MESSAGE_ID_EQUAL" if old_id == new_id else "CURRENT_MESSAGE_ID_DIFFERENT"
 
 
+PREFLIGHT_DIAGNOSTICS = (
+    "PREFLIGHT_FILENAME_UNVERIFIED", "PREFLIGHT_UID_INVALID",
+    "PREFLIGHT_RESPONSE_UNSUPPORTED", "PREFLIGHT_UID_MISMATCH",
+    "PREFLIGHT_STRUCTURE_UNVERIFIED", "PREFLIGHT_PART_NOT_UNIQUE",
+    "PREFLIGHT_SIZE_UNVERIFIED", "PREFLIGHT_PART_CANDIDATE_ONLY",
+)
+
+
+def attachment_metadata_state(status, rows, uid, names, expected, parser):
+    """Reuse already fetched metadata. No section, size or filename leaves this function."""
+    matching = {name for name in names if parsed_matches(parser(name), expected)}
+    if len(matching) != 1:
+        return "PREFLIGHT_FILENAME_UNVERIFIED"
+    state, _, _ = select_attachment_preflight(status, rows, uid, next(iter(matching)))
+    return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
+
+
 def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
     """Use readonly EXAMINE and metadata-only FETCH; fail closed on missing UID epoch."""
     totals = Counter()
@@ -674,6 +691,9 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                   "mime_filename_missing",
                   "mime_fetch_unavailable"):
         totals[label] = 0
+    totals["blank_month_metadata_preflight_attempted"] = 0
+    for state in PREFLIGHT_DIAGNOSTICS:
+        totals["blank_month_metadata_" + state.lower()] = 0
     totals.update({x["category"]: 0 for x in targets})
     totals["targeted"] = len(targets)
     # Per-source key remains in memory; only counts enter report/artifacts.
@@ -776,6 +796,12 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
             elif matching_joined:
                 totals["fragmented_mime_legacy_parser_gap"] += 1
             if category == "BLANK_ISSUED_MONTH":
+                # Diagnostic only: reuse the existing BODYSTRUCTURE reply, not
+                # an attachment FETCH. Never authorize a date or a write.
+                totals["blank_month_metadata_preflight_attempted"] += 1
+                state = attachment_metadata_state(
+                    status, payload, uid, old_names + joined_names, e, parser)
+                totals["blank_month_metadata_" + state.lower()] += 1
                 q = target["qq"]
                 if norm(q.get("imap_uid")) != norm(e.get("imap_uid")):
                     totals["blank_month_qq_extract_uid_conflict"] += 1

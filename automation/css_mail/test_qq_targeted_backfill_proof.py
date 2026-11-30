@@ -357,6 +357,35 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(result["imap_arrival_metadata_available"],1)
         self.assertEqual(result["original_invoice_issue_date_proved"],0)
         self.assertNotIn("invoice_month",result)
+        self.assertEqual(result["blank_month_metadata_preflight_attempted"], 1)
+        self.assertEqual(result["blank_month_metadata_preflight_response_unsupported"], 1)
+
+    def test_blank_month_uid_bound_metadata_candidate_is_not_date_proof(self):
+        n = "209126000002"
+        e = ext(n, uid="420")
+        targets, c, _ = proof.pick_targets([qq(n, month="", uid="420")],
+                          [css("209126000010")], [e], cursor(), audit())
+        FakeIMAP.entries = {"420": {"number": n}}
+
+        class BoundMetadataIMAP(FakeIMAP):
+            def uid(self, action, uid, query, *rest):
+                if action == "FETCH" and query == "(BODYSTRUCTURE)":
+                    assert self.selected_readonly
+                    name = ("TAX INVOICE-" + n + ".PDF").encode()
+                    return "OK", [b'1 (UID 420 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" ' + b'"' + name + b'") NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" "' + name + b'"))))']
+                return super().uid(action, uid, query, *rest)
+
+        with mock.patch.dict(os.environ, {"CSS_QQ_MAIL_ADDRESS": "test@example.com",
+                                          "CSS_QQ_MAIL_AUTH_CODE": "offline-test"}):
+            result = proof.check_imap(targets, c, {e["ingest_key"]: ingest(e)},
+                                      BoundMetadataIMAP, filenames, parser)
+        self.assertEqual(result["blank_month_metadata_preflight_attempted"], 1)
+        self.assertEqual(result["blank_month_metadata_preflight_part_candidate_only"], 1)
+        self.assertEqual(result["original_invoice_issue_date_proved"], 0)
+        self.assertEqual(result["business_writes"], 0)
+        self.assertEqual(result["qq_cursor_writes"], 0)
+        self.assertNotIn(n, json.dumps(result))
+        self.assertNotIn("1024", json.dumps(result))
 
     def test_mismatched_qq_uid_is_held_without_source_mutation(self):
         n="209126000002"; e=ext(n,uid="420")
