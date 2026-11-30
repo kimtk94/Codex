@@ -6,7 +6,8 @@ import math
 import subprocess
 import tempfile
 from pathlib import Path
-from backfill_runner import atomic_json, fetch, inspect, failure_record
+from backfill_runner import (atomic_json, fetch, inspect, failure_record,
+                             MAX_TRANSIENT_RETRIES, TRANSIENT_HTTP)
 from baseline import load_ticks
 from quote_quality import metrics
 from warmup_plan import build_warmup_plan
@@ -35,7 +36,27 @@ def validate_hour(path, row):
             excessive_gap=m["max_gap_including_edges_seconds"] > MAX_GAP_SECONDS))
     return count
 
-def run(training, workspace, limit=2, downloader=fetch):
+def warmup_retry_count(record, key):
+    """Accept only identity-matched, structured transient fetch HOLDs."""
+    if not isinstance(record, dict) or (record.get("symbol"), record.get("hour_utc")) != key:
+        return None
+    f = record.get("failure")
+    if not isinstance(f, dict) or type(f.get("schema_version")) is not int or f["schema_version"] != 1:
+        return None
+    if f.get("stage") != "fetch" or f.get("retry_candidate") is not True:
+        return None
+    category, code = f.get("category"), f.get("http_status")
+    if record.get("reason") != category:
+        return None
+    if category == "HTTP_TRANSIENT":
+        if type(code) is not int or code not in TRANSIENT_HTTP:
+            return None
+    elif category not in ("TIMEOUT", "CONNECTION_RESET") or code is not None:
+        return None
+    retries = record.get("transient_retries", 0)
+    return retries if type(retries) is int and 0 <= retries < MAX_TRANSIENT_RETRIES else None
+
+def run(training, workspace, limit=2, downloader=fetch, retry_transient=False):
     if type(limit) is not int or not 1 <= limit <= MAX_BATCH:
         raise ValueError("limit must be 1..2")
     training, workspace = Path(training), Path(workspace)
@@ -72,16 +93,31 @@ def run(training, workspace, limit=2, downloader=fetch):
         for b in initial["rows"]:
             if b.get("target_present") and b["status"] == "HOLD_MISSING":
                 missing = [(b["symbol"], h) for h in b["missing_warmup_hours"]]
-                if any("|".join(key) in state["holds"] for key in missing):
-                    blocked_target_blocks += 1
+                held = [key for key in missing if "|".join(key) in state["holds"]]
+                retry_key = None
+                if held:
+                    if (retry_transient and len(held) == 1
+                            and warmup_retry_count(state["holds"]["|".join(held[0])], held[0]) is not None):
+                        retry_key = held[0]
+                    else:
+                        blocked_target_blocks += 1
+                        continue
+                viable.append((missing, retry_key))
+        # Prefer completing a block, and an eligible recovery on equal cost.
+        selected_retry = None
+        for missing, retry_key in sorted(viable, key=lambda v: (len(v[0]), v[1] is None)):
+            if retry_key is not None:
+                if selected_retry is not None and retry_key != selected_retry:
                     continue
-                viable.append(missing)
-        # Complete the nearest viable block first; stable plan order breaks ties.
-        for missing in sorted(viable, key=len):
+                if len(queue) + len([key for key in missing if key not in queue]) > limit:
+                    continue
+                selected_retry = retry_key
+                missing = [retry_key] + [key for key in missing if key != retry_key]
             for key in missing:
                 if key not in queue:
                     queue.append(key)
         attempts, acquired, failure = 0,0,None
+        transient_attempts = 0
         atomic_json(state_path,state)
         for key in queue[:limit]:
             row = expected[key]
@@ -89,6 +125,13 @@ def run(training, workspace, limit=2, downloader=fetch):
             path.parent.parent.mkdir(parents=True,exist_ok=True)
             attempts += 1
             stage_name = "fetch"
+            hold_key = "|".join(key)
+            retry_count = None
+            if key == selected_retry:
+                retry_count = warmup_retry_count(state["holds"][hold_key], key) + 1
+                transient_attempts += 1
+                state["holds"][hold_key]["transient_retries"] = retry_count
+                atomic_json(state_path,state)
             try:
                 with tempfile.TemporaryDirectory(prefix=".stage-",dir=workspace) as tmp:
                     staged = Path(tmp)/path.parent.name
@@ -103,11 +146,16 @@ def run(training, workspace, limit=2, downloader=fetch):
                     if path.parent.exists():
                         raise ValueError("refuse overwrite")
                     staged.rename(path.parent)
+                if retry_count is not None:
+                    del state["holds"][hold_key]
+                    atomic_json(state_path,state)
                 acquired += 1
             except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as exc:
                 diagnostic = failure_record(exc, stage_name)
                 failure = dict(symbol=key[0],hour_utc=key[1],reason=diagnostic["category"],
                                failure=diagnostic)
+                if retry_count is not None:
+                    failure["transient_retries"] = retry_count
                 if isinstance(exc, WarmupCoverageError):
                     failure["reason"] = "warmup coverage HOLD"
                     failure["quality"] = exc.quality
@@ -118,7 +166,7 @@ def run(training, workspace, limit=2, downloader=fetch):
         after = report(training,cache)
         return dict(status="EXPLORATORY_ONLY",attempts=attempts,acquired=acquired,
                     failure=failure,held=len(state["holds"]),eligible_pending=len(queue),
-                    blocked_target_blocks=blocked_target_blocks,
+                    blocked_target_blocks=blocked_target_blocks, transient_retry_attempts=transient_attempts,
                     readiness=after["counts"],warmup_pairs=after["warmup_pairs"],
                     plan_sha256=digest)
     finally:
@@ -130,8 +178,9 @@ if __name__ == "__main__":
     p.add_argument("workspace",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--limit",type=int,default=2)
+    p.add_argument("--retry-transient",action="store_true")
     a = p.parse_args()
-    result = run(a.training,a.workspace,a.limit)
+    result = run(a.training,a.workspace,a.limit,retry_transient=a.retry_transient)
     atomic_json(a.out,result)
     print("WARMUP_ACQUIRE "+json.dumps(result,sort_keys=True))
     if result["failure"]:
