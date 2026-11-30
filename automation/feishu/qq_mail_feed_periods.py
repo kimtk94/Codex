@@ -168,7 +168,7 @@ def apply_updates(token, path, updates, limit):
 
 def verify(token, path, target):
     if not target:
-        return
+        return None
     records = list_all(path + "/records", token, "feed_post_write_readback")
     index = {r.get("record_id"): r for r in records}
     for row in target:
@@ -178,6 +178,20 @@ def verify(token, path, target):
         for key, expected in row["fields"].items():
             if plain_field((existing.get("fields") or {}).get(key)) != expected:
                 raise SafeError("FEED_READBACK_VALUE_MISMATCH")
+    return records
+
+
+def report_post_readback(records, now, recent_days, planned_remaining):
+    """Recompute the whole returned snapshot; never infer actual remaining from writes."""
+    if records is None:
+        print("FEED_POST_READBACK_SKIPPED no_updated_records=1")
+        return None
+    residual, counts = compute_updates(records, now, recent_days)
+    actual = len(residual)
+    print("FEED_POST_READBACK_ROWS=" + str(sum(counts.values())))
+    print("FEED_POST_READBACK_REMAINING=" + str(actual))
+    print("FEED_POST_READBACK_PLAN_DELTA=" + str(actual - planned_remaining))
+    return actual
 
 
 def main():
@@ -206,9 +220,11 @@ def main():
     ensure_fields(token, path)
     ensure_views(token, path, table_id)
     updated = apply_updates(token, path, updates, limit)
-    verify(token, path, updates[:updated])
+    post_records = verify(token, path, updates[:updated])
+    planned_remaining = max(0, len(updates) - updated)
+    report_post_readback(post_records, now, recent_days, planned_remaining)
     print("FEED_APPLY_PASS updated=" + str(updated) + " remaining=" +
-          str(max(0, len(updates) - updated)) +
+          str(planned_remaining) +
           " original_mail_edits=0 tax_invoice_changes=0")
 
 
