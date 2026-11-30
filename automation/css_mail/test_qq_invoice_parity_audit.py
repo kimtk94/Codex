@@ -162,5 +162,67 @@ class InvoiceGapTriageTests(unittest.TestCase):
         self.assertEqual(result["extract_crosscheck"]["all_four_lineage_fields_matching"],0)
 
 
+    def test_union_scope_separates_missing_from_blank_month(self):
+        qq = [self.qq("1111111111", "2026-10"),
+              self.qq("2222222222", ""),
+              self.qq("5555555555", "2026-11"),
+              self.qq("6666666666", "2025-12")]
+        css = [self.css("1111111111", "2026-10"),
+               self.css("3333333333", "2026-10")]
+        ext = self.extracted("2222222222")
+        ext["received_at"] = "2026-10-31T16:00:00Z"
+        d = audit.union_scope_diagnostic(qq, css, [ext])
+        self.assertEqual(d["css_union_qualified"], 3)
+        self.assertEqual(d["qq_all_unique_ids"], 4)
+        self.assertEqual(d["shared_qualified"], 1)
+        self.assertEqual(d["css_absent_from_qq"], 1)
+        self.assertEqual(d["qq_month_unqualified"], 1)
+        self.assertEqual(d["by_month"]["qq_month_unqualified"], {"2026-11": 1})
+        self.assertEqual(d["qq_only_qualified"], 1)
+        self.assertEqual(d["qq_nonqualifying_absent_from_css_union"], 1)
+        self.assertEqual(d["status"], "HOLD")
+        self.assertFalse(d["official_issue_date_proved"])
+        self.assertEqual(d["business_writes"], 0)
+        self.assertNotIn("2222222222", json.dumps(d))
+
+    def test_union_scope_does_not_override_legacy_month_or_conflicts(self):
+        qq = [self.qq("1111111111", "2026-11")]
+        css = [self.css("1111111111", "2026-10")]
+        ext = self.extracted("1111111111", 1100)
+        ext["received_at"] = "2026-11-02T00:00:00+09:00"
+        d = audit.union_scope_diagnostic(qq, css, [ext])
+        self.assertEqual(d["shared_month_conflicts"], 1)
+        self.assertEqual(d["css_extract_amount_conflicts"], 1)
+        self.assertEqual(d["css_extract_month_conflicts"], 1)
+        self.assertEqual(d["status"], "HOLD")
+
+    def test_union_scope_invalid_month_duplicate_and_unverified_extract_hold(self):
+        qq = [self.qq("1111111111", "2026-13"),
+              self.qq("2222222222", "2026-10"),
+              self.qq("2222222222", "2026-10"),
+              self.qq("3333333333", "2026-10")]
+        css = [self.css("1111111111", "2026-10"),
+               self.css("2222222222", "2026-10")]
+        ext = self.extracted("3333333333")
+        ext["received_at"] = "2026-10-01T00:00:00"
+        d = audit.union_scope_diagnostic(qq, css, [ext])
+        self.assertEqual(d["ambiguous_duplicate_ids"], 1)
+        self.assertEqual(d["qq_month_unqualified"], 1)
+        self.assertEqual(d["css_absent_from_qq"], 0)
+        self.assertEqual(d["extract_unverified_rows"], 1)
+        self.assertEqual(d["qq_only_css_unqualified"], 1)
+        self.assertEqual(d["qq_only_absent_from_all_css"], 0)
+        self.assertEqual(d["status"], "HOLD")
+
+    def test_shared_month_drift_fails_even_when_legacy_counts_match(self):
+        result, failed = audit.summarize(
+            [self.qq("1111111111", "2026-11")],
+            [self.css("1111111111", "2026-10")], [])
+        self.assertEqual(result["missing_in_css"], 0)
+        self.assertEqual(result["union_scope_diagnostic"]["shared_month_conflicts"], 1)
+        self.assertTrue(failed)
+
+
+
 if __name__ == "__main__":
     unittest.main()
