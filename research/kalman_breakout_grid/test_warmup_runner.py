@@ -34,6 +34,34 @@ class WarmupRunnerTests(unittest.TestCase):
             self.assertEqual(second["attempts"],0)
             self.assertEqual(second["warmup_pairs"],2)
 
+    def test_unrepresented_target_date_priority(self):
+        from backfill_plan import build_plan
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=dense)
+            first=run(root/"train",root/"warm",downloader=dense)
+            self.assertEqual(first["readiness"]["READY_UNCERTIFIED"],1)
+            # Add two frozen training targets, one from the represented date
+            # and one from the next date. Both need two warmup hours.
+            targets=[r for r in build_plan()["rows"] if r["split"]=="train"
+                     and r["symbol"]=="XAUUSD" and r["hour_utc"] in
+                     ("2024-01-10T10","2024-01-23T10")]
+            self.assertEqual(len(targets),2)
+            for row in targets:
+                hour=row["hour_utc"]
+                path=root/"train"/"train"/row["symbol"]/hour/(hour+".csv")
+                path.parent.mkdir(parents=True)
+                dense(row,path)
+            calls=[]
+            def fetch(row,path):
+                calls.append((row["symbol"],row["hour_utc"]))
+                dense(row,path)
+            second=run(root/"train",root/"warm",downloader=fetch)
+            self.assertEqual(calls,[("XAUUSD","2024-01-23T08"),
+                                    ("XAUUSD","2024-01-23T09")])
+            self.assertEqual(second["readiness"]["READY_UNCERTIFIED"],2)
+            self.assertEqual(second["warmup_pairs"],4)
+
     def test_failure_stops_and_persists(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
