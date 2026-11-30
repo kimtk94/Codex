@@ -315,6 +315,49 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
   self.assertEqual(result["status"],"HOLD")
   self.assertFalse(result["identity_equal"])
   reader.assert_called_once_with("PRIVATE_ID",30,20)
+ def test_archive_preserves_entire_ordered_snapshot_and_duplicate_occurrences(self):
+  from latest_four_mirror_parity import build_receipt_archive,receipt_archive_plan
+  h=headers()["Payment Receipt"]+["Tail"]
+  old_header=h+["Column 15"]
+  a=["PRIVATE_A",0];b=["PRIVATE_B",False]
+  mirror=[old_header,a,b,a]
+  latest=[a,["PRIVATE_NEW"]]
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,
+          "source_equal":True,"mirror_equal":True}
+  bundle=build_receipt_archive(h,latest,mirror,3,stable)
+  self.assertEqual(bundle["old_mirror"],mirror)
+  self.assertEqual(bundle["old_only_sheet_rows"],[3,4])
+  self.assertIs(type(bundle["old_mirror"][2][1]),bool)
+  self.assertIsNot(bundle["old_mirror"],mirror)
+  self.assertEqual(bundle,json.loads(json.dumps(bundle)))
+  plan=receipt_archive_plan(h,latest,mirror,3,stable)
+  self.assertEqual(plan["status"],"PRESERVATION_PLAN_READY_NOT_STORED")
+  self.assertEqual(plan["full_snapshot_rows"],3)
+  self.assertEqual(plan["old_only_rows"],2)
+  self.assertFalse(plan["archive_written"])
+  self.assertFalse(plan["storage_readback_verified"])
+  self.assertFalse(plan["replacement_approved"])
+  self.assertNotIn("PRIVATE_",json.dumps(plan))
+ def test_archive_requires_stability_and_safe_common_projection(self):
+  from latest_four_mirror_parity import receipt_archive_plan
+  h=headers()["Payment Receipt"]
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,
+          "source_equal":True,"mirror_equal":True}
+  for state in ({},dict(stable,mirror_equal=False)):
+   plan=receipt_archive_plan(h,[["x"]],[h,["x"]],1,state)
+   self.assertEqual(plan["reason"],"RECEIPT_ARCHIVE_STABILITY_REQUIRED")
+  plan=receipt_archive_plan(h,[["x"]],[h+["Tail"],["x"]+[""]*12+[0]],1,stable)
+  self.assertEqual(plan["reason"],"RECEIPT_ARCHIVE_COMMON_PROJECTION_REQUIRED")
+  self.assertFalse(plan["replacement_approved"])
+ def test_archive_empty_old_only_does_not_discard_snapshot(self):
+  from latest_four_mirror_parity import build_receipt_archive
+  h=headers()["Payment Receipt"]
+  stable={"status":"REPEATED_OBSERVATIONS_EQUAL","identity_equal":True,
+          "source_equal":True,"mirror_equal":True}
+  mirror=[h,["x"],["x"]]
+  bundle=build_receipt_archive(h,[["x"],["x"],["y"]],mirror,2,stable)
+  self.assertEqual(bundle["old_only_sheet_rows"],[])
+  self.assertEqual(bundle["old_mirror"],mirror)
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
