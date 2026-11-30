@@ -16,6 +16,36 @@ FEATURES = ("macd","hist","rsi","adx")
 EXIT_LATENCIES_MS = (0,50,100,250,500,1000)
 LATENCY_RULES = ("control","macd")
 
+KALMAN_FIELDS = ("kalman_slope_bps","kalman_innovation_bps","kalman_posterior_var_bp2")
+
+def kalman_warmup_comparison(history, target, start):
+    """Fixed-Q/R descriptive comparison on identical causal target minutes."""
+    # Lazy import: regime_features imports this module's synthetic fixture.
+    from regime_features import prior_features as regime_prior
+    minutes = sorted({int(t.ts//60) for t in target})
+    snapshots = {}
+    for length in LENGTHS:
+        context = [t for t in history if t.ts >= start-length*60]
+        f = regime_prior(context+target)
+        if not set(minutes) <= set(f):
+            raise ValueError("Kalman warmup coverage HOLD")
+        rows = [dict(minute=m, **{k:f[m][k] for k in KALMAN_FIELDS}) for m in minutes]
+        if any(not math.isfinite(r[k]) for r in rows for k in KALMAN_FIELDS):
+            raise ValueError("nonfinite Kalman diagnostic HOLD")
+        snapshots[length] = rows
+    def sign(x):
+        return (x>0)-(x<0)
+    comparisons = []
+    for a,b in ((34,60),(34,120),(60,120)):
+        pairs = list(zip(snapshots[a],snapshots[b]))
+        comparisons.append(dict(a=a,b=b,minutes=len(pairs),
+            slope_sign_disagreements=sum(sign(x[KALMAN_FIELDS[0]])!=sign(y[KALMAN_FIELDS[0]]) for x,y in pairs),
+            mean_abs_delta={k:sum(abs(x[k]-y[k]) for x,y in pairs)/len(pairs) for k in KALMAN_FIELDS},
+            max_abs_delta={k:max(abs(x[k]-y[k]) for x,y in pairs) for k in KALMAN_FIELDS}))
+    return dict(status="DESCRIPTIVE_ONLY",window_cap=60,
+                snapshots=snapshots,comparisons=comparisons,
+                note="Fixed local-level Q=1/R=4; prior completed bars only. No learned covariance, trading gate or parameter selection.")
+
 def path_summary(trace, v):
     """Reconcile filled and empty baskets; retain observed execution identity."""
     # Deferred to avoid regime_features -> warmup_sensitivity import cycle.
@@ -136,6 +166,7 @@ def evaluate(parts, hour, latency_stress=False):
             mean_abs_delta={k:sum(abs(x["features"][k]-y["features"][k]) for x,y in pairs)/len(pairs) for k in FEATURES},
             gate_disagreements={r:sum(x["gates"][r]!=y["gates"][r] for x,y in pairs) for r in RULES}))
     return dict(scored_ticks=len(scored),scored_minutes=len(first),snapshots=snapshots,comparisons=comparisons,scenarios=scenarios,cost_paths=cost_paths,exit_latency=latency_rows,
+                kalman_warmup=kalman_warmup_comparison(history,target,start),
                 latency_note="Exit-only stress, immediate entry and cancellation assumed; terminal marks are not executable delayed exits. No parameter selection.",
                 cost_path_note="Fixed low execution path repricing is arithmetic, not an executable counterfactual; residual includes changed fill/exit/placement path. Unit size fixed at one.")
 
@@ -189,6 +220,7 @@ if __name__=="__main__":
     if a.training:
         print("WARMUP_SENSITIVITY "+json.dumps(dict(status=result["status"],readiness=result["readiness"],blocks=len(result["rows"]))))
         for row in result["rows"]:
+            print("KALMAN_WARMUP "+json.dumps(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],comparisons=row["result"]["kalman_warmup"]["comparisons"]),allow_nan=False))
             print("COST_PATH "+json.dumps(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],pairs=row["result"]["cost_paths"]),allow_nan=False))
             print("EXIT_LATENCY "+json.dumps(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],
                   rows=[{k:v for k,v in x.items() if k not in ("path","exit_requests")}

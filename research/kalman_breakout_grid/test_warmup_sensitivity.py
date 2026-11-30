@@ -80,5 +80,18 @@ class WarmupSensitivityTests(unittest.TestCase):
             if p["same_path"]:
                 self.assertAlmostEqual(p["path_residual"],0)
 
+    def test_kalman_warmup_cap_and_prefix(self):
+        parts,h=fixture("oscillation")
+        a=evaluate(parts,h)["kalman_warmup"]
+        self.assertEqual(a["status"],"DESCRIPTIVE_ONLY")
+        self.assertEqual(len(a["snapshots"][34]),60)
+        self.assertEqual(a["snapshots"][60],a["snapshots"][120])
+        self.assertEqual(a["comparisons"][2]["slope_sign_disagreements"],0)
+        self.assertTrue(all(v==0 for v in a["comparisons"][2]["max_abs_delta"].values()))
+        parts[2]=[t if i<90 else Tick(t.ts,t.bid*1.01,t.ask*1.01) for i,t in enumerate(parts[2])]
+        b=evaluate(parts,h)["kalman_warmup"]
+        for n in LENGTHS:
+            self.assertEqual(a["snapshots"][n][:30],b["snapshots"][n][:30])
+
 if __name__=="__main__":
     unittest.main()
