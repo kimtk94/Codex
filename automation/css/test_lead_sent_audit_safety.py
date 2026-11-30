@@ -12,8 +12,9 @@ DATE = next(n for n in FUNCTIONS if n.name == "date")
 VAL = next(n for n in FUNCTIONS if n.name == "val")
 PARITY = next(n for n in FUNCTIONS if n.name == "followup_id_parity")
 FRESHNESS = next(n for n in FUNCTIONS if n.name == "freshness_class")
+OVERLAP = next(n for n in FUNCTIONS if n.name == "summarize_cutoff_overlap")
 namespace = {"datetime": datetime}
-exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS], type_ignores=[]), str(SOURCE), "exec"), namespace)
+exec(compile(ast.Module(body=[DATE,VAL,PARITY,FRESHNESS,OVERLAP], type_ignores=[]), str(SOURCE), "exec"), namespace)
 
 class LeadAuditSafetyTest(unittest.TestCase):
     def test_freshness_class_distinguishes_missing_future_and_threshold(self):
@@ -36,6 +37,24 @@ class LeadAuditSafetyTest(unittest.TestCase):
         self.assertIn('"coverage_proved":False',source)
         self.assertIn("if not dry and source_stale:",source)
         self.assertIn("if historical_cutoff and at<=historical_cutoff:",source)
+
+    def test_cutoff_overlap_counts_only_and_no_identity_claim(self):
+        parse=namespace["date"]
+        a=("one@example.invalid",parse("2026-11-23T10:00:00+09:00"))
+        b=("two@example.invalid",parse("2026-11-23T10:00:00+09:00"))
+        same=("one@example.invalid",parse("2026-11-23T01:00:00Z"))
+        result=namespace["summarize_cutoff_overlap"]({a},[same,b,b])
+        self.assertEqual(result, {
+            "excluded_recipient_events":3,
+            "excluded_unique_recipient_time_pairs":2,
+            "excluded_pairs_also_in_historical":1,
+            "excluded_pairs_not_in_historical":1,
+            "immutable_identity_proved":False,
+            "coverage_proved":False})
+        self.assertNotIn("example.invalid",str(result))
+        empty=namespace["summarize_cutoff_overlap"]([],[])
+        self.assertEqual(empty["excluded_recipient_events"],0)
+        self.assertFalse(empty["coverage_proved"])
 
     def test_naive_timestamp_uses_kst(self):
         self.assertEqual(namespace["date"]("2026-10-26T12:00:00").utcoffset(), datetime.timedelta(hours=9))
