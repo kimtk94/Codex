@@ -124,5 +124,56 @@ class MailFeishuTests(unittest.TestCase):
         self.assertEqual(q.extract_body(m), "Hello")
 
 
+    def test_key_audit_searches_two_folders_readonly(self):
+        im = mock.Mock()
+        im.select.return_value = ("OK", [])
+        im.response.side_effect = [("UIDVALIDITY", [b"7"]), ("UIDVALIDITY", [b"8"])]
+        im.uid.side_effect = [("OK", [b"1 2"]), ("OK", [b"1"])]
+        with mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))):
+            source = q.candidate_key_snapshot(im)
+        self.assertEqual(source, {q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2"), q.key("Sent", "8", "1")})
+        self.assertEqual(im.select.call_args_list, [mock.call('"INBOX"', readonly=True), mock.call('"Sent"', readonly=True)])
+        self.assertTrue(all(call.args == ("SEARCH", None, "SINCE", "31-Dec-2025") for call in im.uid.call_args_list))
+
+    def test_key_audit_rejects_invalid_epoch_or_duplicate_uid(self):
+        for epoch, uids in [(b"0", b"1"), (b"4294967296", b"1"), (b"7", b"1 1")]:
+            im = mock.Mock()
+            im.select.return_value = ("OK", [])
+            im.response.return_value = ("UIDVALIDITY", [epoch])
+            im.uid.return_value = ("OK", [uids])
+            with mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))):
+                with self.assertRaises(q.SafeError):
+                    q.candidate_key_snapshot(im)
+
+    def test_candidate_comparison_is_aggregate_and_excludes_smoke(self):
+        x, y, z = [q.key("INBOX", "7", str(i)) for i in range(1, 4)]
+        self.assertEqual(q.compare_candidate_keys({x, y}, {x, z, q.SMOKE_KEY}),
+                         {"source_candidates": 2, "sink_keys": 2, "matched": 1,
+                          "candidate_only": 1, "sink_only": 1})
+
+    def test_key_audit_mode_never_calls_writer_and_refuses_source_drift(self):
+        x, y = q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2")
+        for stable in (True, False):
+            with mock.patch.object(q, "required", return_value="synthetic"), \
+                 mock.patch.object(q, "auth", return_value=("token", "/base")), \
+                 mock.patch.object(q, "find_table", return_value="tbl"), \
+                 mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))), \
+                 mock.patch.object(q, "candidate_key_snapshot", side_effect=[{x}, {x} if stable else {y}]), \
+                 mock.patch.object(q, "existing", return_value={x: "rec"}), \
+                 mock.patch.object(q, "ensure_table") as ensure, \
+                 mock.patch.object(q, "write_record") as write, \
+                 mock.patch.object(q, "api") as api, \
+                 mock.patch.object(q.imaplib, "IMAP4_SSL") as server:
+                server.return_value.__enter__.return_value.login.return_value = ("OK", [])
+                if stable:
+                    q.run("key-audit")
+                else:
+                    with self.assertRaisesRegex(q.SafeError, "QQ_KEY_AUDIT_SOURCE_CHANGED"):
+                        q.run("key-audit")
+                ensure.assert_not_called()
+                write.assert_not_called()
+                api.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
