@@ -435,6 +435,59 @@ class ProofTests(unittest.TestCase):
         self.assertFalse(proof.extract_date_metadata([
             b'1 (INTERNALDATE "2-Nov-2026 10:00:00 +09:00")']))
 
+    def test_two_batches_cover_all_43_targets_and_keep_replay_bound(self):
+        cases=[ext("209126"+str(i).zfill(6),uid=str(100+i if i<21 else 600+i),
+                   when=SCAN if i<21 else "2026-11-23T00:00:00+00:00")
+               for i in range(43)]
+        qq_rows=[qq(e["invoice_number"],month="",uid=e["imap_uid"])
+                 for e in cases[7:21]]
+        targets,c,_=proof.pick_targets(qq_rows,[css("209126999998")],
+                                        cases,cursor(),audit())
+        self.assertEqual(len(targets),43)
+        FakeIMAP.entries={e["imap_uid"]:{"number":e["invoice_number"]} for e in cases}
+        ing={e["ingest_key"]:ingest(e) for e in cases}
+        with mock.patch.dict(os.environ,{"CSS_QQ_MAIL_ADDRESS":"test@example.com",
+                                        "CSS_QQ_MAIL_AUTH_CODE":"offline-test"}):
+            result=proof.check_imap(targets,c,ing,FakeIMAP,filenames,parser)
+        for key,value in (("PRE_CURSOR_MISSING",7),("BLANK_ISSUED_MONTH",14),
+                          ("POST_CURSOR_PENDING",22),("original_mime_verified",43),
+                          ("audit_targets_processed",43),("audit_batches_completed",2),
+                          ("final_epoch_revalidated",1),("replay_precursor_target_count",7),
+                          ("business_writes",0),("qq_cursor_writes",0)):
+            self.assertEqual(result[key],value,key)
+        self.assertNotIn(cases[0]["invoice_number"],json.dumps(result))
+        class DriftIMAP(FakeIMAP):
+            selects=0
+            fetched=[]
+            def select(self,folder,readonly=False):
+                self.selects += 1
+                result=super().select(folder,readonly)
+                if self.selects==2:
+                    self.epoch="5678"
+                return result
+            def uid(self,action,uid,query,*rest):
+                if action=="FETCH" and "HEADER" in query:
+                    self.fetched.append(uid)
+                return super().uid(action,uid,query,*rest)
+        with mock.patch.dict(os.environ,{"CSS_QQ_MAIL_ADDRESS":"test@example.com",
+                                        "CSS_QQ_MAIL_AUTH_CODE":"offline-test"}):
+            with self.assertRaisesRegex(ValueError,"IMAP_UIDVALIDITY_CHANGED"):
+                proof.check_imap(targets,c,ing,DriftIMAP,filenames,parser)
+        self.assertEqual(len(DriftIMAP.fetched),35)
+
+    def test_total_cap_and_duplicate_scope_fail_closed(self):
+        cases=[ext("209126"+str(i).zfill(6),uid=str(600+i),
+                   when="2026-11-23T00:00:00+00:00") for i in range(71)]
+        for count in (35,36,70):
+            targets,_,_=proof.pick_targets([qq("209126999999")],
+                       [css("209126999998")],cases[:count],cursor(),audit())
+            self.assertEqual(len(targets),count)
+        with self.assertRaisesRegex(ValueError,"TARGET_SCOPE_TOO_LARGE"):
+            proof.pick_targets([qq("209126999999")],[css("209126999998")],
+                               cases,cursor(),audit())
+        with self.assertRaisesRegex(ValueError,"TARGET_SCOPE_DUPLICATE"):
+            proof.validate_target_scope([targets[0],targets[0]])
+
     def test_caps_excessive_target_volume(self):
         cases=[ext("209126"+str(i).zfill(6),uid=str(100+i))
                for i in range(36)]

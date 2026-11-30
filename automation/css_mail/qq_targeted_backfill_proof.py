@@ -27,7 +27,9 @@ else:
     from qq_precursor_replay_protocol import plan_cases
 
 SHEET = os.getenv("CSS_SHEET_ID", "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
-MAX_TARGETS = 35
+BATCH_TARGETS = 35
+MAX_TARGETS = 70  # At most two batches per existing 15-minute job.
+MAX_PRECURSOR_TARGETS = 7  # Preserve replay protocol case bound.
 ISSUED = re.compile(r"^\s*(?:❗️\s*)?Notice:\s*Invoice Issued\s*&\s*Statement Confirmed\b", re.I)
 REPLY = re.compile(r"^\s*(?:re|fw|fwd|회신|답장|전달)\s*[:：]", re.I)
 
@@ -105,9 +107,24 @@ def pick_targets(qq_rows, css_rows, extract_rows, cursor_rows, audit_rows):
             continue
         targets.append({"category": category, "number": number,
                         "extract": evidence, "qq": q, "css": css.get(number)})
-    if len(targets) > MAX_TARGETS:
-        raise ValueError("TARGET_SCOPE_TOO_LARGE")
+    validate_target_scope(targets)
     return sorted(targets, key=lambda x: (x["category"], x["number"])), cursor, scanned
+
+
+def validate_target_scope(targets):
+    if (len(targets) > MAX_TARGETS or
+            sum(t["category"] == "PRE_CURSOR_MISSING" for t in targets) > MAX_PRECURSOR_TARGETS):
+        raise ValueError("TARGET_SCOPE_TOO_LARGE")
+    if len({t["number"] for t in targets}) != len(targets):
+        raise ValueError("TARGET_SCOPE_DUPLICATE")
+
+
+def revalidate_readonly_epoch(im, cursor):
+    status, _ = im.select("INBOX", readonly=True)
+    if status != "OK":
+        raise ValueError("IMAP_FINAL_READONLY_SELECT_FAILED")
+    if resolve_epoch(im) != str(cursor["uidvalidity"]):
+        raise ValueError("IMAP_UIDVALIDITY_CHANGED")
 
 
 def original_mail_header_state(parts):
@@ -321,6 +338,7 @@ def compare_legacy_uid(im, qq, expected, current_candidates, filenames, parser):
 
 def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
     """Use readonly EXAMINE and metadata-only FETCH; fail closed on missing UID epoch."""
+    validate_target_scope(targets)
     totals = Counter()
     # Stable zero-valued diagnostics make audit output and test assertions
     # independent of whether a particular failure category occurred.
@@ -362,7 +380,13 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
         # parser/cursor problems without advancing any persistent checkpoint.
         legacy_candidates = historical_backfill_search(im)
         totals["historical_search_verified"] = 1
-        for target in targets:
+        batches = 0
+        for offset, target in enumerate(targets):
+            if offset and offset % BATCH_TARGETS == 0:
+                # Finish the preceding bounded batch before examining any
+                # further UID. No partial report can authorize replay.
+                revalidate_readonly_epoch(im, cursor)
+                batches += 1
             category = target["category"]
             totals[category] += 1
             uid_for_search = str(target["extract"].get("imap_uid", "")).strip()
@@ -457,11 +481,13 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                 totals["original_invoice_issue_date_proved"] += 0
         # Re-EXAMINE after evidence collection; repeated observation is not
         # an atomic snapshot or authorization to write.
-        status, _ = im.select("INBOX", readonly=True)
-        if status != "OK":
-            raise ValueError("IMAP_FINAL_READONLY_SELECT_FAILED")
-        if resolve_epoch(im) != str(cursor["uidvalidity"]):
-            raise ValueError("IMAP_UIDVALIDITY_CHANGED")
+        revalidate_readonly_epoch(im, cursor)
+        batches += 1
+        processed = sum(totals[k] for k in {t["category"] for t in targets})
+        if processed != len(targets):
+            raise ValueError("TARGET_SCOPE_INCOMPLETE")
+        totals["audit_targets_processed"] = processed
+        totals["audit_batches_completed"] = batches
         totals["final_epoch_revalidated"] = 1
         im.logout()
     totals.update(summarize_replay(targets, replay_evidence))
@@ -550,7 +576,8 @@ if __name__ == "__main__":
                               "IMAP_UIDVALIDITY_CHANGED", "IMAP_EPOCH_UNAVAILABLE",
                               "IMAP_FINAL_READONLY_SELECT_FAILED",
                               "INGEST_EVIDENCE_MISSING", "QQ_CURSOR_OR_AUDIT_NOT_UNIQUE",
-                              "QQ_SCAN_NOT_COMPLETE", "TARGET_SCOPE_TOO_LARGE"
+                              "QQ_SCAN_NOT_COMPLETE", "TARGET_SCOPE_TOO_LARGE",
+                              "TARGET_SCOPE_DUPLICATE", "TARGET_SCOPE_INCOMPLETE"
                           } else type(err).__name__,
             "business_writes": 0,
             "qq_cursor_writes": 0,
