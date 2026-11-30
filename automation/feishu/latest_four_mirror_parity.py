@@ -266,6 +266,64 @@ def receipt_recovery_delta(headers,rows,mirror,expected_count):
          "payment_certified":False,"mirror_writes":0}
 
 
+def build_receipt_archive(headers,rows,mirror,expected_count,stability):
+ """Private in-memory preservation bundle; never serialize it to logs/artifacts.
+
+ Preserve the whole old ordered mirror, including duplicate occurrences and
+ original scalar types. Row numbers designate old-only occurrences under the
+ existing projected comparison, not deleted payments or semantic identities.
+ """
+ from collections import Counter
+ if (stability.get("status")!="REPEATED_OBSERVATIONS_EQUAL" or
+     not all(stability.get(k) is True for k in ("identity_equal","source_equal","mirror_equal"))):
+  raise RuntimeError("RECEIPT_ARCHIVE_STABILITY_REQUIRED")
+ common=receipt_recovery_delta(headers,rows,mirror,expected_count)["common_projection"]
+ if common["status"]!="EXACT_PROJECTED_DELTA_ONLY":
+  raise RuntimeError("RECEIPT_ARCHIVE_COMMON_PROJECTION_REQUIRED")
+ width=common["width"]
+ def key(row):
+  cells=tuple("" if v is None else str(v) for v in row[:width])
+  return cells+("",)*(width-len(cells))
+ remaining=Counter(key(row) for row in rows)
+ old_only=[]
+ matched=0
+ for sheet_row,row in enumerate(mirror[1:],2):
+  k=key(row)
+  if remaining[k]:
+   remaining[k]-=1
+   matched+=1
+  else:old_only.append(sheet_row)
+ counts=common["row_counts"]
+ if (matched!=counts["unchanged"] or len(old_only)!=counts["old_only"] or
+     sum(remaining.values())!=counts["latest_only"] or
+     matched+len(old_only)!=expected_count):
+  raise RuntimeError("RECEIPT_ARCHIVE_MEMBERSHIP_MISMATCH")
+ # Roundtrip copy, not a persistent archive or storage readback.
+ bundle={"version":1,"old_mirror":mirror,"old_only_sheet_rows":old_only,
+         "common_width":width}
+ return json.loads(json.dumps(bundle,allow_nan=False))
+
+
+def receipt_archive_plan(headers,rows,mirror,expected_count,stability):
+ """Return aggregate-only plan; private bundle stays in process memory."""
+ result={"status":"HOLD","archive_written":False,"storage_readback_verified":False,
+         "replacement_approved":False}
+ try:
+  bundle=build_receipt_archive(headers,rows,mirror,expected_count,stability)
+  result.update(status="PRESERVATION_PLAN_READY_NOT_STORED",
+                full_snapshot_rows=len(bundle["old_mirror"])-1,
+                full_snapshot_columns=len(bundle["old_mirror"][0]),
+                old_only_rows=len(bundle["old_only_sheet_rows"]),
+                common_width=bundle["common_width"])
+ except RuntimeError as exc:
+  allowed={"RECEIPT_ARCHIVE_STABILITY_REQUIRED","RECEIPT_ARCHIVE_COMMON_PROJECTION_REQUIRED",
+           "RECEIPT_ARCHIVE_MEMBERSHIP_MISMATCH"}
+  result["reason"]=str(exc) if str(exc) in allowed else "RECEIPT_ARCHIVE_PLAN_UNVERIFIED"
+ except Exception:
+  result["reason"]="RECEIPT_ARCHIVE_PLAN_UNVERIFIED"
+ return result
+
+
 def fetch_receipt_delta_mirror(client,initial_manifest):
  ranges=["'Feishu Source Manifest'!A1:G10","'Feishu Latest Receipts'!A1:AZ10002"]
  url="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values:batchGet"
@@ -336,6 +394,8 @@ def receipt_recovery_preview(originals,selected,report,reader,mirror_reader=None
     if identity_reader is not None:
      result["stability"]=receipt_snapshot_stability(grid,first_mirror,reader,mirror_reader,
          identity_reader,(item["sheet_id"],item["date"],height,width))
+     result["archive_plan"]=receipt_archive_plan(headers,rows,first_mirror,
+         report.get("row_count"),result["stability"])
    except Exception as exc:
     code=str(exc) if isinstance(exc,RuntimeError) else ""
     allowed={"RECEIPT_MIRROR_COUNT_OR_SHAPE_UNVERIFIED","RECEIPT_MIRROR_HEADER_UNVERIFIED",
