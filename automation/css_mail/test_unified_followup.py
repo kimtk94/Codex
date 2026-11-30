@@ -5,7 +5,7 @@ import pathlib
 import sys
 import types
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 # Inject read-only service-client test stubs before importing business logic.
@@ -15,6 +15,7 @@ css.authorize=MagicMock()
 sys.modules["incremental_sync"]=css
 import unified_followup_sync as q
 import followup_priority as f
+import mail_health as h
 
 class BusinessRules(unittest.TestCase):
     def test_week_friday_thursday(self):
@@ -35,4 +36,38 @@ class BusinessRules(unittest.TestCase):
         n,level=f.score("미검토","긴급","2026-01-01","QC 확인")
         self.assertGreaterEqual(n,65)
         self.assertEqual(level,"P0")
+class HeartbeatReadbackTests(unittest.TestCase):
+    def setUp(self):
+        self.row=["CSS Mail","2026-11-30 16:20:00 KST","PASS","synthetic evidence"]
+
+    def test_normal_write_no_extra_read(self):
+        with patch.object(h,"put") as put, patch.object(h,"get") as get:
+            h.publish_health("session",self.row)
+            put.assert_called_once_with("session",h.DST,"Automation Health","A5",[self.row])
+            get.assert_not_called()
+
+    def test_conflict_exact_readback_no_second_write(self):
+        with patch.object(h,"put",side_effect=RuntimeError("Sheets PUT HTTP=409 ABORTED")) as put, patch.object(h,"get",return_value=[self.row]) as get:
+            h.publish_health("session",self.row)
+            put.assert_called_once()
+            get.assert_called_once_with("session",h.DST,"Automation Health","A5:D5")
+
+    def test_conflict_different_or_empty_readback_fails_closed(self):
+        for observed in ([],[["CSS Mail","older","PASS","synthetic evidence"]],[self.row[:-1]],[self.row+["extra"]]):
+            with self.subTest(observed=observed), patch.object(h,"put",side_effect=RuntimeError("Sheets PUT HTTP=409 ABORTED")) as put, patch.object(h,"get",return_value=observed):
+                with self.assertRaisesRegex(RuntimeError,"CSS_MAIL_HEALTH_409_READBACK_MISMATCH"):
+                    h.publish_health("session",self.row)
+                put.assert_called_once()
+
+    def test_conflict_read_failure_and_other_http_fail_closed(self):
+        with patch.object(h,"put",side_effect=RuntimeError("Sheets PUT HTTP=409 ABORTED")) as put, patch.object(h,"get",side_effect=RuntimeError("private")):
+            with self.assertRaisesRegex(RuntimeError,"^CSS_MAIL_HEALTH_409_READBACK_UNAVAILABLE$"):
+                h.publish_health("session",self.row)
+            put.assert_called_once()
+        with patch.object(h,"put",side_effect=RuntimeError("Sheets PUT HTTP=403 PERMISSION_DENIED")) as put, patch.object(h,"get") as get:
+            with self.assertRaisesRegex(RuntimeError,"HTTP=403"):
+                h.publish_health("session",self.row)
+            put.assert_called_once()
+            get.assert_not_called()
+
 if __name__=="__main__":unittest.main()
