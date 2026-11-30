@@ -159,7 +159,11 @@ class BodystructurePreflightTests(unittest.TestCase):
             ([(b"X {4097}", b"a" * 4097), b")"], "LITERAL_SIZE"),
             ([(b"X", b"abc"), b")"], "LITERAL_MARKER"),
             ([(b"X {4}", b"abc"), b")"], "LITERAL_LENGTH_MISMATCH"),
-            ([(b"X {3}", b"a\nb"), b")"], "LITERAL_CHARACTERS"),
+            ([(b"X {3}", b"a\nb"), b")"], "LITERAL_CONTROL"),
+            ([(b"X {1}", b"\x7f"), b")"], "LITERAL_CONTROL"),
+            ([(b"X {2}", b"\xc3\xa9"), b")"], "LITERAL_NONASCII_UTF8"),
+            ([(b"X {1}", b"\xff"), b")"], "LITERAL_NONASCII_OTHER"),
+            ([(b"X {2}", b"\n\xff"), b")"], "LITERAL_MIXED_CONTROL_NONASCII"),
             ([(b"X {3}", b"abc"), b")" * 65536], "RECONSTRUCTED_SIZE"),
         )
         self.assertEqual({state for _, state in cases} | {"OK"}, set(proof.RECONSTRUCTION_STATES))

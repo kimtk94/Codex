@@ -402,7 +402,9 @@ RECONSTRUCTION_STATES = (
     "OK", "ROW_CONTAINER", "ROW_COUNT", "SINGLE_FRAME_SIZE",
     "TERMINATOR_TYPE", "TERMINATOR_PREFIX", "LITERAL_TUPLE_SHAPE",
     "CONTINUATION_PREFIX", "FRAME_SIZE", "LITERAL_SIZE",
-    "LITERAL_MARKER", "LITERAL_LENGTH_MISMATCH", "LITERAL_CHARACTERS",
+    "LITERAL_MARKER", "LITERAL_LENGTH_MISMATCH",
+    "LITERAL_CONTROL", "LITERAL_NONASCII_UTF8", "LITERAL_NONASCII_OTHER",
+    "LITERAL_MIXED_CONTROL_NONASCII",
     "RECONSTRUCTED_SIZE",
 )
 
@@ -438,8 +440,20 @@ def reconstruct_bodystructure_with_state(rows):
         if int(marker.group(1)) != len(literal):
             return "LITERAL_LENGTH_MISMATCH", None
         # Preserve strict printable ASCII only, with grammar-safe escaping.
-        if any(byte < 32 or byte > 126 for byte in literal):
-            return "LITERAL_CHARACTERS", None
+        has_control = any(byte < 32 or byte == 127 for byte in literal)
+        has_nonascii = any(byte > 127 for byte in literal)
+        if has_control and has_nonascii:
+            return "LITERAL_MIXED_CONTROL_NONASCII", None
+        if has_control:
+            return "LITERAL_CONTROL", None
+        if has_nonascii:
+            # Classification only: neither valid UTF-8 nor other encodings
+            # are accepted by the current strict reconstruction contract.
+            try:
+                literal.decode("utf-8", errors="strict")
+            except UnicodeDecodeError:
+                return "LITERAL_NONASCII_OTHER", None
+            return "LITERAL_NONASCII_UTF8", None
         prefix = frame[:marker.start() + 1]
         quoted = b'"' + literal.replace(b"\\", b"\\\\").replace(b'"', b'\\"') + b'"'
         total += len(prefix) + len(quoted)
