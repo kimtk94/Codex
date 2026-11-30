@@ -436,6 +436,20 @@ def reconstruct_bodystructure_rows(rows):
     return b"".join(chunks)
 
 
+def bodystructure_envelope(status, rows):
+    """Recognize two bounded UID/BODYSTRUCTURE orders; no raw diagnostics."""
+    reconstructed = reconstruct_bodystructure_rows(rows) if status == "OK" else None
+    if reconstructed is None:
+        return "RECONSTRUCTION_UNSUPPORTED", None, None
+    leading = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", reconstructed, re.I)
+    if leading:
+        return "UID_FIRST", leading.group(1), leading.group(2)
+    trailing = re.fullmatch(rb"[1-9][0-9]{0,9} \(BODYSTRUCTURE (\(.*\)) UID ([1-9][0-9]{0,9})\)", reconstructed, re.I)
+    if trailing:
+        return "UID_LAST", trailing.group(2), trailing.group(1)
+    return "FRAME_UNSUPPORTED", None, None
+
+
 def select_attachment_preflight(status, rows, uid, expected_filename):
     """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
 
@@ -449,15 +463,11 @@ def select_attachment_preflight(status, rows, uid, expected_filename):
         or len(expected_filename) > 512 or not expected_filename.isascii()
         or not expected_filename.lower().endswith(".pdf")):
         return "PREFLIGHT_FILENAME_UNVERIFIED", None, None
-    reconstructed = reconstruct_bodystructure_rows(rows) if status == "OK" else None
-    if reconstructed is None:
+    _, observed_uid, raw = bodystructure_envelope(status, rows)
+    if observed_uid is None or raw is None:
         return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
-    frame = re.fullmatch(rb"[1-9][0-9]{0,9} \(UID ([1-9][0-9]{0,9}) BODYSTRUCTURE (\(.*\))\)", reconstructed, re.I)
-    if not frame:
-        return "PREFLIGHT_RESPONSE_UNSUPPORTED", None, None
-    if frame.group(1) != uid.encode("ascii"):
+    if observed_uid != uid.encode("ascii"):
         return "PREFLIGHT_UID_MISMATCH", None, None
-    raw = frame.group(2)
     # Tokenize only quoted ASCII strings, integers, NIL and parentheses.
     # An IMAP literal marker or unrecognized token is never normalized.
     # Parentheses can be immediately followed by a quoted token.
@@ -701,6 +711,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                   "mime_fetch_unavailable"):
         totals[label] = 0
     totals["blank_month_metadata_preflight_attempted"] = 0
+    for shape in ("RECONSTRUCTION_UNSUPPORTED", "FRAME_UNSUPPORTED", "UID_FIRST", "UID_LAST"):
+        totals["blank_month_metadata_envelope_" + shape.lower()] = 0
     for state in PREFLIGHT_DIAGNOSTICS:
         totals["blank_month_metadata_" + state.lower()] = 0
     totals.update({x["category"]: 0 for x in targets})
@@ -808,6 +820,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                 # Diagnostic only: reuse the existing BODYSTRUCTURE reply, not
                 # an attachment FETCH. Never authorize a date or a write.
                 totals["blank_month_metadata_preflight_attempted"] += 1
+                shape, _, _ = bodystructure_envelope(status, payload)
+                totals["blank_month_metadata_envelope_" + shape.lower()] += 1
                 state = attachment_metadata_state(
                     status, payload, uid, e, parser)
                 totals["blank_month_metadata_" + state.lower()] += 1
