@@ -27,6 +27,43 @@ def exact_key(subject):
     matches=KEY.findall(subject)
     return matches[0].upper() if len(matches)==1 else None
 
+def pending_cancelled_keys(mail,invoices):
+    """Conservative exact-key retirement for unissued Statement only.
+
+    Any matching issuance notice (including uncertain Extract rows) prevents
+    automatic Pending cancellation. A later/simultaneous Ready or Revised
+    notice requires explicit reissue review rather than reopening automatically.
+    """
+    cancelled=defaultdict(set)
+    ready=defaultdict(set)
+    invoice_keys=set()
+    for row in invoices[1:]:
+        key=exact_key(cell(row,6))
+        if key and ISSUED.match(cell(row,6)):
+            invoice_keys.add(key)
+    for row in mail[1:]:
+        subject=cell(row,9)
+        key=exact_key(subject)
+        stamp=timestamp(cell(row,5))
+        if (not key or not stamp or cell(row,3).upper()!="INBOX" or
+            cell(row,6).lower()!="css@novogene-amea.com" or cell(row,15)!="INBOUND" or
+            cell(row,16) or not cell(row,2).isdigit() or not cell(row,4).isdigit()):
+            continue
+        if ISSUED.match(subject):
+            invoice_keys.add(key)
+        elif CANCEL.match(subject):
+            cancelled[key].add(stamp)
+        elif re.match(r"^\s*(?:❗\ufe0f?\s*)?(?:Action Required:\s*|Notice:\s*)?(?:Final Report & )?(?:Statement Ready For Confirmation|Revised Statement)\b",subject,re.I):
+            ready[key].add(stamp)
+    result=set()
+    for key,stamps in cancelled.items():
+        if key in invoice_keys:continue
+        if len(stamps)!=1 or any(v>=max(stamps) for v in ready.get(key,())):
+            raise RuntimeError("PENDING_CANCELLATION_REISSUE_REVIEW")
+        if ready.get(key):
+            result.add(key)
+    return result
+
 def audit(mail,invoices):
     if not mail or mail[0][:17]!=["ingest_key","message_id","imap_uid","folder","uidvalidity","received_at","from_email","recipient_to","cc","subject","amea_numbers","h_project_numbers","sam_numbers","batch_numbers","fetched_at_utc","direction","in_reply_to"]:
         raise ValueError("CANCELLATION_MAIL_SCHEMA")

@@ -343,6 +343,30 @@ class LifecycleTests(unittest.TestCase):
         self.assertGreaterEqual(out[7],55)
         self.assertIn("contract-level",out[6])
 
+    def test_pending_cancelled_exact_key_and_reissue_hold(self):
+        from statement_cancelled_monthly_audit import pending_cancelled_keys
+        ready=source_mail(J1)
+        cancel=source_mail(J1)
+        cancel[2]="40006";cancel[5]="2026-11-02T10:00:00+08:00"
+        cancel[9]="Statement Cancelled – "+J1
+        mail=[["ingest_key"],ready,source_mail(J2),cancel]
+        self.assertEqual(pending_cancelled_keys(mail,[["invoice_number"]]),{J1})
+        self.assertEqual(set(candidates(mail,[["invoice_number"]])),{J2})
+        self.assertEqual(pending_cancelled_keys(mail,[["invoice_number"],inv(J1,"209126000989",1320000)]),set())
+        reopened=source_mail(J1);reopened[5]="2026-11-03T10:00:00+08:00"
+        with self.assertRaisesRegex(RuntimeError,"REISSUE_REVIEW"):
+            pending_cancelled_keys(mail+[reopened],[["invoice_number"]])
+
+    def test_cancelled_pending_not_forecast_and_other_j_retained(self):
+        data=fixtures()
+        data[4].append(notice(J1))
+        row=build(*data,cancelled={J1})[1]
+        self.assertEqual(row[16],"STATEMENT CANCELLED - NO PENDING")
+        self.assertEqual(row[20],"")
+        data[4].append(notice(J2))
+        row=build(*data,cancelled={J1})[1]
+        self.assertEqual(row[20],"J002")
+
     def test_original_notices_only_and_stale_invoice_filter(self):
         mail=[["ingest_key"],source_mail(J2)[:16]]  # Sheets trims empty Q:R for originals
         replied=source_mail(J1)

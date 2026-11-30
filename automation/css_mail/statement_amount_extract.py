@@ -16,6 +16,7 @@ from email.utils import getaddresses
 import incremental_sync as css
 from unified_followup_sync import SRC, get, put
 from pending_statement_uid_amounts import amounts
+from statement_cancelled_monthly_audit import pending_cancelled_keys
 
 TAB = "CSS Statement Amount Extract"
 HEAD = ["statement_key","project_x","statement_no","amount_krw","currency",
@@ -36,6 +37,7 @@ def notice(subject):
     )
 
 def candidates(mail, invoice):
+    cancelled = pending_cancelled_keys(mail, invoice)
     issued = set()
     for r in invoice[1:]:
         if cell(r,10) not in VALID_INVOICES: continue
@@ -52,7 +54,7 @@ def candidates(mail, invoice):
         if not m:continue
         j,x = m.group(1).upper(),m.group(2).upper()
         key=j+"-"+x
-        if key in issued:continue
+        if key in issued or key in cancelled:continue
         # Most recent revised statement supersedes earlier original notices.
         if key not in result or (cell(r,5),cell(r,2)) > (
             result[key]["date"],result[key]["uid"]):
@@ -78,7 +80,7 @@ def row_for(item, amount="", status="NOT_CHECKED"):
             item["date"],item["uid"],item["uidvalidity"],status,
             dt.datetime.now(dt.timezone.utc).isoformat(),item["subject"]]
 
-def sync_verified_pending(session, statement_rows, invoice_rows):
+def sync_verified_pending(session, statement_rows, invoice_rows, cancelled=()):
     """Reconcile verified QQ J+X installments: pending -> invoice, once only."""
     from unified_followup_sync import DST
     from tax_invoice_extract import extract
@@ -160,13 +162,26 @@ def sync_verified_pending(session, statement_rows, invoice_rows):
               "Actual by distinct invoice number; remove Statement from Pending"]], "RAW")
         transitioned += 1
 
+    # Preserve original Statement amount and date; retire only the generated ledger state.
+    for key in sorted(cancelled):
+        if key in invoices or key not in existing:continue
+        row_number, old = existing[key]
+        if cell(old,7) or cell(old,8) or cell(old,6) not in (
+                'STATEMENT_ORIGINAL_VERIFIED_PENDING','STATEMENT_CANCELLED_UNISSUED'):
+            raise RuntimeError('PENDING_CANCELLATION_LEDGER_CONFLICT')
+        put(session,DST,ledger_tab,'G'+str(row_number),[['STATEMENT_CANCELLED_UNISSUED']], 'RAW')
+        put(session,DST,ledger_tab,'K'+str(row_number),[[
+            'ORIGINAL_CSS_CANCEL_NOTICE','CANCELLED_NO_PENDING_NO_ACTUAL',
+            'Original Statement evidence retained; exact J+X cancellation notice',
+            'Review before any same-J reissue']], 'RAW')
+
     # Only original-message verified, non-invoiced statements can be Pending.
     updated = 0
     for r in statement_rows[1:]:
         key = cell(r, 0).strip().upper()
         if not SJ.fullmatch(key) or cell(r, 8) != "AMOUNT_VERIFIED" or cell(r, 4) != "KRW":
             continue
-        if key in invoices: continue
+        if key in invoices or key in cancelled: continue
         try: amount = int(cell(r, 3))
         except ValueError: continue
         if amount <= 0: continue
@@ -208,7 +223,7 @@ def sync_verified_pending(session, statement_rows, invoice_rows):
 
 def main():
     session=css.authorize()
-    mail=get(session,SRC,"CSS Git Ingest","A1:R10000")
+    mail=get(session,SRC,"CSS Git Ingest","A:R")
     invoices=get(session,SRC,"CSS Tax Invoice Extract","A1:L10000")
     previous=get(session,SRC,TAB,"A1:K2000")
     if not mail or cell(mail[0],0)!="ingest_key":
@@ -217,6 +232,7 @@ def main():
         raise RuntimeError("Unexpected QQ invoice schema")
     if not previous or previous[0]!=HEAD:
         raise RuntimeError("Unexpected Statement amount schema")
+    cancelled=pending_cancelled_keys(mail,invoices)
     wanted=candidates(mail,invoices)
     known={cell(r,0):r for r in previous[1:] if cell(r,0)}
     # Only retain the latest verified evidence for a given Statement key.
@@ -269,7 +285,8 @@ def main():
     check=get(session,SRC,TAB,"A1:K"+str(len(out)))
     if len(check)!=len(out) or check[0]!=HEAD:
         raise RuntimeError("Statement amount post-write verification failed")
-    sync_verified_pending(session, out, invoices)
+    sync_verified_pending(session, out, invoices, cancelled)
+    print('PENDING_CANCELLED_NOTICE_KEYS='+str(len(cancelled)),flush=True)
     current=[known[k] for k in wanted if k in known and cell(known[k],6)==wanted[k]["uid"]]
     verified=[r for r in current if cell(r,8)=="AMOUNT_VERIFIED"]
     print("STATEMENT_AMOUNT_EXTRACT_PASS pending_statements="+str(len(wanted))+

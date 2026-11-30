@@ -120,7 +120,7 @@ def compute(invoice_rows,lifecycle_rows,now):
     return rows
 
 
-def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows):
+def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows, cancelled=()):
     """Fail closed unless each source-verified J+X appears once in monthly Pending.
 
     Three independent layers must agree: QQ original Statement evidence,
@@ -153,7 +153,7 @@ def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows
             continue
         if not pattern.fullmatch(key) or not cell(row,6) or not cell(row,7):
             raise RuntimeError("INVALID_VERIFIED_STATEMENT_KEY_OR_UID "+key)
-        if key in issued:continue
+        if key in issued or key in cancelled:continue
         try: amount=int(cell(row,3))
         except ValueError: raise RuntimeError("INVALID_VERIFIED_STATEMENT_AMOUNT "+key)
         notice=cell(row,5)
@@ -174,7 +174,7 @@ def reconcile_pending(statement_rows, invoice_rows, lifecycle_rows, monthly_rows
         keys=[j+"-"+x for j in js]
         if len(set(keys))!=len(keys):
             raise RuntimeError("DUPLICATE_PROJECT_STATEMENT "+x)
-        if any(k in issued or k in lifecycle for k in keys):
+        if any(k in issued or k in lifecycle or k in cancelled for k in keys):
             raise RuntimeError("ISSUED_OR_DUPLICATE_PENDING "+x)
         known=[k for k in keys if k in source]
         missing=[k for k in keys if k not in source]
@@ -310,6 +310,10 @@ def main():
     invoices=get(s,SRC,"CSS Tax Invoice Extract","A1:L10000")
     lifecycle=get(s,DST,"BI Project Lifecycle Overview","A1:X1000")
     statements=get(s,SRC,"CSS Statement Amount Extract","A1:K2000")
+    from statement_cancelled_monthly_audit import pending_cancelled_keys
+    mail=get(s,SRC,'CSS Git Ingest','A:R')
+    if not mail or mail[0][0]!='ingest_key':raise RuntimeError('CANCELLATION_SOURCE_SCHEMA')
+    cancelled=pending_cancelled_keys(mail,invoices)
     stamp=dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST")
     try:
         old=get(s,DST,TAB,"A1:L100")
@@ -319,12 +323,12 @@ def main():
             raise RuntimeError("Lifecycle source not updated with pending amount evidence")
         if not old or old[0]!=HEAD:raise RuntimeError("Monthly revenue schema mismatch")
         rows=compute(invoices,lifecycle,dt.datetime.now(dt.timezone.utc))
-        count,total=reconcile_pending(statements,invoices,lifecycle,rows)
+        count,total=reconcile_pending(statements,invoices,lifecycle,rows,cancelled)
         # A forecast-only month can disappear when the original project's
         # expected completion changes. Never drop an old month silently;
         # retain its identity as an explicit zeroed forecast retirement.
         rows=merge_recomputed_with_forecast_retirements(old,rows,stamp)
-        reconcile_pending(statements,invoices,lifecycle,rows)
+        reconcile_pending(statements,invoices,lifecycle,rows,cancelled)
         if len(rows)<len(old):
             raise RuntimeError("Refuse to shrink existing monthly revenue ledger")
         put(s,DST,TAB,"A1",rows,"RAW")

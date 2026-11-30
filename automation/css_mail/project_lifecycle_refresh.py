@@ -91,7 +91,7 @@ def present(r,i):
     return r[i] if i<len(r) else ""
 
 def build(css_rows,feishu_rows,invoice_rows,controls,mail_rows,statement_amount_rows,
-          previous_rows=None):
+          previous_rows=None, cancelled=()):
     """Build a single project-stage and billing view from live validated inputs.
 
     Invoice keys are invoice numbers; Statement keys are J-number + exact X
@@ -186,7 +186,7 @@ def build(css_rows,feishu_rows,invoice_rows,controls,mail_rows,statement_amount_
             if len(found_amea)==1:
                 source_amea_by_x.setdefault(x,set()).update(found_amea)
             prev=statement_notices.setdefault(x,{})
-            if j not in prev or date>prev[j]:
+            if j+'-'+x not in cancelled and (j not in prev or date>prev[j]):
                 prev[j]=date
         # Build the most advanced confirmed CSS milestone per project;
         # a late reminder must not roll back a completed milestone.
@@ -248,6 +248,9 @@ def build(css_rows,feishu_rows,invoice_rows,controls,mail_rows,statement_amount_
         elif open_j:
             billing="STATEMENT READY - INVOICE PENDING"
             next_step="Verify Statement amount and confirm invoice issuance"
+        elif any(k.endswith("-"+x) for k in cancelled):
+            billing="STATEMENT CANCELLED - NO PENDING"
+            next_step="Await new verified Statement; do not infer forecast"
         elif blocked:
             billing="BLOCKED / EXCLUDED FROM FORECAST"
             next_step="Resolve project abnormal/start status"
@@ -311,6 +314,17 @@ def build(css_rows,feishu_rows,invoice_rows,controls,mail_rows,statement_amount_
     # independently supports the project identity. Their Invoice amounts
     # remain available to the separate invoice-based Actual ledger.
     candidates=set(statement_notices)|(set(invoices)&prior_qq_only)
+    # Preserve prior source-only rows whose last pending J was cancelled.
+    retired_x={k.split('-',1)[1] for k in cancelled}&prior_qq_only
+    prior_by_x={str(present(row,0)).upper():row for row in (previous_rows or [])[1:]}
+    for x in sorted(retired_x-feishu_x):
+        if statement_notices.get(x) or invoices.get(x):continue
+        row=list(prior_by_x[x])
+        row[16]='STATEMENT CANCELLED - NO PENDING [QQ_ONLY]'
+        row[18]='Await new verified Statement; cancellation retained'
+        row[20:24]=['','','','NO_OPEN_STATEMENT']
+        out.append(row)
+        feishu_x.add(x)
     for x in sorted(candidates):
         if x in feishu_x:continue
         notices=statement_notices.get(x,{})
@@ -358,12 +372,15 @@ def build(css_rows,feishu_rows,invoice_rows,controls,mail_rows,statement_amount_
 
 def main():
     s=css.authorize()
+    from statement_cancelled_monthly_audit import pending_cancelled_keys
+    mail=get(s,SRC,'CSS Git Ingest','A:R')
+    if not mail or mail[0][0]!='ingest_key':raise RuntimeError('CANCELLATION_SOURCE_SCHEMA')
     sources=[
         get(s,SRC,"CSS Project Dashboard","A1:AK1000"),
         get(s,DST,"Feishu Project TAT Forecast","A1:Q2000"),
         get(s,SRC,"CSS Tax Invoice Extract","A1:L10000"),
         get(s,DST,"BI Project Month Control","A1:K2000"),
-        get(s,SRC,"CSS Git Ingest","F:Q"),
+        [row[5:17] for row in mail],
         get(s,SRC,"CSS Statement Amount Extract","A1:K2000")
     ]
     for data,expected in zip(sources,["exclude","Snapshot KST","invoice_number","Sub-Project Number","received_at","statement_key"]):
@@ -383,7 +400,8 @@ def main():
     previous=get(s,DST,TAB,"A1:X1000")
     if not previous or previous[0] not in (HEAD,HEAD[:22],HEAD[:20]):
         raise RuntimeError("Lifecycle output header changed; refusing update")
-    result=build(*sources,previous_rows=previous)
+    cancelled=pending_cancelled_keys(mail,sources[2])
+    result=build(*sources,previous_rows=previous,cancelled=cancelled)
     if len(previous)>len(result):
         raise RuntimeError("LIFECYCLE_SOURCE_SHRINK_HOLD previous="+str(len(previous)-1)+" current="+str(len(result)-1)+" missing="+str(len(previous)-len(result)))
     put(s,DST,TAB,"A1",result,"RAW")
