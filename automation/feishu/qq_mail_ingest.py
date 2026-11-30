@@ -509,6 +509,31 @@ def candidate_key_snapshot(im):
     return result, frozenset(epochs.items())
 
 
+def strict_candidate_sink_index(token, table_path):
+    """Read-only audit index: reject malformed rows rather than silently omit them."""
+    records = list_all(table_path + "/records", token, "record_list")
+    indexed = {}
+    seen_ids = set()
+    for item in records:
+        if not isinstance(item, dict) or not isinstance(item.get("fields"), dict):
+            raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_ROW")
+        row_id = item.get("record_id")
+        if not isinstance(row_id, str) or not row_id or row_id != row_id.strip():
+            raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_RECORD_ID")
+        if row_id in seen_ids:
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_SINK_RECORD_ID")
+        seen_ids.add(row_id)
+        mail_key = plain_field(item["fields"].get("Mail Key"))
+        if not mail_key.strip():
+            raise SafeError("QQ_KEY_AUDIT_BLANK_SINK_KEY")
+        if mail_key != SMOKE_KEY and not re.fullmatch(r"[0-9a-f]{64}", mail_key):
+            raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_KEY")
+        if mail_key in indexed:
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_SINK_KEY")
+        indexed[mail_key] = row_id
+    return indexed
+
+
 def compare_candidate_keys(source, sink):
     """Counts only; unmatched candidates are not confirmed missing mail."""
     sink = set(sink) - {SMOKE_KEY}
@@ -549,7 +574,7 @@ def run(mode):
                 phase = "IMAP_COLLECT"
                 source = candidate_key_snapshot(im)
                 phase = "FEISHU_INDEX"
-                sink = existing(token, base + "/tables/" + urllib.parse.quote(table_id, safe=""))
+                sink = strict_candidate_sink_index(token, base + "/tables/" + urllib.parse.quote(table_id, safe=""))
                 phase = "IMAP_COLLECT"
                 if source != candidate_key_snapshot(im):
                     raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")

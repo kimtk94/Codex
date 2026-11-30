@@ -159,6 +159,40 @@ class MailFeishuTests(unittest.TestCase):
                 with self.assertRaises(q.SafeError):
                     q.candidate_key_snapshot(im)
 
+    def test_strict_candidate_sink_rejects_all_invalid_rows(self):
+        x, y = [q.key("INBOX", "7", str(i)) for i in (1, 2)]
+        def row(rid, key):
+            return {"record_id": rid, "fields": {"Mail Key": key}}
+        cases = (
+            ([None], "INVALID_SINK_ROW"),
+            ([{"record_id": "rec1"}], "INVALID_SINK_ROW"),
+            ([row(None, x)], "INVALID_SINK_RECORD_ID"),
+            ([row(" ", x)], "INVALID_SINK_RECORD_ID"),
+            ([row("rec1", x), row("rec1", y)], "DUPLICATE_SINK_RECORD_ID"),
+            ([row("rec1", None)], "BLANK_SINK_KEY"),
+            ([row("rec1", " ")], "BLANK_SINK_KEY"),
+            ([row("rec1", "PRIVATE_BAD_KEY")], "INVALID_SINK_KEY"),
+            ([row("rec1", x), row("rec2", x)], "DUPLICATE_SINK_KEY"),
+            ([row("rec1", q.SMOKE_KEY), row("rec2", q.SMOKE_KEY)], "DUPLICATE_SINK_KEY"),
+        )
+        for records, reason in cases:
+            with self.subTest(reason=reason), mock.patch.object(q, "list_all", return_value=records):
+                with self.assertRaises(q.SafeError) as error:
+                    q.strict_candidate_sink_index("token", "/table")
+                self.assertEqual(str(error.exception), "QQ_KEY_AUDIT_" + reason)
+
+    def test_strict_candidate_sink_retains_all_valid_rows_and_writer_unchanged(self):
+        x = q.key("INBOX", "7", "1")
+        records = [{"record_id": "rec1", "fields": {"Mail Key": [{"text": x}]}},
+                   {"record_id": "rec2", "fields": {"Mail Key": q.SMOKE_KEY}}]
+        with mock.patch.object(q, "list_all", return_value=records) as read:
+            self.assertEqual(q.strict_candidate_sink_index("token", "/table"), {x: "rec1", q.SMOKE_KEY: "rec2"})
+            read.assert_called_once_with("/table/records", "token", "record_list")
+        with mock.patch.object(q, "list_all", return_value=records + [{"record_id": "rec3", "fields": {}}]):
+            self.assertEqual(q.existing("token", "/table"), {x: "rec1", q.SMOKE_KEY: "rec2"})
+            with self.assertRaisesRegex(q.SafeError, "BLANK_SINK_KEY"):
+                q.strict_candidate_sink_index("token", "/table")
+
     def test_candidate_comparison_is_aggregate_and_excludes_smoke(self):
         x, y, z = [q.key("INBOX", "7", str(i)) for i in range(1, 4)]
         self.assertEqual(q.compare_candidate_keys({x, y}, {x, z, q.SMOKE_KEY}),
@@ -177,7 +211,8 @@ class MailFeishuTests(unittest.TestCase):
                  mock.patch.object(q, "find_table", return_value="tbl"), \
                  mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))), \
                  mock.patch.object(q, "candidate_key_snapshot", side_effect=[({x}, epochs), second]), \
-                 mock.patch.object(q, "existing", return_value={x: "rec"}), \
+                 mock.patch.object(q, "strict_candidate_sink_index", return_value={x: "rec"}) as strict, \
+                 mock.patch.object(q, "existing") as legacy, \
                  mock.patch.object(q, "ensure_table") as ensure, \
                  mock.patch.object(q, "write_record") as write, \
                  mock.patch.object(q, "api") as api, \
@@ -188,6 +223,8 @@ class MailFeishuTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(q.SafeError, "QQ_KEY_AUDIT_SOURCE_CHANGED"):
                         q.run("key-audit")
+                strict.assert_called_once_with("token", "/base/tables/tbl")
+                legacy.assert_not_called()
                 ensure.assert_not_called()
                 write.assert_not_called()
                 api.assert_not_called()
