@@ -197,6 +197,23 @@ class StatusShapeTests(unittest.TestCase):
         self.assertNotIn("987654", str(result))
         self.assertNotIn("private", str(result))
 
+    def test_malformed_status_attributes_are_fixed_labels_only(self):
+        cases = (
+            (b'"private" ()', {"EMPTY", "UIDVALIDITY_ABSENT"}),
+            (b'"private" (MESSAGES 9 UIDNEXT)', {"ODD", "UIDVALIDITY_ABSENT"}),
+            (b'"private" (PRIVATE_FIELD 98765)', {"UNKNOWN_NAME", "UIDVALIDITY_ABSENT"}),
+            (b'"private" (MESSAGES 1 MESSAGES 2)', {"DUPLICATE_NAME", "UIDVALIDITY_ABSENT"}),
+            (b'"private" (UIDVALIDITY NIL)', {"NONNUMERIC"}),
+        )
+        for row, expected in cases:
+            with self.subTest(expected=expected):
+                result = summarize_status_shape("OK", [row])
+                self.assertEqual({x.removeprefix("STATUS_PROBE_ATTR_") for x in result
+                                  if x.startswith("STATUS_PROBE_ATTR_")}, expected)
+                self.assertNotIn("private", str(result))
+                self.assertNotIn("98765", str(result))
+                self.assertNotIn("PRIVATE_FIELD", str(result))
+
     def test_literal_and_bracketed_response_classification(self):
         result = summarize_status_shape("OK",[(b"private", b"987654"),b"[UIDVALIDITY 123]"])
         self.assertIn("STATUS_PROBE_LITERAL",result)
@@ -210,6 +227,7 @@ class StatusShapeTests(unittest.TestCase):
     def test_public_classifier_does_not_promote_status_probe(self):
         out = ("QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
                 "STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1,
+                "STATUS_PROBE_ATTR_UIDVALIDITY_ABSENT":1,
                 "STATUS_PROBE_private":1}) +
                "\nQQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=0 "
                "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0"
@@ -217,7 +235,8 @@ class StatusShapeTests(unittest.TestCase):
         result = classify_preview(2,out,"")
         self.assertEqual(result["status"],"HOLD")
         self.assertEqual(result["block_reason_counts"],
-                         {"STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1})
+                         {"STATUS_PROBE_UIDVALIDITY_NUMERIC":1,"STATUS_PROBE_LIST_SHAPE":1,
+                          "STATUS_PROBE_ATTR_UIDVALIDITY_ABSENT":1})
 
 if __name__=="__main__":
     unittest.main()
