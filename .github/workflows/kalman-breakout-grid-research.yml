@@ -551,6 +551,75 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  training-session-cost-expanded:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46344961554
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Duration weighted session diagnostics on 61 frozen training hours
+        run: python research/kalman_breakout_grid/session_cost.py training-backfill session-cost-expanded.json
+      - name: Aggregate matched UTC session strata without selection
+        env:
+          PYTHONPATH: research/kalman_breakout_grid
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from collections import defaultdict
+          from session_cost import summarize, UNIVERSE
+          src = json.loads(Path("session-cost-expanded.json").read_text())
+          if src["coverage"] != dict(reusable_uncertified=61, prior_hold=10, pending=289):
+              raise ValueError("frozen coverage HOLD")
+          groups = defaultdict(list)
+          hours = defaultdict(set)
+          for r in src["rows"]:
+              key = (r["symbol"], r["hour_utc"][-2:])
+              groups[key].extend(r["minutes"])
+              hours[key].add(r["hour_utc"])
+          rows = [dict(symbol=s,utc_hour=h,hours=len(hours[s,h]),**summarize(v))
+                  for (s,h),v in sorted(groups.items())]
+          common = defaultdict(list)
+          for r in src["matched"]:
+              if r["status"] == "EXPLORATORY_ONLY":
+                  common[r["hour_utc"][-2:]].append(r)
+          paired = []
+          for h, group in sorted(common.items()):
+              for s in UNIVERSE:
+                  v = [x["symbols"][s] for x in group]
+                  secs = sum(x["seconds"] for x in v)
+                  paired.append(dict(symbol=s,utc_hour=h,hours=len(group),
+                      minutes=sum(x["observed"] for x in v),seconds=secs,
+                      **{k:sum(x[k]*x["seconds"] for x in v)/secs
+                         for k in ("mean_spread","share_ge1","share_ge2")}))
+          result = dict(status="EXPLORATORY_ONLY", source_run=46344961554,
+              coverage=src["coverage"], all_observed=rows, matched_five_symbol=paired,
+              note="UTC-hour descriptive strata, not session-calendar attribution or profitable trade probabilities. No threshold fitting; incomplete minutes excluded.")
+          Path("session-strata.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("SESSION_STRATA "+json.dumps(result,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-session-cost-expanded
+          path: |
+            session-cost-expanded.json
+            session-strata.json
+          retention-days: 14
+          if-no-files-found: error
+
   training-crypto-trigger-audit:
     if: github.event.action == 'synchronize'
     needs: synthetic-tests
