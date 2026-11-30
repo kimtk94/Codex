@@ -15,6 +15,7 @@ import time
 import urllib.parse
 from zoneinfo import ZoneInfo
 
+from requests.exceptions import Timeout
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 from qq_mail_ingest import auth, api, list_all, SafeError
@@ -147,8 +148,23 @@ def req_sheet(session,book,title,limit):
     # HTTP 429. Retry only transient statuses with bounded provider-aware
     # backoff; never label an unsuccessful read as a valid fresh snapshot.
     res=None
+    timeout_count=0
+    safe_tab=re.sub(r"[^a-zA-Z0-9]+","_",title)
     for attempt in range(6):
-        res=session.get(url,timeout=45)
+        try:
+            res=session.get(url,timeout=45)
+        except Timeout:
+            # Only retry idempotent reads; a timeout is not a valid snapshot.
+            # Limit timeout retries independently of HTTP status retries.
+            timeout_count+=1
+            if timeout_count>=3 or attempt==5:
+                raise SafeError("SHEETS_READ_TIMEOUT_"+safe_tab) from None
+            delay=min(8.0,float(2**(attempt+1)))
+            print("SHEETS_READ_TIMEOUT_RETRY tab="+safe_tab+
+                  " attempt="+str(attempt+1)+
+                  " delay_seconds="+str(delay),flush=True)
+            time.sleep(delay)
+            continue
         if res.status_code not in (429,500,502,503,504) or attempt==5:
             break
         try:
