@@ -21,3 +21,16 @@ class WarmupChainTests(unittest.TestCase):
         require_job([j],{"warm"},"lineage")
         with self.assertRaises(ValueError): require_job([j],{"warm"})
         with self.assertRaises(ValueError): require_job([dict(j,steps=[])],{"warm"},"lineage")
+
+    def test_skipped_alternative_job(self):
+        names={"training-warmup-resume-103h","training-warmup-chain"}
+        step="Verify quote lineage and HOLD transitions"
+        j=dict(name="training-warmup-chain",status="completed",conclusion="success",steps=[dict(name=step,conclusion="success")])
+        skipped=dict(name="training-warmup-resume-103h",status="completed",conclusion="skipped")
+        require_job([j,skipped],names,step)
+        require_job([skipped,j],names,step)
+        with self.assertRaises(ValueError): require_job([skipped],names,step)
+        for conclusion in ("success","failure","cancelled",None):
+            with self.assertRaises(ValueError):
+                require_job([j,dict(skipped,conclusion=conclusion)],names,step)
+        with self.assertRaises(ValueError): require_job([j,j],names,step)

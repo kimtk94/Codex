@@ -38,7 +38,10 @@ def select_artifact(items,name):
     return a
 
 def require_job(jobs,names,step=None):
-    vals=[j for j in jobs if j.get("name") in names and j.get("status")=="completed"]
+    # GitHub reports skipped conditional siblings as completed jobs too.
+    # Only ignore explicitly skipped jobs; ambiguous executed sources still HOLD.
+    vals=[j for j in jobs if j.get("name") in names and j.get("status")=="completed"
+          and j.get("conclusion")!="skipped"]
     if len(vals)!=1:
         raise ValueError("source job identity HOLD")
     j=vals[0]
