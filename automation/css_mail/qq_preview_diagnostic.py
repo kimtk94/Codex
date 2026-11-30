@@ -135,6 +135,17 @@ BLOCK_CAUSE_FIELDS = (
     "NOSELECT_ISOLATED_CONTROL_NONEMPTY",
     "NOSELECT_ISOLATED_CONTROL_EMPTY",
     "NOSELECT_ISOLATED_PROBE_ERROR",
+    "NOSELECT_ISOLATED_SEARCH_OK",
+    "NOSELECT_ISOLATED_SEARCH_NO",
+    "NOSELECT_ISOLATED_SEARCH_BAD",
+    "NOSELECT_ISOLATED_SEARCH_OTHER",
+    "NOSELECT_ISOLATED_SEARCH_NON_SEQUENCE",
+    "NOSELECT_ISOLATED_SEARCH_EMPTY_SEQUENCE",
+    "NOSELECT_ISOLATED_SEARCH_MULTI_ROW",
+    "NOSELECT_ISOLATED_SEARCH_FIRST_NOT_BYTES",
+    "NOSELECT_ISOLATED_SEARCH_INVALID_UID_TOKEN",
+    "NOSELECT_ISOLATED_SEARCH_EMPTY",
+    "NOSELECT_ISOLATED_SEARCH_NONEMPTY",
 )
 COUNT_FIELDS = (
     "scanned",
@@ -336,3 +347,23 @@ def summarize_status_shape(status, rows):
     if not any(row is not None and row != b"" and row != "" for row in rows):
         result.add("STATUS_PROBE_EMPTY")
     return result
+
+
+def summarize_isolated_control_shape(status, rows):
+    """Fixed diagnostic categories only; never establish mailbox identity."""
+    code = status if isinstance(status, str) and status in ("OK", "NO", "BAD") else "OTHER"
+    labels = {"NOSELECT_ISOLATED_SEARCH_" + code}
+    if not isinstance(rows, (list, tuple)):
+        shape = "NON_SEQUENCE"
+    elif not rows:
+        shape = "EMPTY_SEQUENCE"
+    elif len(rows) != 1:
+        shape = "MULTI_ROW"
+    elif not isinstance(rows[0], bytes):
+        shape = "FIRST_NOT_BYTES"
+    elif any(not re.fullmatch(rb"[1-9][0-9]{0,9}", v) for v in rows[0].split()):
+        shape = "INVALID_UID_TOKEN"
+    else:
+        shape = "NONEMPTY" if rows[0].split() else "EMPTY"
+    labels.add("NOSELECT_ISOLATED_SEARCH_" + shape)
+    return sorted(labels)
