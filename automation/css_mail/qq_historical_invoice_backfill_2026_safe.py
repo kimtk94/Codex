@@ -365,13 +365,31 @@ def main():
                     break
                 uid_int=int(uid)
                 uid_text=uid.decode("ascii")
-                already_evidenced=(folder,uid_text) in known_uids
+                legacy_hint=(folder,uid_text) in known_uids
+                # Legacy rows do not carry UIDVALIDITY. A reused numeric UID
+                # is not current-epoch evidence. In 2026 PREVIEW, independently
+                # read the original instead of trusting that shortcut.
+                recheck_hint=mode=="PREVIEW" and year==2026 and legacy_hint
+                already_evidenced=legacy_hint and not recheck_hint
+                if recheck_hint:
+                    reject_reasons["LEGACY_UID_HINT_RECHECKED"]+=1
                 if not already_evidenced:
                     scanned+=1
                 state, staged, diag=evaluate_candidate(
                     im,uid_text,folder,already_evidenced,
                     imap_bodystructure_chunks,bodystructure_filenames,
                     extract,corroborated_filename,by_invoice)
+                if recheck_hint and state in (
+                    "ORIGINAL_ISSUED_PROOF_PERSISTED",
+                    "ORIGINAL_NONOFFICIAL_HEADER_VERIFIED"):
+                    expected_ids={str(row[0]) for row in by_invoice.values()
+                                  if len(row)>7 and (str(row[6]),str(row[7]))==(folder,uid_text)}
+                    observed_ids={str(row[0]) for row in staged}
+                    # A matching legacy hint must resolve to its old invoice
+                    # identity, not just a valid but unrelated issued notice.
+                    if not expected_ids or not expected_ids.issubset(observed_ids):
+                        state="LEGACY_UID_HINT_IDENTITY_UNVERIFIED"
+                        staged=[]
                 processed_uids.append(uid_int)
                 outcomes[uid_int]=state
                 reject_reasons[state]+=1
