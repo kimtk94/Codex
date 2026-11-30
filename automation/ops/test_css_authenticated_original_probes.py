@@ -10,7 +10,7 @@ from css_authenticated_original_probes import (
     compare_feishu_projection, validate_mail_coverage, same_rows, manifest_index,
     latest_ingest_checkpoint, parse_internaldate, missing_arrival_buckets,
     sanitized_gap_counts, summarized_feishu_drift_triage,
-    recent_sent_header_parity, PERSONAL_SENDER,
+    recent_sent_header_parity, PERSONAL_SENDER, sent_header_payload, sent_staging_snapshot,
 )
 
 
@@ -36,7 +36,8 @@ class OriginalProbesTests(unittest.TestCase):
     def test_recent_sent_header_parity_matches_and_detects_metadata_drift(self):
         im=mock.Mock()
         payload=("From: "+PERSONAL_SENDER+"\r\nTo: private@example.invalid\r\n\r\n").encode()
-        im.uid.return_value=("OK",[(b"1 (UID 3 BODY[HEADER.FIELDS (FROM TO CC)] {90}",payload),b")"])
+        frame=b"1 (UID 3 BODY[HEADER.FIELDS (FROM TO CC)] {"+str(len(payload)).encode()+b"}"
+        im.uid.return_value=("OK",[(frame,payload),b")"])
         key=["Sent|512|3"]
         meta=[["date",PERSONAL_SENDER,"private@example.invalid",""]]
         for flag, expected in (("OUTBOUND","PASS_CURRENT_WINDOW_METADATA_ONLY"),("INBOUND","HOLD")):
@@ -46,6 +47,34 @@ class OriginalProbesTests(unittest.TestCase):
             self.assertEqual(out["personal_metadata_mismatch"],int(flag=="INBOUND"))
             self.assertNotIn("private",str(out))
             self.assertFalse(out["historical_coverage_proved"])
+
+    def test_sent_literal_uid_order_and_size(self):
+        payload=b"From: example@example.invalid\r\n\r\n"
+        field=b"BODY[HEADER.FIELDS (FROM TO CC)] {"+str(len(payload)).encode()+b"}"
+        first=b"1 (UID 3 "+field
+        last=b"1 ("+field
+        self.assertEqual(sent_header_payload([(first,payload),b")"],"3"),payload)
+        self.assertEqual(sent_header_payload([(last,payload),b" UID 3)"],"3"),payload)
+        for items in ([(last,payload),b" UID 4)"],
+                      [(first,payload),b" UID 3)"],
+                      [(first,payload[:-1]),b")"],
+                      [(first,payload),b")",b"2 (UID 3)"]):
+            with self.assertRaises(ValueError):
+                sent_header_payload(items,"3")
+
+    def test_sent_snapshot_narrow_ranges_and_schema(self):
+        session=mock.Mock()
+        response=session.get.return_value
+        grids=[[["ingest_key"],["Sent|512|3"]],
+               [["received_at","from_email","recipient_to","cc"],["date","sender","to"]],
+               [["direction"],["OUTBOUND"]]]
+        response.json.return_value={"valueRanges":[{"values":g} for g in grids]}
+        self.assertEqual(sent_staging_snapshot(session),grids)
+        self.assertEqual(session.get.call_count,1)
+        self.assertEqual(len(session.get.call_args.kwargs["params"]),4)
+        response.json.return_value={"valueRanges":[{"values":g} for g in grids[:2]]}
+        with self.assertRaises(ValueError):
+            sent_staging_snapshot(session)
 
     def test_recent_sent_header_parity_fails_closed_on_uid_or_window(self):
         im=mock.Mock()

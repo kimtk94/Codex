@@ -372,6 +372,50 @@ def address_set(value):
     return {x.lower() for x in ADDRESS_RE.findall(str(value or ""))}
 
 
+def sent_header_payload(items, uid):
+    """Require a single complete FETCH frame with UID before or after literal."""
+    if (not isinstance(items, list) or len(items)!=2
+            or not isinstance(items[0],tuple) or len(items[0])!=2
+            or not all(isinstance(v,bytes) for v in (*items[0],items[1]))):
+        raise ValueError("SENT_FETCH_FRAME_UNVERIFIED")
+    (frame,payload),tail=items
+    field=rb"BODY\[HEADER\.FIELDS \(\s*FROM\s+TO\s+CC\s*\)\]\s+\{([0-9]+)\}"
+    first=re.fullmatch(rb"[0-9]+ \(\s*UID\s+([0-9]+)\s+"+field,frame,re.I)
+    last=re.fullmatch(rb"[0-9]+ \(\s*"+field,frame,re.I)
+    if first and re.fullmatch(rb"\s*\)\s*",tail):
+        returned,size=first.groups()
+    elif last:
+        suffix=re.fullmatch(rb"\s*UID\s+([0-9]+)\s*\)\s*",tail,re.I)
+        if not suffix:
+            raise ValueError("SENT_FETCH_UID_UNVERIFIED")
+        returned,size=suffix.group(1),last.group(1)
+    else:
+        raise ValueError("SENT_FETCH_FRAME_UNVERIFIED")
+    if returned!=uid.encode("ascii") or int(size)!=len(payload) or not payload:
+        raise ValueError("SENT_FETCH_LITERAL_UNVERIFIED")
+    return payload
+
+
+def sent_staging_snapshot(session):
+    """Read narrow ranges together; repeated equality is not atomic CAS."""
+    ranges=["'CSS Git Ingest'!A1:A100000","'CSS Git Ingest'!F1:I100000",
+            "'CSS Git Ingest'!P1:P100000"]
+    url="https://sheets.googleapis.com/v4/spreadsheets/"+MAIL_BOOK+"/values:batchGet"
+    response=session.get(url,params=[("ranges",r) for r in ranges]+
+                         [("valueRenderOption","FORMATTED_VALUE")],timeout=60)
+    response.raise_for_status()
+    blocks=response.json().get("valueRanges",[])
+    if len(blocks)!=3:
+        raise ValueError("SENT_STAGING_SNAPSHOT_INCOMPLETE")
+    grids=[v.get("values",[]) for v in blocks]
+    for grid,header in zip(grids,(["ingest_key"],["received_at","from_email","recipient_to","cc"],["direction"])):
+        if not grid or grid[0]!=header:
+            raise ValueError("SENT_STAGING_SCHEMA_UNVERIFIED")
+    if len(grids[0])>=100000 or any(not r or not r[0] for r in grids[0][1:]):
+        raise ValueError("SENT_STAGING_KEY_SCOPE_UNVERIFIED")
+    return grids
+
+
 def recent_sent_header_parity(im, folder, validity, uids, stage_keys, metadata, directions):
     """Bounded current Sent-window comparison; no bodies, raw headers or writes."""
     result = {"scope": "CURRENT_SENT_3D_INTERNALDATE_DAY_GRAIN",
@@ -397,15 +441,9 @@ def recent_sent_header_parity(im, folder, validity, uids, stage_keys, metadata, 
             continue
         try:
             status, items = im.uid("FETCH", uid, "(UID BODY.PEEK[HEADER.FIELDS (FROM TO CC)])")
-            literals = [x for x in items or [] if isinstance(x,tuple) and
-                        len(x)==2 and isinstance(x[0],bytes) and isinstance(x[1],bytes)]
-            if status!="OK" or len(literals)!=1:
+            if status!="OK":
                 raise ValueError()
-            frame,payload = literals[0]
-            # Require returned UID in the literal framing, not header contents.
-            returned = re.findall(rb"\bUID\s+([0-9]+)\b",frame,re.I)
-            if returned != [uid.encode("ascii")] or not payload:
-                raise ValueError()
+            payload=sent_header_payload(items,uid)
             header=BytesParser(policy=default).parsebytes(payload,headersonly=True)
             if len(header.get_all("From",[]))!=1:
                 raise ValueError()
@@ -507,15 +545,21 @@ def live_mail(session):
                               "uids": ids, **since}
             if label == "SENT":
                 try:
-                    meta=read_range(session, MAIL_BOOK, "'CSS Git Ingest'!F1:I100000")
-                    flags=read_range(session, MAIL_BOOK, "'CSS Git Ingest'!P1:P100000")
-                    key_readback=read_range(session, MAIL_BOOK, "'CSS Git Ingest'!A1:A100000")
-                    if (meta[0]!=["received_at","from_email","recipient_to","cc"]
-                            or flags[0]!=["direction"] or key_readback!=rows
-                            or len(rows)>=100000 or any(not r or not r[0] for r in rows[1:])):
-                        raise ValueError("SENT_STAGING_SCHEMA_OR_SNAPSHOT")
-                    sent_parity=recent_sent_header_parity(
-                        im,folder,validity,since["recent_uids"],keys,meta[1:],flags[1:])
+                    if len(since["recent_uids"])>SENT_HEADER_LIMIT:
+                        sent_parity={"status":"OVER_LIMIT_UNVERIFIED",
+                                     "source_uids":len(since["recent_uids"])}
+                    else:
+                        before=sent_staging_snapshot(session)
+                        if before[0]!=rows:
+                            raise ValueError("SENT_STAGING_KEY_SNAPSHOT_CHANGED")
+                        sent_parity=recent_sent_header_parity(
+                            im,folder,validity,since["recent_uids"],keys,before[1][1:],before[2][1:])
+                        after=sent_staging_snapshot(session)
+                        if before!=after:
+                            sent_parity={"status":"STAGING_SNAPSHOT_CHANGED_UNVERIFIED"}
+                        else:
+                            sent_parity["staging_snapshot_equal"]=True
+                            sent_parity["atomic_snapshot_proved"]=False
                 except Exception:
                     sent_parity={"status":"SOURCE_OR_STAGING_UNVERIFIED"}
         im.logout()
