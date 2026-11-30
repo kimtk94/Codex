@@ -110,18 +110,31 @@ def pick_targets(qq_rows, css_rows, extract_rows, cursor_rows, audit_rows):
     return sorted(targets, key=lambda x: (x["category"], x["number"])), cursor, scanned
 
 
-def original_mail_header(parts):
+def original_mail_header_state(parts):
+    """Classify official-header evidence without exposing header contents."""
     payload = next((v[1] for v in parts or []
                     if isinstance(v, tuple) and len(v) > 1
                     and isinstance(v[1], bytes)), None)
     if not payload:
-        return False
-    header = BytesParser(policy=default).parsebytes(payload, headersonly=True)
-    sender = parseaddr(str(header.get("From") or ""))[1].lower()
-    subject = str(header.get("Subject") or "").strip()
-    return (sender == "css@novogene-amea.com" and bool(ISSUED.match(subject))
-            and not REPLY.match(subject)
-            and not str(header.get("In-Reply-To") or "").strip())
+        return "HEADER_PAYLOAD_MISSING"
+    try:
+        header = BytesParser(policy=default).parsebytes(payload, headersonly=True)
+        sender = parseaddr(str(header.get("From") or ""))[1].lower()
+        subject = str(header.get("Subject") or "").strip()
+        reply = str(header.get("In-Reply-To") or "").strip()
+    except (ValueError, TypeError, UnicodeError, IndexError):
+        return "HEADER_PARSE_UNVERIFIED"
+    if sender != "css@novogene-amea.com":
+        return "HEADER_SENDER_UNVERIFIED"
+    if REPLY.match(subject) or reply:
+        return "HEADER_REPLY_OR_FORWARD"
+    if not ISSUED.match(subject):
+        return "HEADER_SUBJECT_UNVERIFIED"
+    return "HEADER_VERIFIED"
+
+
+def original_mail_header(parts):
+    return original_mail_header_state(parts) == "HEADER_VERIFIED"
 
 
 def valid_epoch(value):
@@ -278,8 +291,11 @@ def compare_legacy_uid(im, qq, expected, current_candidates, filenames, parser):
         return "NOT_IN_CURRENT_SEARCH"
     status, payload = im.uid(
         "FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO)])")
-    if status != "OK" or not original_mail_header(payload):
-        return "HEADER_UNVERIFIED"
+    if status != "OK":
+        return "HEADER_FETCH_UNAVAILABLE"
+    header_state = original_mail_header_state(payload)
+    if header_state != "HEADER_VERIFIED":
+        return header_state
     status, payload = im.uid("FETCH", uid, "(BODYSTRUCTURE)")
     if status != "OK":
         return "MIME_UNAVAILABLE"
