@@ -126,6 +126,55 @@ def fetch_mirror_snapshot(client):
    time.sleep(1+attempt*2)
  raise RuntimeError("MIRROR_BATCH_READ_EXHAUSTED")
 
+def receipt_recovery_preview(originals,selected,report,reader):
+ """Isolated, bounded read-only projection rehearsal, never an acceptance gate.
+
+ Use the exact latest raw Receipt worksheet and row 2. Only aggregate shape
+ counts leave memory; no payment certification or mirror/manifest writes.
+ """
+ from latest_four_schema_audit import header_fingerprint,validate_header_scope
+ from latest_source_sync import shape,text,snapshot_readback_equal
+ result={"status":"HOLD","source_writes":0,"mirror_writes":0,
+         "payment_certified":False,"mirror_manifest_rows":report.get("row_count")}
+ try:
+  item=selected.get("Payment Receipt",{})
+  matches=[s for s in originals if s.get("sheet_id")==item.get("sheet_id")]
+  if not item.get("sheet_id") or len(matches)!=1 or safe_date(item.get("date")) is None:
+   raise RuntimeError("RECEIPT_SOURCE_ID_UNVERIFIED")
+  gp=matches[0].get("grid_properties",{})
+  height,width=gp.get("row_count"),gp.get("column_count")
+  if type(height) is not int or type(width) is not int or not 2<=height<=10000 or not 13<=width<=52:
+   raise RuntimeError("RECEIPT_SOURCE_BOUNDS_UNVERIFIED")
+  grid=reader(item["sheet_id"],height,width)
+  if (not isinstance(grid,list) or not 2<=len(grid)<=height or
+      any(not isinstance(row,list) or len(row)>width for row in grid)):
+   raise RuntimeError("RECEIPT_GRID_INVALID")
+  try:
+   _,_,pairs=header_fingerprint(grid[1])
+   validate_header_scope("Payment Receipt",grid[1],pairs)
+  except RuntimeError:
+   raise RuntimeError("RECEIPT_RAW_HEADER_BLOCKED") from None
+  normalized=[[text(v) for v in row] for row in grid]
+  headers,rows,schema=shape(normalized)
+  # Independently prove the generic projection selected row 2 exactly.
+  # A title row or a data row must never become the financial header.
+  expected_headers,_,_=shape([normalized[1]+[""]*(len(headers)-len(normalized[1]))])
+  expected_rows=[row+[""]*(len(headers)-len(row)) for row in normalized[2:]
+                 if any(v.strip() for v in row)]
+  if (schema!="HEADER_MATCHED" or headers!=expected_headers or not rows or
+      not snapshot_readback_equal([headers]+expected_rows,[headers]+rows) or
+      validate_structure("Payment Receipt",headers)!="MIRROR_STRUCTURAL_MATCH"):
+   raise RuntimeError("RECEIPT_PROJECTION_BLOCKED")
+  result.update(status="PREVIEW_READY_NOT_COMMITTED",source_date=item["date"],
+                projected_rows=len(rows),projected_columns=len(headers))
+ except Exception as exc:
+  known={"RECEIPT_SOURCE_ID_UNVERIFIED","RECEIPT_SOURCE_BOUNDS_UNVERIFIED",
+         "RECEIPT_GRID_INVALID","RECEIPT_RAW_HEADER_BLOCKED","RECEIPT_PROJECTION_BLOCKED"}
+  code=str(exc) if isinstance(exc,RuntimeError) else ""
+  result["reason"]=code if code in known else "RECEIPT_READ_OR_PROJECTION_UNVERIFIED"
+ return result
+
+
 def main():
  # Deferred import: synthetic unit tests require no live tokens or packages.
  from google.oauth2 import service_account
@@ -147,6 +196,17 @@ def main():
  if selected is None:raise RuntimeError("FEISHU_LATEST_FOUR_NOT_FOUND")
  reports,blocked=evaluate(selected,manifest,headers)
  for item in reports:print("FEISHU_MIRROR_PARITY "+json.dumps(item,sort_keys=True))
+ receipt=next(item for item in reports if item["format"]=="Payment Receipt")
+ if any(code in receipt["checks"] for code in (
+     "MIRROR_SOURCE_DATE_NOT_LATEST","MIRROR_SOURCE_ID_NOT_LATEST")):
+  def read_receipt(sheet_id,height,width):
+   last=chr(64+width) if width<=26 else "A"+chr(64+width-26)
+   span=urllib.parse.quote(sheet_id+"!A1:"+last+str(height),safe="!:")
+   root="/open-apis/sheets/v2/spreadsheets/"+urllib.parse.quote(TOKEN,safe="")
+   response=api(root+"/values/"+span,feishu_auth["tenant_access_token"])
+   return (response.get("valueRange") or {}).get("values")
+  preview=receipt_recovery_preview(originals,selected,receipt,read_receipt)
+  print("RECEIPT_RECOVERY_PREVIEW "+json.dumps(preview,sort_keys=True),flush=True)
  print("MIRROR_ROLE: STRUCTURAL_CROSS_CHECK; RAW_HEADER_GATE_NOT_OVERRIDDEN")
  print("SETTLEMENT_CERTIFIED: NO; ISSUANCE_CERTIFIED: NO; SOURCE_WRITES: 0")
  if blocked:raise RuntimeError("MIRROR_PARITY_BLOCKED_FORMATS="+",".join(blocked))

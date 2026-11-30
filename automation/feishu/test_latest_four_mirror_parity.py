@@ -147,5 +147,50 @@ class MirrorBatchReadTests(unittest.TestCase):
   with self.assertRaisesRegex(RuntimeError,"MIRROR_BATCH_READ_INCOMPLETE"):
    fetch_mirror_snapshot(client)
 
+class ReceiptRecoveryPreviewTests(unittest.TestCase):
+ def fixtures(self):
+  from latest_four_mirror_parity import receipt_recovery_preview
+  latest=selected()
+  sid=latest["Payment Receipt"]["sheet_id"]
+  original=[{"sheet_id":sid,"grid_properties":{"row_count":30,"column_count":13}}]
+  raw_header=["Deposit Date","Customer Name","Amount (KRW)","CMS No.",None,
+              "Date","CMS No.","Amount",None,"Date","Customer Name","Amount","CMS No."]
+  grid=[["PRIVATE_TITLE"],raw_header,
+        ["2026-10-26","PRIVATE_CUSTOMER",100,"PRIVATE_ID"]]
+  return receipt_recovery_preview,latest,original,grid
+
+ def test_valid_latest_receipt_can_be_previewed_without_etax_or_writes(self):
+  preview,s,o,grid=self.fixtures()
+  from unittest.mock import Mock
+  reader=Mock(return_value=grid)
+  result=preview(o,s,{"row_count":540},reader)
+  self.assertEqual(result["status"],"PREVIEW_READY_NOT_COMMITTED")
+  self.assertEqual(result["projected_rows"],1)
+  self.assertEqual(result["projected_columns"],13)
+  self.assertEqual(result["mirror_manifest_rows"],540)
+  self.assertFalse(result["payment_certified"])
+  self.assertEqual((result["source_writes"],result["mirror_writes"]),(0,0))
+  reader.assert_called_once_with(s["Payment Receipt"]["sheet_id"],30,13)
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+
+ def test_raw_header_or_incorrect_row_selection_blocks(self):
+  preview,s,o,grid=self.fixtures()
+  broken=[list(r) for r in grid]
+  broken[1][2]={"text":"PRIVATE_LABEL"}
+  self.assertEqual(preview(o,s,{},lambda *_:broken)["reason"],"RECEIPT_RAW_HEADER_BLOCKED")
+  misleading=[["Customer Name","Amount","Project Number","Invoice Number","Currency"]]+grid[1:]
+  self.assertEqual(preview(o,s,{},lambda *_:misleading)["reason"],"RECEIPT_PROJECTION_BLOCKED")
+
+ def test_invalid_source_or_read_error_never_approved_or_logged(self):
+  preview,s,o,grid=self.fixtures()
+  self.assertEqual(preview(o+o,s,{},lambda *_:grid)["reason"],"RECEIPT_SOURCE_ID_UNVERIFIED")
+  o[0]["grid_properties"]["row_count"]=10001
+  self.assertEqual(preview(o,s,{},lambda *_:grid)["reason"],"RECEIPT_SOURCE_BOUNDS_UNVERIFIED")
+  o[0]["grid_properties"]["row_count"]=30
+  def broken(*_):raise RuntimeError("PRIVATE_SOURCE_RESPONSE")
+  result=preview(o,s,{},broken)
+  self.assertEqual(result["status"],"HOLD")
+  self.assertNotIn("PRIVATE_",json.dumps(result))
+
 if __name__=="__main__":unittest.main()
 
