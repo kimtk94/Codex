@@ -48,6 +48,46 @@ class TestVercelPreviewQuotaAudit(unittest.TestCase):
         data["Kalman Lab"]["ssoProtection"] = None
         self.assertFalse(module.validate_projects(data)[1])
 
+    def sfdc(self):
+        return {"id": module.SFDC_PREVIEW, "accountId": module.TEAM,
+                "name": "sfdc-oppo-quote-preview", "rootDirectory": module.SFDC_ROOT,
+                "link": {"type": "github", "org": "kimtk94", "repo": "Codex",
+                         "productionBranch": "main"},
+                "previewDeploymentsDisabled": False,
+                "enableAffectedProjectsDeployments": True,
+                "ssoProtection": {"deploymentType": "preview"}}
+
+    def test_sfdc_affected_skip_is_not_verified_scope_or_authorization(self):
+        result = module.assess_sfdc_preview(self.sfdc())
+        self.assertEqual(result["status"], "AFFECTED_SKIP_REPORTED_NOT_PROVEN")
+        self.assertFalse(result["configuration_verified"])
+        self.assertFalse(result["deployment_authorized"])
+
+    def test_sfdc_unknown_wrong_project_and_wrong_root_fail_closed(self):
+        for key, value in (("id", "other"), ("accountId", "other"), ("name", "other")):
+            data = self.sfdc()
+            data[key] = value
+            self.assertEqual(module.assess_sfdc_preview(data)["status"],
+                             "PROJECT_IDENTITY_HOLD")
+        for key, value in (("rootDirectory", "apps/css-sales-workspace"), ("link", None)):
+            data = self.sfdc()
+            data[key] = value
+            self.assertEqual(module.assess_sfdc_preview(data)["status"],
+                             "IDENTITY_OR_SCOPE_HOLD")
+
+    def test_sfdc_ignored_build_not_quota_proof_and_no_raw_settings(self):
+        data = self.sfdc()
+        data["enableAffectedProjectsDeployments"] = False
+        data["commandForIgnoringBuildStep"] = "private command"
+        result = module.assess_sfdc_preview(data)
+        self.assertEqual(result["status"], "PREVIEW_SCOPE_UNVERIFIED")
+        self.assertTrue(result["ignored_build_command_present"])
+        self.assertNotIn("private command", str(result))
+        data["previewDeploymentsDisabled"] = True
+        self.assertEqual(module.assess_sfdc_preview(data)["status"],
+                         "PREVIEW_DISABLED_REPORTED")
+        self.assertTrue(module.validate_projects(mock())[1])
+
     def test_rolling_window_includes_error_and_cancelled(self):
         d = [{"id": "a", "created": 100, "state": "ERROR", "name": "CSS"},
              {"id": "b", "created": 200, "state": "CANCELED", "name": "Kalman"},
