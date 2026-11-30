@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Read-only October revenue scope: no manual eTax or unowned gap autopublish."""
 import unittest
+import io
+from contextlib import redirect_stdout
 
 from october_revenue_completeness_audit import (
     audit,qq_original_october,net_won,etax_evidence,gl_month,
+    print_summary,safe_error_code,
 )
 
 
@@ -133,6 +136,30 @@ class RevenueAuditTests(unittest.TestCase):
         self.assertEqual(net_won(8712000),7920000)
         self.assertEqual(net_won(28567000),25970000)
         self.assertEqual(net_won(1287000)+net_won(9317000),9640000)
+
+
+class PublicLogBoundaryTests(unittest.TestCase):
+    def test_summary_excludes_record_identifiers(self):
+        report=audit(*examples())
+        report["etax_qq_unmatched"]=["PRIVATE_INVOICE_SENTINEL"]
+        report["manual_erp_ids"]=["PRIVATE_ERP_SENTINEL"]
+        report["possible_double"]=[{"project":"PRIVATE_PROJECT_SENTINEL"}]
+        report["gap_invoice_ids"]=["PRIVATE_GAP_SENTINEL"]
+        buf=io.StringIO()
+        with redirect_stdout(buf):
+            print_summary(report)
+        output=buf.getvalue()
+        self.assertNotIn("PRIVATE_",output)
+        self.assertIn("unmatched_count=1",output)
+        self.assertIn("OCT_REVENUE_POSSIBLE_DOUBLE_COUNT review=1",output)
+        self.assertIn("OCT_REVENUE_MUTATIONS=0",output)
+
+    def test_errors_never_echo_untrusted_payload(self):
+        self.assertEqual(safe_error_code(ValueError("QQ_FILENAME_INVALID_PRIVATE_SENTINEL")),
+                         "QQ_FILENAME_INVALID")
+        self.assertEqual(safe_error_code(ValueError("INVALID_GL_DATE")),"INVALID_GL_DATE")
+        self.assertEqual(safe_error_code(ValueError("PRIVATE_SENTINEL")),"UNCLASSIFIED")
+        self.assertEqual(safe_error_code(RuntimeError("PRIVATE_SENTINEL")),"UNCLASSIFIED")
 
 
 if __name__=="__main__":
