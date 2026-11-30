@@ -357,6 +357,25 @@ class IsolatedControlShapeTests(unittest.TestCase):
         self.assertEqual(report["block_reason_counts"],{k:1 for k in labels})
         self.assertNotIn("private",str(report))
 
+    def test_candidate_membership_counts_cannot_promote_or_disclose(self):
+        marker=("QQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=1 "
+                "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0\n"
+                "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")
+        counts={"extract_only":1,"revenue_base_only":0,"both_sinks":0,"absent_from_both":0,
+                "amount_conflict":0,"unsupported_invoice_id":0}
+        valid={"candidate_count":1,"status":"DIAGNOSTIC_ONLY","classification":counts}
+        def report(payload):
+            return classify_preview(2,marker+"\nQQ_PREVIEW_CANDIDATE_MEMBERSHIP "+json.dumps(payload),"")
+        self.assertEqual(report(valid)["candidate_membership"],valid)
+        self.assertEqual(report(valid)["status"],"HOLD")
+        for bad in ({**valid,"candidate_count":2},
+                    {**valid,"classification":{**counts,"extract_only":True}},
+                    {**valid,"classification":{**counts,"absent_from_both":1}},
+                    {**valid,"private":"customer@example.invalid"},
+                    {"candidate_count":1,"status":"UNVERIFIED","reason":"private"}):
+            self.assertNotIn("candidate_membership",report(bad))
+            self.assertNotIn("private",json.dumps(report(bad)))
+
     def test_public_shape_labels_do_not_promote_hold(self):
         out = ("QQ_BACKFILL_BLOCK_DIAGNOSTIC " + json.dumps({
             "NOSELECT_ISOLATED_SEARCH_NO": 1,

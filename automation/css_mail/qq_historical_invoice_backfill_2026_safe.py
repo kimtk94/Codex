@@ -163,6 +163,66 @@ def probe_noselect_isolated(folder):
     return labels
 
 
+CANDIDATE_SINK_CLASSES = ("extract_only", "revenue_base_only", "both_sinks",
+                          "absent_from_both", "amount_conflict", "unsupported_invoice_id")
+
+
+def candidate_sink_summary(candidates, extracted, revenue):
+    """Membership only, not issuance proof or permission to replay."""
+    from annual_gap_membership_audit import index, gross_krw, value
+    if len(extracted)>=10001 or len(revenue)>=10001:
+        raise ValueError("CANDIDATE_SINK_RANGE_CAP")
+    e=index(extracted,0,1,{0:"invoice_number",1:"amount_krw"})
+    r=index(revenue,0,3,{0:"Invoice No",3:"Revenue KRW (Tax Invoice)"})
+    counts=dict.fromkeys(CANDIDATE_SINK_CLASSES,0)
+    for inv,row in candidates.items():
+        if not re.fullmatch(r"209126\d{6}",inv):
+            counts["unsupported_invoice_id"]+=1
+            continue
+        amount=gross_krw(value(row,2))
+        if ((inv in e and gross_krw(value(e[inv],1))!=amount) or
+            (inv in r and gross_krw(value(r[inv],3))!=amount)):
+            label="amount_conflict"
+        elif inv in e and inv in r:
+            label="both_sinks"
+        elif inv in e:
+            label="extract_only"
+        elif inv in r:
+            label="revenue_base_only"
+        else:
+            label="absent_from_both"
+        counts[label]+=1
+    return counts
+
+
+def read_candidate_sinks(session):
+    from unified_followup_sync import DST,get
+    return (get(session,SHEET,"CSS Tax Invoice Extract","A1:L10001"),
+            get(session,DST,"Revenue Invoice Base","A1:R10001"))
+
+
+def preview_candidate_membership(session,candidates,expected):
+    result={"candidate_count":expected,"status":"UNVERIFIED",
+            "reason":"COUNT_MISMATCH"}
+    if len(candidates)!=expected:
+        return result
+    if not candidates:
+        return {"candidate_count":0,"status":"NO_CANDIDATES"}
+    try:
+        before=read_candidate_sinks(session)
+        counts=candidate_sink_summary(candidates,*before)
+        after=read_candidate_sinks(session)
+        if before!=after:
+            result["reason"]="SOURCE_DRIFT"
+            return result
+    except Exception:
+        # Do not include raw errors, ranges, identifiers or financial values.
+        result["reason"]="SOURCE_READ_OR_SCHEMA"
+        return result
+    return {"candidate_count":expected,"status":"DIAGNOSTIC_ONLY",
+            "classification":counts}
+
+
 def google_sheet_scopes(mode):
     """PREVIEW must use a read-only OAuth token, even for a writer SA."""
     if mode=="PREVIEW":
@@ -271,6 +331,7 @@ def main():
         # Never write seeded evidence before IMAP preflight and source review.
         # Persist the merged in-memory rows once, before the safe cursor.
     print("QQ_SAFE_STAGE=LEGACY_SEED_RECONCILED",flush=True)
+    seed_ids=set(by_invoice) if mode=="PREVIEW" and year==2026 else set()
     scanned=0; matches=0; fetched=0; folders=0; filename_candidates=0; filename_parsed=0
     limit=int(os.getenv("BACKFILL_MAX_MATCHES","2500"))
     unfinished=False; prior_skipped=0; last_by_folder={}
@@ -600,6 +661,10 @@ def main():
     values=[HEAD]+list(by_invoice.values())
     if len(values)>10000:raise RuntimeError("BACKFILL_ROWS_EXCEED_LIMIT")
     if mode=="PREVIEW":
+        if year==2026:
+            candidates={k:v for k,v in by_invoice.items() if k not in seed_ids}
+            membership=preview_candidate_membership(s,candidates,fetched)
+            print("QQ_PREVIEW_CANDIDATE_MEMBERSHIP "+json.dumps(membership,sort_keys=True),flush=True)
         # The scan used read-only IMAP and Sheets GET only: no JSON payload
         # contains raw invoices, customers or UID identifiers in CI output.
         print("QQ_BACKFILL_PROOF_FIRST_PREVIEW year="+str(year)+

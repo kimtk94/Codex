@@ -291,6 +291,34 @@ def classify_preview(returncode, stdout, stderr):
                 counts["cursor_writes"] == 0):
             report["status"] = "PASS"
             report["exception_code"] = "NONE"
+    # The candidate comparison is independently diagnostic; it cannot promote
+    # a blocked scan or confer replay authority. Require exact counters and keys.
+    members=[line for line in out.splitlines()
+             if line.startswith("QQ_PREVIEW_CANDIDATE_MEMBERSHIP ")]
+    if len(members)==1 and "new_in_memory" in report.get("preview_counts",{}):
+        try:
+            raw=json.loads(members[0].split(" ",1)[1])
+            count=raw["candidate_count"]
+            keys={"extract_only","revenue_base_only","both_sinks","absent_from_both",
+                  "amount_conflict","unsupported_invoice_id"}
+            if (type(count) is int and 0<=count<=10000 and
+                    count==report["preview_counts"]["new_in_memory"]):
+                status=raw.get("status")
+                if status=="DIAGNOSTIC_ONLY" and set(raw)=={"candidate_count","status","classification"}:
+                    c=raw["classification"]
+                    if (isinstance(c,dict) and set(c)==keys and
+                            all(type(v) is int and 0<=v<=count for v in c.values()) and
+                            sum(c.values())==count):
+                        report["candidate_membership"]={"status":status,"candidate_count":count,
+                                                        "classification":c}
+                elif status=="NO_CANDIDATES" and count==0 and set(raw)=={"candidate_count","status"}:
+                    report["candidate_membership"]={"status":status,"candidate_count":0}
+                elif (status=="UNVERIFIED" and set(raw)=={"candidate_count","status","reason"}
+                      and raw.get("reason") in ("COUNT_MISMATCH","SOURCE_DRIFT","SOURCE_READ_OR_SCHEMA")):
+                    report["candidate_membership"]={"status":status,"candidate_count":count,
+                                                    "reason":raw["reason"]}
+        except (ValueError,TypeError,KeyError,AttributeError):
+            pass
     return report
 
 
