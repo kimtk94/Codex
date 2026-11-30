@@ -263,8 +263,11 @@ def main():
         for folder in names:
             status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
             if status!="OK":
-                # Preserve existing mailbox skip behavior; report its count.
+                # A failed EXAMINE cannot establish folder coverage.
+                # Fail closed for 2026 PREVIEW; legacy APPLY is unchanged.
                 preview_block_reasons["FOLDER_SELECT_SKIPPED"]+=1
+                if mode=="PREVIEW" and year==2026:
+                    unfinished=True
                 continue
             folders+=1
             uidvalidity_probe={}
