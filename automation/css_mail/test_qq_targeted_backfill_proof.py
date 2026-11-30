@@ -434,6 +434,100 @@ class FoldedMimeHeaderProbeTests(unittest.TestCase):
         im.uid.assert_not_called()
 
 
+class BoundedPdfDocumentProbeTests(unittest.TestCase):
+    def fixture(self):
+        import base64
+        payload = base64.b64encode(b"%PDF-1.7\nsynthetic")
+        im = mock.Mock()
+        im.uid.return_value = ("OK", [
+            (f"1 (UID 410 BODY[2]<0> {{{len(payload)}}}".encode(), payload), b")"])
+        binding = ("MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY", "2", len(payload))
+        return im, binding, ext("209126000001"), payload
+
+    def test_exact_partial_fetch_and_no_raw_output(self):
+        im, binding, expected, payload = self.fixture()
+        with mock.patch.object(proof, "isolated_pdf_candidate",
+                               return_value="DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY") as worker:
+            result = proof.probe_pdf_document(im, "410", binding, expected)
+        self.assertEqual(result, "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY")
+        im.uid.assert_called_once_with("FETCH", "410",
+            f"(UID BODY.PEEK[2]<0.{len(payload)+1}>)")
+        worker.assert_called_once_with(b"%PDF-1.7\nsynthetic", "209126000001", 1100)
+
+    def test_wrong_uid_offset_length_and_binding_never_parse(self):
+        for frame_change in (b"UID 411", b"BODY[3]", b"<1>"):
+            with self.subTest(frame_change=frame_change):
+                im, binding, expected, payload = self.fixture()
+                status, rows = im.uid.return_value
+                frame = rows[0][0]
+                old = {b"UID 411":b"UID 410", b"BODY[3]":b"BODY[2]", b"<1>":b"<0>"}[frame_change]
+                im.uid.return_value = (status, [(frame.replace(old, frame_change), payload), b")"])
+                with mock.patch.object(proof, "isolated_pdf_candidate") as worker:
+                    self.assertEqual(proof.probe_pdf_document(im, "410", binding, expected),
+                                     "PDF_LITERAL_UNVERIFIED")
+                    worker.assert_not_called()
+        im, binding, expected, payload = self.fixture()
+        status, rows = im.uid.return_value
+        im.uid.return_value = (status, [(rows[0][0], payload[:-1]), b")"])
+        self.assertEqual(proof.probe_pdf_document(im, "410", binding, expected),
+                         "PDF_LITERAL_SIZE_UNVERIFIED")
+        im.reset_mock()
+        self.assertEqual(proof.probe_pdf_document(im, "410", ("wrong", "2", 8), expected),
+                         "PDF_HEADER_BINDING_UNVERIFIED")
+        im.uid.assert_not_called()
+
+    def test_worker_timeout_and_unrecognized_output_are_not_proof(self):
+        import subprocess
+        for outcome in (subprocess.TimeoutExpired("worker", 12),
+                        subprocess.CompletedProcess([], 0, b"private raw text\n", b""),
+                        subprocess.CompletedProcess([], 1, b"DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY\n", b"")):
+            with self.subTest(outcome=type(outcome).__name__):
+                with mock.patch.object(proof.subprocess, "run") as run:
+                    if isinstance(outcome, Exception):
+                        run.side_effect = outcome
+                    else:
+                        run.return_value = outcome
+                    self.assertEqual(proof.isolated_pdf_candidate(b"%PDF-1.7\nsynthetic", "209126000001", 1100),
+                                     "PDF_WORKER_UNAVAILABLE")
+                    self.assertNotIn("CSS_QQ_MAIL_AUTH_CODE", run.call_args.kwargs["env"])
+                    self.assertNotIn("CKD_DRIVE_SA_JSON", run.call_args.kwargs["env"])
+
+    @staticmethod
+    def synthetic_pdf():
+        # Minimal generated PDF with explicit xref, built without external files.
+        stream = (b"BT /F1 12 Tf 72 700 Td (TAX INVOICE) Tj "
+                  b"0 -20 Td (Invoice Number: 209126000001) Tj "
+                  b"0 -20 Td (Total Amount \\(KRW\\): 1,100) Tj "
+                  b"0 -20 Td (Invoice Issue Date: 2026-11-02) Tj ET")
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        ]
+        pdf = b"%PDF-1.4\n"
+        offsets = [0]
+        for i, obj in enumerate(objects, 1):
+            offsets.append(len(pdf))
+            pdf += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+        xref = len(pdf)
+        pdf += b"xref\n0 6\n0000000000 65535 f \n"
+        pdf += b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets[1:])
+        pdf += f"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+        return pdf
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "resource-limited worker runs on Linux CI")
+    def test_real_pdf_worker_matches_only_document_fields(self):
+        pdf = self.synthetic_pdf()
+        self.assertEqual(proof.isolated_pdf_candidate(pdf, "209126000001", 1100),
+                         "DOCUMENT_FIELDS_MATCH_CANDIDATE_ONLY")
+        self.assertEqual(proof.isolated_pdf_candidate(pdf, "209126000001", 1200),
+                         "DOCUMENT_AMOUNT_MISMATCH")
+        self.assertEqual(proof.isolated_pdf_candidate(pdf, "209126000002", 1100),
+                         "DOCUMENT_ID_MISMATCH")
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (
