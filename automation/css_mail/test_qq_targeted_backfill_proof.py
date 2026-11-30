@@ -241,6 +241,44 @@ class BodystructurePreflightTests(unittest.TestCase):
                             "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
         self.assertFalse(proof.exact_folded_name(b"=?UTF-8?B?AAAA?=\r\n =?UTF-8?B?bad?=", expected.encode()))
 
+    def test_fold_fallback_diagnostics_do_not_relax_matching(self):
+        expected = b"synthetic file.pdf"
+        cases = (
+            (b"synthetic\r\n file.pdf", "EXACT_PLAIN"),
+            (b"synthetic\r\n  file.pdf", "FOLD_WHITESPACE_VARIANT"),
+            (b"synthetic\r\n\tfile.pdf", "FOLD_WHITESPACE_VARIANT"),
+            (b"other\r\n file.pdf", "PLAIN_MISMATCH"),
+            (b"=?UTF-8?Q?synthetic?=\r\n =?UTF-8?Q?file.pdf?=", "ENCODED_WORD_OTHER_SHAPE"),
+            (b"=?UTF-8?B?YQ==?=\r\n =?UTF-8?B?Yg==?=", "EXACT_MISMATCH_ENCODED"),
+            (b"synthetic\n file.pdf", "NOT_FOLD_ONLY"),
+        )
+        for literal, comparison in cases:
+            rows = [(b'1 (UID 410 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" {'
+                     + str(len(literal)).encode() + b"}", literal),
+                     b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" "synthetic file.pdf"))))']
+            diag = {}
+            result = proof.select_attachment_preflight("OK", rows, "410", expected.decode(), True, diag)
+            self.assertEqual(diag["comparison"], comparison)
+            self.assertEqual(result[1:], (None, None))
+            if comparison == "EXACT_PLAIN":
+                self.assertEqual(result[0], "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY")
+                self.assertEqual(diag["reconstruction"], "OK")
+            else:
+                self.assertEqual(result[0], "PREFLIGHT_RESPONSE_UNSUPPORTED")
+                self.assertEqual(diag["block"], "NAME_MISMATCH")
+                self.assertEqual(diag["reconstruction"], "LITERAL_CONTROL")
+        literal = b"synthetic\r\n file.pdf"
+        marker = b"{" + str(len(literal)).encode() + b"}"
+        rows = [(b'1 (UID 410 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" '+marker, literal),
+                (b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" '+marker, literal),
+                b"))))"]
+        diag = {}
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "410", expected.decode(), True, diag),
+                         ("PREFLIGHT_RESPONSE_UNSUPPORTED", None, None))
+        self.assertEqual(diag["comparison"], "EXACT_PLAIN")
+        self.assertEqual(diag["block"], "MULTIPLE_CONTROLS")
+        self.assertEqual(diag["reconstruction"], "LITERAL_CONTROL")
+
     def test_literal_length_boundary_and_grammar_injection(self):
         self.assertEqual(proof.reconstruct_bodystructure_rows([(b'X {3}', b'a"b'), b')']),
                          b'X "a\\"b")')
