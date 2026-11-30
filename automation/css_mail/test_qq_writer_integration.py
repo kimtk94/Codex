@@ -362,7 +362,7 @@ class WriterIntegrationTests(unittest.TestCase):
                 super().__init__({101:[attachment("209126000701")]},epoch="")
                 self.reply=reply
             def list(self):
-                return "OK",[b'(\\\\All) "/" "Private Folder"']
+                return "OK",[b'(\\All) "/" "Private Folder"']
             def uid(self,cmd,uid,query,*args):
                 if cmd=="SEARCH" and "FROM" in args:
                     return self.reply
