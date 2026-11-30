@@ -2,7 +2,7 @@ import unittest
 import tempfile
 import zipfile
 from pathlib import Path
-from histdata_pilot import parse_stamp, parse_archive, Token, check_origin
+from histdata_pilot import parse_stamp, parse_archive, Token, check_origin, hold_record
 
 class HistDataTests(unittest.TestCase):
     def test_fixed_offset(self):
@@ -32,3 +32,8 @@ class HistDataTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.archive("x","other.csv")
     def test_unordered(self):
         with self.assertRaises(ValueError): self.archive("20240109 180000123,1,2,0\n20240109 180000122,1,2,0\n")
+
+    def test_hold_diagnostic(self):
+        self.assertEqual(hold_record(ValueError("non-ZIP response HOLD"),"ZIP_SIGNATURE")["reason"],"non-ZIP response HOLD")
+        self.assertEqual(hold_record(ValueError("secret token example"),"PARSE_FORM")["reason"],"UNCLASSIFIED_REDACTED")
+        self.assertEqual(hold_record(ValueError("x"),"CONTINUITY")["stage"],"CONTINUITY")

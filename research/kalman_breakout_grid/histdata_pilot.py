@@ -37,6 +37,19 @@ class Token(HTMLParser):
         if tag=="input" and a.get("id")=="tk" and a.get("value"):
             self.values.append(a["value"])
 
+SAFE_REASONS=frozenset(("provider origin HOLD","page size HOLD","download form HOLD",
+    "archive size HOLD","non-ZIP response HOLD","local timestamp/month HOLD",
+    "ZIP expansion HOLD","CSV identity/encryption HOLD","tick schema HOLD",
+    "quote validity HOLD","timestamp order HOLD","ZIP CRC HOLD","empty source HOLD",
+    "exactly three hour parts required","invalid quote or hour boundary",
+    "unordered ticks or gap across hour boundary","incomplete minute coverage","edge gap"))
+
+def hold_record(exc,stage):
+    reason=str(exc)
+    return dict(status="HOLD",stage=stage,error_type=type(exc).__name__,
+        http_status=getattr(exc,"code",None),
+        reason=reason if reason in SAFE_REASONS else "UNCLASSIFIED_REDACTED")
+
 def check_origin(url):
     u=urllib.parse.urlsplit(url)
     if u.scheme!="https" or u.hostname!=HOST or u.username or u.password or u.port not in (None,443):
@@ -47,13 +60,15 @@ class RestrictedRedirect(urllib.request.HTTPRedirectHandler):
         check_origin(newurl)
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
-def download(path):
+def download(path,progress=lambda stage: None):
+    progress("GET_FORM")
     opener=urllib.request.build_opener(RestrictedRedirect(),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     with opener.open(urllib.request.Request(PAGE,headers={"User-Agent":"Kalman research bounded pilot"}),timeout=30) as response:
         check_origin(response.geturl())
         html=response.read(2*1024*1024+1)
     if len(html)>2*1024*1024:
         raise ValueError("page size HOLD")
+    progress("PARSE_FORM")
     parser=Token()
     parser.feed(html.decode("utf-8",errors="replace"))
     if len(parser.values)!=1:
@@ -61,6 +76,7 @@ def download(path):
     form=dict(tk=parser.values[0],date="2024",datemonth=MONTH,platform="ASCII",timeframe="T",fxpair=SYMBOL)
     req=urllib.request.Request("https://"+HOST+"/get.php",data=urllib.parse.urlencode(form).encode(),
         headers={"Referer":PAGE,"Origin":"https://"+HOST,"User-Agent":"Kalman research bounded pilot"})
+    progress("POST_DOWNLOAD")
     count=0
     with opener.open(req,timeout=60) as response,path.open("xb") as f:
         check_origin(response.geturl())
@@ -69,6 +85,7 @@ def download(path):
             if count>MAX_ZIP:
                 raise ValueError("archive size HOLD")
             f.write(chunk)
+    progress("ZIP_SIGNATURE")
     if not zipfile.is_zipfile(path):
         raise ValueError("non-ZIP response HOLD")
 
@@ -117,20 +134,24 @@ def parse_archive(path):
         raise ValueError("empty source HOLD")
     return selected,n,duplicates
 
-def run(out,source=None):
+def run(out,source=None,progress=lambda stage: None):
     out=Path(out)
     out.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory() as td:
         path=Path(source) if source else Path(td)/"source.zip"
         if source is None:
-            download(path)
+            download(path,progress=progress)
+        progress("SOURCE_HASH")
         if path.stat().st_size>MAX_ZIP:
             raise ValueError("archive size HOLD")
         with path.open("rb") as f:
             digest=hashlib.file_digest(f,"sha256").hexdigest()
+        progress("PARSE_ARCHIVE")
         selected,n,duplicates=parse_archive(path)
         parts=[[Tick(dt.timestamp(),float(b),float(a)) for dt,b,a in selected[h]] for h in HOURS]
+        progress("CONTINUITY")
         history,target=split_block(parts,TARGET)
+        progress("WRITE_REPORT")
         records=[]
         for h,part in zip(HOURS,parts,strict=True):
             p=out/(h+".csv")
@@ -152,11 +173,16 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("out",type=Path)
     a=p.parse_args()
+    state={"stage":"INITIALIZE"}
+    def progress(stage):
+        state["stage"]=stage
+        print("HISTDATA_STAGE "+stage,flush=True)
     try:
-        run(a.out)
+        run(a.out,progress=progress)
     except Exception as exc:
         # Never emit request tokens or raw provider HTML.
         a.out.mkdir(parents=True,exist_ok=True)
-        (a.out/"hold.json").write_text(json.dumps(dict(status="HOLD",error_type=type(exc).__name__,
-             http_status=getattr(exc,"code",None)),indent=2)+"\n")
+        record=hold_record(exc,state["stage"])
+        (a.out/"hold.json").write_text(json.dumps(record,indent=2)+"\n")
+        print("HISTDATA_HOLD "+json.dumps(record),flush=True)
         raise SystemExit("HistData pilot HOLD: "+type(exc).__name__)

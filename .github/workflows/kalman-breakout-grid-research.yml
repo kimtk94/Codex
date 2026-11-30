@@ -779,7 +779,7 @@ jobs:
           if-no-files-found: error
 
   histdata-source-pilot:
-    if: github.event.action == 'labeled' && github.event.label.name == 'grid-histdata-eurusd-202401-v2'
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-histdata-eurusd-202401-v3'
     needs: synthetic-tests
     permissions:
       contents: read
