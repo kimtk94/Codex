@@ -6,13 +6,18 @@ import math
 import subprocess
 import tempfile
 from pathlib import Path
-from backfill_runner import atomic_json, fetch, inspect
+from backfill_runner import atomic_json, fetch, inspect, failure_record
 from baseline import load_ticks
 from quote_quality import metrics
 from warmup_plan import build_warmup_plan
 from warmup_readiness import report, pair_path, timestamp, MAX_GAP_SECONDS
 
 MAX_BATCH = 2
+
+class WarmupCoverageError(ValueError):
+    def __init__(self, quality):
+        super().__init__("warmup coverage HOLD")
+        self.quality = quality
 
 def validate_hour(path, row):
     count = inspect(path, row)
@@ -22,7 +27,12 @@ def validate_hour(path, row):
         raise ValueError("invalid quote")
     m = metrics(ticks,timestamp(row["hour_utc"]))
     if m["minute_coverage"] != 60 or m["max_gap_including_edges_seconds"] > MAX_GAP_SECONDS:
-        raise ValueError("warmup coverage HOLD")
+        raise WarmupCoverageError(dict(
+            ticks=m["ticks"], minute_coverage=m["minute_coverage"],
+            required_minutes=60, max_gap_including_edges_seconds=m["max_gap_including_edges_seconds"],
+            max_allowed_gap_seconds=MAX_GAP_SECONDS,
+            incomplete_minutes=m["minute_coverage"] != 60,
+            excessive_gap=m["max_gap_including_edges_seconds"] > MAX_GAP_SECONDS))
     return count
 
 def run(training, workspace, limit=2, downloader=fetch):
@@ -70,21 +80,30 @@ def run(training, workspace, limit=2, downloader=fetch):
             path = pair_path(cache,row)
             path.parent.parent.mkdir(parents=True,exist_ok=True)
             attempts += 1
+            stage_name = "fetch"
             try:
                 with tempfile.TemporaryDirectory(prefix=".stage-",dir=workspace) as tmp:
                     staged = Path(tmp)/path.parent.name
                     staged.mkdir()
                     f = staged/path.name
                     downloader(row,f)
+                    stage_name = "validate"
                     if {p.name for p in staged.iterdir()} != {f.name,f.with_suffix(".manifest.json").name} or any(p.is_symlink() or not p.is_file() for p in staged.iterdir()):
                         raise ValueError("unexpected staged files")
                     validate_hour(f,row)
+                    stage_name = "publish"
                     if path.parent.exists():
                         raise ValueError("refuse overwrite")
                     staged.rename(path.parent)
                 acquired += 1
             except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as exc:
-                failure = dict(symbol=key[0],hour_utc=key[1],reason=str(exc))
+                diagnostic = failure_record(exc, stage_name)
+                failure = dict(symbol=key[0],hour_utc=key[1],reason=diagnostic["category"],
+                               failure=diagnostic)
+                if isinstance(exc, WarmupCoverageError):
+                    failure["reason"] = "warmup coverage HOLD"
+                    failure["quality"] = exc.quality
+                print("WARMUP_FAILURE " + json.dumps(failure,sort_keys=True,allow_nan=False),flush=True)
                 state["holds"]["|".join(key)] = failure
                 atomic_json(state_path,state)
                 break  # stop the batch on first failure; never retry storm
