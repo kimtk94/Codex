@@ -10,13 +10,14 @@ from cost_gate import ratio, DESIGN_FEE, DESIGN_SLIP
 from warmup_readiness import split_block, timestamp, report, read_pair
 from warmup_plan import build_warmup_plan
 from warmup_resume import validate_checkpoint
-from basket_attribution import check_basket
 
 LENGTHS = (34,60,120)
 FEATURES = ("macd","hist","rsi","adx")
 
 def path_summary(trace, v):
     """Reconcile filled and empty baskets; retain observed execution identity."""
+    # Deferred to avoid regime_features -> warmup_sensitivity import cycle.
+    from basket_attribution import check_basket
     rows = [check_basket(b) for b in trace]
     if len(rows) != v["placements"] or sum(len(b["legs"]) for b in rows) != v["fills"]:
         raise ValueError("trace accounting HOLD")
