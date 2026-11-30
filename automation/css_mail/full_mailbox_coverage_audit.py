@@ -37,6 +37,11 @@ def mailbox_coverage(im, folder, role, keys, epoch_reader=selected_epoch):
         raise RuntimeError("MAILBOX_EPOCH_CHANGED")
     if count != len(uids) or final_count != count:
         raise RuntimeError("MAILBOX_COUNT_CHANGED_OR_SEARCH_INCOMPLETE")
+    # Equal counts can hide an expunge followed by a new delivery.
+    # Compare a second complete UID set before publishing observed coverage.
+    status, rows = im.uid("SEARCH", None, "ALL")
+    if validated_uid_search(status, rows) != uids:
+        raise RuntimeError("MAILBOX_UID_SET_CHANGED")
     missing = sum(folder + "|" + epoch + "|" + uid.decode("ascii") not in keys
                   for uid in uids)
     return {"folder": role, "imap_total": len(uids),
