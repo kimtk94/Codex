@@ -277,6 +277,42 @@ class WriterIntegrationTests(unittest.TestCase):
                 self.assertEqual(sheets.puts,[])
                 self.assertIn('"'+label+'": 1',output.getvalue())
                 self.assertIn("would_update_cursor_folders=0 blocked=1",output.getvalue())
+                self.assertIn("new_in_memory=0",output.getvalue())
+                self.assertIn('"FINAL_EPOCH_DISCARDED_NEW_CANDIDATES": 1',output.getvalue())
+
+    def test_unstable_folder_does_not_poison_later_stable_folder(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        class TwoFolders(FakeMail):
+            def __init__(self):
+                super().__init__({})
+                self.selections={}
+            def list(self):
+                return "OK",[b'() "/" "INBOX"',b'() "/" "Other"']
+            def select(self,folder,readonly=False):
+                self.selections[folder]=self.selections.get(folder,0)+1
+                if folder=='"INBOX"':
+                    self.epoch="123" if self.selections[folder]==1 else "456"
+                    self.invoices={101:[attachment("209126000701",1000)]}
+                else:
+                    self.epoch="789"
+                    self.invoices={201:[attachment("209126000701",2000)]}
+                return super().select(folder,readonly)
+        mail=TwoFolders()
+        sheets=FakeSheet()
+        output=io.StringIO()
+        with self.assertRaises(SystemExit) as result:
+            run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+        self.assertEqual(result.exception.code,2)
+        diagnostic=classify_preview(result.exception.code,output.getvalue(),"")
+        self.assertEqual(diagnostic["status"],"HOLD")
+        self.assertEqual(diagnostic["preview_counts"]["new_in_memory"],1)
+        self.assertEqual(diagnostic["preview_counts"]["would_update_cursor_folders"],1)
+        self.assertEqual(diagnostic["block_reason_counts"]["FINAL_EPOCH_CHANGED"],1)
+        self.assertEqual(diagnostic["block_reason_counts"]["FINAL_EPOCH_DISCARDED_NEW_CANDIDATES"],1)
+        self.assertNotIn("AMOUNT_CONFLICT",diagnostic["reason_counts"])
+        self.assertEqual(sheets.puts,[])
+        self.assertEqual(sheets.cursor[1][3],"100")
+        self.assertEqual(len(sheets.qq),1)
 
     def test_epoch_parser_requires_explicit_nonzero_unambiguous_epoch(self):
         cases = [
@@ -391,54 +427,41 @@ class WriterIntegrationTests(unittest.TestCase):
                 self.assertEqual(sheets.puts,[])
                 self.assertNotIn("Private Folder",str(result))
 
-    def test_noselect_negative_control_and_numeric_overlap_remain_hold(self):
+    def test_noselect_isolated_before_primary_select_even_with_valid_epoch(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview
         class NoSelectMail(FakeMail):
-            def __init__(self, blocked_uids, control):
+            def __init__(self):
                 super().__init__({101:[attachment("209126000701")]})
-                self.blocked_uids=blocked_uids
-                self.control=control
+                self.selected=[]
             def list(self):
                 return "OK",[b'(\\HasNoChildren) "/" "INBOX"',
-                             b'(\\Noselect) "/" "Private Folder"']
+                             b'(\\Noselect) "/" "Private Folder"',
+                             b'(\\HasNoChildren) "/" "Private Folder/Child"']
             def select(self,folder,readonly=False):
-                self.blocked=folder!='"INBOX"'
-                self.epoch="" if self.blocked else "123"
+                self.selected.append(folder)
+                assert folder!='"Private Folder"', "Never select NOSELECT in primary session"
                 return super().select(folder,readonly)
-            def uid(self,cmd,uid,query,*args):
-                if self.blocked:
-                    assert cmd=="SEARCH", "Must never fetch blocked UIDs"
-                    if query=="NOT" and args==("ALL",):
-                        return self.control
-                    return "OK",[self.blocked_uids]
-                return super().uid(cmd,uid,query,*args)
-
-        cases=[
-            (b"101",("OK",[b"101"]),"NOSELECT_NEGATIVE_CONTROL_NONEMPTY","NOSELECT_PRIOR_NUMERIC_SET_EQUAL",1),
-            (b"101 102",("OK",[b""]),"NOSELECT_NEGATIVE_CONTROL_EMPTY","NOSELECT_PRIOR_NUMERIC_SET_DIFFERENT",1),
-            (b"999",("NO",[]),"NOSELECT_NEGATIVE_CONTROL_UNVERIFIED","NOSELECT_PRIOR_NUMERIC_SET_DIFFERENT",0),
-        ]
-        for uids,control,label,comparison,overlap in cases:
-            with self.subTest(label=label):
-                mail=NoSelectMail(uids,control)
+        for labels in (
+                ["NOSELECT_ISOLATED_SELECT_REJECTED"],
+                ["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_AVAILABLE",
+                 "NOSELECT_ISOLATED_CONTROL_EMPTY"],
+                ["NOSELECT_ISOLATED_SELECT_OK","NOSELECT_ISOLATED_EPOCH_UNAVAILABLE",
+                 "NOSELECT_ISOLATED_CONTROL_UNVERIFIED"]):
+            with self.subTest(labels=labels):
+                mail=NoSelectMail()
                 sheets=FakeSheet()
                 output=io.StringIO()
-                with mock.patch.object(writer,"probe_noselect_isolated",return_value=["NOSELECT_ISOLATED_SELECT_REJECTED"]) as isolated:
+                with mock.patch.object(writer,"probe_noselect_isolated",return_value=labels) as isolated:
                     with self.assertRaises(SystemExit) as outcome:
                         run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
-                if label=="NOSELECT_NEGATIVE_CONTROL_NONEMPTY":
-                    isolated.assert_called_once_with("Private Folder")
-                else:
-                    isolated.assert_not_called()
+                isolated.assert_called_once_with("Private Folder")
                 result=classify_preview(outcome.exception.code,output.getvalue(),"")
                 self.assertEqual(result["status"],"HOLD")
-                reasons=result["block_reason_counts"]
-                self.assertEqual(reasons["BLOCKED_MAILBOX_ROLE_NOSELECT"],1)
-                if label=="NOSELECT_NEGATIVE_CONTROL_NONEMPTY":
-                    self.assertEqual(reasons["NOSELECT_ISOLATED_SELECT_REJECTED"],1)
-                self.assertEqual(reasons[label],1)
-                self.assertEqual(reasons[comparison],1)
-                self.assertEqual(reasons["NOSELECT_PRIOR_NUMERIC_UID_OVERLAP"],overlap)
+                self.assertEqual(result["block_reason_counts"]["NOSELECT_LIST_QUARANTINED"],1)
+                for label in labels:
+                    self.assertEqual(result["block_reason_counts"][label],1)
+                self.assertIn('"INBOX"',mail.selected)
+                self.assertIn('"Private Folder/Child"',mail.selected)
                 self.assertEqual(sheets.puts,[])
                 self.assertNotIn("Private Folder",str(result))
 

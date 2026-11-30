@@ -72,8 +72,8 @@ class SheetsQuotaTests(unittest.TestCase):
         with patch.object(sheets.time, "sleep") as sleep, patch.object(sheets.random, "uniform", return_value=0):
             with self.assertRaisesRegex(RuntimeError, "HTTP=429"):
                 sheets.api(session, "GET", "synthetic")
-        self.assertEqual(session.request.call_count, 3)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [10, 20])
+        self.assertEqual(session.request.call_count, 4)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [10, 20, 40])
 
     def test_no_mutation_or_other_error_retry(self):
         for method, code in [("POST", 429), ("PUT", 429), ("PATCH", 429),
@@ -88,7 +88,7 @@ class SheetsQuotaTests(unittest.TestCase):
                 sleep.assert_not_called()
 
     def test_unsupported_retry_after_fails_closed(self):
-        for header in ("31", "invalid", "999999", "-1"):
+        for header in ("61", "invalid", "999999", "-1"):
             session = Mock()
             session.request.return_value = self.response(429, header)
             with patch.object(sheets.time, "sleep") as sleep:
@@ -96,6 +96,22 @@ class SheetsQuotaTests(unittest.TestCase):
                     sheets.api(session, "GET", "synthetic")
             session.request.assert_called_once()
             sleep.assert_not_called()
+
+    def test_shadow_read_uses_retry_and_append_does_not(self):
+        from mail_shadow_load import call
+        session=Mock()
+        session.request.side_effect=[self.response(429,"60"),self.response(200)]
+        with patch.object(sheets.time,"sleep") as sleep:
+            self.assertEqual(call(session,"GET","/values/synthetic"),{"values":[]})
+        sleep.assert_called_once_with(60)
+        self.assertEqual(session.request.call_args.kwargs["timeout"],90)
+        session=Mock()
+        session.request.return_value=self.response(429)
+        with patch.object(sheets.time,"sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError,"HTTP=429"):
+                call(session,"POST","/values/synthetic:append",json={"values":[["x"]]})
+        session.request.assert_called_once()
+        sleep.assert_not_called()
 
     def test_transport_failure_not_retried(self):
         session = Mock()

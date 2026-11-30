@@ -302,6 +302,19 @@ def main():
         last_bound_search=None
         isolated_probe_attempted=False
         for folder in names:
+            # A LIST-declared non-selectable mailbox must never enter the
+            # primary IMAP selection/search path, even if a broken server
+            # returns EXAMINE OK or a plausible epoch. Preserve full-scope HOLD.
+            # Other listed folders (including descendants) remain in names.
+            if (mode=="PREVIEW" and year==2026 and
+                    "\\noselect" in mailbox_flags.get(folder,set())):
+                unfinished=True
+                preview_block_reasons["NOSELECT_LIST_QUARANTINED"]+=1
+                if not isolated_probe_attempted:
+                    isolated_probe_attempted=True
+                    for label in probe_noselect_isolated(folder):
+                        preview_block_reasons[label]+=1
+                continue
             prior_bound_search=last_bound_search
             last_bound_search=None
             status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
@@ -468,6 +481,15 @@ def main():
             if not uidvalidity and eligible:
                 unfinished=True
                 continue
+            # A 2026 PREVIEW folder must not influence later folders until
+            # its final mailbox epoch recheck succeeds. Copy the maps (rows
+            # are never mutated by evaluate_candidate); keep scan/parse
+            # counters as attempted work, but roll back provisional new rows.
+            prior_folder_state=None
+            if mode=="PREVIEW" and year==2026:
+                prior_folder_state=(by_invoice,known_uids,fetched)
+                by_invoice=dict(by_invoice)
+                known_uids=set(known_uids)
             for uid in eligible:
                 if scanned>=limit:
                     unfinished=True
@@ -539,7 +561,16 @@ def main():
                     preview_block_reasons[
                         "FINAL_EPOCH_UNAVAILABLE" if not final_epoch else "FINAL_EPOCH_CHANGED"
                     ]+=1
-                    # In-memory candidates are not approved or persisted.
+                    # Discard provisional rows and hints before the next
+                    # independently selected folder. A stale epoch must not
+                    # create false duplicates or amount conflicts there.
+                    if prior_folder_state is not None:
+                        previous_rows,previous_hints,previous_fetched=prior_folder_state
+                        preview_block_reasons["FINAL_EPOCH_DISCARDED_NEW_CANDIDATES"]+=(
+                            fetched-previous_fetched)
+                        by_invoice,known_uids,fetched=(
+                            previous_rows,previous_hints,previous_fetched)
+                        last_bound_search=None
                     # Never propose a cursor for a folder with unstable identity.
                     continue
             if processed_uids:

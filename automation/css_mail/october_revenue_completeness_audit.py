@@ -53,9 +53,25 @@ def kst_month(received):
 
 def gl_month(serial):
     """Only a source period hint; NEVER proof an invoice was issued."""
-    n=int(str(serial).strip())
-    if not 44000<n<47000:raise ValueError("INVALID_GL_DATE")
-    return (dt.datetime(1899,12,30)+dt.timedelta(days=n)).strftime("%Y-%m")
+    raw=str(serial).strip()
+    # The live Feishu mirror has mixed Sheets serial and explicitly D/M/Y
+    # text. Do not infer US date order or coerce invalid/missing values.
+    try:
+        if re.fullmatch(r"[0-9]{5}",raw):
+            n=int(raw)
+            if not 44000<n<47000:raise ValueError("INVALID_GL_DATE")
+            date=dt.date(1899,12,30)+dt.timedelta(days=n)
+        elif re.fullmatch(r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}",raw):
+            date=dt.datetime.strptime(raw,"%d/%m/%Y").date()
+        elif re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",raw):
+            date=dt.date.fromisoformat(raw)
+        else:
+            raise ValueError("INVALID_GL_DATE")
+        if not 44000<(date-dt.date(1899,12,30)).days<47000:
+            raise ValueError("INVALID_GL_DATE")
+    except (ValueError,OverflowError) as exc:
+        raise ValueError("INVALID_GL_DATE") from exc
+    return date.strftime("%Y-%m")
 
 
 def qq_original_october(rows):
@@ -87,17 +103,22 @@ def qq_original_october(rows):
 
 
 def etax_evidence(rows,qq,sales="Kim Taehoon"):
-    if not rows or cell(rows[0],4)!="ERP Invoice Number" or cell(rows[0],25)!="Sales":
+    required={2:"Source",4:"ERP Invoice Number",5:"CMS Invoice Num",
+              6:"Currency",9:"Project Number",15:"Amount",16:"GL Date",25:"Sales"}
+    if not rows or any(cell(rows[0],i)!=name for i,name in required.items()):
         raise ValueError("ETAX_SOURCE_SCHEMA_MISMATCH")
     by_cms={}
     manual_candidates=[]
     all_manual=[]
     for row in rows[1:]:
         if cell(row,25)!=sales:continue
-        gross=won(cell(row,15))
         cms=cell(row,5)
         erp=cell(row,4)
         project=cell(row,9).upper().split("-")[0]
+        if not cms and cell(row,2)!="Manual Invoice":continue
+        if cell(row,6)!="KRW":raise ValueError("ETAX_CURRENCY_NOT_KRW")
+        if not erp:raise ValueError("ETAX_ERP_ID_MISSING")
+        gross=won(cell(row,15))
         if cms:
             if cms in by_cms:raise ValueError("ETAX_DUPLICATE_CMS_KEY")
             by_cms[cms]={"gross":gross,"erp":erp,"project":project,
@@ -133,7 +154,7 @@ def etax_evidence(rows,qq,sales="Kim Taehoon"):
 
 
 def gap_evidence(rows,qq):
-    if not rows or cell(rows[0],0)!="Invoice Number":
+    if not rows or rows[0][:3]!=["Invoice Number","Issue Month","Gross KRW (VAT incl)"]:
         raise ValueError("GAP_SOURCE_SCHEMA_MISMATCH")
     candidates={}
     for row in rows[1:]:
@@ -181,28 +202,31 @@ def audit(qq_rows,etax_rows,gap_rows):
 
 def main():
     session=css.authorize()
-    qq=get(session,SRC,"CSS Tax Invoice Extract","A1:L1000")
-    etax=get(session,DST,"Feishu Latest eTax","A1:AZ200")
-    gaps=get(session,DST,"CSS Invoice Gap Review","A1:L120")
+    # Read entire source columns: a fixed row cap silently drops evidence.
+    qq=get(session,SRC,"CSS Tax Invoice Extract","A:L")
+    etax=get(session,DST,"Feishu Latest eTax","A:AZ")
+    gaps=get(session,DST,"CSS Invoice Gap Review","A:L")
     a=audit(qq,etax,gaps)
+    print_summary(a)
+
+
+def print_summary(a):
+    """Emit aggregate-only operational evidence; keep identifiers in memory."""
     print("OCT_REVENUE_AUDIT_STATUS="+a["status"]+
           " basis=QQ_RECEIVED_MONTH_NOT_ERP_GL_OR_ACCOUNTING_RECOGNITION",flush=True)
     print("OCT_REVENUE_QQ_VALIDATED invoices="+str(a["qq_count"])+
           " gross_krw="+str(a["qq_gross"])+" net_krw="+str(a["qq_net"]),flush=True)
     print("OCT_REVENUE_ETAX_CMS_CROSSMATCH exact="+str(a["etax_qq_exact_match"])+
-          " unmatched="+",".join(a["etax_qq_unmatched"])+
+          " unmatched_count="+str(len(a["etax_qq_unmatched"]))+
           " gl_period_mismatch_count="+str(len(a["etax_gl_period_mismatch"])),flush=True)
     print("OCT_REVENUE_MANUAL_REVIEW candidates="+str(a["manual_candidate_count"])+
           " gross_krw="+str(a["manual_candidate_gross"])+
           " net_krw="+str(a["manual_candidate_net"])+
-          " erp_ids="+",".join(a["manual_erp_ids"])+
           " issuance=NOT_INDEPENDENTLY_VERIFIED",flush=True)
-    print("OCT_REVENUE_POSSIBLE_DOUBLE_COUNT review="+str(len(a["possible_double"]))+
-          " entries="+str(a["possible_double"]),flush=True)
+    print("OCT_REVENUE_POSSIBLE_DOUBLE_COUNT review="+str(len(a["possible_double"])),flush=True)
     print("OCT_REVENUE_QQ_GAP_NOT_ADDED count="+str(a["gap_candidate_count"])+
           " gross_krw="+str(a["gap_candidate_gross"])+
           " net_krw="+str(a["gap_candidate_net"])+
-          " ids="+",".join(a["gap_invoice_ids"])+
           " owner=UNVERIFIED",flush=True)
     print("OCT_REVENUE_CONDITIONAL_NET_NOT_ACTUAL="+
           str(a["hypothetical_if_manual_verified_net"])+
@@ -211,9 +235,32 @@ def main():
           flush=True)
 
 
+def safe_error_code(exc):
+    # Never emit exception text from external services or source records.
+    if not isinstance(exc, ValueError):
+        return "UNCLASSIFIED"
+    message=str(exc)
+    exact={
+        "INVALID_GROSS_KRW", "UNZONED_QQ_MAIL_RECEIVED_DATE", "INVALID_GL_DATE",
+        "QQ_INVOICE_SOURCE_SCHEMA_MISMATCH", "QQ_OCT_ISSUED_EMPTY",
+        "ETAX_SOURCE_SCHEMA_MISMATCH", "ETAX_CURRENCY_NOT_KRW",
+        "ETAX_ERP_ID_MISSING", "ETAX_DUPLICATE_CMS_KEY",
+        "GAP_SOURCE_SCHEMA_MISMATCH", "GAP_INVOICE_KEY_INVALID",
+        "GAP_DUPLICATE_INVOICE_GROSS_CONFLICT", "QQ_NET_GREATER_THAN_GROSS",
+    }
+    if message in exact:
+        return message
+    for code in ("QQ_FILENAME_INVALID", "QQ_GROSS_OR_UID_CONFLICT",
+                 "QQ_MISSING_PROJECT_STATEMENT", "QQ_DUPLICATE_INVOICE_CONFLICT",
+                 "ETAX_QQ_ID_GROSS_PROJECT_CONFLICT"):
+        if message.startswith(code+"_"):
+            return code
+    return "UNCLASSIFIED"
+
+
 if __name__=="__main__":
     try:
         main()
     except Exception as exc:
-        print("OCT_REVENUE_AUDIT_FAILED="+type(exc).__name__+":"+str(exc),file=sys.stderr)
+        print("OCT_REVENUE_AUDIT_FAILED="+safe_error_code(exc),file=sys.stderr)
         sys.exit(1)
