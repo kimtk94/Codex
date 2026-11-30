@@ -188,6 +188,36 @@ class HeaderDiagnosticTests(unittest.TestCase):
                          ["NON_TEXT", "EMPTY_OR_MISSING", "EMPTY_OR_MISSING"])
         self.assertTrue(all(not f["expected_label_positions"] for f in result["fields"]))
 
+    def test_etax_dated_crosswalk_tracks_removed_and_shifted_fields_without_values(self):
+        import json
+        from latest_four_schema_audit import etax_dated_crosswalk
+        old=["Field"+str(i) for i in range(1,36)]
+        for pos,v in {5:"ERP Invoice Number",6:"CMS Invoice Num",28:"PRIVATE_HEADER",31:"Paid? Yes ?",32:"Status",33:"e-Tax issued?",34:"Remark"}.items():old[pos-1]=v
+        new=list(old);new[27]=[{"type":"link","text":"PRIVATE_HEADER"}];new.pop(30)
+        a=[""]*35;a[4]="12345678901";a[5]="98765432101";a[31]="PRIVATE_STATUS";a[32]="PRIVATE_ISSUE"
+        b=list(a);b.pop(30)
+        result=etax_dated_crosswalk([[],old,a],[[],new,b])
+        self.assertEqual(result["status"],"DIAGNOSTIC_ONLY")
+        self.assertFalse(result["mapping_approved"])
+        self.assertEqual(result["row_overlap"]["shared_unique_keys"],1)
+        fields={x["previous_position"]:x for x in result["changed_or_ambiguous_previous_positions"]}
+        self.assertEqual(fields[31]["latest_exact_label_positions"],[])
+        self.assertEqual(fields[32]["latest_exact_label_positions"],[31])
+        self.assertEqual(fields[33]["latest_exact_label_positions"],[32])
+        self.assertEqual(result["row_overlap"]["field_comparisons"][0]["exact_nonempty_scalar_equal"],1)
+        for sentinel in ("PRIVATE_","12345678901","98765432101"):
+            self.assertNotIn(sentinel,json.dumps(result))
+    def test_etax_dated_crosswalk_ambiguous_keys_and_nontext_not_inferred(self):
+        from latest_four_schema_audit import etax_dated_crosswalk
+        h=["ERP Invoice Number","CMS Invoice Num"]
+        a=["12345678901","98765432101"]
+        result=etax_dated_crosswalk([[],h,a,a],[[],h,a])
+        self.assertEqual(result["row_overlap"]["shared_unique_keys"],0)
+        self.assertEqual(result["row_overlap"]["previous_duplicate_key_groups"],1)
+        result=etax_dated_crosswalk([[],h,a],[[],[{"text":h[0]},h[1]],a])
+        self.assertEqual(result["row_overlap"]["status"],"HOLD")
+        self.assertFalse(result["mapping_approved"])
+        self.assertEqual(etax_dated_crosswalk([[],h,a],[[],h,[0]*53])["status"],"HOLD")
     def test_previous_etax_unique_selection_excludes_current(self):
         import datetime as dt
         sheets=[{"title":"eTax - Korea Invoice 11.30","sheet_id":"current"},
