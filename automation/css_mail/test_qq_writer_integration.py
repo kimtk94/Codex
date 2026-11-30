@@ -277,6 +277,42 @@ class WriterIntegrationTests(unittest.TestCase):
                 self.assertEqual(sheets.puts,[])
                 self.assertIn('"'+label+'": 1',output.getvalue())
                 self.assertIn("would_update_cursor_folders=0 blocked=1",output.getvalue())
+                self.assertIn("new_in_memory=0",output.getvalue())
+                self.assertIn('"FINAL_EPOCH_DISCARDED_NEW_CANDIDATES": 1',output.getvalue())
+
+    def test_unstable_folder_does_not_poison_later_stable_folder(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        class TwoFolders(FakeMail):
+            def __init__(self):
+                super().__init__({})
+                self.selections={}
+            def list(self):
+                return "OK",[b'() "/" "INBOX"',b'() "/" "Other"']
+            def select(self,folder,readonly=False):
+                self.selections[folder]=self.selections.get(folder,0)+1
+                if folder=='"INBOX"':
+                    self.epoch="123" if self.selections[folder]==1 else "456"
+                    self.invoices={101:[attachment("209126000701",1000)]}
+                else:
+                    self.epoch="789"
+                    self.invoices={201:[attachment("209126000701",2000)]}
+                return super().select(folder,readonly)
+        mail=TwoFolders()
+        sheets=FakeSheet()
+        output=io.StringIO()
+        with self.assertRaises(SystemExit) as result:
+            run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+        self.assertEqual(result.exception.code,2)
+        diagnostic=classify_preview(result.exception.code,output.getvalue(),"")
+        self.assertEqual(diagnostic["status"],"HOLD")
+        self.assertEqual(diagnostic["preview_counts"]["new_in_memory"],1)
+        self.assertEqual(diagnostic["preview_counts"]["would_update_cursor_folders"],1)
+        self.assertEqual(diagnostic["block_reason_counts"]["FINAL_EPOCH_CHANGED"],1)
+        self.assertEqual(diagnostic["block_reason_counts"]["FINAL_EPOCH_DISCARDED_NEW_CANDIDATES"],1)
+        self.assertNotIn("AMOUNT_CONFLICT",diagnostic["reason_counts"])
+        self.assertEqual(sheets.puts,[])
+        self.assertEqual(sheets.cursor[1][3],"100")
+        self.assertEqual(len(sheets.qq),1)
 
     def test_epoch_parser_requires_explicit_nonzero_unambiguous_epoch(self):
         cases = [
