@@ -142,6 +142,10 @@ def run_writer(mail, sheets, mode="APPLY", approved=True, output=None):
         writer.imaplib,"IMAP4_SSL",return_value=mail
     ),mock.patch.object(
         writer,"guard_2026_stage_apply",return_value=None
+    ),mock.patch.object(
+        writer,"read_candidate_sinks",return_value=(
+            [["invoice_number","amount_krw"]],
+            [["Invoice No","Year-Month","","Revenue KRW (Tax Invoice)"]])
     ),contextlib.redirect_stdout(output if output is not None else io.StringIO()):
         # Existing integration tests exercise the legacy all-or-nothing writer
         # using only fake Sheets/IMAP; this explicit test-only override NEVER
@@ -210,6 +214,43 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(sheets.cursor[1][3],"100")
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
+
+    def test_candidate_membership_partitions_exact_ids_without_writes(self):
+        from automation.css_mail.qq_preview_diagnostic import classify_preview
+        mail=FakeMail({101:[attachment("209126000701")]})
+        sheets=FakeSheet()
+        output=io.StringIO()
+        with self.assertRaises(SystemExit) as outcome:
+            run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+        report=classify_preview(outcome.exception.code,output.getvalue(),"")
+        m=report["candidate_membership"]
+        self.assertEqual(m["candidate_count"],1)
+        self.assertEqual(m["classification"]["absent_from_both"],1)
+        self.assertNotIn("209126000701",str(m))
+        self.assertEqual(sheets.puts,[])
+
+        ids=["20912600070"+str(i) for i in range(1,7)]
+        cand={k:[k,"","1000"] for k in ids}
+        cand["12345678"]=["12345678","","1000"]
+        e=[["invoice_number","amount_krw"],[ids[0],"1000"],[ids[2],"1000"],[ids[4],"2000"]]
+        r=[["Invoice No","Year-Month","","Revenue KRW (Tax Invoice)"],
+           [ids[1],"","","1000"],[ids[2],"","","1000"],[ids[4],"","","1000"]]
+        expected={"extract_only":1,"revenue_base_only":1,"both_sinks":1,
+                  "absent_from_both":2,"amount_conflict":1,"unsupported_invoice_id":1}
+        self.assertEqual(writer.candidate_sink_summary(cand,e,r),expected)
+        with mock.patch.object(writer,"read_candidate_sinks",side_effect=[(e,r),(e,r+[["new"]])]):
+            self.assertEqual(writer.preview_candidate_membership(None,cand,7)["reason"],"SOURCE_DRIFT")
+        with mock.patch.object(writer,"read_candidate_sinks",side_effect=RuntimeError("private")):
+            result=writer.preview_candidate_membership(None,cand,7)
+            self.assertEqual(result["reason"],"SOURCE_READ_OR_SCHEMA")
+            self.assertNotIn("private",str(result))
+        with mock.patch.object(writer,"read_candidate_sinks",return_value=(e,r)) as read:
+            result=writer.preview_candidate_membership(None,cand,7)
+            self.assertEqual(result["classification"],expected)
+            self.assertEqual(read.call_count,2)
+        with self.assertRaises(ValueError):
+            writer.candidate_sink_summary(cand,e+[e[1]],r)
+        self.assertEqual(writer.preview_candidate_membership(None,cand,8)["reason"],"COUNT_MISMATCH")
 
     def test_preview_failed_folder_select_is_incomplete_even_with_verified_inbox(self):
         class FailedOtherMail(FakeMail):
