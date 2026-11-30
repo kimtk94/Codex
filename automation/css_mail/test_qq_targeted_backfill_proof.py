@@ -115,6 +115,27 @@ class BodystructurePreflightTests(unittest.TestCase):
                                  (state, None, None))
 
 
+    def test_uid_last_envelope_preserves_uid_binding(self):
+        rows = [b"1 (BODYSTRUCTURE " + self.part() + b" UID 410)"]
+        self.assertEqual(proof.bodystructure_envelope("OK", rows)[0], "UID_LAST")
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "410", "synthetic.pdf"),
+                         ("PREFLIGHT_PART_CANDIDATE_ONLY", "1", 1024))
+        self.assertEqual(proof.select_attachment_preflight("OK", rows, "411", "synthetic.pdf"),
+                         ("PREFLIGHT_UID_MISMATCH", None, None))
+        for row in (b"1 (BODYSTRUCTURE " + self.part() + b")",
+                    b"1 (UID 410 BODYSTRUCTURE " + self.part() + b" UID 411)",
+                    b"1 (BODYSTRUCTURE " + self.part() + b" UID 410 FLAGS ())"):
+            self.assertEqual(proof.bodystructure_envelope("OK", [row])[0], "FRAME_UNSUPPORTED")
+            self.assertEqual(proof.select_attachment_preflight("OK", [row], "410", "synthetic.pdf"),
+                             ("PREFLIGHT_RESPONSE_UNSUPPORTED", None, None))
+
+    def test_envelope_diagnostics_are_fixed_categories(self):
+        self.assertEqual(proof.bodystructure_envelope("OK", self.response(self.part()))[0], "UID_FIRST")
+        self.assertEqual(proof.bodystructure_envelope("OK", [None]),
+                         ("RECONSTRUCTION_UNSUPPORTED", None, None))
+        self.assertEqual(proof.bodystructure_envelope("OK", [b"unexpected"]),
+                         ("FRAME_UNSUPPORTED", None, None))
+
     def test_fragmented_literal_filename_preserves_section_and_uid(self):
         name = b"synthetic.pdf"
         rows = [(b'1 (UID 410 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" {13}', name),
@@ -382,6 +403,7 @@ class ProofTests(unittest.TestCase):
                                       BoundMetadataIMAP, filenames, parser)
         self.assertEqual(result["blank_month_metadata_preflight_attempted"], 1)
         self.assertEqual(result["blank_month_metadata_preflight_part_candidate_only"], 1)
+        self.assertEqual(result["blank_month_metadata_envelope_uid_first"], 1)
         self.assertEqual(result["original_invoice_issue_date_proved"], 0)
         self.assertEqual(result["business_writes"], 0)
         self.assertEqual(result["qq_cursor_writes"], 0)
