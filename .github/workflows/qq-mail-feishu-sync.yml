@@ -71,7 +71,9 @@ jobs:
         run: python3 automation/feishu/qq_mail_ingest.py
   mail_audit:
     needs: [test, feishu]
-    if: ${{ needs.test.result == 'success' && needs.feishu.result == 'success' && github.event_name != 'pull_request' }}
+    # A failed importer may have committed a subset of records. Inspect the
+    # sink independently without retrying ingestion or masking its failure.
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.feishu.result == 'success' || needs.feishu.result == 'failure') && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     # Full-ledger verification may take longer than a mail-only import.
@@ -87,5 +89,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Record importer result separately from sink integrity
+        env:
+          INGEST_RESULT: ${{ needs.feishu.result }}
+        run: |
+          printf 'FEISHU_MAIL_INGEST_RESULT=%s\n' "$INGEST_RESULT"
+          if [ "$INGEST_RESULT" = failure ]; then
+            echo 'MAIL_SINK_AUDIT_SCOPE=POST_FAILURE_SNAPSHOT_ONLY'
+          fi
       - name: Independently audit stored mail counts and integrity (read only)
         run: python3 automation/feishu/qq_mail_audit.py
