@@ -8,6 +8,7 @@ import urllib.parse
 from collections import Counter
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
+from mail_keyed_read import read_keyed_rows
 
 BOOK=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 def fetch(session,tab,area):
@@ -20,8 +21,8 @@ def value(row,i):
 def run():
     creds=service_account.Credentials.from_service_account_info(json.loads(os.environ["CKD_DRIVE_SA_JSON"]),scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session=AuthorizedSession(creds)
-    old=fetch(session,"All Emails","A1:N50000")
-    new=fetch(session,"CSS Git Ingest","A1:R50000")
+    old=read_keyed_rows(lambda tab,area:fetch(session,tab,area),"All Emails","N")
+    new=read_keyed_rows(lambda tab,area:fetch(session,tab,area),"CSS Git Ingest","R")
     if not old or old[0][:3]!=["uid","message_id","received_at"]:raise RuntimeError("LEGACY_SCHEMA_CHANGED")
     if not new or new[0][:5]!=["ingest_key","message_id","imap_uid","folder","uidvalidity"]:raise RuntimeError("STAGING_SCHEMA_CHANGED")
     legacy=[r for r in old[1:] if value(r,0)]

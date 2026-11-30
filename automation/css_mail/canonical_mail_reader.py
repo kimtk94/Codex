@@ -6,13 +6,16 @@ Read-only; fail closed if canonical header or source parity is invalid.
 """
 import urllib.parse
 import incremental_sync as src
+from mail_keyed_read import read_keyed_rows
 
 TAB="Canonical Mail Ledger"
 HEAD=["canonical_key","source_table","source_row","legacy_uid","imap_folder","imap_uid","uidvalidity","message_id","received_at","from_name","from_email","recipient_to","cc","reply_to","subject","attachments","attachment_count","amea_numbers","h_project_numbers","sam_numbers","direction","fetched_at_utc","in_reply_to","references","migration_state","owner_verification","invoice_numbers"]
 
 def read_staging_compatible(session):
-    path=urllib.parse.quote("'"+TAB+"'!A1:AA60000",safe="")
-    rows=src.api(session,"GET",src.endpoint("/values/"+path)).get("values",[])
+    def fetch(tab, area):
+        path=urllib.parse.quote("'"+tab+"'!"+area,safe="")
+        return src.api(session,"GET",src.endpoint("/values/"+path)).get("values",[])
+    rows=read_keyed_rows(fetch,TAB,"AA")
     if not rows or rows[0]!=HEAD:
         raise RuntimeError("CANONICAL_SCHEMA_MISMATCH")
     output=[]
