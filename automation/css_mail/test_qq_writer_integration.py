@@ -211,6 +211,26 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
 
+    def test_preview_failed_folder_select_is_incomplete_even_with_verified_inbox(self):
+        class FailedOtherMail(FakeMail):
+            def list(self):
+                return "OK",[b'() "/" "INBOX"',b'() "/" "Other"']
+            def select(self,folder,readonly=False):
+                if folder=='"Other"':
+                    return "NO",[]
+                return super().select(folder,readonly)
+        mail=FailedOtherMail({101:[attachment("209126000701")]})
+        sheets=FakeSheet()
+        output=io.StringIO()
+        with self.assertRaises(SystemExit) as result:
+            run_writer(mail,sheets,mode="PREVIEW",approved=False,output=output)
+        self.assertEqual(result.exception.code,2)
+        self.assertIn('"FOLDER_SELECT_SKIPPED": 1',output.getvalue())
+        self.assertIn("new_in_memory=1",output.getvalue())
+        self.assertIn("blocked=1 sheet_writes=0 cursor_writes=0",output.getvalue())
+        self.assertEqual(sheets.puts,[])
+        self.assertEqual(sheets.cursor[1][3],"100")
+
     def test_preview_legacy_uid_hint_requires_current_original_identity(self):
         old=["209126000701","","1000","AMEA2026042239","H209SC26065705",
              "SQ","INBOX","101","old.pdf","FILENAME_PARSED","now"]
