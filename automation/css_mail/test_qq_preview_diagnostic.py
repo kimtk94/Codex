@@ -1,7 +1,62 @@
 """Synthetic-only redaction and readiness tests; never use live credentials."""
 import json
+import datetime as dt
 import unittest
 from automation.css_mail.qq_preview_diagnostic import classify_preview, summarize_uid_search_reply, prioritize_inbox_mailboxes, summarize_status_shape
+
+
+class ScanReceiptTests(unittest.TestCase):
+    def receipt(self, output, returncode=2, **kwargs):
+        from automation.css_mail.qq_preview_diagnostic import scan_receipt
+        start=dt.datetime(2026,12,1,tzinfo=dt.timezone.utc)
+        args=dict(started=start,finished=start+dt.timedelta(seconds=20),
+                  run_id="12345",attempt="1",sha="a"*40)
+        args.update(kwargs)
+        return scan_receipt(returncode, output, classify_preview(returncode,output,""), **args)
+
+    def output(self, blocked=0, writes=0):
+        from automation.css_mail.qq_preview_diagnostic import STAGES
+        return "\n".join([*("QQ_SAFE_STAGE="+s for s in STAGES),
+            f"QQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=12 new_in_memory=1 would_update_cursor_folders=1 blocked={blocked} sheet_writes={writes} cursor_writes=0",
+            "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED"])
+
+    def test_clean_receipt_is_run_bound_but_not_persisted_inventory(self):
+        r=self.receipt(self.output()+"\nprivate@example.invalid")
+        self.assertEqual(r["status"],"PREVIEW_SCAN_COMPLETE_NOT_COMMITTED")
+        self.assertEqual(r["write_evidence_status"],"REPORTED_ZERO")
+        self.assertEqual(r["counts"]["scanned"],12)
+        self.assertEqual(r["run_id"],"12345")
+        self.assertFalse(r["persisted_inventory_refreshed"])
+        self.assertFalse(r["canonical_replay_authorized"])
+        self.assertNotIn("private",json.dumps(r))
+
+    def test_blocked_receipt_preserves_hold_and_write_status(self):
+        r=self.receipt(self.output(blocked=1))
+        self.assertEqual(r["status"],"PREVIEW_SCAN_BLOCKED_NOT_COMMITTED")
+        self.assertEqual(r["write_evidence_status"],"REPORTED_ZERO")
+        r=self.receipt(self.output(writes=1))
+        self.assertEqual(r["status"],"PREVIEW_EVIDENCE_UNVERIFIED")
+        self.assertEqual(r["write_evidence_status"],"REPORTED_NONZERO")
+
+    def test_ambiguous_scope_counts_and_stage_order_not_promoted(self):
+        clean=self.output()
+        cases=[clean.replace("year=2026","year=2025"),
+               clean.replace("scanned=12","scanned=4501"),
+               clean.replace("QQ_SAFE_STAGE=START\n",""),
+               clean+"\nQQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED",
+               clean.replace("blocked=0","blocked=0 extra=private"),
+               clean.replace("QQ_SAFE_STAGE=START","QQ_SAFE_STAGE=SOURCE_SCAN_FINISHED")]
+        for case in cases:
+            r=self.receipt(case)
+            self.assertEqual(r["status"],"PREVIEW_EVIDENCE_UNVERIFIED")
+            self.assertFalse(r["persisted_inventory_refreshed"])
+        self.assertEqual(self.receipt(clean,returncode=0)["status"],"PREVIEW_EVIDENCE_UNVERIFIED")
+
+    def test_invalid_identity_and_clock_fail_closed(self):
+        for changes in ({"run_id":"private"}, {"sha":"bad"}, {"attempt":"0"},
+                        {"finished":dt.datetime(2025,1,1,tzinfo=dt.timezone.utc)}):
+            with self.assertRaises(ValueError):
+                self.receipt(self.output(),**changes)
 
 
 class SafePreviewDiagnosticTests(unittest.TestCase):
