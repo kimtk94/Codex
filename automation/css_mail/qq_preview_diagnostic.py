@@ -6,6 +6,7 @@ private IMAP folders, API response bodies, credentials or customer data.
 """
 import json
 import re
+import datetime as dt
 
 STAGES = (
     "START",
@@ -268,6 +269,51 @@ def classify_preview(returncode, stdout, stderr):
             report["status"] = "PASS"
             report["exception_code"] = "NONE"
     return report
+
+
+def scan_receipt(returncode, stdout, diagnostic, started, finished, run_id, attempt, sha):
+    """Identifier-free run receipt; never authoritative persisted inventory."""
+    def aware_utc(value):
+        if not isinstance(value, dt.datetime) or value.utcoffset() is None:
+            raise ValueError("SCAN_RECEIPT_TIME_INVALID")
+        return value.astimezone(dt.timezone.utc)
+    start, end = aware_utc(started), aware_utc(finished)
+    if end < start:
+        raise ValueError("SCAN_RECEIPT_TIME_INVALID")
+    if not (isinstance(run_id, str) and re.fullmatch(r"[1-9][0-9]{0,19}", run_id)
+            and isinstance(attempt, str) and re.fullmatch(r"[1-9][0-9]{0,5}", attempt)
+            and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha)):
+        raise ValueError("SCAN_RECEIPT_RUN_IDENTITY_INVALID")
+    lines = str(stdout or "").splitlines()
+    stages = [x[len("QQ_SAFE_STAGE="):] for x in lines if x.startswith("QQ_SAFE_STAGE=")]
+    marker = [x for x in lines if x.startswith("QQ_BACKFILL_PROOF_FIRST_PREVIEW ")]
+    pattern = (r"QQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=([0-9]{1,4})"
+               r" new_in_memory=([0-9]{1,5}) would_update_cursor_folders=([0-9]{1,5})"
+               r" blocked=([01]) sheet_writes=([0-9]{1,5}) cursor_writes=([0-9]{1,5})")
+    match = re.fullmatch(pattern, marker[0]) if len(marker) == 1 else None
+    counts = dict(zip(COUNT_FIELDS, map(int, match.groups()))) if match else {}
+    exact = (bool(counts) and counts["scanned"] <= 4500
+             and counts == diagnostic.get("preview_counts")
+             and lines.count("QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED") == 1
+             and tuple(stages) == STAGES
+             and lines.index("QQ_SAFE_STAGE=SOURCE_SCAN_FINISHED") < lines.index(marker[0])
+             < lines.index("QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED"))
+    zero = exact and counts["sheet_writes"] == counts["cursor_writes"] == 0
+    complete = (zero and counts["blocked"] == 0 and returncode == 2
+                and diagnostic.get("status") == "PASS")
+    status = ("PREVIEW_SCAN_COMPLETE_NOT_COMMITTED" if complete
+              else "PREVIEW_SCAN_BLOCKED_NOT_COMMITTED" if zero and returncode == 2
+              and counts["blocked"] == 1 else "PREVIEW_EVIDENCE_UNVERIFIED")
+    return {
+        "schema_version": 1, "year": 2026, "mode": "PREVIEW",
+        "run_id": run_id, "run_attempt": attempt, "commit_sha": sha,
+        "started_utc": start.isoformat(), "finished_utc": end.isoformat(),
+        "status": status, "counts": counts if exact else {},
+        "write_evidence_status": ("REPORTED_ZERO" if zero else
+                                  "REPORTED_NONZERO" if exact else "UNVERIFIED"),
+        "persisted_inventory_refreshed": False,
+        "canonical_replay_authorized": False, "original_issue_date_proved": False,
+    }
 
 
 def summarize_uid_search_reply(status, rows):
