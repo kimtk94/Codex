@@ -27,3 +27,32 @@ class CancellationManagementTests(unittest.TestCase):
     def test_zero_cancel_month_preserved(self):
         row={**self.row,**dict(zip(INPUT[4:10],["0","0","0","2","3300","3000"]))}
         self.assertEqual(project([row],self.canonical)[0]["Adjusted Net Revenue KRW"],3000)
+
+class CancellationTargetTests(unittest.TestCase):
+    def desired(self):
+        return {"Source Key":"CANCEL_MGMT:2026-10","Cancellation Count":1,
+                "Cancellation Gross KRW":1100,"Cancellation Net Revenue KRW":1000,
+                "Evidence State":MANAGEMENT,"Verified At KST":"2026-11-30 20:30:18 KST"}
+
+    def test_foreign_duplicate_and_blank_records_hold(self):
+        from monthly_revenue_cancellation_sync import index_target
+        from qq_mail_ingest import SafeError
+        good={"record_id":"rec1","fields":self.desired()}
+        self.assertEqual(len(index_target([good],[self.desired()])),1)
+        for records in ([good,good],[{"record_id":"rec2","fields":{}}],
+                        [{"record_id":"rec3","fields":{"Source Key":"INVOICE:2026-10"}}]):
+            with self.assertRaises(SafeError):
+                index_target(records,[self.desired()])
+
+    def test_prior_adjustment_and_snapshot_regression_hold(self):
+        from monthly_revenue_cancellation_sync import guard_prior
+        from qq_mail_ingest import SafeError
+        row=self.desired()
+        guard_prior({row["Source Key"]:{"fields":row}},[row])
+        for change in ({"Cancellation Count":2},{"Cancellation Net Revenue KRW":2000},
+                       {"Verified At KST":"2026-11-30 20:31:18 KST"}):
+            with self.assertRaises(SafeError):
+                guard_prior({row["Source Key"]:{"fields":{**row,**change}}},[row])
+        with self.assertRaises(SafeError):
+            guard_prior({row["Source Key"]:{"fields":row}},
+                        [{**row,"Evidence State":CANDIDATE}])

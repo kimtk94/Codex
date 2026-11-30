@@ -72,6 +72,28 @@ def index_target(records,desired):
         found[key]=rec
     return found
 
+def guard_prior(records, desired):
+    """Never overwrite prior adjustments from a stale or regressed source."""
+    from sales_metrics_sync import raw_value
+    from qq_mail_ingest import SafeError
+    for row in desired:
+        previous=records.get(row["Source Key"])
+        if not previous:continue
+        fields=previous.get("fields") or {}
+        try:
+            stamp=verified_at(raw_value(fields.get("Verified At KST")).strip())
+            if stamp>row["Verified At KST"]:
+                raise SafeError("CANCEL_TARGET_SOURCE_STALE")
+            for name in ("Cancellation Count","Cancellation Gross KRW",
+                         "Cancellation Net Revenue KRW"):
+                if money(raw_value(fields.get(name)),"CANCEL_PRIOR")>row[name]:
+                    raise SafeError("CANCEL_TARGET_PRIOR_ADJUSTMENT_REVIEW")
+            if raw_value(fields.get("Evidence State")).startswith(MANAGEMENT) and row["Evidence State"]==CANDIDATE:
+                raise SafeError("CANCEL_TARGET_BASELINE_REGRESSION")
+        except RevenueEvidenceError as exc:
+            raise SafeError("CANCEL_TARGET_PRIOR_EVIDENCE_INVALID") from exc
+
+
 def main():
     import os
     from qq_mail_ingest import SafeError,auth,api,list_all
@@ -103,6 +125,7 @@ def main():
     if len(schema)!=len(fields) or any(schema.get(k)!=v for k,v in FIELDS):
         raise SafeError("CANCEL_TARGET_SCHEMA")
     before=index_target(list_all(path+"/records",token,"cancel_management_before"),desired)
+    guard_prior(before,desired)
     if mode=="plan":
         print("CANCEL_MANAGEMENT_PLAN months="+str(len(desired))+" existing="+str(len(before)))
         return
