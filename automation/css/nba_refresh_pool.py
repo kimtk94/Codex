@@ -5,6 +5,7 @@ No changes to NBA Decision Checkboxes. Does not send mail or modify SFDC.
 Stops safely before writing if candidate count exceeds pool grid capacity.
 """
 import os
+import json
 from datetime import date, datetime, timedelta, timezone
 from googleapiclient.discovery import build
 from nba_google_auth import auth
@@ -71,6 +72,29 @@ def source_rows(metadata, title):
     return count
 
 
+def full_lead_id_parity(leads, sf):
+    """Count all populated rows; never log private Lead IDs."""
+    def collect(rows, key):
+        populated = [r for r in rows if any(str(v or "").strip() for v in r.values())]
+        ids = [str(r.get(key) or "").strip().upper() for r in populated]
+        nonempty = [i for i in ids if i]
+        unique = set(nonempty)
+        return unique, len(populated), len(ids)-len(nonempty), len(nonempty)-len(unique)
+
+    audited, audit_rows, audit_blank, audit_duplicates = collect(leads, "Lead ID")
+    latest, source_rows_count, source_blank, source_duplicates = collect(sf, "SFDC Lead ID")
+    equal = bool(latest) and audited == latest
+    return {
+        "source_rows": source_rows_count, "audit_rows": audit_rows,
+        "source_ids": len(latest), "audit_ids": len(audited),
+        "source_only": len(latest-audited), "audit_only": len(audited-latest),
+        "source_blank_ids": source_blank, "audit_blank_ids": audit_blank,
+        "source_duplicate_ids": source_duplicates, "audit_duplicate_ids": audit_duplicates,
+        "id_sets_equal": equal,
+        "valid": equal and not any((source_blank, audit_blank, source_duplicates, audit_duplicates)),
+    }
+
+
 def sync(api, dry_run=True):
     today = date.today()
     metadata = api.get(
@@ -86,11 +110,10 @@ def sync(api, dry_run=True):
     mail = fetch(api, MAIL_BOOK, "BI Unanswered Triage", "U1200")
     # Fail closed if the personal audit is stale or does not cover the latest
     # report: avoid publishing false "never contacted" first-email tasks.
-    audited = {str(r.get("Lead ID", "")).strip().upper() for r in leads}
-    latest = {str(r.get("SFDC Lead ID", "")).strip().upper()
-              for r in sf if str(r.get("SFDC Lead ID", "")).strip()}
-    if not latest or audited != latest:
-        raise ValueError("Personal sent audit IDs do not match latest SFDC Lead Report")
+    parity = full_lead_id_parity(leads, sf)
+    print("NBA_FULL_LEAD_ID_PARITY=" + json.dumps(parity, sort_keys=True), flush=True)
+    if not parity["valid"]:
+        raise ValueError("Personal sent audit IDs do not match latest SFDC Lead Report or row integrity failure")
     # Health is a label/value ledger rather than a conventional table.
     state_matrix = api.values().get(spreadsheetId=BOOK,
         range="'Automation Health'!A1:D40", valueRenderOption="FORMATTED_VALUE"

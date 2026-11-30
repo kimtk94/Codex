@@ -133,5 +133,42 @@ class LiveDryRunTests(unittest.TestCase):
         self.assertEqual(v.writes,[])
 
 
+    def test_full_lead_parity_reports_counts_not_identifiers(self):
+        parity=target.full_lead_id_parity(
+            [{"Lead ID":"synthetic-private-a"}, {"Lead ID":"synthetic-private-b"}],
+            [{"SFDC Lead ID":"synthetic-private-a"}, {"SFDC Lead ID":"synthetic-private-c"}])
+        self.assertEqual((parity["source_ids"], parity["audit_ids"]), (2,2))
+        self.assertEqual((parity["source_only"], parity["audit_only"]), (1,1))
+        self.assertFalse(parity["valid"])
+        self.assertNotIn("synthetic-private", str(parity))
+
+    def test_duplicate_ids_block_even_when_sets_equal(self):
+        for tab in ("Lead My Sent Audit", "SFDC Email Leads Raw"):
+            with self.subTest(tab=tab):
+                vals=sources()
+                duplicate=list(vals[tab][1])
+                duplicate[0]=duplicate[0].lower()
+                vals[tab].append(duplicate)
+                v=FakeValues(vals)
+                with self.assertRaisesRegex(ValueError,"row integrity failure"):
+                    target.sync(FakeAPI(v),dry_run=False)
+                self.assertEqual(v.writes,[])
+
+    def test_populated_row_missing_id_blocks_write(self):
+        vals=sources()
+        vals["Lead My Sent Audit"].append(["", "2026-10-25"])
+        v=FakeValues(vals)
+        with self.assertRaisesRegex(ValueError,"row integrity failure"):
+            target.sync(FakeAPI(v),dry_run=False)
+        self.assertEqual(v.writes,[])
+
+    def test_blank_padding_not_a_record(self):
+        p=target.full_lead_id_parity(
+            [{"Lead ID":"X"}, {"Lead ID":"", "Other":""}],
+            [{"SFDC Lead ID":"x"}])
+        self.assertTrue(p["valid"])
+        self.assertEqual(p["audit_rows"],1)
+
+
 if __name__=="__main__":
     unittest.main()
