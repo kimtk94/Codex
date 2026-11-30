@@ -84,6 +84,12 @@ BLOCK_CAUSE_FIELDS = (
     "STATUS_PROBE_UIDVALIDITY_NUMERIC",
     "STATUS_PROBE_PARENTHESES",
     "STATUS_PROBE_LIST_SHAPE",
+    "STATUS_PROBE_ATTR_EMPTY",
+    "STATUS_PROBE_ATTR_ODD_COUNT",
+    "STATUS_PROBE_ATTR_UNKNOWN_NAME",
+    "STATUS_PROBE_ATTR_DUPLICATE_NAME",
+    "STATUS_PROBE_ATTR_NONNUMERIC_VALUE",
+    "STATUS_PROBE_ATTR_EPOCH_ABSENT",
     "STATUS_PROBE_BRACKETED_CODE",
     "STATUS_PROBE_NONASCII",
     "EPOCH_RESELECT_FAILED",
@@ -272,8 +278,26 @@ def summarize_status_shape(status, rows):
             result.add("STATUS_PROBE_UIDVALIDITY_NUMERIC")
         if "(" in raw and ")" in raw:
             result.add("STATUS_PROBE_PARENTHESES")
-        if re.fullmatch(r".+?\s+\([^()]*\)\s*", raw):
+        attr_match = re.fullmatch(r".+?\s+\(([^()]*)\)\s*", raw)
+        if attr_match:
             result.add("STATUS_PROBE_LIST_SHAPE")
+            # Diagnostic structure only; never promote a token to epoch proof.
+            fields = attr_match.group(1).split()
+            names = [v.upper() for v in fields[::2]]
+            allowed = {"MESSAGES", "RECENT", "UIDNEXT", "UIDVALIDITY",
+                       "UNSEEN", "HIGHESTMODSEQ", "SIZE", "DELETED"}
+            if not fields:
+                result.add("STATUS_PROBE_ATTR_EMPTY")
+            if len(fields) % 2:
+                result.add("STATUS_PROBE_ATTR_ODD_COUNT")
+            if any(name not in allowed for name in names):
+                result.add("STATUS_PROBE_ATTR_UNKNOWN_NAME")
+            if len(names) != len(set(names)):
+                result.add("STATUS_PROBE_ATTR_DUPLICATE_NAME")
+            if any(not re.fullmatch(r"[0-9]+", value) for value in fields[1::2]):
+                result.add("STATUS_PROBE_ATTR_NONNUMERIC_VALUE")
+            if "UIDVALIDITY" not in names:
+                result.add("STATUS_PROBE_ATTR_EPOCH_ABSENT")
         if re.search(r"\[UIDVALIDITY\b", raw, re.I):
             result.add("STATUS_PROBE_BRACKETED_CODE")
     if not any(row is not None and row != b"" and row != "" for row in rows):
