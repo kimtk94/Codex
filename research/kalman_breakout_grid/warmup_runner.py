@@ -67,12 +67,20 @@ def run(training, workspace, limit=2, downloader=fetch):
                 if "|".join(key) in state["holds"]:
                     raise ValueError("conflicting cached and HOLD state")
         queue = []
+        blocked_target_blocks = 0
+        viable = []
         for b in initial["rows"]:
             if b.get("target_present") and b["status"] == "HOLD_MISSING":
-                for h in b["missing_warmup_hours"]:
-                    key = (b["symbol"],h)
-                    if "|".join(key) not in state["holds"] and key not in queue:
-                        queue.append(key)
+                missing = [(b["symbol"], h) for h in b["missing_warmup_hours"]]
+                if any("|".join(key) in state["holds"] for key in missing):
+                    blocked_target_blocks += 1
+                    continue
+                viable.append(missing)
+        # Complete the nearest viable block first; stable plan order breaks ties.
+        for missing in sorted(viable, key=len):
+            for key in missing:
+                if key not in queue:
+                    queue.append(key)
         attempts, acquired, failure = 0,0,None
         atomic_json(state_path,state)
         for key in queue[:limit]:
@@ -110,6 +118,7 @@ def run(training, workspace, limit=2, downloader=fetch):
         after = report(training,cache)
         return dict(status="EXPLORATORY_ONLY",attempts=attempts,acquired=acquired,
                     failure=failure,held=len(state["holds"]),eligible_pending=len(queue),
+                    blocked_target_blocks=blocked_target_blocks,
                     readiness=after["counts"],warmup_pairs=after["warmup_pairs"],
                     plan_sha256=digest)
     finally:
