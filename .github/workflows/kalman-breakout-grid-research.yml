@@ -294,9 +294,9 @@ jobs:
           path: training-backfill/
       - name: Validate restored quote pairs before network calls
         run: python research/kalman_breakout_grid/backfill_resume.py training-backfill
-      - name: Acquire next five pending frozen training hours
+      - name: Acquire at most five training hours including one eligible transient retry
         id: acquire
-        run: python research/kalman_breakout_grid/backfill_runner.py training-backfill --limit 5
+        run: python research/kalman_breakout_grid/backfill_runner.py training-backfill --limit 5 --retry-transient
       - name: Compute training quote quality diagnostics
         if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
         run: python research/kalman_breakout_grid/quote_quality.py training-backfill quote-quality.json
