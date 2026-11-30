@@ -372,6 +372,68 @@ class AttachmentFrameContractTests(unittest.TestCase):
                          "ATTACHMENT_DECODE_UNVERIFIED")
 
 
+class FoldedMimeHeaderProbeTests(unittest.TestCase):
+    def fixture(self, filename="TAX INVOICE-209126000001 file.PDF"):
+        folded = filename.replace(" file", "\r\n file")
+        raw = folded.encode("ascii")
+        marker = b"{" + str(len(raw)).encode() + b"}"
+        rows = [
+            (b'1 (UID 410 BODYSTRUCTURE ("APPLICATION" "PDF" ("NAME" '+marker, raw),
+            (b') NIL NIL "BASE64" 1024 NIL ("ATTACHMENT" ("FILENAME" '+marker, raw),
+            b"))))",
+        ]
+        expected = ext("209126000001")
+        expected["attachment_filename"] = folded
+        im = mock.Mock()
+        def reply(name=filename, uid="410", media="application/pdf"):
+            literal = (
+                f'Content-Type: {media}; name="{name}"\r\n'
+                f'Content-Disposition: attachment; filename="{name}"\r\n'
+                'Content-Transfer-Encoding: base64\r\n\r\n'
+            ).encode()
+            return "OK", [(f"1 (UID {uid} BODY[1.MIME] {{{len(literal)}}}".encode(),
+                           literal), b")"]
+        im.uid.return_value = reply()
+        return im, rows, expected, reply
+
+    def test_opt_in_section_only_and_exact_header(self):
+        im, rows, expected, _ = self.fixture()
+        self.assertEqual(proof.probe_folded_mime_header(im, "OK", rows, "410", expected, parser),
+                         "MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY")
+        im.uid.assert_called_once_with("FETCH", "410", "(UID BODY.PEEK[1.MIME])")
+        normalized = expected["attachment_filename"].replace("\r\n", "")
+        self.assertEqual(proof.select_attachment_preflight(
+            "OK", rows, "410", normalized, True, allow_folded_pair=True),
+            ("PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY", None, None))
+
+    def test_wrong_header_name_type_uid_or_frame_stops(self):
+        for variant, expected_state in (
+            ({"name": "other.pdf"}, "MIME_HEADER_FILENAME_MISMATCH"),
+            ({"media": "text/plain"}, "MIME_HEADER_FORMAT_UNVERIFIED"),
+            ({"uid": "411"}, "MIME_HEADER_LITERAL_UNVERIFIED"),
+        ):
+            with self.subTest(variant=variant):
+                im, rows, expected, reply = self.fixture()
+                im.uid.return_value = reply(**variant)
+                self.assertEqual(proof.probe_folded_mime_header(im, "OK", rows, "410", expected, parser),
+                                 expected_state)
+                self.assertEqual(im.uid.call_count, 1)
+        im, rows, expected, _ = self.fixture()
+        im.uid.return_value = ("OK", [])
+        self.assertEqual(proof.probe_folded_mime_header(im, "OK", rows, "410", expected, parser),
+                         "MIME_HEADER_LITERAL_UNVERIFIED")
+
+    def test_preflight_mismatch_never_fetches(self):
+        im, rows, expected, _ = self.fixture()
+        self.assertEqual(proof.probe_folded_mime_header(im, "OK", rows, "411", expected, parser),
+                         "MIME_HEADER_SECTION_UNVERIFIED")
+        im.uid.assert_not_called()
+        expected["attachment_filename"] = expected["attachment_filename"].replace("\r\n", "")
+        self.assertEqual(proof.probe_folded_mime_header(im, "OK", rows, "410", expected, parser),
+                         "MIME_HEADER_EXPECTATION_UNVERIFIED")
+        im.uid.assert_not_called()
+
+
 class EpochBindingTests(unittest.TestCase):
     def test_exact_and_mailbox_bound_epoch(self):
         for selected, rows, expected in (

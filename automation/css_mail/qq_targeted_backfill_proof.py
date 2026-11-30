@@ -30,6 +30,7 @@ else:
 
 SHEET = os.getenv("CSS_SHEET_ID", "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 MAX_TARGETS = 64  # bounded read-only proof; never silently truncate or authorize writes
+MAX_MIME_HEADER_PROBES = 16  # manual opt-in only; no attachment body FETCH
 
 
 class TargetScopeTooLarge(ValueError):
@@ -614,7 +615,7 @@ def bodystructure_envelope(status, rows, folded_expected=None, fold_diagnostics=
     return "FRAME_UNSUPPORTED", None, None
 
 
-def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False, fold_diagnostics=None, allow_folded_pair=False):
+def select_attachment_preflight(status, rows, uid, expected_filename, folded_name_diagnostic=False, fold_diagnostics=None, allow_folded_pair=False, *, return_folded_section=False):
     """Offline narrow BODYSTRUCTURE subset; no FETCH, no write authorization.
 
     A single UID-bound response may contain bounded printable ASCII literals.
@@ -756,6 +757,10 @@ def select_attachment_preflight(status, rows, uid, expected_filename, folded_nam
         if FOLDED_FILENAME_MARKER.encode("ascii") in raw:
             if paired_matches != matches:
                 return "PREFLIGHT_STRUCTURE_UNVERIFIED", None, None
+            if return_folded_section:
+                # Explicit opt-in caller may verify the MIME header only.
+                # The default diagnostic still never releases section coordinates.
+                return "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY", section, octets
             return "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY", None, None
         return "PREFLIGHT_FOLDED_NAME_CANDIDATE_ONLY", None, None
     return "PREFLIGHT_PART_CANDIDATE_ONLY", section, octets
@@ -911,7 +916,55 @@ def attachment_metadata_state(status, rows, uid, expected, parser, fold_diagnost
     return state if state in PREFLIGHT_DIAGNOSTICS else "PREFLIGHT_RESPONSE_UNSUPPORTED"
 
 
-def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
+def probe_folded_mime_header(im, status, rows, uid, expected, parser):
+    """Independent UID/section-bound MIME header proof, never PDF body proof.
+
+    The stored folded filename must normalize exactly and match all invoice
+    identity fields. Only a unique folded NAME/FILENAME pair on the same
+    bounded PDF part permits one read-only MIME header FETCH. No raw data
+    escapes this function and a mismatch cannot trigger a body download.
+    """
+    filename = folded_stored_filename(expected.get("attachment_filename"), expected, parser)
+    if filename is None:
+        return "MIME_HEADER_EXPECTATION_UNVERIFIED"
+    state, section, octets = select_attachment_preflight(
+        status, rows, uid, filename, folded_name_diagnostic=True,
+        allow_folded_pair=True, return_folded_section=True)
+    if (state != "PREFLIGHT_FOLDED_PAIR_CANDIDATE_ONLY" or not section
+            or not re.fullmatch(r"[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,7}", section)
+            or type(octets) is not int or not 0 < octets <= 4 * 1024 * 1024):
+        return "MIME_HEADER_SECTION_UNVERIFIED"
+    try:
+        # Fetch only the selected part's MIME headers, not its PDF content.
+        status, reply = im.uid("FETCH", uid, "(UID BODY.PEEK[" + section + ".MIME])")
+        state, literal = bound_attachment_literal(status, reply, uid, section + ".MIME", 16384)
+        if literal is None:
+            return "MIME_HEADER_LITERAL_UNVERIFIED"
+        if not literal.endswith(b"\r\n\r\n"):
+            return "MIME_HEADER_FORMAT_UNVERIFIED"
+        header = BytesParser(policy=default).parsebytes(literal, headersonly=True)
+        if header.defects or header.get_payload() not in ("", None):
+            return "MIME_HEADER_FORMAT_UNVERIFIED"
+        for name in ("Content-Type", "Content-Disposition", "Content-Transfer-Encoding"):
+            values = header.get_all(name, [])
+            if len(values) != 1 or getattr(values[0], "defects", ()):
+                return "MIME_HEADER_FORMAT_UNVERIFIED"
+        if (header.get_content_type() != "application/pdf"
+                or header.get_content_disposition() != "attachment"
+                or str(header["Content-Transfer-Encoding"]).strip().lower() != "base64"):
+            return "MIME_HEADER_FORMAT_UNVERIFIED"
+        observed = header.get_filename()
+        name = header.get_param("name", header="content-type")
+        if observed != filename or (name is not None and name != filename):
+            return "MIME_HEADER_FILENAME_MISMATCH"
+        if not parsed_matches(parser(observed), expected):
+            return "MIME_HEADER_IDENTITY_MISMATCH"
+        return "MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY"
+    except (OSError, imaplib.IMAP4.error, ValueError, TypeError, UnicodeError):
+        return "MIME_HEADER_FETCH_OR_PARSE_UNVERIFIED"
+
+
+def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime_header_probe=False):
     """Use readonly EXAMINE and metadata-only FETCH; fail closed on missing UID epoch."""
     totals = Counter()
     # Stable zero-valued diagnostics make audit output and test assertions
@@ -932,6 +985,15 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                   "mime_fetch_unavailable"):
         totals[label] = 0
     totals["blank_month_metadata_preflight_attempted"] = 0
+    totals["mime_header_probe_enabled"] = int(mime_header_probe is True)
+    totals["mime_header_probe_attempted"] = 0
+    totals["mime_header_exact_match_candidate_only"] = 0
+    totals["mime_header_probe_unverified"] = 0
+    totals["mime_header_probe_scope_blocked"] = 0
+    blank_count = sum(t["category"] == "BLANK_ISSUED_MONTH" for t in targets)
+    probe_allowed = mime_header_probe is True and blank_count <= MAX_MIME_HEADER_PROBES
+    if mime_header_probe is True and not probe_allowed:
+        totals["mime_header_probe_scope_blocked"] = 1
     for reason in RECONSTRUCTION_STATES:
         totals["blank_month_metadata_reconstruction_" + reason.lower()] = 0
     for layout in CONTROL_LAYOUTS:
@@ -1074,6 +1136,12 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                     if stage in fold_states and value in fold_states[stage]:
                         totals["blank_month_fold_fallback_" + stage + "_" + value.lower()] += 1
                 q = target["qq"]
+                if probe_allowed:
+                    totals["mime_header_probe_attempted"] += 1
+                    header_state = probe_folded_mime_header(im, status, payload, uid, e, parser)
+                    totals[header_state.lower()] += 1
+                    if header_state != "MIME_HEADER_EXACT_MATCH_CANDIDATE_ONLY":
+                        totals["mime_header_probe_unverified"] += 1
                 if norm(q.get("imap_uid")) != norm(e.get("imap_uid")):
                     totals["blank_month_qq_extract_uid_conflict"] += 1
                     comparison = compare_legacy_uid(im, q, e, legacy_candidates, filenames, parser)
@@ -1128,7 +1196,8 @@ def main():
     ingest = load_ingest_subset(session, DEFAULT_SHEET, needed)
     report = check_imap(
         targets, checkpoint, ingest, imaplib.IMAP4_SSL,
-        bodystructure_filenames, extract)
+        bodystructure_filenames, extract,
+        mime_header_probe=os.getenv("QQ_MIME_HEADER_PROBE", "") == "true")
     # Second live readback after original IMAP verification. This detects
     # intervening changes but DOES NOT provide atomic compare-and-swap.
     after = {
