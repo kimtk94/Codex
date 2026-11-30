@@ -325,6 +325,54 @@ def compare_legacy_uid(im, qq, expected, current_candidates, filenames, parser):
     return "CURRENT_IDENTITY_UNVERIFIED"
 
 
+def bound_message_id(im, uid):
+    """Require a single explicit UID-bound HEADER literal; never return it to logs."""
+    try:
+        status, rows = im.uid("FETCH", uid, "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+        if status != "OK":
+            return "FETCH_UNAVAILABLE", None
+        if (not isinstance(rows, (list, tuple)) or len(rows) != 2
+            or not isinstance(rows[0], tuple) or len(rows[0]) != 2
+            or not all(isinstance(v, bytes) for v in rows[0])
+            or rows[1] != b")"):
+            return "FRAME_UNVERIFIED", None
+        frame, literal = rows[0]
+        match = re.fullmatch(rb"[1-9][0-9]* \(UID ([1-9][0-9]*) BODY\[HEADER\.FIELDS \(MESSAGE-ID\)\] \{([0-9]+)\}", frame, re.I)
+        if not match or int(match.group(2)) != len(literal):
+            return "FRAME_UNVERIFIED", None
+        if match.group(1) != uid.encode("ascii"):
+            return "UID_MISMATCH", None
+        header = BytesParser(policy=default).parsebytes(literal, headersonly=True)
+        ids = header.get_all("Message-ID", [])
+        if header.defects or len(ids) != 1 or getattr(ids[0], "defects", ()):
+            return "MESSAGE_ID_UNVERIFIED", None
+        value = str(ids[0]).strip()
+        if not re.fullmatch(r"<[^<>\s@]+@[^<>\s@]+>", value, re.ASCII):
+            return "MESSAGE_ID_UNVERIFIED", None
+        return "BOUND", value
+    except (imaplib.IMAP4.error, OSError, ValueError, TypeError, UnicodeError):
+        return "FETCH_OR_PARSE_UNVERIFIED", None
+
+
+def compare_conflicting_message_ids(im, qq, extract, current_candidates):
+    """Read only current INBOX candidates; matching IDs are not historical proof."""
+    if norm(qq.get("imap_folder")) != "INBOX":
+        return "FOLDER_UNBOUND"
+    old, new = (str(row.get(key) or "").strip()
+                for row, key in ((qq, "imap_uid"), (extract, "imap_uid")))
+    if not valid_epoch(old) or not valid_epoch(new) or old == new:
+        return "UID_UNVERIFIED"
+    if old not in current_candidates or new not in current_candidates:
+        return "SEARCH_UNBOUND"
+    old_state, old_id = bound_message_id(im, old)
+    new_state, new_id = bound_message_id(im, new)
+    if old_state != "BOUND":
+        return "LEGACY_" + old_state
+    if new_state != "BOUND":
+        return "EXTRACT_" + new_state
+    return "CURRENT_MESSAGE_ID_EQUAL" if old_id == new_id else "CURRENT_MESSAGE_ID_DIFFERENT"
+
+
 def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
     """Use readonly EXAMINE and metadata-only FETCH; fail closed on missing UID epoch."""
     totals = Counter()
@@ -452,6 +500,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                     totals["blank_month_qq_extract_uid_conflict"] += 1
                     comparison = compare_legacy_uid(im, q, e, legacy_candidates, filenames, parser)
                     totals["legacy_uid_comparison_" + comparison.lower()] += 1
+                    id_comparison = compare_conflicting_message_ids(im, q, e, legacy_candidates)
+                    totals["legacy_uid_message_id_" + id_comparison.lower()] += 1
                 status, date_data = im.uid("FETCH", uid, "(INTERNALDATE)")
                 date_state = classify_internaldate_response(status, date_data)
                 totals["internaldate_" + date_state.lower()] += 1
