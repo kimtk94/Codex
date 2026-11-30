@@ -8,14 +8,21 @@ on:
       - 'automation/css_mail/test_revenue_lifecycle_monthly.py'
       - 'apps/css-sales-workspace/**'
       - '.github/workflows/css-revenue-net-vat.yml'
+  workflow_run:
+    workflows: ['CSS QQ Mail Read-only Probe']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_feishu:
+        description: 'Also sync verified mail-only Monthly Tax Invoice to Feishu'
+        type: boolean
+        default: false
 permissions:
   contents: read
-concurrency:
-  group: css-net-vat-publish
-  cancel-in-progress: false
 jobs:
   verify:
+    if: ${{ (github.event_name == 'pull_request') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -29,10 +36,13 @@ jobs:
         working-directory: automation/css_mail
         run: |
           python -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
-          python -m unittest -v test_project_lifecycle_chain test_revenue_net_vat_publish test_revenue_lifecycle_monthly
+          python -m unittest -v test_project_lifecycle_chain test_revenue_net_vat_publish test_revenue_lifecycle_monthly test_revenue_source_authority
   publish:
     needs: verify
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
+    if: ${{ needs.verify.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: sales-issued-monthly-publish
+      cancel-in-progress: false
     environment: TaehoonServer
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -52,10 +62,22 @@ jobs:
       # an open Statement in a stale project snapshot. Source freshness
       # guard in this script fails closed if QQ/Feishu is not current.
       - name: Refresh project lifecycle from current QQ invoices and statements
+        if: github.event_name == 'workflow_dispatch'
         run: python automation/css_mail/project_lifecycle_refresh.py
       - name: Reconcile current issued Invoice lifecycle from original CSS receipts
+        if: github.event_name == 'workflow_dispatch'
         run: python automation/css_mail/revenue_lifecycle_monthly.py
       - name: Publish only VAT-excluded derived Revenue tab after source parity
         run: python automation/css_mail/revenue_net_vat_publish.py
+      - name: Publish canonical source authority after net VAT readback
+        run: python automation/css_mail/revenue_source_authority.py
+      - name: Sync only verified mail-issued monthly totals to Feishu
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.publish_feishu == true) }}
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+          FEISHU_METRIC_MODE: apply
+        run: python automation/feishu/monthly_revenue_actual_sync.py
       - name: Safety boundary
-        run: echo 'Original invoice gross / Pending / Forecast / decisions / mail / SFDC remain unchanged.'
+        run: echo 'Generated Monthly only; original invoices, mail, CRM and financial source records are not edited by the Monthly publisher.'

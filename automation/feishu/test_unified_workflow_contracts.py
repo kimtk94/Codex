@@ -50,6 +50,27 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("LIFECYCLE_SOURCE_SHRINK_HOLD",
             (ROOT/"automation/css_mail/project_lifecycle_refresh.py").read_text(encoding="utf-8"))
 
+    def test_mail_monthly_chain_success_only_and_shared_writer_group(self):
+        net=(W/"css-revenue-net-vat.yml").read_text(encoding="utf-8")
+        self.assertIn("workflows: ['CSS QQ Mail Read-only Probe']",net)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'",net)
+        self.assertIn("github.event.workflow_run.head_branch == 'main'",net)
+        self.assertIn("github.ref == 'refs/heads/main'",net)
+        self.assertIn("needs.verify.result == 'success'",net)
+        self.assertIn("default: false",net)
+        self.assertIn("inputs.publish_feishu == true",net)
+        steps=["python automation/css_mail/revenue_net_vat_publish.py",
+               "python automation/css_mail/revenue_source_authority.py",
+               "python automation/feishu/monthly_revenue_actual_sync.py"]
+        self.assertEqual([net.index(s) for s in steps],
+                         sorted(net.index(s) for s in steps))
+        self.assertEqual(net.count("if: github.event_name == 'workflow_dispatch'"),2)
+        for name in ("css-revenue-net-vat.yml","css-revenue-authority.yml",
+                     "feishu-canonical-monthly-revenue.yml","feishu-sources-unified.yml"):
+            workflow=(W/name).read_text(encoding="utf-8")
+            self.assertIn("group: sales-issued-monthly-publish",workflow,name)
+            self.assertIn("cancel-in-progress: false",workflow,name)
+
     def test_scope_writes_are_disjoint(self):
         src=(ROOT/"automation/feishu/sales_metrics_sync.py").read_text(encoding="utf-8")
         self.assertIn('"quote":("Weekly Quote KPI",)',src)
