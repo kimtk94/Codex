@@ -26,7 +26,7 @@ def kalman_warmup_comparison(history, target, start):
     snapshots = {}
     for length in LENGTHS:
         context = [t for t in history if t.ts >= start-length*60]
-        f = regime_prior(context+target)
+        f = regime_prior(context+list(target))
         if not set(minutes) <= set(f):
             raise ValueError("Kalman warmup coverage HOLD")
         rows = [dict(minute=m, **{k:f[m][k] for k in KALMAN_FIELDS}) for m in minutes]
