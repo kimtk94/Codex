@@ -482,27 +482,36 @@ def run(mode):
     token, base = auth()
     table_id = find_table(token, base)
     ingestion_verified = False
+    phase = "IMAP_CONNECT"
     try:
         with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=40) as im:
+            phase = "IMAP_LOGIN"
             if im.login(mail_user, mail_pass)[0] != "OK":
                 raise SafeError("QQ_LOGIN_FAILED")
+            phase = "IMAP_FOLDERS"
             folders(im)
             print("QQ_MAIL_AUTH_PASS")
             print("FEISHU_AUTH_PASS")
             if mode == "probe":
                 print("STAGING_TABLE_EXISTS=" + str(bool(table_id)))
                 print("PROBE_PASS_WRITES_0")
+                phase = "IMAP_LOGOUT"
                 return
+            phase = "FEISHU_TABLE"
             table_path = ensure_table(token, base)
+            phase = "FEISHU_INDEX"
             indexed = existing(token, table_path)
             # Smoke writes are deliberately reserved for explicit smoke mode.
             # Scheduled ingestion must not mutate the synthetic test row each run.
             if mode == "smoke":
+                phase = "FEISHU_SMOKE"
                 smoke(token, table_path, indexed)
                 print("SMOKE_ONLY_CUSTOMER_RECORD_WRITES_0")
+                phase = "IMAP_LOGOUT"
                 return
             backfill = mode == "backfill2026"
             days = min(max(1, int(os.environ.get("FEISHU_MAIL_SCAN_DAYS", "30"))), 60)
+            phase = "IMAP_COLLECT"
             if backfill:
                 # One invocation, at most 3,000 messages TOTAL, allocated across
                 # Inbox/Sent by pending counts (not 3,000 per folder).
@@ -512,6 +521,7 @@ def run(mode):
                 cap = min(max(1,int(os.environ.get("FEISHU_MAIL_BATCH_PER_FOLDER", "45"))),100)
                 new_rows = collect_from_imap(im,indexed,cap,days)
             added = 0
+            phase = "FEISHU_WRITE"
             if backfill:
                 # Feishu batch API reduces thousands of individual API writes.
                 for offset in range(0, len(new_rows), 25):
@@ -543,6 +553,10 @@ def run(mode):
             print("FEISHU_MAIL_SYNC_PASS added=" + str(added) + " scanned=" + str(len(new_rows)))
             print("OTHER_FEISHU_TABLE_WRITES=0 EXTERNAL_MAIL_SENDS=0")
             ingestion_verified = True
+            phase = "IMAP_LOGOUT"
+    except TimeoutError:
+        # Fixed phase labels only; a write timeout is not safe to retry blindly.
+        raise SafeError("QQ_MAIL_TIMEOUT_" + phase) from None
     except imaplib.IMAP4.abort:
         # QQ may close the IMAP socket before LOGOUT after a long 3000-mail read.
         # Never mask a fetch/parse/write failure; only tolerate logout aborts
