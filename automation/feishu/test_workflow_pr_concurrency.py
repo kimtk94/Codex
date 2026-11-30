@@ -64,7 +64,7 @@ def evaluate(value, context, expression=False):
     """Interpret the actual checked-in expressions; reject unsupported syntax.
 
     This deliberately small offline interpreter handles constants, context
-    lookups, comparisons, short-circuit booleans and format(), the constructs
+    lookups, comparisons, short-circuit booleans, format() and cancelled(), the constructs
     used by these concurrency policies and their existing job gates.
     """
     value = value.strip()
@@ -87,7 +87,7 @@ def evaluate(value, context, expression=False):
             translated.append({"true": "True", "false": "False", "null": "None"}[item])
         elif item in ("&&", "||", "!"):
             translated.append({"&&": "and", "||": "or", "!": "not"}[item])
-        elif item == "format" or item in ("==", "!=", "(", ")", ",") or item.isdigit():
+        elif item in ("format", "cancelled") or item in ("==", "!=", "(", ")", ",") or item.isdigit():
             translated.append(item)
         else:
             resolved = context
@@ -120,6 +120,11 @@ def evaluate(value, context, expression=False):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "format":
             args = [visit(arg) for arg in node.args]
             return args[0].format(*args[1:])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "cancelled" and not node.args and not node.keywords:
+            cancelled = context.get("_cancelled")
+            if type(cancelled) is not bool:
+                raise AssertionError("Missing explicit workflow cancellation state")
+            return cancelled
         raise AssertionError("Unsupported workflow expression node: " + ast.dump(node))
 
     return visit(ast.parse(" ".join(translated), mode="eval").body)
@@ -142,6 +147,7 @@ def context(name, event, pr=None):
         "inputs": {"apply": True, "apply_staging": True},
         "vars": {"FEISHU_SFDC_BRIDGE_ENABLED": "true", "JIIN_CRM_READY": "true"},
         "needs": {},
+        "_cancelled": False,
     }
 
 
@@ -242,17 +248,28 @@ class WorkflowPRConcurrencyTests(unittest.TestCase):
         self.assertIn("cron: '13,43 * * * *'", mail)
         self.assertNotIn("qq_mail_audit.py", mail.split("\n  feishu:\n", 1)[1].split("\n  mail_audit:\n", 1)[0])
         workflow = read_workflow("qq-mail-feishu-sync.yml")
-        for event in ("pull_request", "schedule", "workflow_dispatch"):
-            for result in ("success", "failure", "cancelled"):
-                ctx = context(workflow["name"], event, 1053)
-                ctx["needs"] = {"test": {"result": "success"}, "feishu": {"result": result}}
-                self.assertEqual(bool(evaluate(workflow["jobs"]["mail_audit"]["if"], ctx, expression=True)),
-                                 event != "pull_request" and result == "success")
+        for event in ("pull_request", "schedule", "workflow_dispatch", "push"):
+            for result in ("success", "failure", "cancelled", "skipped"):
+                for test_result in ("success", "failure", "cancelled", "skipped"):
+                    for cancelled in (False, True):
+                        with self.subTest(event=event, result=result, test=test_result, cancelled=cancelled):
+                            ctx = context(workflow["name"], event, 1053)
+                            ctx["_cancelled"] = cancelled
+                            ctx["needs"] = {"test": {"result": test_result}, "feishu": {"result": result}}
+                            expected = (not cancelled and event != "pull_request"
+                                        and test_result == "success" and result in ("success", "failure"))
+                            self.assertEqual(bool(evaluate(workflow["jobs"]["mail_audit"]["if"], ctx, expression=True)), expected)
+        self.assertIn("POST_FAILURE_SNAPSHOT_ONLY", audit)
 
     def test_expression_interpreter_checks_short_circuit_and_github_case_rules(self):
         ctx = context("A workflow", "PULL_REQUEST", 17)
         self.assertEqual(evaluate("${{ github.event_name == 'pull_request' && format('{0}-{1}', github.workflow, github.event.pull_request.number) || 'production' }}", ctx), "A workflow-17")
         self.assertEqual(evaluate("${{ false && format(null) || 'production' }}", ctx), "production")
+        self.assertFalse(evaluate("${{ cancelled() }}", ctx))
+        ctx["_cancelled"] = True
+        self.assertTrue(evaluate("${{ cancelled() }}", ctx))
+        with self.assertRaises(AssertionError):
+            evaluate("${{ cancelled() }}", {})
         with self.assertRaises(AssertionError):
             evaluate("${{ unsupported() }}", ctx)
 
