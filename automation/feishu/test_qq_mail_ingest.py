@@ -131,9 +131,23 @@ class MailFeishuTests(unittest.TestCase):
         im.uid.side_effect = [("OK", [b"1 2"]), ("OK", [b"1"])]
         with mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))):
             source = q.candidate_key_snapshot(im)
-        self.assertEqual(source, {q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2"), q.key("Sent", "8", "1")})
+        self.assertEqual(source, ({q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2"), q.key("Sent", "8", "1")},
+                                 frozenset({("INBOX", "7"), ("Sent", "8")})))
         self.assertEqual(im.select.call_args_list, [mock.call('"INBOX"', readonly=True), mock.call('"Sent"', readonly=True)])
         self.assertTrue(all(call.args == ("SEARCH", None, "SINCE", "31-Dec-2025") for call in im.uid.call_args_list))
+
+    def test_empty_folder_epoch_change_is_visible(self):
+        im = mock.Mock()
+        im.select.return_value = ("OK", [])
+        im.response.side_effect = [("UIDVALIDITY", [b"7"]), ("UIDVALIDITY", [b"8"]),
+                                   ("UIDVALIDITY", [b"7"]), ("UIDVALIDITY", [b"9"])]
+        im.uid.side_effect = [("OK", [b"1"]), ("OK", [b""]),
+                              ("OK", [b"1"]), ("OK", [b""])]
+        with mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))):
+            first = q.candidate_key_snapshot(im)
+            second = q.candidate_key_snapshot(im)
+        self.assertEqual(first[0], second[0])
+        self.assertNotEqual(first, second)
 
     def test_key_audit_rejects_invalid_epoch_or_duplicate_uid(self):
         for epoch, uids in [(b"0", b"1"), (b"4294967296", b"1"), (b"7", b"1 1")]:
@@ -153,12 +167,16 @@ class MailFeishuTests(unittest.TestCase):
 
     def test_key_audit_mode_never_calls_writer_and_refuses_source_drift(self):
         x, y = q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2")
-        for stable in (True, False):
+        epochs = frozenset({("INBOX", "7"), ("Sent", "8")})
+        changed_epochs = frozenset({("INBOX", "7"), ("Sent", "9")})
+        for variant in ("stable", "keys_changed", "empty_epoch_changed"):
+            stable = variant == "stable"
+            second = ({y}, epochs) if variant == "keys_changed" else ({x}, changed_epochs if not stable else epochs)
             with mock.patch.object(q, "required", return_value="synthetic"), \
                  mock.patch.object(q, "auth", return_value=("token", "/base")), \
                  mock.patch.object(q, "find_table", return_value="tbl"), \
                  mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))), \
-                 mock.patch.object(q, "candidate_key_snapshot", side_effect=[{x}, {x} if stable else {y}]), \
+                 mock.patch.object(q, "candidate_key_snapshot", side_effect=[({x}, epochs), second]), \
                  mock.patch.object(q, "existing", return_value={x: "rec"}), \
                  mock.patch.object(q, "ensure_table") as ensure, \
                  mock.patch.object(q, "write_record") as write, \

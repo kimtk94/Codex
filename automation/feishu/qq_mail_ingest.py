@@ -483,6 +483,7 @@ def candidate_key_snapshot(im):
         return raw.decode("ascii")
     result = set()
     seen_folders = set()
+    epochs = {}
     for folder, direction in folders(im):
         if folder in seen_folders:
             raise SafeError("QQ_KEY_AUDIT_DUPLICATE_FOLDER")
@@ -494,6 +495,7 @@ def candidate_key_snapshot(im):
         if status != "UIDVALIDITY" or not values or len(values) != 1:
             raise SafeError("QQ_KEY_AUDIT_EPOCH_UNVERIFIED")
         epoch = number(values[0])
+        epochs[folder] = epoch
         status, data = im.uid("SEARCH", None, "SINCE", "31-Dec-2025")
         if status != "OK" or not data or len(data) != 1 or not isinstance(data[0], bytes):
             raise SafeError("QQ_KEY_AUDIT_SEARCH_FAILED")
@@ -503,7 +505,8 @@ def candidate_key_snapshot(im):
         result.update(key(folder, epoch, uid) for uid in uids)
     if len(seen_folders) != 2:
         raise SafeError("QQ_KEY_AUDIT_SCOPE_UNVERIFIED")
-    return result
+    # Retain the epoch even for folders with zero candidates.
+    return result, frozenset(epochs.items())
 
 
 def compare_candidate_keys(source, sink):
@@ -550,7 +553,7 @@ def run(mode):
                 phase = "IMAP_COLLECT"
                 if source != candidate_key_snapshot(im):
                     raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")
-                for label, count in compare_candidate_keys(source, sink).items():
+                for label, count in compare_candidate_keys(source[0], sink).items():
                     print("QQ_KEY_AUDIT_" + label.upper() + "=" + str(count))
                 print("QQ_KEY_AUDIT_SCOPE=INTERNALDATE_CANDIDATES_ONLY date_header_coverage=0 writes=0")
                 phase = "IMAP_LOGOUT"
