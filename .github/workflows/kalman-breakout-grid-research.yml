@@ -1303,32 +1303,34 @@ jobs:
                   candidate=item["candidate"]
                   if item["truncated"] or not candidate or type(candidate["run_id"]) is not int:
                       raise SystemExit("candidate unavailable or truncated HOLD")
-                  print(key+"="+str(candidate["run_id"]),file=f)
+                  import re
+                  if type(candidate.get("artifact_id")) is not int or candidate["artifact_id"] <= 0:
+                      raise SystemExit("artifact ID HOLD")
+                  if not re.fullmatch(r"sha256:[0-9a-f]{64}",candidate.get("digest") or ""):
+                      raise SystemExit("artifact digest HOLD")
+                  print(key+"_id="+str(candidate["artifact_id"]),file=f)
+                  print(key+"_digest="+candidate["digest"],file=f)
           PY
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46355046292
-          name: training-backfill-smoke
-          path: lineage-old-training/
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46349164595
-          name: training-warmup-smoke
-          path: lineage-old-warmup/
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidates.outputs.training }}
-          name: training-backfill-smoke
-          path: lineage-new-training/
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.candidates.outputs.warmup }}
-          name: training-warmup-smoke
-          path: lineage-new-warmup/
+      - name: Verify baseline and candidate original ZIP bytes before extraction
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAINING_ID: ${{ steps.candidates.outputs.training_id }}
+          TRAINING_DIGEST: ${{ steps.candidates.outputs.training_digest }}
+          WARMUP_ID: ${{ steps.candidates.outputs.warmup_id }}
+          WARMUP_DIGEST: ${{ steps.candidates.outputs.warmup_digest }}
+        run: |
+          python - <<'PY'
+          import os, subprocess, sys
+          entries=[
+            ("15347946611","sha256:c52ddb4e987ab67d303bc0ac8b86560b6c5e324f516fd361c7f8269878a8e2af","lineage-old-training"),
+            ("15345935602","sha256:b5fde966bdb5f42e8fe86d47434b69f575bedce8d9c898db0606593987a6c96c","lineage-old-warmup"),
+            (os.environ["TRAINING_ID"],os.environ["TRAINING_DIGEST"],"lineage-new-training"),
+            (os.environ["WARMUP_ID"],os.environ["WARMUP_DIGEST"],"lineage-new-warmup"),
+          ]
+          for aid,digest,dest in entries:
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",
+                              os.environ["GITHUB_REPOSITORY"],aid,digest,dest],check=True)
+          PY
       - name: Audit cumulative quote and HOLD preservation without changing pins
         run: python research/kalman_breakout_grid/checkpoint_lineage.py lineage-old-training lineage-new-training lineage-old-warmup lineage-new-warmup checkpoint-lineage.json
       - uses: actions/upload-artifact@v4
