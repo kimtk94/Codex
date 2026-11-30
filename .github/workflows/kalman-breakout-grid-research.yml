@@ -1373,6 +1373,54 @@ jobs:
           if-no-files-found: error
       - name: Audit cumulative quote and HOLD preservation without changing pins
         run: python research/kalman_breakout_grid/checkpoint_lineage.py lineage-old-training lineage-new-training lineage-old-warmup lineage-new-warmup checkpoint-lineage.json
+      - name: Evaluate verified candidate archives in research only
+        env:
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+          TRAINING_ID: ${{ steps.candidates.outputs.training_id }}
+          TRAINING_DIGEST: ${{ steps.candidates.outputs.training_digest }}
+          WARMUP_ID: ${{ steps.candidates.outputs.warmup_id }}
+          WARMUP_DIGEST: ${{ steps.candidates.outputs.warmup_digest }}
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from warmup_sensitivity import archive
+          d=json.loads(Path("discovery/checkpoint-discovery.json").read_text())
+          lineage_path=Path("checkpoint-lineage.json")
+          lineage=json.loads(lineage_path.read_text())
+          if (d["status"]!="CANDIDATE_ONLY" or d["repository"]!=os.environ["GITHUB_REPOSITORY"]
+              or d["branch"]!=os.environ["EXPECTED_BRANCH"]
+              or lineage["status"]!="LINEAGE_ONLY_NOT_CERTIFIED"):
+              raise ValueError("candidate provenance HOLD")
+          for key,name in (("TRAINING","training-backfill-smoke"),("WARMUP","training-warmup-smoke")):
+              item=d["candidates"][name]
+              c=item["candidate"]
+              if (item["truncated"] or not c
+                  or str(c["artifact_id"])!=os.environ[key+"_ID"]
+                  or c["digest"]!=os.environ[key+"_DIGEST"]):
+                  raise ValueError("verified candidate mismatch")
+          result=archive("lineage-new-training","lineage-new-warmup")
+          if (result["status"]!="EXPLORATORY_ONLY" or not result["rows"]
+              or result["readiness"]!=lineage["warmup"]["new"]["readiness"]
+              or len(result["rows"])!=result["readiness"]["READY_UNCERTIFIED"]):
+              raise ValueError("candidate analysis readiness HOLD")
+          out=dict(status="VALIDATED_INPUT_EXPLORATORY_ONLY",
+                   source_commit=os.environ["GITHUB_SHA"],
+                   source_run=os.environ["GITHUB_RUN_ID"],
+                   candidates=d["candidates"],
+                   lineage_sha256=hashlib.sha256(lineage_path.read_bytes()).hexdigest(),
+                   result=result)
+          Path("checkpoint-validated-sensitivity.json").write_text(
+              json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("CHECKPOINT_VALIDATED_SENSITIVITY "+json.dumps(
+              dict(status=out["status"],blocks=len(result["rows"]),readiness=result["readiness"])))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-validated-sensitivity
+          path: checkpoint-validated-sensitivity.json
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: checkpoint-lineage
