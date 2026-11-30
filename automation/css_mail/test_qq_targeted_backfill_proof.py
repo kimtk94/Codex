@@ -175,6 +175,40 @@ class BodystructurePreflightTests(unittest.TestCase):
         self.assertEqual(proof.reconstruct_bodystructure_with_state(rows), ("OK", b'X "abc")'))
         self.assertEqual(proof.reconstruct_bodystructure_rows(rows), b'X "abc")')
 
+    def test_rejected_control_layout_and_context_preserve_hold(self):
+        cases = (
+            (b"a\r\n b", "FOLD_ONLY"),
+            (b"a\r\n\tb", "FOLD_ONLY"),
+            (b"a\tb", "TAB_ONLY"),
+            (b"a\r\nb", "CRLF_WITHOUT_WSP"),
+            (b"a\nb", "BARE_CR_LF"),
+            (b"a\rb", "BARE_CR_LF"),
+            (b"a\x00b", "NUL"),
+            (b"a\x7fb", "DEL"),
+            (b"a\x01b", "OTHER_CONTROL"),
+            (b"a\x00\nb", "MIXED"),
+            (b"a\r\n b\nc", "MIXED"),
+        )
+        self.assertEqual({layout for _, layout in cases}, set(proof.CONTROL_LAYOUTS))
+        for literal, layout in cases:
+            for prefix, context in (
+                (b'X ("NAME" ', "NAME_HINT"),
+                (b'X ("FILENAME" ', "FILENAME_HINT"),
+                (b'X ("OTHER" ', "OTHER_OR_UNKNOWN"),
+            ):
+                rows = [(prefix + b"{" + str(len(literal)).encode() + b"}", literal), b")"]
+                diagnostics = {}
+                with self.subTest(layout=layout, context=context):
+                    self.assertEqual(proof.reconstruct_bodystructure_with_state(rows, diagnostics),
+                                     ("LITERAL_CONTROL", None))
+                    self.assertEqual(diagnostics, {"layout": layout, "context": context})
+                    self.assertIsNone(proof.reconstruct_bodystructure_rows(rows))
+        diagnostics = {}
+        self.assertEqual(proof.reconstruct_bodystructure_with_state(
+            [(b'X ("NAME" {9}', b"a\nb"), b")"], diagnostics),
+            ("LITERAL_LENGTH_MISMATCH", None))
+        self.assertEqual(diagnostics, {})
+
     def test_literal_length_boundary_and_grammar_injection(self):
         self.assertEqual(proof.reconstruct_bodystructure_rows([(b'X {3}', b'a"b'), b')']),
                          b'X "a\\"b")')
