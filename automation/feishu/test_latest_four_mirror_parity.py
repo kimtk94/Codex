@@ -217,6 +217,27 @@ class ReceiptRecoveryDeltaTests(unittest.TestCase):
    receipt_recovery_delta(h,[["x"]],[h,[""]*len(h)+["PRIVATE_ORPHAN"]],1)
   result=receipt_recovery_delta(h+["Tail"],[["x"]],[h,["x"]],1)
   self.assertIsNone(result["full_row"])
+ def test_tail_drift_preserves_populated_unmapped_columns_and_redacts_labels(self):
+  from latest_four_mirror_parity import receipt_recovery_delta
+  h=headers()["Payment Receipt"]
+  old=h+["PRIVATE_OLD","PRIVATE_MOVED","Column 16"]
+  new=h+["PRIVATE_MOVED","PRIVATE_NEW","Column 17"]
+  result=receipt_recovery_delta(new,[[""]*13+["value","x","y"]],
+                                [old,[""]*13+["a","b","c"]],1)
+  tail=result["tail_evidence"]
+  self.assertFalse(result["full_headers_equal"])
+  self.assertIsNone(result["full_row"])
+  self.assertFalse(tail["mapping_approved"])
+  self.assertEqual(tail["old_populated_unmapped_positions"],2)
+  self.assertEqual(tail["changed_positions"][1]["old_label_latest_position"],14)
+  self.assertNotIn("PRIVATE_",json.dumps(tail))
+ def test_tail_duplicate_labels_never_infer_unique_mapping(self):
+  from latest_four_mirror_parity import receipt_tail_evidence
+  h=headers()["Payment Receipt"]
+  result=receipt_tail_evidence(h+["Label","Label"],[[""]*13+["x","y"]],
+                               h+["Label","Other"],[[""]*13+["x","y"]])
+  self.assertFalse(result["changed_positions"][0]["latest_label_unique_in_old"])
+  self.assertFalse(result["mapping_approved"])
  def test_manifest_race_blocks_delta(self):
   from latest_four_mirror_parity import fetch_receipt_delta_mirror
   m=manifest();changed=manifest();changed[2][1]="2026-10-27"
