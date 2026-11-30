@@ -25,6 +25,22 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertNotIn("three_report_email_ingest.py",f)
         self.assertNotIn("source_freshness_guard.py",f)
         self.assertNotIn("set -e",s.lower()+" "+f.lower())
+    def test_receipt_archive_is_explicit_main_only_and_excludes_operational_ingest(self):
+        f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
+        header=f.split("permissions:")[0]
+        self.assertIn("receipt_archive_only:",header)
+        self.assertIn("default: false",header.split("receipt_archive_only:",1)[1])
+        archive=f.split("  receipt-archive:",1)[1].split("  # Stage source files",1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch'",archive)
+        self.assertIn("github.ref == 'refs/heads/main'",archive)
+        self.assertIn("inputs.receipt_archive_only == true && inputs.apply == false",archive)
+        self.assertIn("python3 automation/feishu/receipt_archive_storage.py",archive)
+        self.assertNotIn("project_status_sync.py",archive)
+        ingest=f.split("  ingest:",1)[1].split("  payment:",1)[0]
+        self.assertIn("inputs.apply == true && inputs.receipt_archive_only == false",ingest)
+        self.assertIn("needs: ingest",f.split("  payment:",1)[1])
+        self.assertIn("needs: [ingest, lifecycle]",f.split("  monthly:",1)[1])
+
     def test_legacy_autoruns_are_disabled(self):
         for name in (
             "feishu-sales-metrics.yml",
