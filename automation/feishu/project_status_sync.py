@@ -105,6 +105,19 @@ def latest_flags(snapshots,prior,stamp):
         result.append([key,'YES' if v['tax'] else 'UNKNOWN','YES' if v['pay'] else 'UNKNOWN',priority,stamp,v['etax'],v['out'],'Latest Feishu Sheets; see Feishu Source Manifest','UNVERIFIED',action])
     return result
 
+def safe_failure_reason(exc):
+    """Expose only predefined diagnostics, never customer values or URLs."""
+    reason=str(exc)
+    fixed={"AUTH_FAILED","MISSING_LATEST_FORMAT","SOURCE_EXCEEDS_BOUNDS",
+           "ETAX_RAW_HEADER_MISSING","ETAX_RAW_HEADER_BLOCKED","ETAX_PROJECTED_HEADER_BLOCKED",
+           "EMPTY_SOURCE_REFUSE_OVERWRITE","EMPTY_SOURCE","ONLINE_SOURCE_AMBIGUOUS",
+           "ONLINE_RECORD_IDS_INVALID","READBACK_ROW_COUNT_MISMATCH",
+           "READBACK_CONTENT_MISMATCH","PROJECT_STATUS_CAPACITY_EXCEEDED",
+           "GCP_SERVICE_ACCOUNT_JSON_MISSING"}
+    if isinstance(exc,RuntimeError) and (reason in fixed or re.fullmatch(r"SHEETS_HTTP_[1-5][0-9]{2}",reason)):
+        return reason
+    return type(exc).__name__
+
 def main():
     from latest_source_sync import collect,publish
     snapshots=collect()  # All five reads and source selection must finish before any writes.
@@ -125,4 +138,4 @@ def main():
 if __name__=="__main__":
     try:main()
     except Exception as e:
-        print("FEISHU_PROJECT_SYNC_FAILED "+type(e).__name__,file=sys.stderr);sys.exit(1)
+        print("FEISHU_PROJECT_SYNC_FAILED "+safe_failure_reason(e),file=sys.stderr);sys.exit(1)

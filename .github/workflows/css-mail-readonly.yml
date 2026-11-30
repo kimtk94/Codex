@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - 'automation/css_mail/**'
+      # These read-only audits have their own push/schedule workflow and are
+      # not imported by the mail writer. Do not run full ingestion for them.
+      - '!automation/css_mail/october_revenue_completeness_audit.py'
+      - '!automation/css_mail/test_october_revenue_completeness_audit.py'
+      - '!automation/css_mail/annual_gap_membership_audit.py'
+      - '!automation/css_mail/test_annual_gap_membership_audit.py'
+      - '!automation/css_mail/qq_gap_original_metadata_audit.py'
+      - '!automation/css_mail/test_qq_gap_original_metadata_audit.py'
       - '.github/workflows/css-mail-readonly.yml'
   workflow_dispatch:
   schedule:
