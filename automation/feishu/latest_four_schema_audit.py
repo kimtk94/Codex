@@ -107,6 +107,32 @@ ETAX_EXPECTED={
 def canonical_label(label):
     return " ".join(str(label or "").casefold().split())
 
+def etax_critical_field_evidence(header):
+    """Report only position/state for paid, status and issued fields.
+
+    Run independently of the full raw header gate: an unrelated rich-text
+    cell must not mask simultaneous changes in the financial status columns.
+    No raw labels, normalization of objects, or mapping approval.
+    """
+    report = []
+    for pos in (31, 32, 33):
+        expected = canonical_label(ETAX_EXPECTED[pos])
+        matches = [i for i, value in enumerate(header, 1)
+                   if isinstance(value, str) and canonical_label(value) == expected]
+        value = header[pos - 1] if len(header) >= pos else None
+        if value is None or (isinstance(value, str) and not value.strip()):
+            kind = "EMPTY_OR_MISSING"
+        elif not isinstance(value, str):
+            kind = "NON_TEXT"
+        elif canonical_label(value) == expected:
+            kind = "EXPECTED_LABEL"
+        else:
+            kind = "DIFFERENT_TEXT"
+        report.append({"position": pos, "cell_state": kind,
+                       "expected_label_positions": matches})
+    return {"status": "DIAGNOSTIC_ONLY", "fields": report}
+
+
 def panel_for_position(pos):
     if 1<=pos<=4:return 1
     if 6<=pos<=8:return 2
@@ -214,6 +240,9 @@ def main():
         if nontext:
             print("HEADER_NON_TEXT_STRUCTURE:",fmt,
                   json.dumps({"row":header_row,"cells":nontext},sort_keys=True),flush=True)
+        if fmt=="eTax Invoice":
+            print("ETAX_CRITICAL_FIELD_EVIDENCE:",
+                  json.dumps(etax_critical_field_evidence(header),sort_keys=True),flush=True)
         if fmt=="eTax Invoice" and len(header)>=28 and isinstance(header[27],list):
             # Only the affected header cell, from the previous dated raw tab.
             # Comparison cannot approve the current header or mirror.

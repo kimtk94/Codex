@@ -159,6 +159,35 @@ class HeaderDiagnosticTests(unittest.TestCase):
                       [["private label"]],[],["different"]):
             self.assertFalse(array_header_evidence(value,"private label")["previous_label_match"])
 
+    def test_critical_etax_evidence_runs_despite_unrelated_nontext(self):
+        import json
+        from latest_four_schema_audit import etax_critical_field_evidence
+        header = [None] * 35
+        header[27] = [{"private_key": "private_value"}]
+        header[29] = "Paid? Yes ?"
+        header[30] = "private_changed_label"
+        header[31] = "Status"
+        header[32] = "e-Tax issued?"
+        header[34] = "Status"
+        result = etax_critical_field_evidence(header)
+        self.assertEqual(result, {"status": "DIAGNOSTIC_ONLY", "fields": [
+            {"position": 31, "cell_state": "DIFFERENT_TEXT", "expected_label_positions": [30]},
+            {"position": 32, "cell_state": "EXPECTED_LABEL", "expected_label_positions": [32, 35]},
+            {"position": 33, "cell_state": "EXPECTED_LABEL", "expected_label_positions": [33]},
+        ]})
+        self.assertNotIn("private", json.dumps(result))
+        with self.assertRaisesRegex(RuntimeError, "HEADER_CELL_NON_TEXT_TYPE"):
+            header_fingerprint(header)
+
+    def test_critical_etax_evidence_does_not_coerce_nontext_or_missing(self):
+        from latest_four_schema_audit import etax_critical_field_evidence
+        header = [None] * 31
+        header[30] = {"text": "Paid? Yes ?"}
+        result = etax_critical_field_evidence(header)
+        self.assertEqual([f["cell_state"] for f in result["fields"]],
+                         ["NON_TEXT", "EMPTY_OR_MISSING", "EMPTY_OR_MISSING"])
+        self.assertTrue(all(not f["expected_label_positions"] for f in result["fields"]))
+
     def test_previous_etax_unique_selection_excludes_current(self):
         import datetime as dt
         sheets=[{"title":"eTax - Korea Invoice 11.30","sheet_id":"current"},
