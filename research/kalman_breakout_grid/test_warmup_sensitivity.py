@@ -1,6 +1,6 @@
 import unittest
-from baseline import Tick
-from warmup_sensitivity import evaluate, fixture, LENGTHS
+from baseline import Tick, Config, simulate
+from warmup_sensitivity import evaluate, fixture, LENGTHS, EXIT_LATENCIES_MS, LATENCY_RULES
 from indicator_gate import RULES
 from adaptive_pilot import COST_PROFILES
 
@@ -41,6 +41,44 @@ class WarmupSensitivityTests(unittest.TestCase):
         del parts[1][0:3]
         with self.assertRaises(ValueError):
             evaluate(parts,h)
+
+
+    def test_exit_latency_observed_quote_and_zero_parity(self):
+        ticks=[Tick(0,99.95,100.05),Tick(.1,101.,101.1),
+               Tick(.2,102.5,102.6),Tick(.3,101.9,102.),Tick(.5,100.5,100.6)]
+        cfg=Config(1.,1,1.,0.,0.,1.,10.,5.,1.,.25,1,1000.)
+        self.assertEqual(simulate(ticks,cfg),simulate(ticks,cfg,exit_latency_ms=0))
+        delayed=simulate(ticks,cfg,exit_latency_ms=250)
+        self.assertEqual(delayed["exit_requests"],[dict(intent_ts=.2,reason="take",exit_ts=.5,censored=False)])
+        self.assertEqual(delayed["fills"],1)
+        self.assertAlmostEqual(delayed["net_pnl"],-.6)
+        self.assertGreater(delayed["max_drawdown"],0)
+
+    def test_latency_censor_and_validation(self):
+        ticks=[Tick(0,99.95,100.05),Tick(.1,101.,101.1),Tick(.2,102.5,102.6)]
+        cfg=Config(1.,1,1.,0.,0.,1.,10.,5.,1.,.25,1,1000.)
+        v=simulate(ticks,cfg,exit_latency_ms=1000)
+        self.assertEqual(v["latency_censored"],1)
+        self.assertEqual(v["baskets"][0]["reason"],"latency_censored")
+        self.assertTrue(v["exit_requests"][0]["censored"])
+        for invalid in (-1,float("nan"),float("inf")):
+            with self.assertRaises(ValueError):
+                simulate(ticks,cfg,exit_latency_ms=invalid)
+
+    def test_latency_sweep_and_cost_accounting(self):
+        v=evaluate(*fixture("oscillation"),latency_stress=True)
+        rows=v["exit_latency"]
+        self.assertEqual(len(rows),len(EXIT_LATENCIES_MS)*len(LATENCY_RULES)*len(COST_PROFILES))
+        self.assertTrue(all(r["same_path"] and r["delta_pnl"]==0 for r in rows if r["delay_ms"]==0))
+        for r in rows:
+            for x in r["exit_requests"]:
+                if not x["censored"]:
+                    self.assertGreaterEqual(x["exit_ts"]-x["intent_ts"]+1e-9,r["delay_ms"]/1000)
+        for p in v["cost_paths"]:
+            self.assertLessEqual(p["direct_cost_delta"],0)
+            self.assertAlmostEqual(p["direct_cost_delta"]+p["path_residual"],p["high_pnl"]-p["low_pnl"])
+            if p["same_path"]:
+                self.assertAlmostEqual(p["path_residual"],0)
 
 if __name__=="__main__":
     unittest.main()
