@@ -33,7 +33,9 @@ def causal_features(bars):
                 kalman_slope_bps=x-previous,
                 kalman_q=1.,kalman_r=4.)
 
-def study(ticks, max_delay=5, max_gap=10):
+def study(ticks, max_delay=5, max_gap=10, horizons=HORIZONS):
+    if not horizons or any(type(h) is not int or h<=0 for h in horizons) or len(set(horizons))!=len(horizons):
+        raise ValueError("invalid horizons")
     ticks=list(ticks)
     if len(ticks)<2:
         raise ValueError("insufficient ticks")
@@ -85,7 +87,7 @@ def study(ticks, max_delay=5, max_gap=10):
                    features=causal_features([bars[k] for k in keys]),
                    prior_features=causal_features(prev))
         events.append(event)
-        next_allowed=signal+max(HORIZONS)
+        next_allowed=signal+max(horizons)
         i=bisect.bisect_left(times,signal)
         if i==len(ticks) or times[i]-signal>max_delay:
             event["entry_status"]="HOLD"
@@ -95,7 +97,7 @@ def study(ticks, max_delay=5, max_gap=10):
         entry=e.ask if side==1 else e.bid
         event.update(entry_status="OBSERVED",entry_utc=e.ts,entry_price=entry,
                      entry_spread_bps=(e.ask-e.bid)/entry*10000)
-        for h in HORIZONS:
+        for h in horizons:
             target=e.ts+h
             j=bisect.bisect_left(times,target)
             reason=None
@@ -115,7 +117,7 @@ def study(ticks, max_delay=5, max_gap=10):
             event["labels"][str(h)]=dict(status="OBSERVED",quote_return_bps=returns[-1],
                 mfe_bps=max(returns),mae_bps=min(returns),reverted=reverted)
     summary={}
-    for h in HORIZONS:
+    for h in horizons:
         values=[e["labels"].get(str(h),{}) for e in events]
         valid=[x for x in values if x.get("status")=="OBSERVED"]
         summary[str(h)]=dict(observed=len(valid),hold=len(events)-len(valid),
