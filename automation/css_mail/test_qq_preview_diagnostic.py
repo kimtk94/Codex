@@ -357,6 +357,21 @@ class IsolatedControlShapeTests(unittest.TestCase):
         self.assertEqual(report["block_reason_counts"],{k:1 for k in labels})
         self.assertNotIn("private",str(report))
 
+    def test_isolated_status_shapes_are_allowlisted_and_do_not_promote_hold(self):
+        from automation.css_mail.qq_preview_diagnostic import isolated_epoch_labels
+        labels=isolated_epoch_labels({"status_shapes":["STATUS_PROBE_ATTR_EMPTY",
+            "STATUS_PROBE_ATTR_EMPTY","STATUS_PROBE_PRIVATE",123,{"private":1}]})
+        self.assertIn("NOSELECT_ISOLATED_STATUS_PROBE_ATTR_EMPTY",labels)
+        self.assertEqual(labels.count("NOSELECT_ISOLATED_STATUS_PROBE_ATTR_EMPTY"),1)
+        self.assertNotIn("PRIVATE",str(labels))
+        out=("QQ_BACKFILL_BLOCK_DIAGNOSTIC "+json.dumps({k:1 for k in labels})+
+            "\nQQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=0 "
+            "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0\n"
+            "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")
+        result=classify_preview(2,out,"")
+        self.assertEqual(result["status"],"HOLD")
+        self.assertEqual(result["block_reason_counts"],{k:1 for k in labels})
+
     def test_candidate_membership_counts_cannot_promote_or_disclose(self):
         marker=("QQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=1 new_in_memory=1 "
                 "would_update_cursor_folders=0 blocked=1 sheet_writes=0 cursor_writes=0\n"

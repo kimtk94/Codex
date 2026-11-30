@@ -56,6 +56,8 @@ def resolve_uidvalidity(im, folder, diagnostic=None):
             status if isinstance(status, str) and status in ("OK", "NO", "BAD")
             else "OTHER")
         diagnostic["status_response"] = "NONEMPTY" if any(values or []) else "EMPTY"
+        # Keep only structural classifications, never the raw STATUS response.
+        diagnostic["status_shapes"] = sorted(summarize_status_shape(status, values))
     # Bind the final attribute list to the requested mailbox. Only INBOX
     # is case-insensitive under IMAP; other mailbox names are exact.
     if diagnostic is not None:
