@@ -777,3 +777,28 @@ jobs:
           path: matched-horizons.json
           retention-days: 14
           if-no-files-found: error
+
+  histdata-source-pilot:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-histdata-eurusd-202401-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: grid-histdata-eurusd-202401
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire one independent training-only provider month
+        run: python research/kalman_breakout_grid/histdata_pilot.py histdata-pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: histdata-eurusd-202401-pilot
+          path: histdata-pilot/
+          retention-days: 14
+          if-no-files-found: error
