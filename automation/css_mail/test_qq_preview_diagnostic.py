@@ -136,7 +136,7 @@ class SafePreviewDiagnosticTests(unittest.TestCase):
             ("NO", None, {"status_class":"NO","row_class":"NON_SEQUENCE"}),
             ("BAD", [], {"status_class":"BAD","row_class":"EMPTY_SEQUENCE"}),
             ("CUSTOMER_private@invalid.example", [b"AMOUNT_1234"],
-             {"status_class":"OTHER","row_class":"BYTES"}),
+             {"status_class":"OTHER","row_class":"INVALID_UID_TOKEN"}),
             ("OK", ["UID customer@example.com"],
              {"status_class":"OK","row_class":"FIRST_NOT_BYTES"}),
         ]
@@ -148,6 +148,29 @@ class SafePreviewDiagnosticTests(unittest.TestCase):
             self.assertNotIn("AMOUNT", payload)
             self.assertNotIn("customer@example.com", payload)
 
+
+    def test_strict_search_rejects_truncation_duplicates_and_out_of_range(self):
+        from automation.css_mail.qq_preview_diagnostic import validated_uid_search
+        self.assertEqual(validated_uid_search("OK",[b""]),set())
+        self.assertEqual(validated_uid_search("OK",[b"1 4294967295"]),{b"1",b"4294967295"})
+        for status,rows,label in (
+            ("OK",[b"1",b"2"],"MULTI_ROW"),
+            ("OK",[b"1 1"],"DUPLICATE_UID"),
+            ("OK",[b"4294967296"],"INVALID_UID_TOKEN"),
+            ("OK",[b"0"],"INVALID_UID_TOKEN"),
+            ("OK",[b"01"],"INVALID_UID_TOKEN"),
+            ("OK",[b"private@example.invalid"],"INVALID_UID_TOKEN"),
+            ("NO",[b"1"],"BYTES")):
+            with self.subTest(label=label,status=status):
+                self.assertEqual(summarize_uid_search_reply(status,rows)["row_class"],label)
+                with self.assertRaisesRegex(ValueError,"QQ_BACKFILL_SEARCH_UNAVAILABLE"):
+                    validated_uid_search(status,rows)
+                payload={"folder_role":"INBOX","folder_ordinal":1,
+                         "criterion":"ISSUED","status_class":status,"row_class":label}
+                report=classify_preview(1,"QQ_SAFE_SEARCH_FAILURE "+json.dumps(payload),"")
+                self.assertEqual(report["search_failure"],payload)
+                self.assertEqual(report["status"],"HOLD")
+                self.assertNotIn("private",json.dumps(report))
 
     def test_search_failure_is_reported_without_raw_identifiers(self):
         payload = {"folder_role":"OTHER", "folder_ordinal":3,
