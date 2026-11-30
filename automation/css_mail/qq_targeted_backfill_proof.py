@@ -263,6 +263,46 @@ def parsed_matches(value, expected):
             and amount == positive and amount > 0)
 
 
+def compare_legacy_uid(im, qq, expected, current_candidates, filenames, parser):
+    """Inspect only a known INBOX candidate in current verified epoch.
+
+    A matching current UID does not prove the legacy row's historical epoch.
+    Return a fixed label, not the UID, attachment or customer data.
+    """
+    if norm(qq.get("imap_folder")) != "INBOX":
+        return "FOLDER_UNBOUND"
+    uid = str(qq.get("imap_uid") or "").strip()
+    if not valid_epoch(uid):
+        return "UID_INVALID"
+    if uid not in current_candidates:
+        return "NOT_IN_CURRENT_SEARCH"
+    status, payload = im.uid(
+        "FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO)])")
+    if status != "OK" or not original_mail_header(payload):
+        return "HEADER_UNVERIFIED"
+    status, payload = im.uid("FETCH", uid, "(BODYSTRUCTURE)")
+    if status != "OK":
+        return "MIME_UNAVAILABLE"
+    chunks = []
+    literals = []
+    for item in payload or []:
+        if isinstance(item, bytes):
+            chunks.append(item)
+        elif isinstance(item, tuple):
+            chunks.extend(x for x in item if isinstance(x, bytes))
+            if len(item)>1 and isinstance(item[1], bytes):
+                literals.append(item[1])
+    if not chunks:
+        return "MIME_UNAVAILABLE"
+    groups = chunks + [b"".join(chunks), b" ".join(chunks)]
+    if literals:
+        groups += [b"".join(literals), b" ".join(literals)]
+    for group in groups:
+        if any(parsed_matches(parser(name), expected) for name in filenames(group)):
+            return "CURRENT_IDENTITY_MATCH"
+    return "CURRENT_IDENTITY_UNVERIFIED"
+
+
 def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
     """Use readonly EXAMINE and metadata-only FETCH; fail closed on missing UID epoch."""
     totals = Counter()
@@ -388,6 +428,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser):
                 q = target["qq"]
                 if norm(q.get("imap_uid")) != norm(e.get("imap_uid")):
                     totals["blank_month_qq_extract_uid_conflict"] += 1
+                    comparison = compare_legacy_uid(im, q, e, legacy_candidates, filenames, parser)
+                    totals["legacy_uid_comparison_" + comparison.lower()] += 1
                 status, date_data = im.uid("FETCH", uid, "(INTERNALDATE)")
                 date_state = classify_internaldate_response(status, date_data)
                 totals["internaldate_" + date_state.lower()] += 1
