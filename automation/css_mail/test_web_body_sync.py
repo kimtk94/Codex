@@ -358,8 +358,13 @@ class BodyTests(unittest.TestCase):
         self.assertEqual(records[1][18],'QQ_CSS_GIT_INGEST_HEADER')
         self.assertEqual(len([op for op in operations if op[0]=='POST']),1)
         self.assertEqual(len([op for op in operations if '/values:batchGet?' in op[1]]),2)
-        self.assertTrue(any("'CSS Mail Inbox Raw'!A1:A4" in url for _,url in operations))
-        self.assertFalse(any("'CSS Mail Inbox Raw'!J1:J10000" in url for _,url in operations))
+        expected=["'CSS Mail Inbox Raw'!A1:A4",
+                  "'CSS Mail Inbox Raw'!J1:J4",
+                  "'CSS Mail Inbox Raw'!V1:V4"]
+        for method, endpoint in operations:
+            if '/values:batchGet?' in endpoint:
+                self.assertEqual(method,'GET')
+                self.assertEqual(parse_qs(urlsplit(endpoint).query)["ranges"],expected)
 
     def test_progress_audit_distinguishes_mime_no_text_pending_and_source_backlog(self):
         records=[["uid"],["inbox:41012"],["inbox:41013"],["inbox:41014"]]
