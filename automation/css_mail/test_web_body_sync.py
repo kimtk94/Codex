@@ -52,6 +52,22 @@ def cache_row(uid,body="",folder="INBOX"):
 
 
 class BodyTests(unittest.TestCase):
+    def test_failure_diagnostic_is_classified_and_redacted(self):
+        import contextlib
+        import io
+        for error,reason in [(RuntimeError('Sheets GET HTTP=429 RESOURCE_EXHAUSTED'), 'SHEETS_GET_HTTP_429'),
+                             (RuntimeError('QQ_IMAP_UIDVALIDITY_CHANGED'), 'QQ_IMAP_UIDVALIDITY_CHANGED'),
+                             (RuntimeError('secret@example.invalid body token'), 'UNCLASSIFIED'),
+                             (TimeoutError('private source'), 'TRANSPORT_TIMEOUT')]:
+            def fail(mark):
+                mark('CACHE_READ')
+                raise error
+            out=io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(mod.run_with_diagnostics(fail),1)
+            self.assertEqual(out.getvalue(), 'CSS_WEB_BODY_FAILURE phase=CACHE_READ reason='+reason+'\n')
+        self.assertEqual(mod.run_with_diagnostics(lambda mark: None),0)
+
     def test_plain_preferred_over_html_and_attachment(self):
         raw=b'MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=x\n\n--x\nContent-Type: text/plain; charset=utf-8\n\nCustomer body\n--x\nContent-Type: text/html\n\n<p>Duplicate</p>\n--x\nContent-Type: text/plain\nContent-Disposition: attachment; filename="secret.txt"\n\nAttachment\n--x--'
         self.assertEqual(mod.body_text(BytesParser(policy=policy.default).parsebytes(raw)),'Customer body')

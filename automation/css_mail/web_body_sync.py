@@ -269,7 +269,8 @@ def publish_progress(session, read, ingest, uid_rows, body_rows, status_rows,
     return row
 
 
-def sync():
+def sync(mark=lambda phase: None):
+    mark('AUTHORIZE')
     session=src.authorize()
     def read(book,span):
         # AuthorizedSession and Sheets may sporadically time out after a
@@ -283,15 +284,19 @@ def sync():
                 if not transient or attempt==2:
                     raise
                 time.sleep(1.5*(2**attempt))
+    mark('QUEUE_READ')
     queue=read(SFDC,"'Unanswered Emails'!A1:V1300")
     if not queue or value(queue[0],8)!='Thread UID':
         raise RuntimeError('WEB_REVIEW_QUEUE_SCHEMA_MISMATCH')
+    mark('CACHE_READ')
     cache=read(SFDC,"'CSS Mail Inbox Raw'!A1:X10000")
+    mark('INGEST_READ')
     ingest=read(src.BOOK,"'CSS Git Ingest'!A1:R100000")
     now=dt.datetime.now(dt.timezone.utc)
     owner=os.getenv('CSS_MAIL_OWNER_ADDRESS') or os.environ['CSS_QQ_MAIL_ADDRESS']
     batch=int(os.getenv('CSS_WEB_BODY_BATCH','80'))
     lookback=int(os.getenv('CSS_WEB_BODY_LOOKBACK_DAYS','60'))
+    mark('SELECT')
     candidates,stored,total=select_candidates(
         ingest,cache,queue,owner,now,lookback,batch)
     stamp=now.astimezone(src.KST).isoformat()
@@ -303,9 +308,12 @@ def sync():
     empty_results=[]
     oversize_results=[]
     errors=Counter()
+    mark('IMAP_CONNECT')
     with imaplib.IMAP4_SSL('imap.exmail.qq.com',993,timeout=45) as im:
+        mark('IMAP_LOGIN')
         im.login(os.environ['CSS_QQ_MAIL_ADDRESS'],os.environ['CSS_QQ_MAIL_AUTH_CODE'])
         for folder,items in groups.items():
+            mark('IMAP_SELECT')
             state,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
             if state!='OK':raise RuntimeError('QQ_IMAP_FOLDER_UNAVAILABLE')
             _,uv=im.response('UIDVALIDITY')
@@ -314,6 +322,7 @@ def sync():
             if any(value(meta,4)!=valid for _,meta in items):
                 raise RuntimeError('QQ_IMAP_UIDVALIDITY_CHANGED')
             for uid,meta in items:
+                mark('IMAP_FETCH')
                 status,data=im.uid('FETCH',value(meta,2),'(BODY.PEEK[])')
                 if status!='OK':
                     errors['FETCH_FAILED']+=1;continue
@@ -343,6 +352,7 @@ def sync():
                     continue
                 results.append(make_row(uid,meta,msg,body,stamp))
     # Double-check current cache before writing. A manually edited row wins.
+    mark('CACHE_RECHECK')
     latest=read(SFDC,"'CSS Mail Inbox Raw'!A1:X10000")
     if latest[0][:10]!=HEADERS:raise RuntimeError('WEB_MAIL_CACHE_CHANGED_SCHEMA')
     positions={}
@@ -398,10 +408,12 @@ def sync():
             # body. Preserve its header, never invent text or mark BODY_READY.
             fresh.append(row)
     patches += empty_patches
+    mark('PATCH_WRITE')
     if patches:
         src.api(session,'POST',
             'https://sheets.googleapis.com/v4/spreadsheets/'+SFDC+'/values:batchUpdate',
             json={'valueInputOption':'RAW','data':patches})
+    mark('APPEND_WRITE')
     if fresh:
         if len(positions)+len(fresh)>9999:
             raise RuntimeError('WEB_MAIL_CACHE_CAPACITY_EXCEEDED')
@@ -413,6 +425,7 @@ def sync():
     # New evidence is verified after each idempotent read/write cycle.
     max_row=len(latest)+len(fresh)+2
     mismatches=[]
+    mark('READBACK')
     for retry in range(3):
         after_uid=read(SFDC,"'CSS Mail Inbox Raw'!A1:A"+str(max_row))
         after_body=read(SFDC,"'CSS Mail Inbox Raw'!J1:J"+str(max_row))
@@ -443,6 +456,7 @@ def sync():
         print('WEB_BODY_READBACK_MISMATCH count='+str(len(mismatches))+
               ' hashed_uid_expected_actual_lengths='+repr(samples),flush=True)
         raise RuntimeError('WEB_BODY_POSTWRITE_CONTENT_MISMATCH')
+    mark('PROGRESS')
     progress=publish_progress(
         session,read,ingest,after_uid,after_body,after_status,
         max(0,total-len(results)-len(empty_results)-len(oversize_results)),len(candidates),
@@ -463,11 +477,59 @@ def sync():
           ' oversize_existing='+str(oversize_existing)+
           ' errors='+str(sum(errors.values()))+
           ' error_types='+','.join(sorted(errors)),flush=True)
+    mark('RESULT')
     if errors and not results and any(k!='EMPTY_BODY' for k in errors):
         raise RuntimeError('WEB_BODY_ZERO_SUCCESS_WITH_FETCH_ERRORS')
     # Partial is explicitly named in logs; remaining candidates continue
     # next 30-minute run. No false "all mail synchronized" status.
 
 
+FAILURE_CODES = {
+    'QQ_INGEST_SCHEMA_MISMATCH', 'WEB_MAIL_CACHE_SCHEMA_MISMATCH',
+    'MAIL_OWNER_ADDRESS_INVALID', 'BODY_SYNC_LIMIT_OUT_OF_BOUNDS',
+    'WEB_MAIL_DUPLICATE_UID', 'QQ_INGEST_SOURCE_KEY_MISMATCH',
+    'WEB_MAIL_MESSAGE_ID_CONFLICT', 'WEB_MAIL_INGEST_KEY_CONFLICT',
+    'QQ_INGEST_DUPLICATE_UID_CONFLICT', 'QQ_MESSAGE_DATE_MISSING',
+    'WEB_MAIL_PROGRESS_DUPLICATE_UID', 'WEB_MAIL_BACKFILL_STATUS_SCHEMA_MISMATCH',
+    'WEB_MAIL_BACKFILL_STATUS_READBACK_MISMATCH', 'WEB_REVIEW_QUEUE_SCHEMA_MISMATCH',
+    'QQ_IMAP_FOLDER_UNAVAILABLE', 'QQ_IMAP_UIDVALIDITY_MISSING',
+    'QQ_IMAP_UIDVALIDITY_CHANGED', 'WEB_MAIL_CACHE_CHANGED_SCHEMA',
+    'WEB_MAIL_CACHE_CAPACITY_EXCEEDED', 'WEB_BODY_POSTWRITE_CONTENT_MISMATCH',
+    'WEB_BODY_ZERO_SUCCESS_WITH_FETCH_ERRORS',
+}
+
+
+def failure_reason(exc):
+    # Never forward exception text, even when it resembles a known code.
+    if type(exc) is RuntimeError:
+        message = str(exc)
+        if message in FAILURE_CODES:
+            return message
+        http = re.fullmatch(r'Sheets (GET|POST|PUT|PATCH|DELETE) HTTP=([1-5][0-9]{2}) [A-Z_]+', message)
+        if http:
+            return 'SHEETS_' + http[1] + '_HTTP_' + http[2]
+    if isinstance(exc, imaplib.IMAP4.error):
+        return 'IMAP_ERROR'
+    if type(exc).__name__ in ('Timeout', 'ReadTimeout', 'ConnectTimeout', 'TimeoutError'):
+        return 'TRANSPORT_TIMEOUT'
+    if type(exc).__name__ == 'ConnectionError':
+        return 'TRANSPORT_CONNECTION'
+    return 'UNCLASSIFIED'
+
+
+def run_with_diagnostics(sync_fn=sync):
+    phase = 'START'
+    def mark(value):
+        nonlocal phase
+        phase = value
+    try:
+        sync_fn(mark)
+    except Exception as exc:
+        print('CSS_WEB_BODY_FAILURE phase=' + phase +
+              ' reason=' + failure_reason(exc), flush=True)
+        return 1
+    return 0
+
+
 if __name__=='__main__':
-    sync()
+    raise SystemExit(run_with_diagnostics())
