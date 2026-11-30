@@ -227,7 +227,7 @@ class ProofTests(unittest.TestCase):
             (None,"not_in_current_search"),
             ({"number":n},"current_identity_match"),
             ({"number":"209126000003"},"current_identity_unverified"),
-            ({"number":n,"sender":"unknown@example.invalid"},"header_unverified"),
+            ({"number":n,"sender":"unknown@example.invalid"},"header_sender_unverified"),
         ):
             FakeIMAP.entries={"420":{"number":n}}
             if old_entry is not None:
@@ -242,6 +242,30 @@ class ProofTests(unittest.TestCase):
             self.assertEqual(result["original_invoice_issue_date_proved"],0)
             self.assertEqual(result["qq_cursor_writes"],0)
             self.assertNotIn(n,json.dumps(result))
+
+    def test_legacy_header_rejection_categories_do_not_expose_metadata(self):
+        def response(sender="css@novogene-amea.com",
+                     subject="Notice: Invoice Issued & Statement Confirmed",
+                     reply=""):
+            raw=("From: "+sender+"\r\nSubject: "+subject+"\r\n"+
+                 ("In-Reply-To: "+reply+"\r\n" if reply else "")+"\r\n").encode()
+            return [(b"header",raw)]
+        cases=[
+            ("NO", [], "HEADER_FETCH_UNAVAILABLE"),
+            ("OK", [], "HEADER_PAYLOAD_MISSING"),
+            ("OK", response(sender="private@example.invalid"), "HEADER_SENDER_UNVERIFIED"),
+            ("OK", response(subject="Private subject 123"), "HEADER_SUBJECT_UNVERIFIED"),
+            ("OK", response(subject="Re: Notice: Invoice Issued & Statement Confirmed"), "HEADER_REPLY_OR_FORWARD"),
+            ("OK", response(reply="<private-id@example.invalid>"), "HEADER_REPLY_OR_FORWARD"),
+        ]
+        for status, payload, expected in cases:
+            im=mock.Mock()
+            im.uid.return_value=(status,payload)
+            q={"imap_folder":"INBOX","imap_uid":"404"}
+            result=proof.compare_legacy_uid(im,q,{},{"404"},filenames,parser)
+            self.assertEqual(result,expected)
+            self.assertEqual(im.uid.call_count,1)
+            self.assertNotIn("private",result.lower())
 
     def test_unbound_legacy_folder_is_not_fetched(self):
         im=mock.Mock()
