@@ -10,9 +10,50 @@ from cost_gate import ratio, DESIGN_FEE, DESIGN_SLIP
 from warmup_readiness import split_block, timestamp, report, read_pair
 from warmup_plan import build_warmup_plan
 from warmup_resume import validate_checkpoint
+from basket_attribution import check_basket
 
 LENGTHS = (34,60,120)
 FEATURES = ("macd","hist","rsi","adx")
+
+def path_summary(trace, v):
+    """Reconcile filled and empty baskets; retain observed execution identity."""
+    rows = [check_basket(b) for b in trace]
+    if len(rows) != v["placements"] or sum(len(b["legs"]) for b in rows) != v["fills"]:
+        raise ValueError("trace accounting HOLD")
+    totals = {k:sum(b[k] for b in rows) for k in ("gross_mid","spread","slippage","fee","pnl")}
+    if not math.isclose(totals["pnl"],v["net_pnl"],abs_tol=1e-8):
+        raise ValueError("trace net HOLD")
+    if not math.isclose(totals["gross_mid"]-totals["spread"]-totals["slippage"]-totals["fee"],
+                        totals["pnl"],abs_tol=1e-8):
+        raise ValueError("trace components HOLD")
+    paths = [dict(start=b["start"],end=b["end"],reason=b["reason"],
+                  fills=[(x["side"],x["fill_ts"]) for x in b["legs"]],
+                  gross_mid=b["gross_mid"],spread=b["spread"],pnl=b["pnl"]) for b in rows]
+    return dict(**totals,baskets=paths)
+
+def cost_path_pair(low, high, low_profile, high_profile):
+    """Reprice low path at high costs without changing its observed fills/exits."""
+    lo,hi = low["path"],high["path"]
+    fee_delta,slip_delta = (b-a for a,b in zip(low_profile,high_profile))
+    if fee_delta<0 or slip_delta<0:
+        raise ValueError("unordered cost profiles")
+    # Config units are fixed at 1 in this experiment.
+    fixed_delta = -2*(fee_delta+slip_delta)*low["fills"]
+    fixed_high = lo["pnl"]+fixed_delta
+    residual = hi["pnl"]-fixed_high
+    key=lambda b:(b["start"],b["end"],b["reason"],b["fills"])
+    same_path = [key(b) for b in lo["baskets"]]==[key(b) for b in hi["baskets"]]
+    if same_path and not math.isclose(residual,0.,abs_tol=1e-8):
+        raise ValueError("identical path repricing mismatch HOLD")
+    if not math.isclose(fixed_delta+residual,high["pnl"]-low["pnl"],abs_tol=1e-8):
+        raise ValueError("cost decomposition HOLD")
+    return dict(length=low["length"],rule=low["rule"],low_pnl=lo["pnl"],high_pnl=hi["pnl"],
+                low_fills=low["fills"],high_fills=high["fills"],fixed_path_high_pnl=fixed_high,
+                direct_cost_delta=fixed_delta,path_residual=residual,same_path=same_path,
+                gross_mid_delta=hi["gross_mid"]-lo["gross_mid"],
+                spread_delta=hi["spread"]-lo["spread"],
+                fee_delta=hi["fee"]-lo["fee"],slippage_delta=hi["slippage"]-lo["slippage"],
+                status="NO_FILL_BOTH" if not low["fills"] and not high["fills"] else "OBSERVED_PATH_DIAGNOSTIC")
 
 def evaluate(parts, hour):
     history, target = split_block(parts,hour)
@@ -47,20 +88,30 @@ def evaluate(parts, hour):
                     if not passes(rule,feats[m],ratio(atr[m],spread,DESIGN_FEE,DESIGN_SLIP)):
                         return None
                     return max(.25,atr[m],4*spread,8*(DESIGN_FEE+DESIGN_SLIP))
-                v=simulate(scored,cfg,step_at=step_at)
+                trace=[]
+                v=simulate(scored,cfg,step_at=step_at,trace=trace.append)
                 if v["ticks"]!=len(scored) or v["fills"]!=sum(b["fills"] for b in v["baskets"]):
                     raise ValueError("score accounting HOLD")
                 if any(b["start"]<start or b["end"]>=start+3600 for b in v["baskets"]):
                     raise ValueError("warmup trading leakage")
                 scenarios.append(dict(length=length,rule=rule,fee=fee,slip=slip,pnl=v["net_pnl"],
-                    fills=v["fills"],placements=v["placements"],status="TRADED" if v["fills"] else "NO_FILL" if v["placements"] else "NO_PLACEMENT"))
+                    fills=v["fills"],placements=v["placements"],path=path_summary(trace,v),status="TRADED" if v["fills"] else "NO_FILL" if v["placements"] else "NO_PLACEMENT"))
+    if len(COST_PROFILES)!=2:
+        raise ValueError("paired cost profiles required")
+    indexed={(s["length"],s["rule"],s["fee"],s["slip"]):s for s in scenarios}
+    if len(indexed)!=len(scenarios):
+        raise ValueError("duplicate scenario HOLD")
+    cost_paths=[cost_path_pair(indexed[(n,r,*COST_PROFILES[0])],
+                              indexed[(n,r,*COST_PROFILES[1])],*COST_PROFILES)
+                for n in LENGTHS for r in RULES]
     comparisons=[]
     for a,b in ((34,60),(34,120),(60,120)):
         pairs=list(zip(snapshots[a],snapshots[b]))
         comparisons.append(dict(a=a,b=b,minutes=len(pairs),
             mean_abs_delta={k:sum(abs(x["features"][k]-y["features"][k]) for x,y in pairs)/len(pairs) for k in FEATURES},
             gate_disagreements={r:sum(x["gates"][r]!=y["gates"][r] for x,y in pairs) for r in RULES}))
-    return dict(scored_ticks=len(scored),scored_minutes=len(first),snapshots=snapshots,comparisons=comparisons,scenarios=scenarios)
+    return dict(scored_ticks=len(scored),scored_minutes=len(first),snapshots=snapshots,comparisons=comparisons,scenarios=scenarios,cost_paths=cost_paths,
+                cost_path_note="Fixed low execution path repricing is arithmetic, not an executable counterfactual; residual includes changed fill/exit/placement path. Unit size fixed at one.")
 
 def fixture(kind):
     hour="2024-01-10T10"
@@ -111,5 +162,7 @@ if __name__=="__main__":
     a.out.write_text(json.dumps(result,allow_nan=False,indent=2)+"\n")
     if a.training:
         print("WARMUP_SENSITIVITY "+json.dumps(dict(status=result["status"],readiness=result["readiness"],blocks=len(result["rows"]))))
+        for row in result["rows"]:
+            print("COST_PATH "+json.dumps(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],pairs=row["result"]["cost_paths"]),allow_nan=False))
     else:
         print("SYNTHETIC_SENSITIVITY "+json.dumps({k:v["comparisons"] for k,v in result["cases"].items()}))
