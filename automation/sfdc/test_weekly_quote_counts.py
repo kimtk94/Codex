@@ -1,0 +1,52 @@
+import datetime as dt
+import unittest
+from pathlib import Path
+from weekly_quote_counts import quote_counts,prepare_weekly_publish,verify_weekly_readback
+
+def date(x):
+    try:return dt.date.fromisoformat(x[:10])
+    except ValueError:return None
+
+W=dt.date(2026,11,27)
+DH=["Approval KST","SFDC Record ID","Week Status"]
+LH=["salesforce_record_id","quotation_created_date"]
+AH=LH+["approval_evidence"]
+D=[DH,["2026-11-28","id1","2026-11-27 ~ 2026-12-03"],
+   ["2026-11-29","id2","2026-11-27 ~ 2026-12-03"]]
+class TestCounts(unittest.TestCase):
+    def test_independent_counts(self):
+        self.assertEqual(quote_counts(D,[LH,["id1","2026-11-27"]],[AH,["id2","2026-11-20","APPROVED_TEXT"]],date),{W:(2,1)})
+    def test_duplicate_and_missing_creation(self):
+        self.assertEqual(quote_counts(D+[D[1]],[LH,["id1","2026-11-27"]],[AH],date),{W:(2,"")})
+    def test_conflicting_creation_unknown(self):
+        self.assertEqual(quote_counts(D,[LH,["id1","2026-11-27"],["id2","2026-11-20"]],[AH,["id1","2026-11-26","APPROVED_TEXT"]],date),{W:(2,"")})
+    def test_wrong_period(self):
+        with self.assertRaisesRegex(RuntimeError,"PERIOD_CONFLICT"):
+            quote_counts([DH,["2026-11-28","id1","2026-11-20 ~ 2026-11-26"]],[LH],[AH],date)
+    def test_cross_week_duplicate(self):
+        with self.assertRaisesRegex(RuntimeError,"ID_WEEK_CONFLICT"):
+            quote_counts(D+[["2026-11-20","id1","2026-11-20 ~ 2026-11-26"]],[LH],[AH],date)
+    def test_missing_id_and_empty(self):
+        for rows in ([DH],[DH,["2026-11-28","","2026-11-27 ~ 2026-12-03"]]):
+            with self.assertRaises(RuntimeError):quote_counts(rows,[LH],[AH],date)
+    def test_scoped_publish_no_shrink(self):
+        head=["week","count"]
+        old=[head,["2026-11-20",7]]
+        new=[head,["2026-11-27",6],["2026-11-20",7]]
+        self.assertEqual(prepare_weekly_publish(old,new,head,(3,2)),new)
+        for bad in ([head,["2026-11-27",6]],[head,["2026-11-20",7],["2026-11-20",7]]):
+            with self.assertRaises(RuntimeError):prepare_weekly_publish(old,bad,head,(3,2))
+        with self.assertRaisesRegex(RuntimeError,"CAPACITY"):
+            prepare_weekly_publish(old,new,head,(2,2))
+    def test_readback(self):
+        proposed=[["week","count"],["2026-11-27",""]]
+        verify_weekly_readback([proposed[0],["2026-11-27"]],proposed,2)
+        with self.assertRaisesRegex(RuntimeError,"READBACK"):
+            verify_weekly_readback([proposed[0],["2026-11-27",0]],proposed,2)
+    def test_css_writer_no_weekly_write(self):
+        root=Path(__file__).resolve().parents[1]
+        code=(root/"css_mail"/"unified_followup_sync.py").read_text(encoding="utf-8")
+        self.assertNotIn('put(s,DST,"SFDC Weekly Overview"',code)
+        self.assertNotIn('SFDC Weekly Overview!G',code)
+        self.assertIn('enumerate(existing[1:],2)',code)
+if __name__=="__main__":unittest.main()
