@@ -148,14 +148,27 @@ def preview(base_rows, service_rows, extract_rows, lifecycle_rows, net_rows):
 def main():
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
-    from unified_followup_sync import SRC, DST, get
+    from urllib.parse import quote
+    from unified_followup_sync import SRC, DST
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session = AuthorizedSession(creds)
     def read_all():
-        return [get(session, SRC if side == "source" else DST, tab, span)
-                for side, tab, span in READS]
+        snapshots = []
+        for side, tab, span in READS:
+            book = SRC if side == "source" else DST
+            address = quote("'" + tab + "'!" + span, safe="")
+            response = session.get(
+                "https://sheets.googleapis.com/v4/spreadsheets/" + book + "/values/" + address,
+                params={"valueRenderOption": "UNFORMATTED_VALUE"}, timeout=45,
+            )
+            response.raise_for_status()
+            rows = response.json().get("values")
+            if not isinstance(rows, list) or not rows:
+                raise ValueError("SOURCE_RANGE_EMPTY_OR_UNVERIFIED")
+            snapshots.append(rows)
+        return snapshots
     first = read_all()
     report = preview(*first)
     if first != read_all():
