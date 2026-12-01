@@ -3,6 +3,7 @@ from unittest.mock import patch
 import canonical_mail_reader as adapter
 from mail_keyed_read import read_keyed_rows
 from canonical_reader_live_audit import classify_difference, difference_counts
+from canonical_thread_preview import preview
 class CanonicalMailReaderTests(unittest.TestCase):
     def test_maps_staging_and_ignores_legacy(self):
         l=[""]*27;l[0]="legacy:All Emails:2";l[1]="All Emails";l[7]="<legacy@id>"
@@ -91,5 +92,48 @@ class CanonicalDifferenceTests(unittest.TestCase):
         self.assertEqual(cats["two"]["CASE_ONLY"], 1)
         self.assertEqual(cats["two"]["TARGET_VALUE_MISSING"], 1)
         self.assertEqual((affected, non_strip), (2,2))
+
+
+class ThreadPreviewTests(unittest.TestCase):
+    def fixtures(self):
+        s = [""]*18
+        s[0]="INBOX|7|9";s[1]=" <id@example.org> ";s[2]="9";s[3]="INBOX";s[4]="7"
+        s[5]="2026-12-01";s[9]="Subject";s[16]=" <parent@example.org> ";s[17]="<ref@example.org>"
+        t=[""]*27;t[0]="imap:"+s[0];t[1]="CSS Git Ingest";t[2]="2";t[4]="INBOX";t[5]="9";t[6]="7"
+        t[7]=s[1].strip();t[8]=s[5];t[14]=s[9]
+        return [adapter.src.COLS,s],[adapter.HEAD,t]
+
+    def test_blank_fields_only_exact_source_value(self):
+        s,t=self.fixtures()
+        result, simulated=preview(s,t,adapter.src.COLS,adapter.HEAD,[[]])
+        self.assertEqual(result["eligible_cells"],2)
+        self.assertEqual(result["eligible_rows"],1)
+        self.assertEqual(simulated[1][22:24],s[1][16:18])
+        self.assertEqual(t[1][22:24],["",""])
+        self.assertFalse(result["apply_allowed"])
+
+    def test_existing_value_and_formula_not_overwritten(self):
+        s,t=self.fixtures()
+        t[1][22]="existing"
+        result, simulated=preview(s,t,adapter.src.COLS,adapter.HEAD,[["existing",'=""']])
+        self.assertEqual(result["eligible_cells"],0)
+        self.assertEqual(result["blocked_cells"],1)
+        self.assertEqual(simulated,t)
+
+    def test_identity_mismatch_blocks_both_fields(self):
+        s,t=self.fixtures()
+        t[1][7]="<different@example.org>"
+        result,_=preview(s,t,adapter.src.COLS,adapter.HEAD,[[]])
+        self.assertEqual(result["blocked_reasons"],{"IDENTITY_UNVERIFIED":2})
+
+    def test_duplicate_key_fails_closed(self):
+        s,t=self.fixtures()
+        with self.assertRaisesRegex(RuntimeError,"PREVIEW_TARGET_DUPLICATE"):
+            preview(s,t+[t[1]],adapter.src.COLS,adapter.HEAD,[[]])
+
+    def test_missing_key_fails_closed(self):
+        s,t=self.fixtures()
+        with self.assertRaisesRegex(RuntimeError,"PREVIEW_KEY_MEMBERSHIP"):
+            preview(s,t[:1],adapter.src.COLS,adapter.HEAD,[])
 
 if __name__=="__main__":unittest.main()

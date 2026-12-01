@@ -5,11 +5,13 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from collections import Counter
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 import incremental_sync as src
-from canonical_mail_reader import read_staging_compatible
+from canonical_mail_reader import read_canonical_rows, adapt_rows, HEAD, TAB
+from canonical_thread_preview import preview
 from mail_keyed_read import read_keyed_rows
 from mail_migration_inventory import fetch
 
@@ -79,10 +81,22 @@ def audit():
                                 else "" for i in range(len(src.COLS)))
         return result
     started = time.monotonic()
-    before = rows_by_key(stage_read())
+    source_rows = stage_read()
+    before = rows_by_key(source_rows)
     adapter_started = time.monotonic()
-    canonical = rows_by_key(read_staging_compatible(session))
+    target_rows = read_canonical_rows(session)
+    canonical = rows_by_key(adapt_rows(target_rows))
     adapter_seconds = round(time.monotonic() - adapter_started, 3)
+    formula_path = urllib.parse.quote("'" + TAB + "'!W2:X" + str(len(target_rows)), safe="")
+    formula_rows = src.api(session, "GET", src.endpoint("/values/" + formula_path)
+                           + "?valueRenderOption=FORMULA").get("values", [])
+    # Re-read keys after formula observation to guard physical row positions.
+    key_path = urllib.parse.quote("'" + TAB + "'!A:A", safe="")
+    final_keys = src.api(session, "GET", src.endpoint("/values/" + key_path)).get("values", [])
+    def keys(rows):
+        return [str(r[0]) if r and r[0] is not None else "" for r in rows]
+    if keys(target_rows) != keys(final_keys):
+        raise RuntimeError("PREVIEW_TARGET_KEY_DRIFT")
     after = rows_by_key(stage_read())
     if before != after:
         raise RuntimeError("STAGING_CONTENT_DRIFT")
@@ -91,6 +105,16 @@ def audit():
     # claim complete field parity or silently waive the difference.
     fields, categories, affected, non_strip = difference_counts(
         before, canonical, src.COLS)
+    repair, simulated = preview(source_rows, target_rows, src.COLS, HEAD, formula_rows)
+    simulated_fields, simulated_categories, _, simulated_non_strip = difference_counts(
+        before, rows_by_key(adapt_rows(simulated)), src.COLS)
+    repair["simulated_remaining_fields"] = dict(sorted(simulated_fields.items()))
+    repair["simulated_remaining_non_strip_rows"] = simulated_non_strip
+    repair["simulated_remaining_missing_values"] = sum(
+        counts.get("TARGET_VALUE_MISSING", 0) for counts in simulated_categories.values())
+    repair["status"] = ("PREVIEW_READY" if not repair["blocked_cells"] and
+                        not simulated_non_strip else "HOLD")
+    print("CANONICAL_THREAD_REPAIR_PREVIEW " + json.dumps(repair, sort_keys=True))
     summary = {
         "source_rows": len(before), "adapter_rows": len(canonical),
         "missing_keys": len(before.keys() - canonical.keys()),
