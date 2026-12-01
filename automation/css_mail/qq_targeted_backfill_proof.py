@@ -1074,7 +1074,13 @@ KOREAN_UNBOUND_STATES = frozenset({
     "VALUE_UNBOUND_ID_FORMAT",
     "VALUE_UNBOUND_GROSS_FORMAT",
 })
-KOREAN_BINDING_PROTOCOL_STATES = KOREAN_BINDING_STATES | KOREAN_UNBOUND_STATES
+KOREAN_PREFIX_STATES = frozenset({
+    "VALUE_UNBOUND_PREFIX_PIPE_CANDIDATE",
+    "VALUE_UNBOUND_PREFIX_PIPE_HOLD",
+    "VALUE_UNBOUND_PREFIX_MULTI_LABEL",
+    "VALUE_UNBOUND_PREFIX_OTHER",
+})
+KOREAN_BINDING_PROTOCOL_STATES = KOREAN_BINDING_STATES | KOREAN_UNBOUND_STATES | KOREAN_PREFIX_STATES
 KOREAN_BINDING_LABELS = {
     "id": ("세금계산서번호", "계산서번호", "승인번호", "청구서번호"),
     "gross": ("합계금액", "총합계", "총금액", "공급대가", "청구금액"),
@@ -1162,6 +1168,59 @@ def classify_korean_label_binding(pages, expected_number, expected_amount, *, de
     return "BOUND_FIELDS_CANDIDATE_ONLY"
 
 
+def classify_korean_prefix_boundary(pages, expected_number, expected_amount):
+    """Diagnose explicit pipe-delimited fields, never promote the legacy result.
+
+    Require the original unique, same-page label scope, and three complete
+    inline label-colon-value segments. No inferred spaces, proximity or
+    cross-line joins; the candidate is structural only, not official proof.
+    """
+    import unicodedata
+    baseline = classify_korean_label_binding(
+        pages, expected_number, expected_amount, detailed=True)
+    if baseline != "VALUE_UNBOUND_PREFIX":
+        return baseline
+    patterns = {
+        key: "(?:" + "|".join("[ \\t]*".join(map(re.escape, label))
+                              for label in sorted(labels, key=len, reverse=True)) + ")"
+        for key, labels in KOREAN_BINDING_LABELS.items()
+    }
+    normalized = [unicodedata.normalize("NFKC", page) for page in pages]
+    segments = {}
+    pipe_prefix = False
+    multi_label = False
+    valid = True
+    for page in normalized:
+        for line in page.splitlines():
+            found = [(key, m) for key, pattern in patterns.items()
+                     for m in re.finditer(r"(?<![가-힣])" + pattern + r"(?![가-힣])", line)]
+            multi_label |= len(found) > 1
+            for key, m in found:
+                prefix = line[:m.start()]
+                pipe_prefix |= bool(prefix.strip() and prefix.rstrip().endswith("|"))
+                left = line.rfind("|", 0, m.start()) + 1
+                right = line.find("|", m.end())
+                segment = line[left:right if right >= 0 else len(line)].strip()
+                # Only complete inline segments, never let the strict parser
+                # consume a following segment as a value.
+                match = re.fullmatch(patterns[key] + r"[ \t]*:[ \t]*(\S.{0,63}|\S)", segment)
+                if not match or key in segments:
+                    valid = False
+                else:
+                    segments[key] = segment
+    if pipe_prefix:
+        if valid and set(segments) == set(patterns):
+            candidate = classify_korean_label_binding(
+                ["\n".join(segments[key] for key in patterns)],
+                expected_number, expected_amount)
+            if candidate == "BOUND_FIELDS_CANDIDATE_ONLY":
+                return "VALUE_UNBOUND_PREFIX_PIPE_CANDIDATE"
+        return "VALUE_UNBOUND_PREFIX_PIPE_HOLD"
+    if multi_label:
+        return "VALUE_UNBOUND_PREFIX_MULTI_LABEL"
+    return "VALUE_UNBOUND_PREFIX_OTHER"
+
+
 def korean_pdf_diagnostic_code(plain, layout, binding=None):
     def valid(mask):
         return type(mask) is int and 0 <= mask <= KOREAN_PDF_MASK_MAX
@@ -1204,9 +1263,11 @@ def accumulate_korean_pdf_shape(totals, code):
     suffix = code.rsplit(":", 1)[-1]
     if suffix in KOREAN_BINDING_PROTOCOL_STATES:
         totals["pdf_korean_binding_" + suffix.lower()] += 1
-        if suffix in KOREAN_UNBOUND_STATES:
-            # Preserve the existing parent counter and all fail-closed semantics.
+        if suffix in KOREAN_UNBOUND_STATES or suffix in KOREAN_PREFIX_STATES:
+            # Preserve the existing parent counters and all fail-closed semantics.
             totals["pdf_korean_binding_value_unbound"] += 1
+        if suffix in KOREAN_PREFIX_STATES:
+            totals["pdf_korean_binding_value_unbound_prefix"] += 1
     return KOREAN_PDF_PREFIX
 
 
@@ -1262,7 +1323,7 @@ def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
                     layout = korean_pdf_shape("\n".join(layout_pages), expected_number, expected_amount)
                 except Exception:
                     pass
-                binding = classify_korean_label_binding(pages, expected_number, expected_amount, detailed=True)
+                binding = classify_korean_prefix_boundary(pages, expected_number, expected_amount)
                 return korean_pdf_diagnostic_code(plain, layout, binding)
             return diagnostic
         if result == "DOCUMENT_TEXT_UNAVAILABLE" and not text.strip():

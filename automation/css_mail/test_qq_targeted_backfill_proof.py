@@ -673,6 +673,49 @@ class KoreanPdfLabelBindingTests(unittest.TestCase):
         self.assertIsNone(proof.decode_korean_pdf_diagnostic(
             proof.KOREAN_PDF_PREFIX + ":254:NA:VALUE_UNBOUND_PRIVATE"))
 
+    def test_explicit_pipe_boundary_candidate_never_promotes(self):
+        page = "기타 | 승인번호: 209126000001 | 합계금액: 1100 | 발급일자: 2026-11-02"
+        self.assertEqual(self.classify([page]), "VALUE_UNBOUND")
+        state = proof.classify_korean_prefix_boundary([page], self.number, self.amount)
+        self.assertEqual(state, "VALUE_UNBOUND_PREFIX_PIPE_CANDIDATE")
+        from collections import Counter
+        totals = Counter()
+        code = proof.korean_pdf_diagnostic_code(254, None, state)
+        self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+        self.assertEqual(totals["pdf_korean_binding_value_unbound"], 1)
+        self.assertEqual(totals["pdf_korean_binding_value_unbound_prefix"], 1)
+        self.assertEqual(totals["pdf_korean_binding_bound_fields_candidate_only"], 0)
+        self.assertEqual(totals["original_invoice_issue_date_proved"], 0)
+        self.assertNotIn(self.number, code)
+
+    def test_pipe_boundary_rejects_conflicts_and_incomplete_fields(self):
+        base = "기타 | 승인번호: 209126000001 | 합계금액: 1100 | 발급일자: 2026-11-02"
+        for page in (
+            base.replace(self.number, "209126000002"),
+            base.replace("1100", "1200"),
+            base.replace("2026-11-02", "2026-02-30"),
+            base.replace("합계금액: 1100", "합계금액: | 1100"),
+            base.replace("합계금액: 1100", "합계금액 1100"),
+            base.replace("합계금액: 1100", "합계금액: 1100 기타"),
+        ):
+            self.assertEqual(proof.classify_korean_prefix_boundary(
+                [page], self.number, self.amount), "VALUE_UNBOUND_PREFIX_PIPE_HOLD")
+        for pages, expected in (
+            ([base + "\n발급일: 2026-11-03"], "LABEL_AMBIGUOUS"),
+            ([base.replace("발급일자", "작성일자")], "LABEL_MISSING"),
+            ([base.rsplit("|", 1)[0], "발급일자: 2026-11-02"], "LABEL_SCOPE_UNVERIFIED"),
+        ):
+            self.assertEqual(proof.classify_korean_prefix_boundary(
+                pages, self.number, self.amount), expected)
+
+    def test_non_pipe_prefix_is_diagnostic_only(self):
+        for page, suffix in (
+            ("기타 승인번호: 209126000001 합계금액: 1100 발급일자: 2026-11-02", "MULTI_LABEL"),
+            ("기타 승인번호: 209126000001\n합계금액: 1100\n발급일자: 2026-11-02", "OTHER"),
+        ):
+            self.assertEqual(proof.classify_korean_prefix_boundary(
+                [page], self.number, self.amount), "VALUE_UNBOUND_PREFIX_" + suffix)
+
     def test_candidate_only_protocol_does_not_promote_legacy_result(self):
         from collections import Counter
         code = proof.korean_pdf_diagnostic_code(254, None, "BOUND_FIELDS_CANDIDATE_ONLY")
