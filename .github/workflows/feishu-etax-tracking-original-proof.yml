@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'automation/feishu/etax_original_tracking_proof.py'
+      - 'automation/feishu/etax_blank_month_tracking_audit.py'
+      - 'automation/feishu/test_etax_blank_month_tracking_audit.py'
       - 'automation/feishu/test_etax_original_tracking_proof.py'
       - 'automation/feishu/etax_h_semantics_audit.py'
       - 'automation/feishu/test_etax_h_semantics_audit.py'
@@ -14,6 +16,8 @@ on:
     branches: [main]
     paths:
       - 'automation/feishu/etax_original_tracking_proof.py'
+      - 'automation/feishu/etax_blank_month_tracking_audit.py'
+      - 'automation/feishu/test_etax_blank_month_tracking_audit.py'
       - 'automation/feishu/test_etax_original_tracking_proof.py'
       - 'automation/feishu/etax_h_semantics_audit.py'
       - 'automation/feishu/test_etax_h_semantics_audit.py'
@@ -21,6 +25,11 @@ on:
       - 'automation/feishu/test_etax_grouped_manual_invoice_audit.py'
       - '.github/workflows/feishu-etax-tracking-original-proof.yml'
   workflow_dispatch:
+    inputs:
+      blank_month_only:
+        description: 'Read-only dynamic QQ blank month and original tracking aggregate; no financial writes'
+        type: boolean
+        default: false
   schedule:
     - cron: '45 0 * * *'
 
@@ -46,10 +55,11 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_etax_original_tracking_proof.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_etax_h_semantics_audit.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_etax_grouped_manual_invoice_audit.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_etax_blank_month_tracking_audit.py' -v
 
   proof:
     needs: test
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.blank_month_only == true) }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 7
@@ -70,3 +80,34 @@ jobs:
         run: python3 automation/feishu/etax_h_semantics_audit.py
       - name: Reconcile original eTax certificate and ERP line-level VAT gross with cancellation guard
         run: python3 automation/feishu/etax_grouped_manual_invoice_audit.py
+
+  blank-month-proof:
+    needs: test
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.blank_month_only == true }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    env:
+      CKD_DRIVE_SA_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+      FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install readonly Sheets client
+        run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Compare dynamic blank month targets with original tracking (aggregate only)
+        run: python3 automation/feishu/etax_blank_month_tracking_audit.py
+      - name: Retain aggregate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: etax-blank-month-aggregate
+          path: etax-blank-month-aggregate.json
+          if-no-files-found: warn
+          retention-days: 30
