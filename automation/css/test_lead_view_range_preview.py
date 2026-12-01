@@ -59,8 +59,12 @@ class LeadViews(unittest.TestCase):
             self.assertTrue(result["views"][name]["policy_hold"])
             self.assertFalse(result["views"][name]["formula_engine_verified"])
             self.assertIsNotNone(result["views"][name]["policy_formula_proposal"])
-        wrong=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool,timezone="UTC")
+        wrong=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool,timezone="America/New_York")
         self.assertIsNone(wrong["views"]["Lead My First Contact"]["policy_formula_proposal"])
+        utc=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool,timezone="Etc/GMT")
+        self.assertTrue(utc["workbook_timezone_verified"])
+        self.assertEqual(utc["kst_day_expression"],"INT(NOW()+9/24)")
+        self.assertIn("INT(NOW()+9/24)-365",utc["views"]["Lead My First Contact"]["policy_formula_proposal"])
         stale=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool[:-1],timezone="Asia/Seoul")
         self.assertFalse(stale["nba_pool_parity"])
         self.assertIsNone(stale["views"]["Lead My First Contact"]["policy_formula_proposal"])
@@ -76,6 +80,10 @@ class LeadViews(unittest.TestCase):
         self.assertIn("SENT_BEFORE_LEAD_ONLY",policy_formula("prior"))
         self.assertIn("NO_PERSONAL_OUTBOUND_EVIDENCE",policy_formula("first"))
         self.assertNotIn("NBA Action Pool",policy_formula("qualified"))
+        self.assertIn("ARRAYFORMULA",policy_formula("first"))
+        self.assertIn("INT(NOW()+9/24)-365",policy_formula("first","Etc/GMT"))
+        with self.assertRaises(ValueError):
+            policy_formula("first","America/New_York")
         with self.assertRaises(ValueError):
             policy_formula("unknown")
 
