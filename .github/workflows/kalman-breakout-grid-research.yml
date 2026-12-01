@@ -2046,7 +2046,18 @@ jobs:
           new={(r["symbol"],r["hour_utc"]):r for r in rows}
           if len(old)!=12 or len(new)!=13 or not old.keys()<=new.keys():
               raise ValueError("prior replay inventory HOLD")
-          if any(new[k]!=v for k,v in old.items()):
+          # Compare identical JSON representations: integer dict keys become
+          # strings and tuples become arrays after writing the prior artifact.
+          # No rounding, tolerance, dropped fields or ignored differences.
+          def canonical(row):
+              return json.dumps(json.loads(json.dumps(row,allow_nan=False)),
+                                sort_keys=True,separators=(",",":"),allow_nan=False)
+          fixture={34:[("buy",1.25)]}
+          assert canonical(fixture)==canonical({"34":[["buy",1.25]]})
+          assert canonical(fixture)!=canonical({"34":[["buy",1.26]]})
+          mismatches=[k for k,v in old.items() if canonical(new[k])!=canonical(v)]
+          if mismatches:
+              print("PRIOR_REPLAY_MISMATCH "+json.dumps(mismatches))
               raise ValueError("prior strategy result changed HOLD")
           added=sorted(new.keys()-old.keys())
           if added!=[("XAUUSD","2024-04-17T01")]:
