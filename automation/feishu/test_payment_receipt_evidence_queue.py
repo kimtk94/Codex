@@ -282,6 +282,32 @@ class ReceiptTransportTests(unittest.TestCase):
                 queue.run_queue(Mock())
         write.assert_not_called()
 
+    def test_preview_never_writes_and_reports_aggregate(self):
+        sources, metadata = self.fixtures()
+        observed = [list(row) for row in sources[queue.TAB]]
+        observed[1][9] = "OLD_CLASS"
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "raw_readback", return_value=observed), \
+             patch.object(queue, "write_once") as write, \
+             patch("builtins.print") as log:
+            queue.run_queue(Mock(), preview=True)
+        write.assert_not_called()
+        payload = log.call_args.args[0]
+        self.assertIn('"class_differences": 1', payload)
+        self.assertIn('"target_writes": 0', payload)
+        self.assertNotIn(observed[1][0], payload)
+
+    def test_preview_missing_identity_holds_without_write(self):
+        sources, metadata = self.fixtures()
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "raw_readback", return_value=sources[queue.TAB][:-1]), \
+             patch.object(queue, "write_once") as write:
+            with self.assertRaisesRegex(RuntimeError, "PREVIEW_IDENTITY_HOLD"):
+                queue.run_queue(Mock(), preview=True)
+        write.assert_not_called()
+
     def test_uncertain_write_is_not_retried(self):
         session = Mock()
         session.request.side_effect = requests.exceptions.ReadTimeout()

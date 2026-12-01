@@ -222,14 +222,16 @@ def assert_full_readback(expected, observed):
 
 
 def main():
+    # A branch dispatch must not acquire a write-capable Sheets credential.
+    preview = os.environ.get("PAYMENT_RECEIPT_PREVIEW") == "true" or os.environ.get("GITHUB_REF") not in (None, "refs/heads/main")
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
-        scopes=["https://www.googleapis.com/auth/spreadsheets"])
+        scopes=["https://www.googleapis.com/auth/spreadsheets" + (".readonly" if preview else "")])
     session = AuthorizedSession(creds)
-    run_queue(session)
+    run_queue(session, preview=preview)
 
 
-def run_queue(session):
+def run_queue(session, preview=False):
     meta = read_with_retry(lambda: request(session,"GET","?fields=sheets.properties(title,sheetId)"), "METADATA")
     titles = {x["properties"]["title"] for x in meta.get("sheets",[])}
     source_tabs = {
@@ -257,6 +259,32 @@ def run_queue(session):
     final_manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST_RECHECK")
     if final_qc != qc or final_manifest != manifest:
         raise RuntimeError("RECEIPT_SOURCE_SNAPSHOT_CHANGED")
+    if preview:
+        # Report only aggregate differences. No identifiers or raw cell values.
+        current = read_with_retry(lambda: raw_readback(session, len(rows)), "PREVIEW_TARGET")
+        if not current or current[0] != HEAD or len(current) > len(rows):
+            raise RuntimeError("RECEIPT_QUEUE_PREVIEW_TARGET_UNVERIFIED")
+        def padded(row):
+            if len(row) > len(HEAD):
+                raise RuntimeError("RECEIPT_QUEUE_READBACK_WIDTH_FAILED")
+            return list(row) + [""] * (len(HEAD) - len(row))
+        existing = {str(row[0]): padded(row) for row in current[1:] if row and row[0]}
+        if len(existing) != len(current)-1 or set(existing) != {str(row[0]) for row in rows[1:]}:
+            raise RuntimeError("RECEIPT_QUEUE_PREVIEW_IDENTITY_HOLD")
+        class_differences = sum(existing[str(row[0])][9] != row[9] for row in rows[1:])
+        value_differences = sum(a != b for row in rows[1:] for a,b in zip(existing[str(row[0])], row))
+        # Recheck after preview target observation too; this is not an atomic snapshot.
+        if (read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "PREVIEW_QC_RECHECK") != qc
+                or read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "PREVIEW_MANIFEST_RECHECK") != manifest):
+            raise RuntimeError("RECEIPT_SOURCE_SNAPSHOT_CHANGED")
+        print("PAYMENT_RECEIPT_QUEUE_PREVIEW " + json.dumps({
+            "status":"PREVIEW_ONLY", "invoices":len(rows)-1,
+            "classes":dict(classes), "snapshot":rows[1][10],
+            "class_differences":class_differences, "value_differences":value_differences,
+            "qc_parity":True, "source_writes":0, "target_writes":0,
+            "paid":"UNKNOWN", "atomic_snapshot_proved":False,
+        }, sort_keys=True), flush=True)
+        return
     address=urllib.parse.quote("'"+TAB+"'!A1:O"+str(len(rows)),safe="")
     write_once(session,"PUT","/values/"+address+"?valueInputOption=RAW",json={"values":rows})
     observed=read_with_retry(lambda: raw_readback(session,len(rows)), "POST_WRITE")
