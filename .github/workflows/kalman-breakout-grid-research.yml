@@ -2135,3 +2135,82 @@ jobs:
           path: pinned-rebind-proof.json
           retention-days: 14
           if-no-files-found: error
+
+  training-pinned-warmup-acquire-136h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-pinned-136h-15463136094' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify successful exact rebind source and immutable inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463136094 sha256:17e7e73265f63db098162c35f94e8622ff512f41c7a05b5efe50fcb625ec5e82 rebound-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462872319 sha256:9cd5837c16147058f6f8e8fb37987af12136a09676f5baad8623425063892c53 rebind-proof
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          from warmup_chain import check_run,require_job
+          from pinned_warmup_rebind import PINS,select_pinned,full_page
+          from warmup_resume import validate_checkpoint
+          from training_eligibility import audit
+          from checkpoint_lineage import warmup_holds
+          repo=os.environ["GITHUB_REPOSITORY"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          rid=46598526930
+          r=api(f"runs/{rid}")
+          check_run(r,repo,"research/kalman-breakout-grid-tick-v1")
+          if r["id"]!=rid or r["conclusion"]!="success" or r["head_sha"]!="88b876a990746cda272c737928e6375239361c9b":
+              raise ValueError("rebind source run HOLD")
+          require_job(full_page(api(f"runs/{rid}/jobs?per_page=100"),"jobs"),{"training-pinned-rebind-136h-37w-six-holds"})
+          items=full_page(api(f"runs/{rid}/artifacts?per_page=100"),"artifacts")
+          select_pinned(items,"training-pinned-rebind-136h-37w-six-holds",15463136094,"17e7e73265f63db098162c35f94e8622ff512f41c7a05b5efe50fcb625ec5e82")
+          select_pinned(items,"training-pinned-rebind-proof",15462872319,"9cd5837c16147058f6f8e8fb37987af12136a09676f5baad8623425063892c53")
+          p=json.loads(Path("rebind-proof/pinned-rebind-proof.json").read_text())
+          if p["pins"]!=json.loads(json.dumps(PINS)) or p["status"]!="EXPLORATORY_ONLY" or p["source_conclusions"]["46444626586"]!="failure" or p["provider_acquisitions"]!=0:
+              raise ValueError("rebind proof HOLD")
+          strict=audit("new-training")
+          w=validate_checkpoint("new-training","rebound-warmup")
+          if strict["strict_eligible"]!=135 or strict["strict_hold"]!=1 or w!=p["rebound"]["new_warmup"] or w["held"]!=6 or w["warmup_pairs"]!=37 or w["readiness"]["READY_UNCERTIFIED"]!=17:
+              raise ValueError("source inventory HOLD")
+          if len(warmup_holds("rebound-warmup"))!=6:
+              raise ValueError("HOLD inventory mismatch")
+          shutil.copytree("rebound-warmup","candidate-warmup")
+          Path("warmup-chain-rebind.json").write_text(json.dumps(dict(training_artifact=15390852768,parent_warmup_artifact=15463136094,source_proof_artifact=15462872319,source_run=rid,source_conclusion="success",original_training_conclusion="failure"),indent=2)+"\n")
+          PY
+      - name: Acquire at most two strict-eligible warmup hours without retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-candidate
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
