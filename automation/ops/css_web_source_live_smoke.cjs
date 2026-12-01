@@ -106,7 +106,12 @@ async function main(){
   assert(gate.rows?.some(x=>x.check==='Production acceptance'),
     'PRODUCTION_GATE_EVIDENCE_MISSING');
   assert(data.automation?.workflows?.available===true,'GITHUB_WORKFLOW_COUNT_SCHEMA_INVALID');
-  assert(data.automation?.workflows?.items?.length===18,'EXPECTED_18_GITHUB_WORKFLOWS');
+  const {REQUIRED_WORKFLOWS}=require('../../apps/css-sales-workspace/lib/automation-console');
+  const workflowItems=data.automation.workflows.items;
+  assert(Array.isArray(workflowItems),'EXPECTED_WORKFLOW_ITEMS');
+  const workflowNames=new Set(workflowItems.map(x=>x.name));
+  assert(workflowNames.size===workflowItems.length && Object.keys(REQUIRED_WORKFLOWS).every(name=>workflowNames.has(name)),
+    'EXPECTED_REQUIRED_GITHUB_WORKFLOW_IDENTITIES');
 
   // Minimal UID/status scans: NEVER read full body data for candidate search.
   const ids=await sheetsValues(client,"'CSS Mail Inbox Raw'!A1:A3000");
