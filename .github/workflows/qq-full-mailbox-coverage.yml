@@ -5,7 +5,7 @@ on:
       scope:
         description: 'Read-only audit scope (year2026 uses server calendar dates)'
         type: choice
-        options: [full, year2026]
+        options: [full, year2026, feishu2026]
         default: full
   pull_request:
     paths:
@@ -38,7 +38,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: TaehoonServer
-    timeout-minutes: 15
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'feishu2026' && 35 || 15 }}
     env:
       GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
       CSS_QQ_MAIL_ADDRESS: ${{ secrets.CSS_QQ_MAIL_ADDRESS }}
@@ -49,7 +49,14 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install google-auth requests
-      - if: github.event_name != 'workflow_dispatch' || inputs.scope != 'year2026'
+      - if: github.event_name != 'workflow_dispatch' || inputs.scope == 'full'
         run: python automation/css_mail/full_mailbox_coverage_audit.py
       - if: github.event_name == 'workflow_dispatch' && inputs.scope == 'year2026'
+        run: python automation/css_mail/qq_year_uid_scope_audit.py
+      - if: github.event_name == 'workflow_dispatch' && inputs.scope == 'feishu2026'
+        env:
+          QQ_YEAR_CROSS_SINK: 'YES'
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
         run: python automation/css_mail/qq_year_uid_scope_audit.py

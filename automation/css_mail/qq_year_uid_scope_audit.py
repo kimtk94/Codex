@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only current mailbox UID denominator, not exact KST/Header-date coverage."""
+import hashlib
 import imaplib
 import json
 import os
@@ -33,7 +34,7 @@ def snapshot(im):
     return all_uids, year, padded
 
 
-def mailbox_year(im, folder, role, keys, epoch_reader=selected_epoch):
+def mailbox_year(im, folder, role, keys, epoch_reader=selected_epoch, feishu_keys=None):
     epoch, count = select_readonly(im, folder, epoch_reader)
     first = snapshot(im)
     next_epoch, next_count = select_readonly(im, folder, epoch_reader)
@@ -49,13 +50,16 @@ def mailbox_year(im, folder, role, keys, epoch_reader=selected_epoch):
     covered = sum(folder + "|" + epoch + "|" + uid.decode("ascii") in keys for uid in year)
     padded_covered = sum(folder + "|" + epoch + "|" + uid.decode("ascii") in keys
                          for uid in padded)
-    return {"folder": role, "mailbox_total": count,
+    result = {"folder": role, "mailbox_total": count,
             "server_calendar_2026_uids": len(year),
             "server_calendar_2026_staging_covered": covered,
             "server_calendar_2026_not_in_staging": len(year) - covered,
             "padded_candidate_uids": len(padded),
             "padded_candidate_staging_covered": padded_covered,
             "boundary_extra_uids": len(padded - year)}
+    if feishu_keys is not None:
+        result.update(cross_sink(year, padded, folder, epoch, role, keys, feishu_keys))
+    return result
 
 
 def resolve_roles(entries):
@@ -83,6 +87,95 @@ def read_keys(session, src):
     return set(values)
 
 
+def cross_sink(year, padded, folder, epoch, role, css, feishu):
+    """Current source key membership only; not a header/body certificate."""
+    direction = {"INBOX": "INBOUND", "SENT": "OUTBOUND"}[role]
+    counts = {"both": 0, "css_only": 0, "feishu_only": 0, "neither": 0}
+    absent_padded = 0
+    for uid in padded:
+        key = folder + "|" + epoch + "|" + uid.decode("ascii")
+        hashed = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        has_f = hashed in feishu
+        if has_f and feishu[hashed] != direction:
+            raise ValueError("FEISHU_DIRECTION_MISMATCH")
+        absent_padded += not has_f
+        if uid in year:
+            has_c = key in css
+            counts["both" if has_c and has_f else "css_only" if has_c
+                   else "feishu_only" if has_f else "neither"] += 1
+    if sum(counts.values()) != len(year):
+        raise ValueError("CROSS_SINK_PARTITION")
+    return {"server_calendar_cross_sink": counts,
+            "server_calendar_feishu_covered": counts["both"] + counts["feishu_only"],
+            "padded_candidate_not_in_feishu": absent_padded}
+
+
+def feishu_key_snapshot(q, token, path):
+    from urllib.parse import urlencode
+    from collections import Counter
+    fields = q.get_fields(token, path)
+    names = Counter(x.get("field_name") for x in fields)
+    if any(names[n] != 1 or not any(x.get("field_name") == n and x.get("type") == 1
+                                   for x in fields) for n in ("Mail Key", "Direction")):
+        raise ValueError("FEISHU_KEY_SCHEMA")
+    keys, records, seen_pages = {}, set(), set()
+    cursor, total, smoke = "", None, False
+    for _ in range(1000):
+        query = {"page_size": 500, "field_names": json.dumps(["Mail Key", "Direction"])}
+        if cursor:
+            query["page_token"] = cursor
+        data = q.api("GET", path + "/records?" + urlencode(query), token,
+                     action="year_scope_read_keys")
+        observed, items, more = data.get("total"), data.get("items"), data.get("has_more")
+        if (type(observed) is not int or observed < 0 or
+                not isinstance(items, list) or type(more) is not bool):
+            raise ValueError("FEISHU_PAGE_SHAPE")
+        if total is not None and total != observed:
+            raise ValueError("FEISHU_TOTAL_CHANGED")
+        total = observed
+        for item in items:
+            rid, row = item.get("record_id"), item.get("fields")
+            if not rid or rid in records or not isinstance(row, dict):
+                raise ValueError("FEISHU_RECORD_ID")
+            if set(row) - {"Mail Key", "Direction"}:
+                raise ValueError("FEISHU_FIELD_PROJECTION_UNSUPPORTED")
+            records.add(rid)
+            key = q.plain_field(row.get("Mail Key")).strip()
+            direction = q.plain_field(row.get("Direction")).strip()
+            if key == q.SMOKE_KEY:
+                if smoke:
+                    raise ValueError("FEISHU_DUPLICATE_SMOKE")
+                smoke = True
+                continue
+            if (not re.fullmatch(r"[0-9a-f]{64}", key) or key in keys
+                    or direction not in ("INBOUND", "OUTBOUND")):
+                raise ValueError("FEISHU_KEY_OR_DIRECTION")
+            keys[key] = direction
+        if not more:
+            if len(records) != total:
+                raise ValueError("FEISHU_PAGE_COUNT")
+            return keys
+        cursor = data.get("page_token")
+        if not isinstance(cursor, str) or not cursor or cursor in seen_pages or not items:
+            raise ValueError("FEISHU_PAGINATION")
+        seen_pages.add(cursor)
+    raise ValueError("FEISHU_PAGE_LIMIT")
+
+
+def feishu_reader():
+    import sys
+    from pathlib import Path
+    from urllib.parse import quote
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "feishu"))
+    import qq_mail_ingest as q
+    token, root = q.auth()
+    table_id = q.find_table(token, root)
+    if not table_id:
+        raise ValueError("FEISHU_MAIL_TABLE_MISSING")
+    path = root + "/tables/" + quote(table_id, safe="")
+    return lambda: feishu_key_snapshot(q, token, path)
+
+
 def run():
     import incremental_sync as src
     from google.oauth2 import service_account
@@ -90,17 +183,22 @@ def run():
     credentials = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
+    read_feishu = feishu_reader() if os.getenv('QQ_YEAR_CROSS_SINK') == 'YES' else None
     with AuthorizedSession(credentials) as session:
         keys = read_keys(session, src)
+        feishu = read_feishu() if read_feishu else None
         with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=45) as im:
             im.login(os.environ["CSS_QQ_MAIL_ADDRESS"], os.environ["CSS_QQ_MAIL_AUTH_CODE"])
             roles = resolve_roles(src.folder_names(im))
-            results = [mailbox_year(im, folder, role, keys) for role, folder in roles]
+            results = [mailbox_year(im, folder, role, keys, feishu_keys=feishu)
+                       for role, folder in roles]
+        if read_feishu and feishu != read_feishu():
+            raise ValueError("FEISHU_SNAPSHOT_CHANGED")
         if keys != read_keys(session, src):
             raise ValueError("STAGING_SNAPSHOT_CHANGED")
     print("QQ_YEAR_UID_SCOPE " + json.dumps({
         "status": "CURRENT_SERVER_CALENDAR_OBSERVATION_ONLY",
-        "folders": results, "year": 2026, "exact_kst_denominator_proved": False,
+        "folders": results, "year": 2026, "feishu_key_comparison": read_feishu is not None, "exact_kst_denominator_proved": False,
         "header_date_eligibility_proved": False, "historical_coverage_proved": False,
         "body_completeness_proved": False, "atomic_snapshot_proved": False,
         "source_writes": 0, "sheet_writes": 0, "cursor_writes": 0
