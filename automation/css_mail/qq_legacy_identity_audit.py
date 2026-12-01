@@ -147,7 +147,59 @@ def selected_epoch(im, folder, resolver):
     return epoch
 
 
-def verify_folder(im, folder, candidates, resolver):
+
+def repair_preview(grids, folders, proofs):
+    """Pure in-memory B-column projection; never emits coordinates or IDs."""
+    legacy, stage, ids = defaultdict(list), defaultdict(list), defaultdict(list)
+    for n, row in enumerate(grids[0][1:], 2):
+        if not row or not token(row[0]):
+            continue
+        m = re.fullmatch(r"(?:(INBOX|SENT):)?([1-9][0-9]{0,9})", token(row[0]), re.I)
+        if not m or not uint(m[2]):
+            raise ValueError("LEGACY_UID")
+        legacy[((m[1] or "INBOX").upper(), m[2])].append(row)
+    for n, row in enumerate(grids[1][1:], 2):
+        if not row or not token(row[0]):
+            continue
+        key, mid, uid, folder, epoch = map(token, row[:5])
+        stage[key].append((n, row))
+        if mid:
+            ids[mid.casefold()].append(n)
+    holds = Counter()
+    edits = {}
+    wanted = Counter(source.casefold() for key, old, source in proofs)
+    for key, old, source in proofs:
+        folder, epoch, uid = key.split("|")
+        role = next((r for r, f in folders.items() if f == folder), None)
+        a, b = legacy[(role, uid)], stage[key]
+        if len(a) != 1 or len(b) != 1:
+            holds["NONUNIQUE_SOURCE_ROW"] += 1
+            continue
+        n, row = b[0]
+        if (len(a[0]) < 2 or a[0][1] != source or row[0] != key
+                or row[1] != old or not old or old == source):
+            holds["RAW_VALUE_MISMATCH"] += 1
+            continue
+        if (wanted[source.casefold()] != 1 or ids[source.casefold()]
+                or ids[old.casefold()] != [n] or n in edits):
+            holds["MESSAGE_ID_COLLISION"] += 1
+            continue
+        edits[n] = source
+    projected = [list(row) for row in grids[1]]
+    for n, value in edits.items():
+        projected[n-1][1] = value
+    changed = {(n, c) for n, (a, b) in enumerate(zip(grids[1], projected), 1)
+               for c, (x, y) in enumerate(zip(a, b), 1) if x != y}
+    if changed != {(n, 2) for n in edits} or len(edits) + sum(holds.values()) != len(proofs):
+        raise ValueError("PREVIEW_SCOPE")
+    return {"candidate_count": len(proofs), "eligible_cells": len(edits),
+            "held": dict(holds), "projected_changed_columns": ["B"] if edits else [],
+            "projected_other_cells_changed": 0, "projection_scope": "STAGING_A:E_ONLY",
+            "production_writes": 0, "approval_required": True,
+            "apply_implemented": False, "row_coordinates_logged": False}
+
+
+def verify_folder(im, folder, candidates, resolver, proofs=None):
     before = selected_epoch(im, folder, resolver)
     counts = Counter()
     for uid, (legacy, stage) in sorted(candidates.items(), key=lambda x: int(x[0])):
@@ -159,7 +211,10 @@ def verify_folder(im, folder, candidates, resolver):
             if status != "OK":
                 raise ValueError("FETCH_FAILED")
             original = message_id(payload_for_uid(items, uid))
-            counts[classify(original, legacy, {mid for epoch, mid in stage})] += 1
+            label = classify(original, legacy, {mid for epoch, mid in stage})
+            counts[label] += 1
+            if proofs is not None and label == "LEGACY_MATCH_ONLY":
+                proofs.append(("|".join((folder, before, uid)), next(iter(stage))[1], original))
         except ValueError as exc:
             allowed = {"FETCH_FAILED", "FETCH_FRAME", "FETCH_UID", "FETCH_LITERAL",
                        "HEADER_INCOMPLETE", "HEADER_PARSE_UNVERIFIED", "MESSAGE_ID_ABSENT",
@@ -201,14 +256,18 @@ def run():
                     "source_writes": 0, "sheet_writes": 0, "historical_coverage_proved": False}))
                 return 2
             result = {}
+            proofs = []
             for role, folder in folders.items():
                 subset = {uid: v for (r, uid), v in candidates.items() if r == role}
-                result[role] = dict(verify_folder(im, folder, subset, resolve_uidvalidity))
+                result[role] = dict(verify_folder(im, folder, subset, resolve_uidvalidity, proofs))
         if before != read_snapshot(session):
             raise ValueError("SHEETS_SNAPSHOT_CHANGED")
+        if len(proofs) != sum(r.get("LEGACY_MATCH_ONLY", 0) for r in result.values()):
+            raise ValueError("PROOF_COUNT")
+        preview = repair_preview(before, folders, proofs)
     print("QQ_LEGACY_IDENTITY " + json.dumps({
         "status": "DIAGNOSTIC_ONLY", "target_count": len(candidates),
-        "folders": result, "source_writes": 0, "sheet_writes": 0,
+        "folders": result, "repair_preview": preview, "source_writes": 0, "sheet_writes": 0,
         "historical_coverage_proved": False, "atomic_snapshot_proved": False}, sort_keys=True))
     return 0
 

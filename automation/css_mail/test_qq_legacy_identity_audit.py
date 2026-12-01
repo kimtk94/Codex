@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock
-from qq_legacy_identity_audit import targets, payload_for_uid, message_id, classify, verify_folder
+from qq_legacy_identity_audit import targets, payload_for_uid, message_id, classify, verify_folder, repair_preview
 
 class IdentityTests(unittest.TestCase):
     def test_target_filter(self):
@@ -69,6 +69,40 @@ class IdentityTests(unittest.TestCase):
         im.uid.side_effect=ValueError("private diagnostic must not leak")
         self.assertEqual(verify_folder(im,"INBOX",candidates,Mock(return_value="7")),
                          {"ORIGINAL_HEADER_HOLD_PARSE_UNVERIFIED":1})
+
+    def test_repair_preview_projection_and_collision(self):
+        old=[["uid","message_id"],["3","<a@x>"]]
+        new=[["ingest_key","message_id","imap_uid","folder","uidvalidity"],
+             ["INBOX|7|3","<b@x>","3","INBOX","7"]]
+        folders={"INBOX":"INBOX","SENT":"Sent"}
+        proofs=[("INBOX|7|3","<b@x>","<a@x>")]
+        report=repair_preview([old,new],folders,proofs)
+        self.assertEqual(report["eligible_cells"],1)
+        self.assertEqual(report["projected_changed_columns"],["B"])
+        self.assertEqual(report["projected_other_cells_changed"],0)
+        self.assertEqual(new[1][1],"<b@x>")
+        self.assertNotIn("<a@x>",str(report))
+        self.assertNotIn("INBOX|7|3",str(report))
+        collision=new+[["INBOX|7|4","<A@x>","4","INBOX","7"]]
+        self.assertEqual(repair_preview([old,collision],folders,proofs)["held"],
+                         {"MESSAGE_ID_COLLISION":1})
+        self.assertEqual(repair_preview([old+[old[1]],new],folders,proofs)["held"],
+                         {"NONUNIQUE_SOURCE_ROW":1})
+        self.assertEqual(repair_preview([old,new],folders,
+                         [("INBOX|7|3","<c@x>","<a@x>")])["held"],
+                         {"RAW_VALUE_MISMATCH":1})
+
+    def test_legacy_proof_collected_only_after_uid_binding(self):
+        im=Mock()
+        im.select.return_value=("OK",[b"1"])
+        payload=b"Message-ID: <a@x>\r\n\r\n"
+        frame=b"1 (UID 3 BODY[HEADER.FIELDS (MESSAGE-ID)] {"+str(len(payload)).encode()+b"}"
+        im.uid.return_value=("OK",[(frame,payload),b")"])
+        proofs=[]
+        counts=verify_folder(im,"INBOX",{"3":({"<a@x>"},{("7","<b@x>")})},
+                             Mock(return_value="7"),proofs)
+        self.assertEqual(counts,{"LEGACY_MATCH_ONLY":1})
+        self.assertEqual(proofs,[("INBOX|7|3","<b@x>","<a@x>")])
 
     def test_original_fetch(self):
         im=Mock()
