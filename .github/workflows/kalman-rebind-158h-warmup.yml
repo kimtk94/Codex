@@ -1,0 +1,136 @@
+name: Kalman 158h rebind and independent-date warmup (research only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-rebind-158h-warmup.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rebind-warmup:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-rebind-158h-warmup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: kalman-rebind-158h-warmup
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original unit tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Verify six explicitly pinned artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15488587444 sha256:54fbcbec8db710bef9e05000d27a061071e1cff1b4b90d50b1e846a5b5cb7d57 old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15492465569 sha256:4e2e63ab5a603d37f7d20dc67dcadc6f4ad6aecd5d821161c8a7f98bc6997954 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15489882566 sha256:10a5e97a809b030eee7f26872dc781c4e1565b95be7f80c1b9ce402f3e8fa099 parent-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15489212895 sha256:f80a4f25e39b5f4a3fe820154fb8b326d25121542b5da5f11c9b4f379c41de1f parent-proof
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15490385295 sha256:31f036530f58ea36374df62f1a5e9581d978b2def08816bf3d5fcd18284ecec9 source-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15488944653 sha256:c385ace311beffb6c1c8cd3a9ee20a39fda0353a91464fe34dfb91d546395363 source-lineage
+      - name: Verify failure lineage and execute original no-fetch rebind
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import rebind, compare_readiness
+          from checkpoint_lineage import quote_inventory, compare_inventory, warmup_holds, compare_holds
+          from training_eligibility import audit
+          from backfill_runner import atomic_json
+          def require(ok, msg):
+              if not ok:
+                  raise ValueError(msg)
+          proof=json.loads(Path("parent-proof/rebind-proof.json").read_text())
+          lineage=json.loads(Path("source-lineage/warmup-lineage.json").read_text())
+          old=validate_checkpoint("old-training","parent-warmup")
+          new=validate_checkpoint("old-training","source-warmup")
+          require(proof["training_artifact"]==15488587444 and proof["new_warmup"]==old and proof["automatic_pin_promotion"] is False,"parent proof HOLD")
+          require(lineage["training_artifact"]==15488587444 and lineage["parent_warmup_artifact"]==15489882566 and lineage["parent_proof_artifact"]==15489212895 and lineage["old"]==old and lineage["new"]==new,"source identity HOLD")
+          quotes=compare_inventory(quote_inventory("parent-warmup"),quote_inventory("source-warmup"))
+          holds=compare_holds(warmup_holds("parent-warmup"),warmup_holds("source-warmup"))
+          transitions=compare_readiness(report("old-training","parent-warmup/warmup-workspace/cache"),report("old-training","source-warmup/warmup-workspace/cache"))
+          require(lineage["quotes"]==quotes=={"preserved":102,"added":0},"quotes HOLD")
+          require(lineage["holds"]==holds=={"preserved":9,"added":1},"holds HOLD")
+          require(lineage["transitions"]==transitions=={"new_target_present":0,"ready_added":0,"ready_preserved":24},"readiness HOLD")
+          require(lineage["acquire"]["acquired"]==0 and lineage["acquire"]["failure"]["failure"]["category"]=="TIMEOUT","failure record HOLD")
+          strict=audit("new-training")
+          require(strict["archive_restore"]=={"reusable_uncertified":158,"prior_hold":12,"pending":190} and (strict["strict_eligible"],strict["strict_hold"])==(157,1),"training inventory HOLD")
+          result=rebind("old-training","new-training","source-warmup","rebound-warmup",155,158,51)
+          require(result["training_lineage"]=={"preserved":310,"added":6},"training lineage HOLD")
+          require(result["training_holds"]["preserved"]==10 and result["training_holds"]["added"]==2 and len(result["training_holds"]["recovery_compatible"])==1 and not result["training_holds"]["retry_counter_advanced"],"training hold lineage HOLD")
+          require(result["warmup_files_preserved"]==102 and result["warmup_holds"]=={"preserved":10,"added":0},"warmup lineage HOLD")
+          require(result["transitions"]=={"new_target_present":3,"ready_added":0,"ready_preserved":24},"rebind readiness HOLD")
+          result.update(training_artifact=15492465569,prior_training_artifact=15488587444,source_warmup_artifact=15490385295,source_lineage_artifact=15488944653,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",training_run_conclusion="failure",provider_acquisitions=0,automatic_pin_promotion=False)
+          atomic_json(Path("rebind-proof.json"),result)
+          print("REBIND_158H "+json.dumps(result,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-rebind-158h-candidate
+          path: rebound-warmup/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-rebind-158h-proof
+          path: rebind-proof.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Acquire at most two warmup hours using original quote-blind runner
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          from checkpoint_lineage import quote_inventory, compare_inventory, warmup_holds, compare_holds
+          from warmup_runner import run
+          from backfill_runner import atomic_json
+          def require(ok,msg):
+              if not ok:
+                  raise ValueError(msg)
+          old=validate_checkpoint("new-training","rebound-warmup")
+          require((old["warmup_pairs"],old["held"],old["readiness"]["READY_UNCERTIFIED"])==(51,10,24),"checkpoint HOLD")
+          shutil.copytree("rebound-warmup","candidate-warmup")
+          result=run("new-training","candidate-warmup/warmup-workspace",limit=2)
+          atomic_json(Path("candidate-warmup/warmup-acquire.json"),result)
+          new=validate_checkpoint("new-training","candidate-warmup")
+          quotes=compare_inventory(quote_inventory("rebound-warmup"),quote_inventory("candidate-warmup"))
+          holds=compare_holds(warmup_holds("rebound-warmup"),warmup_holds("candidate-warmup"))
+          transitions=compare_readiness(report("new-training","rebound-warmup/warmup-workspace/cache"),report("new-training","candidate-warmup/warmup-workspace/cache"))
+          require(0<=result["acquired"]<=result["attempts"]<=2 and result["transient_retry_attempts"]==0,"batch HOLD")
+          require(quotes=={"preserved":102,"added":2*result["acquired"]} and new["warmup_pairs"]==51+result["acquired"],"quote lineage HOLD")
+          require(holds["preserved"]==10 and holds["added"]<=1 and transitions["ready_preserved"]==24,"readiness/hold regression")
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15492465569,source_warmup_artifact=15490385295,source_lineage_artifact=15488944653,old=old,new=new,quotes=quotes,holds=holds,transitions=transitions,acquire=result,automatic_pin_promotion=False)
+          atomic_json(Path("warmup-lineage.json"),record)
+          print("WARMUP_158H "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-warmup-158h-candidate
+          path: candidate-warmup/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-warmup-158h-lineage
+          path: warmup-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep acquisition failures visible
+        run: |
+          python - <<'PY'
+          import json
+          if json.load(open("warmup-lineage.json"))["acquire"]["failure"]:
+              raise SystemExit("warmup acquisition HOLD")
+          PY
