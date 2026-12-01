@@ -23,3 +23,6 @@ jobs:
       - run: python -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - run: python -m py_compile automation/css_mail/mail_migration_inventory.py
       - run: python automation/css_mail/mail_migration_inventory.py
+      - name: Verify canonical reader against staging (read only)
+        if: github.event_name == 'workflow_dispatch'
+        run: python automation/css_mail/canonical_reader_live_audit.py
