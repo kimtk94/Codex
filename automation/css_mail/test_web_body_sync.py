@@ -62,6 +62,27 @@ def batch_response(endpoint, records, crlf=False):
 
 
 class BodyTests(unittest.TestCase):
+    def test_dynamic_cache_extent_and_drift(self):
+        records=[CACHE_HEAD,cache_row("41012","hello")]
+        keys=[[r[0]] for r in records]
+        def read(book,area):
+            if area.endswith("!A:A"):return keys
+            self.assertTrue(area.endswith("!A1:X2"))
+            return records
+        self.assertEqual(mod.read_cache_snapshot(read),records)
+        with self.assertRaisesRegex(RuntimeError,"KEY_DRIFT"):
+            mod.read_cache_snapshot(lambda book,area: keys if area.endswith("!A:A") else records[:1])
+        with self.assertRaisesRegex(RuntimeError,"CAPACITY_EXCEEDED"):
+            mod.read_cache_snapshot(lambda book,area:[["Mail UID"]]+[["x"]]*10000)
+
+    def test_capacity_preflight_preserves_physical_extent(self):
+        mod.validate_prewrite_capacity([[]]*9999,[[]])
+        with self.assertRaisesRegex(RuntimeError,"CAPACITY_EXCEEDED"):
+            mod.validate_prewrite_capacity([[]]*10000,[[]])
+        source=Path(mod.__file__).read_text()
+        self.assertLess(source.index("validate_prewrite_capacity(latest, fresh)",source.index("def sync(")),
+                        source.index("mark('PATCH_WRITE')"))
+
     def test_batch_readback_rejects_wrong_range_order_header_and_shape(self):
         import copy
         records=[CACHE_HEAD,cache_row("41012","hello")]
@@ -202,7 +223,8 @@ class BodyTests(unittest.TestCase):
                 if "'CSS Git Ingest'!A1:R100000" in u:return {'values':ingest}
                 if "'CSS Mail Backfill Status'!A1:O1" in u:return {'values':[audit[0]]}
                 if "'CSS Mail Backfill Status'!A2:O2" in u:return {'values':audit[1:]}
-                if "'CSS Mail Inbox Raw'!A1:X10000" in u:return {'values':records}
+                if "'CSS Mail Inbox Raw'!A:A" in u:return {'values':[[r[0]] for r in records]}
+                if "'CSS Mail Inbox Raw'!A1:X"+str(len(records)) in u:return {'values':records}
                 if '/values:batchGet?' in u:return batch_response(url,records)
                 raise AssertionError('Unexpected read')
             if method=='POST' and "'CSS Mail Inbox Raw'!A:X:append" in u:
@@ -315,7 +337,8 @@ class BodyTests(unittest.TestCase):
                     return {'values':[audit[0]]}
                 if "'CSS Mail Backfill Status'!A2:O2" in u:
                     return {'values':[audit[1]] if len(audit)>1 else []}
-                if "'CSS Mail Inbox Raw'!A1:X10000" in u:return {'values':records}
+                if "'CSS Mail Inbox Raw'!A:A" in u:return {'values':[[r[0]] for r in records]}
+                if "'CSS Mail Inbox Raw'!A1:X"+str(len(records)) in u:return {'values':records}
                 if '/values:batchGet?' in u:
                     if not timeouts:
                         timeouts.append('transient_read_timeout')
