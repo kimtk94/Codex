@@ -146,14 +146,29 @@ def value(row, field):
     return "" if raw is None else str(raw).strip()
 
 
+def object18(raw):
+    """Validate a Salesforce-shaped ID's suffix without claiming object existence."""
+    if not re.fullmatch(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?", raw):
+        return ""
+    first = raw[:15]
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
+    suffix = "".join(alphabet[sum(1 << j for j in range(5) if first[i+j].isupper())]
+                     for i in range(0, 15, 5))
+    canonical = first + suffix
+    return canonical if len(raw) == 15 or raw == canonical else ""
+
+
 def typed(raw, kind):
     kinds = POLYMORPHIC.get(kind, (kind,))
     for k in kinds:
         text = raw if k.endswith("_OBJECT") else raw.upper()
         if re.fullmatch(FORMATS[k], text):
-            # Keep Salesforce ID case; use the same 15-character convention
-            # as existing quote matching. Never use a business ID as object ID.
-            return k, text[:15] if k.endswith("_OBJECT") else text
+            # Preserve the existing case-sensitive 15-character edge key,
+            # but reject malformed 18-character suffixes before forming edges.
+            if k.endswith("_OBJECT"):
+                canonical = object18(text)
+                return (k, canonical[:15]) if canonical else None
+            return k, text
     return None
 
 
@@ -457,12 +472,7 @@ def quote18(raw):
     """Case-sensitive Salesforce quote object key; validate supplied suffix."""
     if not re.fullmatch(FORMATS["QUOTE_OBJECT"],raw):
         return ""
-    first=raw[:15]
-    alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
-    suffix="".join(alphabet[sum(1<<j for j in range(5) if first[i+j].isupper())]
-                   for i in range(0,15,5))
-    canonical=first+suffix
-    return canonical if len(raw)==15 or raw==canonical else ""
+    return object18(raw)
 
 
 def registry_reference_audit(sources,evidence):
