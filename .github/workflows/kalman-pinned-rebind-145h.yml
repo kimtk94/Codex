@@ -122,3 +122,149 @@ jobs:
             warmup-chain-lineage.json
           if-no-files-found: error
           retention-days: 14
+
+  warmup-continue-145h:
+    if: startsWith(github.event.label.name, 'grid-warmup-145h-next-') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Research-only synthetic tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Restore explicit 145h warmup continuation with pinned anchor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          SOURCE_LABEL: ${{ github.event.label.name }}
+        run: |
+          python - <<'PY'
+          import json, os, re, sys, subprocess, shutil
+          from pathlib import Path
+          sys.path.insert(0, "research/kalman_breakout_grid")
+          from warmup_chain import check_run, require_job, select_artifact
+          from pinned_warmup_rebind import full_page, select_pinned, failed_training_job
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from training_eligibility import audit
+          from checkpoint_lineage import quote_inventory, compare_inventory, warmup_holds, compare_holds
+          from warmup_rebind import compare_readiness
+          from backfill_runner import atomic_json
+          repo,branch=os.environ["GITHUB_REPOSITORY"],os.environ["SOURCE_BRANCH"]
+          if (repo,branch)!=("kimtk94/Codex","research/kalman-breakout-grid-tick-v1"):
+              raise ValueError("repository boundary HOLD")
+          m=re.fullmatch(r"grid-warmup-145h-next-([1-9][0-9]{0,14})-([1-9][0-9]{0,14})",os.environ["SOURCE_LABEL"])
+          if not m: raise ValueError("explicit source label required")
+          rid,aid=map(int,m.groups())
+          anchor_run,anchor_id,anchor_lineage=46615636256,15470636748,15471390461
+          train_id=15469244211
+          workflow=".github/workflows/kalman-pinned-rebind-145h.yml"
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          def download(a,dest):
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",repo,str(a["id"]),a["digest"],dest],check=True,timeout=180)
+          def read(p):
+              return json.loads(Path(p).read_text())
+          def source(runid):
+              r=api(f"runs/{runid}")
+              if (r["id"]!=runid or r["status"]!="completed" or r["event"]!="pull_request"
+                  or r["head_branch"]!=branch or (r.get("head_repository") or {}).get("full_name")!=repo
+                  or r["path"].split("@")[0]!=workflow or r["conclusion"] not in ("success","failure")):
+                  raise ValueError("continuation source boundary HOLD")
+              j=full_page(api(f"runs/{runid}/jobs?per_page=100"),"jobs")
+              a=full_page(api(f"runs/{runid}/artifacts?per_page=100"),"artifacts")
+              if runid==anchor_run:
+                  if r["head_sha"]!="bafae04938d9be7cb7ad6ef23646de65ebd8b78e" or r["conclusion"]!="success":
+                      raise ValueError("anchor identity HOLD")
+                  require_job(j,{"pinned-rebind-145h"})
+                  c=select_pinned(a,"training-pinned-warmup-next-145h-candidate",anchor_id,"f3349f98922ad629627de5851fe93c9bdf917d8b2466c15648e8983d5e846c4a")
+                  l=select_pinned(a,"training-pinned-warmup-next-145h-lineage",anchor_lineage,"dcb52b68906de97d29cf06fb2b56601dec28a45bd8285da9b33be2e2f3f7bc6d")
+              else:
+                  if runid<=anchor_run: raise ValueError("source chronology HOLD")
+                  require_job(j,{"warmup-continue-145h"},"Verify quote lineage and HOLD transitions")
+                  c=select_artifact(a,"training-warmup-continue-145h-candidate")
+                  l=select_artifact(a,"training-warmup-continue-145h-lineage")
+              return c,l,r["conclusion"]
+          tr=api("runs/46613979207")
+          check_run(tr,repo,branch)
+          if tr["id"]!=46613979207 or tr["conclusion"]!="failure" or tr["head_sha"]!="65e8bc849d8d45a8bae4c973a2ddb0d3cfe6726b":
+              raise ValueError("exact training source HOLD")
+          failed_training_job(full_page(api("runs/46613979207/jobs?per_page=100"),"jobs"))
+          ta=select_pinned(full_page(api("runs/46613979207/artifacts?per_page=100"),"artifacts"),"training-backfill-smoke",train_id,"1b474f4bf50bb86d8ab33cdcf9adcd6997a30c6d5555abfc3844813227fb7182")
+          download(ta,"new-training")
+          strict=audit("new-training")
+          if strict["archive_restore"]!={"reusable_uncertified":145,"prior_hold":13,"pending":202} or (strict["strict_eligible"],strict["strict_hold"])!=(144,1):
+              raise ValueError("strict training inventory HOLD")
+          ac,al,_=source(anchor_run)
+          download(ac,"anchor-warmup")
+          download(al,"anchor-lineage")
+          base=validate_checkpoint("new-training","anchor-warmup")
+          ab=read("anchor-lineage/warmup-chain-rebind.json")
+          ar=read("anchor-lineage/warmup-chain-lineage.json")
+          if (base["warmup_pairs"],base["held"],base["readiness"]["READY_UNCERTIFIED"])!=(45,6,21) or ab["training_artifact"]!=train_id or ar["training_artifact"]!=train_id or ar["new"]!=base or ar["quotes"]!={"preserved":86,"added":4} or ar["readiness"]!={"new_target_present":0,"ready_added":1,"ready_preserved":20}:
+              raise ValueError("anchor proof HOLD")
+          c,l,conclusion=source(rid)
+          if c["id"]!=aid: raise ValueError("explicit candidate identity HOLD")
+          if rid==anchor_run:
+              shutil.copytree("anchor-warmup","rebound-warmup")
+          else:
+              download(c,"rebound-warmup")
+              download(l,"source-lineage")
+              proof=read("source-lineage/warmup-chain-rebind.json")
+              record=read("source-lineage/warmup-chain-lineage.json")
+              if (proof["status"]!="EXPLORATORY_ONLY" or proof["training_artifact"]!=train_id or proof["anchor_artifact"]!=anchor_id or proof["anchor_run"]!=anchor_run or record["training_artifact"]!=train_id or record["parent_warmup_artifact"]!=proof["parent_warmup_artifact"]):
+                  raise ValueError("source proof binding HOLD")
+              parent_run=proof["source_run"]
+              if type(parent_run) is not int or not anchor_run<=parent_run<rid:
+                  raise ValueError("parent chronology HOLD")
+              pc,pl,_=source(parent_run)
+              if pc["id"]!=proof["parent_warmup_artifact"] or pc["digest"]!=proof["parent_digest"] or pl["id"]!=proof["source_lineage_artifact"]:
+                  raise ValueError("parent identity HOLD")
+              if parent_run==anchor_run: shutil.copytree("anchor-warmup","parent-warmup")
+              else: download(pc,"parent-warmup")
+              old=validate_checkpoint("new-training","parent-warmup")
+              new=validate_checkpoint("new-training","rebound-warmup")
+              q=compare_inventory(quote_inventory("parent-warmup"),quote_inventory("rebound-warmup"))
+              h=compare_holds(warmup_holds("parent-warmup"),warmup_holds("rebound-warmup"))
+              rd=compare_readiness(report("new-training","parent-warmup/warmup-workspace/cache"),report("new-training","rebound-warmup/warmup-workspace/cache"))
+              delta=new["warmup_pairs"]-old["warmup_pairs"]
+              if (record["status"]!="EXPLORATORY_ONLY" or record["old"]!=old or record["new"]!=new or record["quotes"]!=q or record["holds"]!=dict(h,recovery_compatible=[],retry_counter_advanced=[]) or record["readiness"]!=rd or delta not in (0,1,2) or q["added"]!=2*delta or h["added"] not in (0,1)):
+                  raise ValueError("bounded source lineage HOLD")
+          current=validate_checkpoint("new-training","rebound-warmup")
+          compare_inventory(quote_inventory("anchor-warmup"),quote_inventory("rebound-warmup"))
+          compare_holds(warmup_holds("anchor-warmup"),warmup_holds("rebound-warmup"))
+          compare_readiness(report("new-training","anchor-warmup/warmup-workspace/cache"),report("new-training","rebound-warmup/warmup-workspace/cache"))
+          if current["warmup_pairs"]<45 or current["readiness"]["READY_UNCERTIFIED"]<21:
+              raise ValueError("anchor regression HOLD")
+          shutil.copytree("rebound-warmup","candidate-warmup")
+          atomic_json(Path("warmup-chain-rebind.json"),dict(status="EXPLORATORY_ONLY",training_artifact=train_id,anchor_run=anchor_run,anchor_artifact=anchor_id,source_run=rid,source_conclusion=conclusion,parent_warmup_artifact=aid,parent_digest=c["digest"],source_lineage_artifact=l["id"],source_inventory=current))
+          print("WARMUP_145H_CONTINUE_SOURCE "+json.dumps(current,allow_nan=False))
+          PY
+      - name: Acquire at most two strict-eligible warmup hours without retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-continue-145h-candidate
+          path: candidate-warmup/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-continue-145h-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          if-no-files-found: error
+          retention-days: 14
