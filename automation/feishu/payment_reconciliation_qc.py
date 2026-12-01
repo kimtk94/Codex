@@ -199,8 +199,8 @@ def rectangular(rows, width):
     return [list(r) + [""] * (width-len(r)) for r in rows]
 
 
-def publish_verified(session, properties, stats, detail, out):
-    """Fail before any write; publish only the existing two derived tabs."""
+def prepare_publish(session, properties, stats, detail, out):
+    """Read-only destination preflight, shared with the live publisher."""
     if any(stats[k] for k in ("DUPLICATE_INVOICE_ID", "BRIDGE_CONFLICTS",
                               "INVOICE_SUBJECT_CONFLICTS")):
         raise RuntimeError("QC_CONFLICT_REVIEW_REQUIRED")
@@ -222,6 +222,11 @@ def publish_verified(session, properties, stats, detail, out):
             raise RuntimeError("QC_SUMMARY_HEADER_CHANGED")
         payload.append({"range": "'" + title + "'!A1:" + last_col + str(len(rows)),
                         "values": rectangular(rows, width)})
+    return plans, payload
+
+
+def publish_verified(session, properties, stats, detail, out):
+    plans, payload = prepare_publish(session, properties, stats, detail, out)
     # Single explicit batch request; never retry an uncertain write.
     resp = session.request("POST", "https://sheets.googleapis.com/v4/spreadsheets/" +
                            SHEET + "/values:batchUpdate", timeout=45,
@@ -235,9 +240,11 @@ def publish_verified(session, properties, stats, detail, out):
 
 
 def main():
+    preview = os.getenv("PAYMENT_QC_PREVIEW", "true").lower() != "false"
+    scope = "https://www.googleapis.com/auth/spreadsheets"
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
-        scopes=["https://www.googleapis.com/auth/spreadsheets"])
+        scopes=[scope + ".readonly" if preview else scope])
     session = AuthorizedSession(creds)
     meta = request(session, "GET", "?fields=sheets.properties(title,sheetId,gridProperties(rowCount,columnCount))")
     properties = {s["properties"]["title"]: s["properties"] for s in meta["sheets"]}
@@ -356,6 +363,30 @@ def main():
         ["Receipt missing date/amount review",receipt_stats["RECEIPT_DATE_REVIEW"]+receipt_stats["RECEIPT_AMOUNT_MISSING_REVIEW"],"Missing or unparsable source evidence"],
         ["Receipt candidate disposition","REVIEW_ONLY_NOT_PAID","No invoice paid status, cash totals, or original source rows are changed"],
     ]
+    if preview:
+        plans, payload = prepare_publish(session, properties, stats, detail, out)
+        differences = {}
+        for title, last_col, width, rows in plans:
+            observed = read_raw(session, title, "A1:" + last_col + str(len(rows)))
+            left = rectangular(observed, width)
+            right = rectangular(rows, width)
+            # Ignore only the deliberately regenerated QC timestamp.
+            if title == TITLE and left and right:
+                left[0][1] = right[0][1]
+            differences[title] = {
+                "existing_rows": len(left), "proposed_rows": len(right),
+                "mismatched_rows": sum(a != b for a,b in zip(left,right))
+                                   + abs(len(left)-len(right))}
+        print("PAYMENT_QC_READONLY_PREVIEW " + json.dumps({
+            "status":"PREVIEW_READY", "stats":dict(stats),
+            "receipt_stats":dict(receipt_stats), "receipt_manifest_rows":len(receipt_rows)-1,
+            "receipt_source_date":str(receipt_identity[1]),
+            "receipt_synced_at_kst":str(receipt_identity[2]),
+            "destination_differences":differences,
+            "write_ranges":len(payload), "source_writes":0,"target_writes":0,
+            "paid_verified":"UNKNOWN","outstanding_verified":"UNKNOWN"
+        }, sort_keys=True))
+        return
     publish_verified(session, properties, stats, detail, out)
     print("PAYMENT_RECONCILIATION_QC_PASS invoices=%d projects=%d outstanding_flags=%d verified_invoice_links=%d" %
           (stats["INVOICES"], stats["FEISHU_PROJECTS"], stats["OUTSTANDING_FLAG_PROJECTS"], validated_links))

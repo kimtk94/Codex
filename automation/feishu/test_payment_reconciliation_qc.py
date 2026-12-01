@@ -67,6 +67,13 @@ class PublishSafetyTests(unittest.TestCase):
     def publish(self):
         qc.publish_verified(self.session,self.props,self.stats,self.detail,self.out)
 
+    def test_preview_preflight_never_writes(self):
+        with patch.object(qc,"read_raw",side_effect=[self.detail,self.out]):
+            plans,payload=qc.prepare_publish(self.session,self.props,self.stats,self.detail,self.out)
+        self.assertEqual(len(plans),2)
+        self.assertEqual(len(payload),2)
+        self.session.request.assert_not_called()
+
     def test_conflict_blocks_before_any_read_or_write(self):
         for key in self.stats:
             with self.subTest(key=key), patch.object(qc,"read_raw") as read:
