@@ -2343,3 +2343,32 @@ jobs:
             cost-adx-exit-latency-39w.json
           retention-days: 14
           if-no-files-found: error
+
+  training-kalman-direction-paired-39w:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable paired training inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463601560 sha256:29ac2a7459061be32a9d41abb717fd75adb01cfa231b0e15953f5d9c48bf3b7f recovered-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15464037101 sha256:c7bf943f125d9e8bde3be90f344118661d9c3f6577f50ed23fde2c22e2d187e6 prior-replay
+      - name: Compare frozen Cost ADX with causal one-sided Kalman direction
+        run: python research/kalman_breakout_grid/kalman_direction_paired.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-kalman-direction-paired-39w
+          path: kalman-direction-paired.json
+          retention-days: 14
+          if-no-files-found: error
