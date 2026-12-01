@@ -98,15 +98,23 @@ def payload_for_uid(items, uid):
 
 
 def message_id(payload):
+    if payload == b"\r\n":
+        raise ValueError("MESSAGE_ID_ABSENT")
     if not payload.endswith(b"\r\n\r\n"):
         raise ValueError("HEADER_INCOMPLETE")
     msg = BytesParser(policy=policy.default).parsebytes(payload, headersonly=True)
     fields = list(msg.raw_items())
-    if len(fields) != 1 or fields[0][0].lower() != "message-id" or msg.defects:
-        raise ValueError("MESSAGE_ID_UNVERIFIED")
+    if msg.defects or any(name.lower() != "message-id" for name, _ in fields):
+        raise ValueError("HEADER_PARSE_UNVERIFIED")
+    if len(fields) > 1:
+        raise ValueError("MESSAGE_ID_MULTIPLE")
+    if len(fields) != 1:
+        raise ValueError("HEADER_PARSE_UNVERIFIED")
     value = fields[0][1].strip()
+    if not value:
+        raise ValueError("MESSAGE_ID_EMPTY")
     if not re.fullmatch(r"<[!-~]+@[!-~]+>", value) or any(c in value[1:-1] for c in "<>"):
-        raise ValueError("MESSAGE_ID_UNVERIFIED")
+        raise ValueError("MESSAGE_ID_MALFORMED")
     return value
 
 
@@ -152,8 +160,14 @@ def verify_folder(im, folder, candidates, resolver):
                 raise ValueError("FETCH_FAILED")
             original = message_id(payload_for_uid(items, uid))
             counts[classify(original, legacy, {mid for epoch, mid in stage})] += 1
-        except (ValueError, TypeError, UnicodeError, imaplib.IMAP4.error, OSError):
-            counts["ORIGINAL_HEADER_HOLD"] += 1
+        except ValueError as exc:
+            allowed = {"FETCH_FAILED", "FETCH_FRAME", "FETCH_UID", "FETCH_LITERAL",
+                       "HEADER_INCOMPLETE", "HEADER_PARSE_UNVERIFIED", "MESSAGE_ID_ABSENT",
+                       "MESSAGE_ID_EMPTY", "MESSAGE_ID_MULTIPLE", "MESSAGE_ID_MALFORMED"}
+            reason = str(exc) if str(exc) in allowed else "PARSE_UNVERIFIED"
+            counts["ORIGINAL_HEADER_HOLD_" + reason] += 1
+        except (TypeError, UnicodeError, imaplib.IMAP4.error, OSError):
+            counts["ORIGINAL_HEADER_HOLD_TRANSPORT_OR_TYPE"] += 1
     if selected_epoch(im, folder, resolver) != before:
         raise ValueError("MAILBOX_EPOCH_CHANGED")
     return counts
