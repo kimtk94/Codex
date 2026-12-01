@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only current mailbox UID denominator, not exact KST/Header-date coverage."""
+import datetime as dt
 import hashlib
 import imaplib
 import json
@@ -25,6 +26,7 @@ SAFE_REASONS = frozenset({
     "FEISHU_KEY_OR_DIRECTION", "FEISHU_PAGE_COUNT", "FEISHU_PAGINATION",
     "FEISHU_PAGE_LIMIT", "FEISHU_MAIL_TABLE_MISSING", "FEISHU_SNAPSHOT_CHANGED",
     "STAGING_SNAPSHOT_CHANGED", "QQ_BACKFILL_SEARCH_UNAVAILABLE",
+    "GAP_TARGET_CAP_EXCEEDED", "GAP_SOURCE_CHANGED", "GAP_FEISHU_REQUIRED",
     "UIDVALIDITY_UNAVAILABLE_AFTER_STATUS",
 })
 SAFE_PHASES = frozenset({
@@ -91,7 +93,89 @@ def snapshot(im):
     return all_uids, year, padded
 
 
-def mailbox_year(im, folder, role, keys, epoch_reader=selected_epoch, feishu_keys=None):
+
+GAP_CAP_PER_FOLDER = 200
+KST = dt.timezone(dt.timedelta(hours=9))
+YEAR_START = dt.datetime(2026, 1, 1, tzinfo=KST)
+YEAR_END = dt.datetime(2027, 1, 1, tzinfo=KST)
+
+
+def date_bucket(value):
+    if value is None or value.tzinfo is None or value.utcoffset() is None:
+        return "TIMEZONE_UNVERIFIED"
+    date = value.astimezone(KST)
+    return "PRE_2026" if date < YEAR_START else "2026" if date < YEAR_END else "POST_2026"
+
+
+def date_header_bucket(payload):
+    from email.parser import BytesHeaderParser
+    from email.policy import default
+    from email.utils import parsedate_to_datetime
+    try:
+        msg = BytesHeaderParser(policy=default).parsebytes(payload)
+        raw = msg.get_all("Date", [])
+        if not raw:
+            return "DATE_ABSENT"
+        if len(raw) != 1:
+            return "DATE_DUPLICATE"
+        value = parsedate_to_datetime(str(raw[0]))
+        return date_bucket(value)
+    except (ValueError, TypeError, OverflowError, IndexError):
+        return "DATE_INVALID"
+
+
+def bound_gap_metadata(im, uid):
+    """Bind exactly one bounded literal and INTERNALDATE to the requested UID."""
+    status, items = im.uid("FETCH", uid, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE)])")
+    if status != "OK":
+        return "FETCH_UNVERIFIED", "FETCH_UNVERIFIED"
+    if (not isinstance(items, (tuple,list)) or len(items) != 2 or
+            not isinstance(items[0], tuple) or len(items[0]) != 2 or items[1] != b")"):
+        return "FRAME_UNVERIFIED", "FRAME_UNVERIFIED"
+    meta, payload = items[0]
+    if not isinstance(meta, bytes) or not isinstance(payload, bytes) or len(payload)>16384:
+        return "FRAME_UNVERIFIED", "FRAME_UNVERIFIED"
+    pattern = rb'[1-9][0-9]* \(UID ([1-9][0-9]*) INTERNALDATE "([^"\r\n]+)" BODY\[HEADER\.FIELDS \(DATE\)\] \{([0-9]+)\}'
+    match = re.fullmatch(pattern, meta, re.I)
+    if not match:
+        # Attribute order may differ; accept only the other explicitly bound form.
+        alt = re.fullmatch(rb'[1-9][0-9]* \(INTERNALDATE "([^"\r\n]+)" UID ([1-9][0-9]*) BODY\[HEADER\.FIELDS \(DATE\)\] \{([0-9]+)\}', meta, re.I)
+        if not alt:
+            return "FRAME_UNVERIFIED", "FRAME_UNVERIFIED"
+        actual_uid, internal, length = alt.group(2), alt.group(1), alt.group(3)
+    else:
+        actual_uid, internal, length = match.groups()
+    if actual_uid != uid or len(length)>6 or int(length)!=len(payload):
+        return "UID_OR_LITERAL_UNVERIFIED", "UID_OR_LITERAL_UNVERIFIED"
+    try:
+        internal_bucket = date_bucket(dt.datetime.strptime(internal.decode("ascii").strip(),
+                                                           "%d-%b-%Y %H:%M:%S %z"))
+    except (ValueError, UnicodeError, OverflowError):
+        internal_bucket = "INTERNALDATE_INVALID"
+    return date_header_bucket(payload), internal_bucket
+
+
+def gap_metadata(im, year, padded, folder, epoch, css, feishu):
+    from collections import Counter
+    targets = []
+    for uid in padded:
+        key = folder + "|" + epoch + "|" + uid.decode("ascii")
+        if hashlib.sha256(key.encode()).hexdigest() not in feishu:
+            targets.append((uid, "YEAR" if uid in year else "BOUNDARY",
+                            "CSS_ONLY" if key in css else "NEITHER"))
+    if len(targets)>GAP_CAP_PER_FOLDER:
+        raise ValueError("GAP_TARGET_CAP_EXCEEDED")
+    result = Counter()
+    for uid, scope, sink in sorted(targets):
+        header, internal = bound_gap_metadata(im, uid)
+        result[(scope,sink,header,internal)] += 1
+    return {"target_count": len(targets), "cap_per_folder": GAP_CAP_PER_FOLDER,
+            "classifications":[{"scope":s,"sink":k,"header":h,"internaldate":d,"count":n}
+                               for (s,k,h,d),n in sorted(result.items())],
+            "original_header_identity_proved":False, "official_invoice_date_proved":False}
+
+
+def mailbox_year(im, folder, role, keys, epoch_reader=selected_epoch, feishu_keys=None, probe_gaps=False):
     epoch, count = select_readonly(im, folder, epoch_reader)
     first = snapshot(im)
     next_epoch, next_count = select_readonly(im, folder, epoch_reader)
@@ -116,6 +200,13 @@ def mailbox_year(im, folder, role, keys, epoch_reader=selected_epoch, feishu_key
             "boundary_extra_uids": len(padded - year)}
     if feishu_keys is not None:
         result.update(cross_sink(year, padded, folder, epoch, role, keys, feishu_keys))
+    if probe_gaps:
+        if feishu_keys is None:
+            raise ValueError("GAP_FEISHU_REQUIRED")
+        result["gap_metadata"] = gap_metadata(im, year, padded, folder, epoch, keys, feishu_keys)
+        end_epoch, end_count = select_readonly(im, folder, epoch_reader)
+        if end_epoch != epoch or end_count != count or snapshot(im) != first:
+            raise ValueError("GAP_SOURCE_CHANGED")
     return result
 
 
@@ -248,7 +339,8 @@ def run():
         try:
             checked("IMAP_LOGIN", im.login, os.environ["CSS_QQ_MAIL_ADDRESS"], os.environ["CSS_QQ_MAIL_AUTH_CODE"])
             roles = checked("IMAP_ROLES", lambda: resolve_roles(src.folder_names(im)))
-            results = [checked("IMAP_" + role, mailbox_year, im, folder, role, keys, feishu_keys=feishu)
+            results = [checked("IMAP_" + role, mailbox_year, im, folder, role, keys, feishu_keys=feishu,
+                               probe_gaps=os.getenv("QQ_YEAR_GAP_METADATA")=="YES")
                        for role, folder in roles]
         except Exception:
             try:

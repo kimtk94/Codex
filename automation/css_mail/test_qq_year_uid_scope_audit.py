@@ -1,7 +1,8 @@
 import unittest
 from unittest.mock import Mock
 from qq_year_uid_scope_audit import (mailbox_year, resolve_roles, snapshot,
-                                    cross_sink, feishu_key_snapshot, safe_failure, checked, AuditFailure)
+                                    cross_sink, feishu_key_snapshot, safe_failure, checked, AuditFailure,
+                                    bound_gap_metadata, date_header_bucket, gap_metadata)
 import hashlib
 
 
@@ -161,6 +162,51 @@ class DiagnosticTests(unittest.TestCase):
             checked("IMAP_INBOX", Mock(side_effect=ValueError("MAILBOX_COUNT_CHANGED")))
         self.assertEqual(e.exception.report["reason"], "MAILBOX_COUNT_CHANGED")
         self.assertEqual(e.exception.report["phase"], "IMAP_INBOX")
+
+class GapMetadataTests(unittest.TestCase):
+    def reply(self, payload, uid=b"7", date=b"01-Jan-2026 00:00:00 +0900", length=None):
+        meta = (b'1 (UID ' + uid + b' INTERNALDATE "' + date +
+                b'" BODY[HEADER.FIELDS (DATE)] {' + str(len(payload) if length is None else length).encode() + b'}')
+        return "OK", [(meta,payload),b")"]
+
+    def test_bound_date_header_and_internaldate(self):
+        im = Mock()
+        im.uid.return_value = self.reply(b"Date: Thu, 1 Jan 2026 00:00:00 +0900\r\n\r\n")
+        self.assertEqual(bound_gap_metadata(im,b"7"),("2026","2026"))
+        self.assertIn("BODY.PEEK[HEADER.FIELDS (DATE)]",im.uid.call_args.args[2])
+
+    def test_missing_duplicate_and_naive_header(self):
+        for payload, expected in ((b"\r\n","DATE_ABSENT"),
+            (b"Date: Thu, 1 Jan 2026 00:00:00 -0000\r\n\r\n","TIMEZONE_UNVERIFIED"),
+            (b"Date: Thu, 1 Jan 2026 00:00:00 +0900\r\nDate: Thu, 1 Jan 2026 00:00:00 +0900\r\n\r\n","DATE_DUPLICATE")):
+            self.assertEqual(date_header_bucket(payload),expected)
+
+    def test_kst_cutoff_and_upper_bound(self):
+        self.assertEqual(date_header_bucket(b"Date: Wed, 31 Dec 2025 14:59:59 +0000\r\n\r\n"),"PRE_2026")
+        self.assertEqual(date_header_bucket(b"Date: Thu, 31 Dec 2026 15:00:00 +0000\r\n\r\n"),"POST_2026")
+
+    def test_wrong_uid_or_literal_never_certified(self):
+        im=Mock()
+        for reply in (self.reply(b"\r\n",uid=b"8"),self.reply(b"\r\n",length=3)):
+            im.uid.return_value=reply
+            self.assertEqual(bound_gap_metadata(im,b"7"),("UID_OR_LITERAL_UNVERIFIED",)*2)
+
+    def test_gap_cap_before_fetch(self):
+        im=Mock()
+        uids={str(i).encode() for i in range(1,202)}
+        with self.assertRaisesRegex(ValueError,"CAP_EXCEEDED"):
+            gap_metadata(im,uids,uids,"INBOX","7",set(),{})
+        im.uid.assert_not_called()
+
+    def test_gap_set_targets_only_feishu_missing(self):
+        im=Mock()
+        im.uid.return_value=self.reply(b"\r\n",uid=b"7")
+        present=hashlib.sha256(b"INBOX|9|8").hexdigest()
+        result=gap_metadata(im,{b"7",b"8"},{b"7",b"8"},"INBOX","9",
+                            {"INBOX|9|7"},{present:"INBOUND"})
+        self.assertEqual(result["target_count"],1)
+        self.assertEqual(result["classifications"][0]["sink"],"CSS_ONLY")
+        self.assertEqual(im.uid.call_count,1)
 
 if __name__ == "__main__":
     unittest.main()
