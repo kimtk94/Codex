@@ -558,6 +558,48 @@ class PdfLayoutDiagnosticTests(unittest.TestCase):
                          "DOCUMENT_LAYOUT_UNVERIFIED_ENGLISH_TAX_TITLE_VARIANT")
 
 
+class LayoutFailureDiagnosticsTests(unittest.TestCase):
+    def test_fixed_layout_failure_reasons(self):
+        for exc, reason in ((MemoryError, "LAYOUT_MEMORY_ERROR"),
+                            (TypeError, "LAYOUT_TYPE_ERROR"),
+                            (NotImplementedError, "LAYOUT_NOT_IMPLEMENTED"),
+                            (ValueError, "LAYOUT_VALUE_ERROR"),
+                            (RuntimeError, "LAYOUT_OTHER_EXCEPTION")):
+            page = mock.Mock()
+            page.extract_text.side_effect = exc("synthetic-private-data")
+            reader = mock.Mock(pages=[page])
+            self.assertEqual(proof.korean_layout_shape(reader, "209126000001", 1100),
+                             (None, reason))
+        for value, reason in ((None, "LAYOUT_INVALID_TYPE"),
+                              ("", "LAYOUT_EMPTY_OUTPUT"),
+                              ("x"*100001, "LAYOUT_SIZE_LIMIT")):
+            page = mock.Mock()
+            page.extract_text.return_value = value
+            self.assertEqual(proof.korean_layout_shape(mock.Mock(pages=[page]), "209126000001", 1100),
+                             (None, reason))
+
+    def test_layout_success_keeps_original_mask(self):
+        page = mock.Mock()
+        page.extract_text.return_value = "발급일자 2026-11-02"
+        mask, reason = proof.korean_layout_shape(mock.Mock(pages=[page]), "209126000001", 1100)
+        self.assertIsNone(reason)
+        self.assertEqual(mask, proof.korean_pdf_shape(page.extract_text.return_value, "209126000001", 1100))
+
+    def test_layout_protocol_conservation_and_nonpromotion(self):
+        from collections import Counter
+        for reason in proof.KOREAN_LAYOUT_FAILURES:
+            code = proof.korean_pdf_diagnostic_code(254, None, "VALUE_UNBOUND_PREFIX_OTHER", reason)
+            self.assertEqual(proof.decode_korean_pdf_diagnostic(code), (254, None))
+            totals = Counter()
+            self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+            self.assertEqual(totals["pdf_korean_layout_unavailable"], 1)
+            self.assertEqual(totals["pdf_korean_binding_value_unbound"], 1)
+            self.assertEqual(totals["pdf_korean_" + reason.lower()], 1)
+            self.assertIsNone(proof.decode_korean_pdf_diagnostic(code + ":PRIVATE"))
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(proof.KOREAN_PDF_PREFIX + ":1:2:LAYOUT_MEMORY_ERROR"))
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(proof.KOREAN_PDF_PREFIX + ":1:NA:LAYOUT_UNKNOWN"))
+
+
 class KoreanPdfShapeTests(unittest.TestCase):
     def test_labels_and_values_are_only_independent_signals(self):
         text = ("전자 세금 계산서\n승인번호 209126000001\n작성일자 2026년 11월 2일\n"

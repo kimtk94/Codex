@@ -1221,18 +1221,59 @@ def classify_korean_prefix_boundary(pages, expected_number, expected_amount):
     return "VALUE_UNBOUND_PREFIX_OTHER"
 
 
-def korean_pdf_diagnostic_code(plain, layout, binding=None):
+KOREAN_LAYOUT_FAILURES = frozenset({
+    "LAYOUT_EMPTY_OUTPUT", "LAYOUT_INVALID_TYPE", "LAYOUT_SIZE_LIMIT",
+    "LAYOUT_MEMORY_ERROR", "LAYOUT_TYPE_ERROR", "LAYOUT_NOT_IMPLEMENTED",
+    "LAYOUT_VALUE_ERROR", "LAYOUT_OTHER_EXCEPTION",
+})
+
+
+def korean_layout_shape(reader, expected_number, expected_amount):
+    """Bounded layout-only diagnostics. Never emit text, coordinates or dates."""
+    pages, length = [], 0
+    try:
+        for page in reader.pages:
+            value = page.extract_text(extraction_mode="layout")
+            if not isinstance(value, str):
+                return None, "LAYOUT_INVALID_TYPE"
+            length += len(value)
+            if length > 100000:
+                return None, "LAYOUT_SIZE_LIMIT"
+            pages.append(value)
+        mask = korean_pdf_shape("\n".join(pages), expected_number, expected_amount)
+        return (None, "LAYOUT_EMPTY_OUTPUT") if mask is None else (mask, None)
+    except MemoryError:
+        return None, "LAYOUT_MEMORY_ERROR"
+    except TypeError:
+        return None, "LAYOUT_TYPE_ERROR"
+    except NotImplementedError:
+        return None, "LAYOUT_NOT_IMPLEMENTED"
+    except ValueError:
+        return None, "LAYOUT_VALUE_ERROR"
+    except Exception:
+        return None, "LAYOUT_OTHER_EXCEPTION"
+
+
+def korean_pdf_diagnostic_code(plain, layout, binding=None, layout_failure=None):
     def valid(mask):
         return type(mask) is int and 0 <= mask <= KOREAN_PDF_MASK_MAX
     if not valid(plain):
         return KOREAN_PDF_PREFIX
     code = KOREAN_PDF_PREFIX + ":" + str(plain) + ":" + (str(layout) if valid(layout) else "NA")
-    return code + ":" + binding if binding in KOREAN_BINDING_PROTOCOL_STATES else code
+    if binding in KOREAN_BINDING_PROTOCOL_STATES:
+        code += ":" + binding
+    if layout is None and layout_failure in KOREAN_LAYOUT_FAILURES:
+        code += ":" + layout_failure
+    return code
 
 
 def decode_korean_pdf_diagnostic(code):
-    if not isinstance(code, str) or len(code) > 100:
+    if not isinstance(code, str) or len(code) > 140:
         return None
+    original = code
+    layout_failure = None
+    if code.rsplit(":", 1)[-1] in KOREAN_LAYOUT_FAILURES:
+        code, layout_failure = code.rsplit(":", 1)
     match = re.fullmatch(re.escape(KOREAN_PDF_PREFIX) + r":([0-9]{1,3}):([0-9]{1,3}|NA)(?::([A-Z_]{1,40}))?", code)
     if not match:
         return None
@@ -1243,7 +1284,7 @@ def decode_korean_pdf_diagnostic(code):
     binding = match.group(3)
     if binding is not None and binding not in KOREAN_BINDING_PROTOCOL_STATES:
         return None
-    if code != korean_pdf_diagnostic_code(plain, layout, binding):
+    if original != korean_pdf_diagnostic_code(plain, layout, binding, layout_failure):
         return None
     return plain, layout
 
@@ -1261,6 +1302,9 @@ def accumulate_korean_pdf_shape(totals, code):
         for i, signal in enumerate(KOREAN_PDF_SIGNALS):
             totals["pdf_korean_" + mode + "_" + signal] += int(bool(mask & (1 << i)))
     suffix = code.rsplit(":", 1)[-1]
+    if suffix in KOREAN_LAYOUT_FAILURES:
+        totals["pdf_korean_" + suffix.lower()] += 1
+        suffix = code.rsplit(":", 1)[0].rsplit(":", 1)[-1]
     if suffix in KOREAN_BINDING_PROTOCOL_STATES:
         totals["pdf_korean_binding_" + suffix.lower()] += 1
         if suffix in KOREAN_UNBOUND_STATES or suffix in KOREAN_PREFIX_STATES:
@@ -1308,23 +1352,9 @@ def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
             diagnostic = classify_pdf_layout_diagnostic(text, expected_number)
             if diagnostic == KOREAN_PDF_PREFIX:
                 plain = korean_pdf_shape(text, expected_number, expected_amount)
-                layout = None
-                try:
-                    layout_pages = []
-                    layout_length = 0
-                    for page in reader.pages:
-                        value = page.extract_text(extraction_mode="layout")
-                        if not isinstance(value, str):
-                            raise ValueError()
-                        layout_length += len(value)
-                        if layout_length > 100000:
-                            raise ValueError()
-                        layout_pages.append(value)
-                    layout = korean_pdf_shape("\n".join(layout_pages), expected_number, expected_amount)
-                except Exception:
-                    pass
+                layout, layout_failure = korean_layout_shape(reader, expected_number, expected_amount)
                 binding = classify_korean_prefix_boundary(pages, expected_number, expected_amount)
-                return korean_pdf_diagnostic_code(plain, layout, binding)
+                return korean_pdf_diagnostic_code(plain, layout, binding, layout_failure)
             return diagnostic
         if result == "DOCUMENT_TEXT_UNAVAILABLE" and not text.strip():
             return "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT"
@@ -1457,6 +1487,8 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
     totals["pdf_result_document_layout_unverified"] = 0
     for binding in sorted(KOREAN_BINDING_PROTOCOL_STATES):
         totals["pdf_korean_binding_" + binding.lower()] = 0
+    for reason in sorted(KOREAN_LAYOUT_FAILURES):
+        totals["pdf_korean_" + reason.lower()] = 0
     for mode in ("plain", "layout"):
         for signal in ("available", "unavailable") + KOREAN_PDF_SIGNALS:
             totals["pdf_korean_" + mode + "_" + signal] = 0
