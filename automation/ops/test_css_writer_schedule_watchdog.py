@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from css_writer_schedule_watchdog import (
-    inspect, reconcile, request_json, applied_dispatch_job_ids, FEISHU, QQ, REPO,
+    inspect, reconcile, request_json, applied_dispatch_job_ids, FEISHU, QQ, REPO, QQ_SYNC, qq_sync_health, qq_sync_jobs,
 )
 
 NOW=dt.datetime(2026,11,23,12,0,tzinfo=dt.timezone.utc)
@@ -205,6 +205,47 @@ class RecurringWatchdogTests(unittest.TestCase):
                       lambda: (_ for _ in ()).throw(
                           RuntimeError("SIMULATED_API_FAILURE")))
 
+
+    def test_qq_sync_requires_scheduled_writer_and_readback(self):
+        jobs=[{"name":name,"status":"completed","conclusion":"success"}
+              for name in ("feishu","mail_audit")]
+        def health(age, records=jobs):
+            return qq_sync_health([dict(run(age),id=91)],NOW,lambda rid:records)
+        self.assertEqual(health(1.49)["state"],"RECENT_SCHEDULE_EXECUTION")
+        self.assertEqual(health(1.5)["state"],"STALE_WARNING")
+        self.assertEqual(health(3)["state"],"STALE_CRITICAL")
+        self.assertEqual(health(1,jobs[:1])["state"],"JOB_EVIDENCE_HOLD")
+        self.assertEqual(health(1,jobs+[jobs[0]])["state"],"JOB_EVIDENCE_HOLD")
+        self.assertEqual(health(1,[jobs[0],dict(jobs[1],conclusion="skipped")])["state"],"JOB_EVIDENCE_HOLD")
+        self.assertFalse(health(10)["auto_dispatch"])
+
+    def test_qq_sync_ignores_manual_and_preserves_latest_failure(self):
+        records=[dict(run(4),id=91),dict(run(0.1,event="workflow_dispatch"),id=92)]
+        jobs=[{"name":name,"status":"completed","conclusion":"success"}
+              for name in ("feishu","mail_audit")]
+        self.assertEqual(qq_sync_health(records,NOW,lambda rid:jobs)["state"],"STALE_CRITICAL")
+        records.append(dict(run(0.2,result="failure"),id=93))
+        self.assertEqual(qq_sync_health(records,NOW,lambda rid:jobs)["state"],"LATEST_SCHEDULE_FAILURE_HOLD")
+        self.assertEqual(qq_sync_health([records[1]],NOW,lambda rid:jobs)["state"],"NO_SCHEDULE_HISTORY_HOLD")
+
+    def test_qq_sync_active_bad_history_and_job_api(self):
+        for age,expected in [(1,"RUNNING"),(3,"STALLED_RUN_HOLD")]:
+            self.assertEqual(qq_sync_health([dict(run(age,status="in_progress",result=None),id=91)],
+                                            NOW,lambda rid:None)["state"],expected)
+        self.assertEqual(qq_sync_health([dict(run(-1),id=91)],NOW,lambda rid:[])["state"],"RUN_HISTORY_UNVERIFIED")
+        self.assertEqual(qq_sync_health([dict(run(1),id=91)],NOW,
+                         lambda rid: (_ for _ in ()).throw(RuntimeError()))["state"],"JOB_EVIDENCE_HOLD")
+
+    def test_qq_sync_history_only_schedule_and_truncated_jobs_hold(self):
+        with patch("css_writer_schedule_watchdog.urllib.request.urlopen",
+                   return_value=io.BytesIO(json.dumps({"workflow_runs":[dict(run(1),id=91)]}).encode())) as get:
+            self.assertEqual(len(request_json(REPO,QQ_SYNC,"MOCK")),1)
+            self.assertEqual(get.call_count,1)
+            self.assertIn("event=schedule",get.call_args.args[0].full_url)
+        with patch("css_writer_schedule_watchdog.urllib.request.urlopen",
+                   return_value=io.BytesIO(json.dumps({"total_count":2,"jobs":[]}).encode())):
+            with self.assertRaisesRegex(RuntimeError,"QQ_SYNC_JOB_HISTORY_INCOMPLETE"):
+                qq_sync_jobs(REPO,"MOCK",91)
 
 if __name__=="__main__":
     unittest.main()

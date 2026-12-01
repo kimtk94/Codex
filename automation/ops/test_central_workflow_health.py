@@ -120,11 +120,12 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(len(refs),len(set(refs)))
         self.assertTrue(expected.issubset(set(refs)))
         rows=make_rows(lambda filename:[run(id=98765)],NOW)
-        self.assertEqual(len(rows),23)
+        self.assertEqual(len(rows),24)
         for label in ("Feishu Unified Writer","Feishu Recovery Watchdog",
                       "CSS Original/Mirror Audit","QQ 2026 Historical Backfill"):
             self.assertIn(label, [r[0] for r in rows[1:]])
-        self.assertTrue(all(row[2]=="PASS_EXECUTION_ONLY" for row in rows[1:]))
+        self.assertTrue(all(row[2]=="PASS_EXECUTION_ONLY" for row in rows[1:] if row[0]!="QQ General Mail Sync"))
+        self.assertEqual(next(row for row in rows if row[0]=="QQ General Mail Sync")[2],"UNVERIFIED_WRITER_SCOPE")
         policy=next(row for row in rows if row[0]=="CSS Release Policy")
         self.assertIn("not certified",policy[8].lower())
 
@@ -256,6 +257,19 @@ class PublisherTests(unittest.TestCase):
         rows=make_rows(lambda filename:[],NOW)
         self.assertEqual(len(rows),len(WORKFLOWS)+1)
         self.assertTrue(all(r[2]=="NOT_RUN" for r in rows[1:]))
+
+    def test_qq_general_sync_requires_independent_jobs_and_exposes_staleness(self):
+        good=[{"name":name,"status":"completed","conclusion":"success"}
+              for name in ("feishu","mail_audit")]
+        for ts,jobs,expected,detail in [
+            ("2026-10-29T23:00:00Z",good,"PASS_EXECUTION_ONLY","RECENT_SCHEDULE_EXECUTION"),
+            ("2026-10-29T22:30:00Z",good,"STALE","STALE_WARNING"),
+            ("2026-10-29T21:00:00Z",good,"STALE","STALE_CRITICAL"),
+            ("2026-10-29T23:00:00Z",good[:1],"UNVERIFIED_WRITER_SCOPE","JOB_EVIDENCE_HOLD")]:
+            rows=make_rows(lambda filename:[run(id=98765,updated=ts)],NOW,job_fetch=lambda rid:jobs)
+            row=next(r for r in rows if r[0]=="QQ General Mail Sync")
+            self.assertEqual(row[2],expected)
+            self.assertIn(detail,row[8])
 
 if __name__=="__main__":
     unittest.main()
