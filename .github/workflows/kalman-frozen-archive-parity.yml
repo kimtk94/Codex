@@ -1,0 +1,132 @@
+name: Kalman frozen archive parity
+on:
+  push:
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths:
+      - '.github/workflows/kalman-frozen-archive-parity.yml'
+      - 'research/kalman_breakout_grid/baseline.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen-archive-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install frozen analysis dependencies
+        run: python -m pip install numpy==2.3.5 pandas==2.2.3
+      - name: Download two explicitly pinned research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15390852768/zip" > training.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15373247735/zip" > warmup.zip
+      - name: Replay archived training scenarios and check fingerprint
+        run: |
+          python - <<'PY'
+          import hashlib, io, json, math, zipfile, sys
+          from pathlib import Path
+          import numpy as np
+          import pandas as pd
+          sys.path.insert(0, "research/kalman_breakout_grid")
+          from baseline import Tick, Config, simulate
+          source=Path("research/kalman_breakout_grid/baseline.py").read_bytes()
+          assert hashlib.sha1(f"blob {len(source)}\0".encode()+source).hexdigest()=="4635f0d085a6fcd0c3d74df27a13cad1715cbc0d"
+          archives=[("training.zip","367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483"),("warmup.zip","a231e5efffb2456603f1f5642d74cf503a1b8d657701300b66f4c1f42fbd9310")]
+          zs=[]
+          for path,digest in archives:
+              assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest
+              zf=zipfile.ZipFile(path)
+              assert zf.testzip() is None
+              zs.append(zf)
+          def read(zf,prefix,s,h):
+              n=f"{prefix}/{s}/{h}/{h}.csv"
+              raw=zf.read(n)
+              m=json.loads(zf.read(n[:-4]+".manifest.json"))
+              assert hashlib.sha256(raw).hexdigest()==m["csv_sha256"] and m["symbol"]==s
+              d=pd.read_csv(io.BytesIO(raw))
+              d["ts"]=pd.to_datetime(d.timestamp,utc=True,format="mixed")
+              lo=pd.Timestamp(h,tz="UTC")
+              assert len(d)==m["rows"] and d.ts.is_monotonic_increasing and (d.bid>0).all() and (d.ask>=d.bid).all()
+              assert np.isfinite(d[["bid","ask"]]).all().all()
+              assert d.ts.dt.floor("min").nunique()==60 and (d.ts>=lo).all() and (d.ts<lo+pd.Timedelta(hours=1)).all()
+              assert (d.ts.iloc[0]-lo).total_seconds()<=120 and (lo+pd.Timedelta(hours=1)-d.ts.iloc[-1]).total_seconds()<=120
+              return d[["ts","bid","ask"]]
+          def kfilter(z,q,r):
+              x=z[0]; p=1.; slopes=[]; nll=[]
+              for v in z[1:]:
+                  a=p+q; e=v-x; var=a+r
+                  nll.append(.5*(math.log(2*math.pi*var)+e*e/var))
+                  old=x; x+=a/var*e; p=(1-a/var)*a; slopes.append(x-old)
+              return np.array(slopes),np.array(nll)
+          pairs=[("XAUUSD","2024-01-10T10"),("EURUSD","2024-01-10T10"),("USDJPY","2024-01-10T10"),("BTCUSD","2024-01-10T10"),("ETHUSD","2024-01-10T10"),("ETHUSD","2024-01-10T15"),("XAUUSD","2024-01-23T01"),("USDJPY","2024-02-13T01"),("XAUUSD","2024-02-29T01"),("XAUUSD","2024-03-11T10"),("XAUUSD","2024-03-25T10"),("XAUUSD","2024-04-15T10")]
+          values=(.001,.01,.1,1.,4.,10.,100.,1000.)
+          rows=[]
+          for symbol,h in pairs:
+              target=pd.Timestamp(h,tz="UTC")
+              prior=[(target-pd.Timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in (2,1)]
+              ds=[read(zs[1],"warmup-workspace/cache",symbol,x) for x in prior]+[read(zs[0],"train",symbol,h)]
+              d=pd.concat(ds,ignore_index=True)
+              assert d.ts.is_monotonic_increasing and d.ts.diff().dt.total_seconds().max()<=120
+              base=(d.bid.iloc[0]+d.ask.iloc[0])/2
+              d["mid"]=(d.bid+d.ask)/2/base*10000
+              bars=d.set_index("ts").mid.resample("1min").ohlc()
+              assert len(bars)==180 and bars.notna().all().all()
+              z=bars.close.to_numpy()-10000
+              qr=min((kfilter(z[:120],q,r)[1][19:].mean(),q,r) for q in values for r in values)[1:]
+              slopes,_=kfilter(z,*qr); fixed,_=kfilter(z,1.,4.)
+              tr=pd.concat([bars.high-bars.low,(bars.high-bars.close.shift()).abs(),(bars.low-bars.close.shift()).abs()],axis=1).max(axis=1)
+              atr=tr.rolling(14).mean().shift(1).to_numpy()
+              mins=(bars.index.astype("int64")//60_000_000_000).to_numpy()
+              step={int(mins[i]):max(.25,atr[i]) for i in range(120,180)}
+              d["spread"]=(d.ask-d.bid)/base*10000
+              sp=d.set_index("ts").spread.resample("1min").median().shift(1).to_numpy()
+              floor={int(mins[i]):max(step[int(mins[i])],4*sp[i],4*.7) for i in range(120,180)}
+              dirs={int(mins[i]):int(np.sign(slopes[i-2])) for i in range(120,180)}
+              fixed_dirs={int(mins[i]):int(np.sign(fixed[i-2])) for i in range(120,180)}
+              t=ds[-1]
+              quotes=np.column_stack((t.ts.astype("int64").to_numpy()/1e9,t.bid.to_numpy()/base*10000,t.ask.to_numpy()/base*10000))
+              ticks=[Tick(*map(float,x)) for x in quotes]
+              for fee,slip in [(.25,.1),(.5,.25)]:
+                  cfg=Config(2.,11,1.,fee,slip,10.,10.,300.,120.,.25,11,120000.)
+                  for name,st,di in [("fixed_2bp",2.,None),("atr14",step,None),("atr14_kalman_fixed",step,fixed_dirs),("atr14_kalman_fit",step,dirs),("cost_floor",floor,None),("cost_floor_kalman_fit",floor,dirs)]:
+                      for guard in ("none","placement_only","capacity_fill"):
+                          def step_at(t):
+                              if guard=="placement_only" and t.ask-t.bid+2*(fee+slip)>=10: return None
+                              return st[int(t.ts//60)] if isinstance(st,dict) else st
+                          def capacity_at(t): return max(0,min(11,math.ceil(10/(t.ask-t.bid+2*(fee+slip)))-1))
+                          trace=[]
+                          v=simulate(ticks,cfg,step_at=step_at,trace=trace.append,direction_at=None if di is None else lambda t:di[int(t.ts//60)],capacity_at=capacity_at if guard=="capacity_fill" else None)
+                          legs=[l for b in trace for l in b["legs"]]
+                          gross=sum(l["gross_mid"] for l in legs); spread=sum(l["spread"] for l in legs); cost=sum(l["fee"]+l["slippage"] for l in legs)
+                          assert abs(gross-spread-cost-v["net_pnl"])<1e-7 and len(legs)==v["fills"] and len(trace)==v["placements"]
+                          metrics=[v["net_pnl"],v["fills"],v["placements"],len(v["baskets"]),v["max_open"],v["max_drawdown"]*100,gross,spread,cost,sum(b["pnl"] < -10-1e-9 for b in v["baskets"]),min([0]+[b["pnl"] for b in v["baskets"]])]
+                          # Historical key capacity_fill refers to repository capacity-only, NOT idealized Fill Guard.
+                          rows.append([symbol,h,name,fee,slip,guard,*[format(0 if abs(x)<.5e-6 else x,".6f") for x in metrics]])
+          rows.sort(key=lambda x:x[:6])
+          assert len(rows)==432 and len({tuple(x[:6]) for x in rows})==432
+          digest=hashlib.sha256(json.dumps(rows,separators=(",",":")).encode()).hexdigest()
+          result={"status":"EXPLORATORY_ONLY","rows":len(rows),"digest":digest,"expected":"bec486a0b022e30324abb6a4f11ee0ad12d4c9e90c0a12d98bfa8013ce88bd03","capacity_label":"capacity_fill means repository capacity-only","data":"training only; no OOS or execution"}
+          Path("parity-report.json").write_text(json.dumps(result,indent=2))
+          Path("parity-rows.json").write_text(json.dumps(rows))
+          print("ARCHIVED_PARITY "+json.dumps(result),flush=True)
+          assert digest==result["expected"], "archived parity fingerprint mismatch"
+          for extra in [dict(exit_latency_ms=250),dict(activation_latency_ms=250),dict(cancel_latency_ms=250),dict(oco=True)]:
+              try: simulate([Tick(0,100,101),Tick(1,100,101)],cfg,capacity_at=lambda t:1,**extra)
+              except ValueError as exc: assert str(exc)=="dynamic capacity combinations not supported"
+              else: raise AssertionError("unsupported composition accepted")
+          print("CAPACITY_CONTRACT 4/4 PASS")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frozen-archive-parity-report
+          path: |
+            parity-report.json
+            parity-rows.json
+          if-no-files-found: warn
+          retention-days: 14
