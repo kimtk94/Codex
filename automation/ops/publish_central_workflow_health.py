@@ -179,7 +179,49 @@ def watchdog_monitor_job_result(jobs):
                                                    "MONITOR_UNVERIFIED")
 
 
+JOB_HISTORY_LIMIT=16
+
+def last_executed_job_success(runs, now, threshold, job_fetch, classifier, success):
+    """Supplement current outcome with a bounded, independently job-proved success.
+
+    Never replace the latest failed/running/no-apply outcome. Unknown newer
+    successful-run scope blocks a claim that an older success is the last.
+    """
+    if job_fetch is None:
+        return "LAST_JOB_SUCCESS_NOT_FETCHED"
+    candidates=sorted((r for r in runs if r.get("head_branch")=="main"
+                       and r.get("status")=="completed" and r.get("conclusion")=="success"),
+                      key=lambda r:r.get("created_at") or "", reverse=True)
+    for r in candidates[:JOB_HISTORY_LIMIT]:
+        rid=r.get("id")
+        if type(rid) is not int or rid<=0:
+            return "LAST_JOB_SUCCESS_SCOPE_HOLD"
+        try:
+            proof=classifier(job_fetch(rid))
+            stamp=parse_time(r.get("updated_at") or r.get("created_at"))
+        except (requests.RequestException,RuntimeError,ValueError,TypeError):
+            return "LAST_JOB_SUCCESS_SCOPE_HOLD"
+        if proof==success:
+            age=(now-stamp).total_seconds()/3600
+            if age<0:return "LAST_JOB_SUCCESS_SCOPE_HOLD"
+            return ("LAST_JOB_SUCCESS_RUN_ID="+str(rid)+"; LAST_JOB_SUCCESS_UTC="+
+                    stamp.strftime("%Y-%m-%dT%H:%M:%SZ")+"; LAST_JOB_SUCCESS_AGE_H="+
+                    str(round(age,2))+"; LAST_JOB_SUCCESS_FRESHNESS="+
+                    ("STALE" if age>threshold else "WITHIN_THRESHOLD"))
+        if proof not in {"CI_ONLY_NO_APPLY","MONITOR_SKIPPED"}:
+            return "LAST_JOB_SUCCESS_SCOPE_HOLD"
+    return "LAST_JOB_SUCCESS_NOT_OBSERVED_WITHIN_BOUNDED_HISTORY"
+
+
 def make_rows(fetch, now, job_fetch=None):
+    # Cache successful fetches for this publication only; errors fail closed.
+    if job_fetch is not None:
+        original_fetch=job_fetch
+        cache={}
+        def job_fetch(rid):
+            if rid not in cache:
+                cache[rid]=original_fetch(rid)
+            return cache[rid]
     rows=[]
     seen=set()
     for label,group,filename,threshold,boundary in WORKFLOWS:
@@ -232,6 +274,12 @@ def make_rows(fetch, now, job_fetch=None):
                         state="NO_MONITOR"
                     elif proof!="MONITOR_EXECUTED":
                         state="UNVERIFIED_MONITOR_SCOPE"
+        if filename=="feishu-sources-unified.yml":
+            detail+="; "+last_executed_job_success(runs,now,threshold,job_fetch,
+                feishu_writer_job_result,"ALL_FOUR_WRITER_JOBS_SUCCESS")
+        if filename=="css-recurring-sources-watchdog.yml":
+            detail+="; "+last_executed_job_success(runs,now,threshold,job_fetch,
+                watchdog_monitor_job_result,"MONITOR_EXECUTED")
         if filename == QQ_SYNC:
             proof = qq_sync_health(runs,now,job_fetch or (lambda rid: None))
             detail = boundary+"; "+proof["state"]
@@ -245,6 +293,13 @@ def make_rows(fetch, now, job_fetch=None):
         rows.append([label,group,state,time,str(age) if age is not None else "",
                      url,event,now.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
                      detail,filename])
+    # Legacy row status/URL remains that workflow's own history. Explicitly
+    # point readers to the active replacement, not a false overdue finance job.
+    unified=next(r for r in rows if r[9]=="feishu-sources-unified.yml")
+    for row in rows:
+        if row[9] in {"sales-payment-reconciliation.yml","feishu-project-sync.yml"}:
+            row[8]+="; LEGACY_NOT_RECURRING_AUTHORITY; ACTIVE_PATH=Feishu Unified Writer; ACTIVE_RUN_STATE="+unified[2]
+            if unified[5]:row[8]+="; ACTIVE_RUN="+unified[5]
     return [HEADERS]+rows
 
 
@@ -332,6 +387,18 @@ def main():
     rows=make_rows(github_fetch,now,job_fetch=github_job_fetch)
     if len(rows)!=len(WORKFLOWS)+1:
         raise RuntimeError("WORKFLOW_COVERAGE_INVALID")
+    if os.environ.get("CENTRAL_HEALTH_PREVIEW")=="true":
+        # Fixed workflow metadata only, no Sheets client or credentials.
+        selected=[{"label":r[0],"state":r[2],"run":r[5],"event":r[6],"detail":r[8]}
+                  for r in rows[1:] if r[9] in {"feishu-sources-unified.yml",
+                      "css-recurring-sources-watchdog.yml","sales-payment-reconciliation.yml",
+                      "feishu-project-sync.yml",QQ_SYNC}]
+        print("CENTRAL_JOB_SCOPE_PREVIEW="+json.dumps({"rows":selected,
+              "tracked":len(rows)-1,"source_writes":0,"target_writes":0,
+              "business_acceptance_certified":False},sort_keys=True))
+        return
+    if os.environ.get("GITHUB_REF") not in (None,"refs/heads/main"):
+        raise RuntimeError("NONMAIN_HEALTH_WRITE_BLOCKED")
     failures=publish(google_client(),rows)
     print("CENTRAL_WORKFLOW_STATUS=WRITTEN READBACK_VERIFIED=true "+
           "TRACKED="+str(len(WORKFLOWS))+" FAILURES="+str(failures))
