@@ -60,6 +60,8 @@ def source_snapshot(manifest, receipts):
     parsed = parse_day(row[1])
     if parsed is None or str(row[5]) != "HEADER_MATCHED":
         raise RuntimeError("RECEIPT_MANIFEST_DATE_OR_SCHEMA_UNVERIFIED")
+    if not str(row[3]).strip() or not str(row[2]).strip():
+        raise RuntimeError("RECEIPT_MANIFEST_IDENTITY_MISSING")
     if int(row[4]) != len(receipts)-1:
         raise RuntimeError("RECEIPT_MANIFEST_ROW_PARITY_FAILED")
     return parsed
@@ -199,6 +201,26 @@ def write_once(session, method, path, **kw):
     return resp.json() if resp.content else {}
 
 
+def raw_readback(session, row_count):
+    address = urllib.parse.quote("'" + TAB + "'!A1:O" + str(row_count), safe="")
+    return request(session, "GET", "/values/" + address +
+                   "?valueRenderOption=UNFORMATTED_VALUE").get("values", [])
+
+
+def assert_full_readback(expected, observed):
+    """Check every cell, allowing only omitted trailing empty strings."""
+    if len(expected) != len(observed):
+        raise RuntimeError("RECEIPT_QUEUE_READBACK_HEADER_OR_ROWS_FAILED")
+    width = len(HEAD)
+    for want, got in zip(expected, observed):
+        if len(want) != width or len(got) > width:
+            raise RuntimeError("RECEIPT_QUEUE_READBACK_WIDTH_FAILED")
+        padded = list(got) + [""] * (width - len(got))
+        for a, b in zip(want, padded):
+            if isinstance(a, bool) or isinstance(b, bool) or a != b:
+                raise RuntimeError("RECEIPT_QUEUE_READBACK_VALUE_FAILED")
+
+
 def main():
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
@@ -217,10 +239,10 @@ def run_queue(session):
     }
     if not source_tabs.issubset(titles):
         raise RuntimeError("RECEIPT_SOURCE_TABS_MISSING")
+    manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST")
     invoices=read_with_retry(lambda: value_range(session,"Payment & Tax Invoice","A1:G2000"), "INVOICES")
     receipts=read_with_retry(lambda: value_range(session,"Feishu Latest Receipts","A1:M2000"), "RECEIPTS")
     outstanding=read_with_retry(lambda: value_range(session,"Feishu Latest Outstanding","A1:G2000"), "OUTSTANDING")
-    manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST")
     qc=read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "QC")
     rows,classes=build(invoices,receipts,outstanding,manifest)
     assert_existing_qc(qc,rows,classes)
@@ -228,18 +250,17 @@ def run_queue(session):
     if prior and (prior[0]!=HEAD or len(prior)>len(rows)):
         raise RuntimeError("RECEIPT_QUEUE_HEADER_OR_SHRINK_REVIEW")
     if TAB not in titles:
-        write_once(session,"POST",":batchUpdate",json={"requests":[{
-            "addSheet":{"properties":{"title":TAB,
-                "gridProperties":{"rowCount":2000,"columnCount":15,"frozenRowCount":1}}}}]})
+        raise RuntimeError("RECEIPT_QUEUE_TARGET_MISSING")
+    if len(rows) > 2000:
+        raise RuntimeError("RECEIPT_QUEUE_CAPACITY_HOLD")
+    final_qc=read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "QC_RECHECK")
+    final_manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST_RECHECK")
+    if final_qc != qc or final_manifest != manifest:
+        raise RuntimeError("RECEIPT_SOURCE_SNAPSHOT_CHANGED")
     address=urllib.parse.quote("'"+TAB+"'!A1:O"+str(len(rows)),safe="")
     write_once(session,"PUT","/values/"+address+"?valueInputOption=RAW",json={"values":rows})
-    observed=read_with_retry(lambda: value_range(session,TAB,"A1:O"+str(len(rows))), "POST_WRITE")
-    if len(observed)!=len(rows) or observed[0]!=HEAD:
-        raise RuntimeError("RECEIPT_QUEUE_READBACK_HEADER_OR_ROWS_FAILED")
-    if [str(r[0]) for r in observed[1:]]!=[str(r[0]) for r in rows[1:]]:
-        raise RuntimeError("RECEIPT_QUEUE_READBACK_IDENTITIES_FAILED")
-    if Counter(r[9] for r in observed[1:])!=classes:
-        raise RuntimeError("RECEIPT_QUEUE_READBACK_CLASS_PARITY_FAILED")
+    observed=read_with_retry(lambda: raw_readback(session,len(rows)), "POST_WRITE")
+    assert_full_readback(rows, observed)
     print("PAYMENT_RECEIPT_QUEUE_PASS invoices=%s linked=%s exact_candidate=%s grouped=%s duplicate=%s mismatch=%s no_reference=%s owner=UNVERIFIED paid=UNKNOWN snapshot=%s" %
           (len(rows)-1,len(rows)-1-classes["NO_RECEIPT_REFERENCE"],
            classes["EXACT_AMOUNT_DATE_RECEIPT_CANDIDATE"],

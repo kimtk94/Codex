@@ -220,12 +220,67 @@ class ReceiptTransportTests(unittest.TestCase):
             return sources[title]
         with patch.object(queue, "request", return_value=metadata), \
              patch.object(queue, "value_range", side_effect=get), \
+             patch.object(queue, "raw_readback", side_effect=requests.exceptions.ReadTimeout()), \
              patch.object(queue.time, "sleep"), \
              patch.object(queue, "write_once") as write:
             with self.assertRaisesRegex(RuntimeError, "TRANSPORT_EXHAUSTED_POST_WRITE"):
                 queue.run_queue(session)
         write.assert_called_once()
         self.assertEqual(write.call_args.args[1], "PUT")
+
+    def test_snapshot_drift_prevents_write(self):
+        for tab in ("Feishu Source Manifest", "Payment Reconciliation QC"):
+            with self.subTest(tab=tab):
+                sources, metadata = self.fixtures()
+                seen = 0
+                def get(session, title, rng):
+                    nonlocal seen
+                    if title == tab:
+                        seen += 1
+                        if seen == 2:
+                            return sources[title] + [["changed"]]
+                    return sources[title]
+                with patch.object(queue, "request", return_value=metadata), \
+                     patch.object(queue, "value_range", side_effect=get), \
+                     patch.object(queue, "write_once") as write:
+                    with self.assertRaisesRegex(RuntimeError, "SOURCE_SNAPSHOT_CHANGED"):
+                        queue.run_queue(Mock())
+                write.assert_not_called()
+
+    def test_full_readback_detects_same_class_amount_or_date_corruption(self):
+        sources, metadata = self.fixtures()
+        for col, value in ((3, 999), (4, "2026-10-01"), (13, 0)):
+            with self.subTest(col=col):
+                observed = [list(row) for row in sources[queue.TAB]]
+                observed[1][col] = value
+                with patch.object(queue, "request", return_value=metadata), \
+                     patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+                     patch.object(queue, "raw_readback", return_value=observed), \
+                     patch.object(queue, "write_once") as write:
+                    with self.assertRaisesRegex(RuntimeError, "READBACK_VALUE_FAILED"):
+                        queue.run_queue(Mock())
+                write.assert_called_once()
+
+    def test_full_readback_success_and_trailing_empty(self):
+        sources, metadata = self.fixtures()
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "raw_readback", return_value=sources[queue.TAB]), \
+             patch.object(queue, "write_once") as write:
+            queue.run_queue(Mock())
+        write.assert_called_once()
+        queue.assert_full_readback([[""] * 15], [[]])
+
+    def test_missing_target_does_not_create_sheet(self):
+        sources, metadata = self.fixtures()
+        metadata["sheets"] = [s for s in metadata["sheets"]
+                              if s["properties"]["title"] != queue.TAB]
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "write_once") as write:
+            with self.assertRaisesRegex(RuntimeError, "TARGET_MISSING"):
+                queue.run_queue(Mock())
+        write.assert_not_called()
 
     def test_uncertain_write_is_not_retried(self):
         session = Mock()
