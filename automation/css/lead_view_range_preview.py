@@ -45,7 +45,7 @@ def proposed_formula(formula):
         raise ValueError("VIEW_FORMULA_OTHER_SOURCE_HOLD")
     return updated
 
-def policy_formula(kind):
+def policy_formula(kind, timezone="Asia/Seoul"):
     """Dynamic candidate formula, not evaluated by the read-only planner.
 
     First/Prior share NBA's published membership rather than duplicating its
@@ -53,13 +53,16 @@ def policy_formula(kind):
     Requires source/pool parity and approved, independently tested Sheets
     calculation/readback before use. A stale NBA pool can omit new candidates.
     """
+    if timezone not in {"Asia/Seoul", "Etc/GMT", "UTC", "Etc/UTC"}:
+        raise ValueError("WORKBOOK_TIMEZONE_HOLD")
+    kst_today = "TODAY()" if timezone == "Asia/Seoul" else "INT(NOW()+9/24)"
     a = "'Lead My Sent Audit'!"
     ids = a+"A2:A"
     status = a+"O2:O"
     closed = 'REGEXMATCH(UPPER(TRIM('+a+'H2:H)),"^(QUALIFIED|CONVERTED|CLOSED|UNQUALIFIED)$")'
     opp = 'LEN(TRIM('+a+'I2:I))>0'
     if kind == "qualified":
-        return '=IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'<>"SENT_AFTER_LEAD_CONFIRMED",('+closed+')+('+opp+')>0),"")'
+        return '=ARRAYFORMULA(IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'<>"SENT_AFTER_LEAD_CONFIRMED",('+closed+')+('+opp+')>0),""))'
     if kind not in {"first","prior"}:
         raise ValueError("POLICY_KIND_HOLD")
     state = "NO_PERSONAL_OUTBOUND_EVIDENCE" if kind == "first" else "SENT_BEFORE_LEAD_ONLY"
@@ -72,13 +75,13 @@ def policy_formula(kind):
     pool_ids = 'IFNA(FILTER(UPPER(TRIM('+pool+'E2:E)),UPPER(TRIM('+pool+'D2:D))="LEAD",'+pool+'L2:L="'+state+'"),"")'
     ledger_ids = 'IFNA(FILTER(UPPER(TRIM('+ledger+'A2:A)),REGEXMATCH(UPPER(TRIM('+ledger+'B2:B)),"^(DONE|CLOSED|EXCLUDED|SKIP|RESOLVED)$")),"")'
     check_ids = 'IFNA(FILTER(UPPER(TRIM('+checks+'B2:B)),UPPER(TRIM('+checks+'A2:A))="LEAD",REGEXMATCH(UPPER(TRIM(TO_TEXT('+checks+'C2:C))),"^(TRUE|1|DONE|YES)$")),"")'
-    # TODAY is sheet-local; the planner requires Asia/Seoul workbook time.
-    created = 'IFERROR(DATEVALUE(LEFT('+a+'B2:B,10)),0)'
-    return ('=IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'="'+state+'",NOT('+closed+'),NOT('+opp+'),'
-            +created+'>0,'+created+'>=TODAY()-365,'
+    # TODAY/NOW is sheet-local. Explicit KST conversion for a UTC workbook.
+    created = 'IFERROR(IF(ISNUMBER('+a+'B2:B),INT('+a+'B2:B),DATEVALUE(LEFT('+a+'B2:B,10))),0)'
+    return ('=ARRAYFORMULA(IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'="'+state+'",NOT('+closed+'),NOT('+opp+'),'
+            +created+'>0,'+created+'>='+kst_today+'-365,'
             +'ISNUMBER(MATCH(UPPER(TRIM('+ids+')),'+pool_ids+',0)),'
             +'ISNA(MATCH(UPPER(TRIM('+ids+')),'+ledger_ids+',0)),'
-            +'ISNA(MATCH(UPPER(TRIM('+ids+')),'+check_ids+',0))),"")')
+            +'ISNA(MATCH(UPPER(TRIM('+ids+')),'+check_ids+',0))),""))')
 
 
 def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=None):
@@ -118,7 +121,8 @@ def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=No
         pool_parity = (len(lead_pool) == len(actual_first)+len(actual_prior)
                        and not actual_first & actual_prior
                        and actual_first == first and actual_prior == prior)
-    policy_ready = pool_parity and timezone == "Asia/Seoul"
+    timezone_verified = timezone in {"Asia/Seoul", "Etc/GMT", "UTC", "Etc/UTC"}
+    policy_ready = pool_parity and timezone_verified
     results = {}
     for name, (kind, width) in VIEWS.items():
         formula, rows, capacity, columns = views[name]
@@ -134,12 +138,14 @@ def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=No
             "missing": len(target-actual), "extra": len(actual-target),
             "capacity_ok": capacity >= len(target)+1 and columns >= width,
             "policy_hold": policy_hold,
-            "policy_formula_proposal": policy_formula(kind) if policy_hold and policy_ready else None,
+            "policy_formula_proposal": policy_formula(kind, timezone) if policy_hold and policy_ready else None,
             "formula_engine_verified": False,
         }
     return {"source_count": len(ids), "first_contact": len(first), "prior_contact": len(prior),
             "views": results, "nba_pool_parity": pool_parity,
-            "workbook_timezone_verified": timezone == "Asia/Seoul",
+            "workbook_timezone_verified": timezone_verified,
+            "workbook_timezone": timezone,
+            "kst_day_expression": ("TODAY()" if timezone == "Asia/Seoul" else "INT(NOW()+9/24)") if timezone_verified else None,
             "source_writes": 0, "target_writes": 0,
             "status": "READ_ONLY_PLAN_NOT_APPLIED"}
 
