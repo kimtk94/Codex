@@ -1960,7 +1960,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  training-strict-rebound-136h-35w:
+  training-strict-rebound-136h-37w:
     if: github.event.action == 'synchronize'
     needs: synthetic-tests
     permissions:
@@ -1979,9 +1979,9 @@ jobs:
         run: |
           python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15373741262 sha256:7b7ba3792fcf21632c4e65691499a39a48f72e910e53b36d33268810ca400609 old-training
           python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
-          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15458959803 sha256:c89e987537b46aa692aeb644557fca3cea36c4d15d5c4a5e9093b5b102296ef4 old-warmup
-          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15458964759 sha256:a5c28ed75176c54f942f5a36e20cfe27f97da443df89a46ae252b1cc7ab91998 source-lineage
-          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15460156089 sha256:624945d4a85ba13685fefec9d3bf9a3dbadd0897cb218f2756a2a0110ad35cf3 prior-replay
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15460323368 sha256:721fdb362a93800fe127001b0e512fcf0d0838b62caa44ac70ce9c99fa73eb65 old-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15461165978 sha256:74fbd8d478b3d2a0ba20f2571f710b75042814d5b05a71d0bb281667ac8b95dd source-lineage
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15460816641 sha256:039cd530871b20067dd9183384a53c9dea8a144b93ddecc68dad9fc97e478733 prior-replay
       - name: Audit strict quality, verify source binding and rebind without fetching
         run: |
           PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
@@ -2002,7 +2002,7 @@ jobs:
               or (excluded[0]["symbol"],excluded[0]["hour_utc"])!=("EURUSD","2024-05-17T01")
               or excluded[0]["missing_minutes"]!=[8]):
               raise ValueError("strict eligibility inventory HOLD")
-          result=rebind("old-training","new-training","old-warmup","rebound-warmup",123,136,35)
+          result=rebind("old-training","new-training","old-warmup","rebound-warmup",123,136,37)
           Path("strict-eligibility.json").write_text(json.dumps(strict,indent=2,allow_nan=False)+"\n")
           Path("warmup-rebind-136h.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
           print("STRICT_REBIND "+json.dumps({"strict_eligible":strict["strict_eligible"],"excluded":excluded,"warmup":result["new_warmup"]}))
@@ -2021,7 +2021,7 @@ jobs:
           cache=w/"warmup-workspace"/"cache"
           readiness=report(t,cache)
           ready={(r["symbol"],r["hour_utc"]) for r in readiness["rows"] if r["status"]=="READY_UNCERTIFIED"}
-          if len(ready)!=16:
+          if len(ready)!=17:
               raise ValueError("ready inventory HOLD")
           for b in build_warmup_plan()["blocks"]:
               if (b["symbol"],b["hour_utc"]) not in ready:
@@ -2058,7 +2058,7 @@ jobs:
           prior=json.loads(Path("prior-replay/strict-rebound-sensitivity.json").read_text())
           old={(r["symbol"],r["hour_utc"]):r for r in prior["rows"]}
           new={(r["symbol"],r["hour_utc"]):r for r in rows}
-          if len(old)!=14 or len(new)!=16 or not old.keys()<=new.keys():
+          if len(old)!=16 or len(new)!=17 or not old.keys()<=new.keys():
               raise ValueError("prior replay inventory HOLD")
           # Compare identical JSON representations: integer dict keys become
           # strings and tuples become arrays after writing the prior artifact.
@@ -2074,12 +2074,12 @@ jobs:
               print("PRIOR_REPLAY_MISMATCH "+json.dumps(mismatches))
               raise ValueError("prior strategy result changed HOLD")
           added=sorted(new.keys()-old.keys())
-          if added!=[("EURUSD","2024-04-17T01"),("USDJPY","2024-01-23T01")]:
+          if added!=[("ETHUSD","2024-02-13T01")]:
               raise ValueError("unexpected added target HOLD")
           prior_latency=json.loads(Path("prior-replay/cost-adx-exit-latency.json").read_text())
           old_latency={(r["symbol"],r["hour_utc"]):r for r in prior_latency["rows"]}
           new_latency={(r["symbol"],r["hour_utc"]):r for r in additional}
-          if (len(old_latency)!=14 or len(new_latency)!=16 or set(old_latency)!=set(old)
+          if (len(old_latency)!=16 or len(new_latency)!=17 or set(old_latency)!=set(old)
               or set(new_latency)!=set(new) or any(canonical(new_latency[k])!=canonical(v)
                                                    for k,v in old_latency.items())):
               raise ValueError("prior Cost ADX latency result changed HOLD")
@@ -2095,7 +2095,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: training-strict-rebound-136h-35w
+          name: training-strict-rebound-136h-37w
           path: |
             strict-eligibility.json
             warmup-rebind-136h.json
