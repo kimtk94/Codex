@@ -27,7 +27,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 training-source
-      - name: Acquire two chronological EURUSD exit-context hours and audit
+      - name: Verify immutable prior exit-context sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15455694075 sha256:88bfeefa522bc57e49095c31123461a987538f815593fa2e5130e0a093f5511b prior-v1
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15455774266 sha256:94f67acb90952ccc2282199401142e661664c664c00ddf98b0d4ba8eeac05df0 prior-v2
+      - name: Preserve existing pairs and acquire at most two unseen eligible hours
         run: |
           python - <<'PY'
           import sys, json, hashlib, math, subprocess, tempfile, shutil
@@ -95,8 +101,40 @@ jobs:
                       continue
                   eligible.append(p)
                   break
-          targets=eligible[:2]
-          assert [p.parent.name for p in targets]==['2024-01-23T10','2024-02-13T15']
+          parents=[('prior-v1',15455694075),('prior-v2',15455774266)]
+          previous=[]
+          known={}
+          for root,aid in parents:
+              root=Path(root)
+              prior=json.loads((root/'result.json').read_text())
+              assert prior['source_artifact']==15390852768 and prior['source_sha256']=='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483'
+              expected={'result.json'}
+              for r in prior['results']:
+                  h,nh=r['target'],r['context']
+                  assert r['role']=='EXIT_ONLY' and ('EURUSD',h) in train and (source/'train'/'EURUSD'/h/(h+'.csv')).is_file()
+                  assert nh==stamp(utc(h)+timedelta(hours=1)) and nh[:10]==h[:10] and ('EURUSD',nh) not in heldout
+                  assert nh not in known
+                  known[nh]=r['status']
+                  previous.append(dict(parent_artifact=aid,**r))
+                  if r['status']=='HOLD':
+                      continue
+                  assert r['status']=='EXPLORATORY_ONLY'
+                  p=root/'EURUSD'/nh/(nh+'.csv')
+                  q,m=verify(p,'EURUSD',nh)
+                  assert len(q)==r['full_ticks'] and m['csv_sha256']==r['csv_sha256'] and m['raw_sha256']==r['raw_sha256']
+                  assert sum(t.ts<=utc(nh).timestamp()+905 for t in q)==r['used_ticks']
+                  for src in (p,p.with_suffix('.manifest.json')):
+                      rel=src.relative_to(root)
+                      expected.add(str(rel))
+                      dst=out/rel
+                      dst.parent.mkdir(parents=True,exist_ok=True)
+                      assert not dst.exists()
+                      shutil.copy2(src,dst)
+                      assert dst.read_bytes()==src.read_bytes()
+              assert {str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()}==expected
+          assert len(known)==4 and list(known.values()).count('EXPLORATORY_ONLY')==3
+          targets=[p for p in eligible if stamp(utc(p.parent.name)+timedelta(hours=1)) not in known][:2]
+          assert [p.parent.name for p in targets]==['2024-02-29T15']
           results=[]
           for p in targets:
               h=p.parent.name
@@ -134,14 +172,14 @@ jobs:
                   record.update(status='HOLD',error_type=type(exc).__name__)
               results.append(record)
               print('EXIT_PILOT',json.dumps(record,allow_nan=False),flush=True)
-          (out/'result.json').write_text(json.dumps(dict(status='EXPLORATORY_ONLY',selection='first two chronological EURUSD training exit-gap hours with timely entry and <=10s observed pre-boundary gaps; coverage diagnostic only, not an unbiased profitability sample',source_artifact=15390852768,source_sha256='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483',results=results),indent=2,allow_nan=False)+'\n')
+          (out/'result.json').write_text(json.dumps(dict(status='EXPLORATORY_ONLY',selection='unseen chronological EURUSD training exit-gap hours with timely entry and <=10s observed pre-boundary gaps; coverage diagnostic only, not an unbiased profitability sample',parent_artifacts=[15455694075,15455774266],prior_results=previous,prior_pairs_preserved=3,source_artifact=15390852768,source_sha256='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483',results=results),indent=2,allow_nan=False)+'\n')
           if any(r['status']=='HOLD' for r in results):
               sys.exit(1)
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kalman-exit-context-boundary-pilot-v2
+          name: kalman-exit-context-cumulative-v3
           path: exit-pilot/
           if-no-files-found: error
           retention-days: 14
