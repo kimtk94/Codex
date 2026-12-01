@@ -95,3 +95,52 @@ def prepare_weekly_publish(old, proposed, head, capacity):
 def verify_weekly_readback(actual, proposed, width):
     if len(actual)!=len(proposed) or normalized(actual,width)!=normalized(proposed,width):
         raise RuntimeError("WEEKLY_PUBLISH_READBACK")
+
+def plan_gh_repair(formulas, values, counts):
+    """In-memory proposal only. Never create/delete/reorder weeks or touch other cells."""
+    if not formulas or not values or len(formulas)!=len(values):
+        raise RuntimeError("WEEKLY_REPAIR_SNAPSHOT_SHAPE")
+    if formulas[0]!=values[0] or formulas[0][:8]!=[
+            "week_start","week_end","weekly_basis","opportunity_created",
+            "opportunity_closed_target","opportunity_closed_won_target",
+            "quotation_approvals","approvals_created_in_week"]:
+        raise RuntimeError("WEEKLY_REPAIR_HEADER")
+    seen=set()
+    changes=[]
+    summary={"weeks":0,"verified_g_weeks":0,"unknown_g_weeks":0,
+             "verified_h_weeks":0,"unknown_h_weeks":0,
+             "g_formula_cells":0,"h_formula_cells":0,
+             "g_change_cells":0,"h_change_cells":0,
+             "proposed_g_sum":0,"proposed_h_known_sum":0,
+             "protected_nonblank_active_cells":0}
+    for row_number,(f,v) in enumerate(zip(formulas[1:],values[1:]),2):
+        if not f or not v or f[:2]!=v[:2]:
+            raise RuntimeError("WEEKLY_REPAIR_ROW_BINDING")
+        try:
+            start,end=map(dt.date.fromisoformat,f[:2])
+        except (ValueError,TypeError):
+            raise RuntimeError("WEEKLY_REPAIR_DATE") from None
+        if start.weekday()!=4 or end-start!=dt.timedelta(days=6) or start in seen:
+            raise RuntimeError("WEEKLY_REPAIR_WEEK_KEY")
+        seen.add(start)
+        g,h=counts.get(start,("",""))
+        if (g!="" and (type(g)!=int or g<1) or
+            h!="" and (type(h)!=int or g=="" or not 0<=h<=g)):
+            raise RuntimeError("WEEKLY_REPAIR_COUNT")
+        summary["weeks"]+=1
+        summary["protected_nonblank_active_cells"]+=sum(
+            x is not None and x!="" for x in v[14:17])
+        for i,label,new in ((6,"g",g),(7,"h",h)):
+            summary[("unknown_" if new=="" else "verified_")+label+"_weeks"]+=1
+            if new!="":summary["proposed_g_sum" if label=="g" else "proposed_h_known_sum"]+=new
+            old=f[i] if i<len(f) and f[i] is not None else ""
+            if isinstance(old,str) and old.startswith("="):
+                summary[label+"_formula_cells"]+=1
+            if old!=new:
+                summary[label+"_change_cells"]+=1
+                changes.append((row_number,i,new))
+    if set(counts)-seen:
+        raise RuntimeError("WEEKLY_REPAIR_NEW_WEEK_HOLD")
+    if not seen:
+        raise RuntimeError("WEEKLY_REPAIR_EMPTY")
+    return changes,summary

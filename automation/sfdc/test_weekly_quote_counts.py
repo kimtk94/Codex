@@ -1,7 +1,7 @@
 import datetime as dt
 import unittest
 from pathlib import Path
-from weekly_quote_counts import quote_counts,prepare_weekly_publish,verify_weekly_readback
+from weekly_quote_counts import quote_counts,prepare_weekly_publish,verify_weekly_readback,plan_gh_repair
 
 def date(x):
     try:return dt.date.fromisoformat(x[:10])
@@ -50,6 +50,24 @@ class TestCounts(unittest.TestCase):
         good=[head,["2026-11-27","","","","VERIFIED"],
               ["2026-11-20",1,100,0.1,"VERIFIED"]]
         self.assertEqual(prepare_weekly_publish(old,good,head,(3,5)),good)
+    def test_gh_preview_preserves_other_columns(self):
+        head=["week_start","week_end","weekly_basis","opportunity_created",
+              "opportunity_closed_target","opportunity_closed_won_target",
+              "quotation_approvals","approvals_created_in_week"]+["other"]*9
+        f=[head,["2026-11-27","2026-12-03","basis",3,4,5,"=old","=old"]+["keep"]*9,
+           ["2026-11-20","2026-11-26","basis",1,2,3,0,0]]
+        v=[head,list(f[1]),list(f[2])]
+        v[1][6:8]=[2,2]
+        changes,summary=plan_gh_repair(f,v,{W:(2,1)})
+        self.assertEqual(changes,[(2,6,2),(2,7,1),(3,6,""),(3,7,"")])
+        self.assertEqual(summary["protected_nonblank_active_cells"],3)
+        self.assertEqual(summary["unknown_g_weeks"],1)
+        self.assertEqual(f[1][8:],["keep"]*9)
+        with self.assertRaisesRegex(RuntimeError,"NEW_WEEK"):
+            plan_gh_repair(f,v,{dt.date(2026,12,4):(1,1)})
+        v[1][0]="2026-11-20"
+        with self.assertRaisesRegex(RuntimeError,"ROW_BINDING"):
+            plan_gh_repair(f,v,{W:(2,1)})
     def test_readback(self):
         proposed=[["week","count"],["2026-11-27",""]]
         verify_weekly_readback([proposed[0],["2026-11-27"]],proposed,2)
