@@ -8,7 +8,8 @@ from urllib.parse import urlencode
 
 WORKFLOW = ".github/workflows/kalman-breakout-grid-research.yml"
 KINDS = {"training-backfill-smoke": {"training-backfill-smoke", "training-backfill-resume"},
-         "training-warmup-smoke": {"training-warmup-smoke", "training-warmup-resume"}}
+         "training-warmup-smoke": {"training-warmup-smoke", "training-warmup-resume"},
+         "training-warmup-candidate-chain": {"training-warmup-chain"}}
 PAGE_LIMIT = 100
 
 def discover(get, repo, branch):
@@ -44,6 +45,17 @@ def discover(get, repo, branch):
             if not any(j.get("name") in allowed_jobs and j.get("status") == "completed"
                        and j.get("conclusion") in ("success", "failure") for j in jobs["jobs"]):
                 continue
+            # Chain candidates have a separate lineage artifact and must never
+            # be treated as the legacy warmup archive without a verified rebind.
+            if name == "training-warmup-candidate-chain":
+                chain_jobs = [j for j in jobs["jobs"] if j.get("name") in allowed_jobs
+                              and j.get("status") == "completed"
+                              and j.get("conclusion") in ("success", "failure")]
+                if len(chain_jobs) != 1 or not any(
+                    step.get("name") == "Verify quote lineage and HOLD transitions"
+                    and step.get("conclusion") == "success"
+                    for step in chain_jobs[0].get("steps", [])):
+                    continue
             inventory = get(base + "/artifacts?per_page=100")
             if inventory.get("total_count", 101) > len(inventory["artifacts"]):
                 raise ValueError("incomplete artifact page")
@@ -53,6 +65,18 @@ def discover(get, repo, branch):
                 continue
             selected = dict(run_id=rid, artifact_id=a["id"], digest=a["digest"],
                             created_at=a.get("created_at"), run_conclusion=run["conclusion"])
+            if name == "training-warmup-candidate-chain":
+                lineage = [x for x in inventory["artifacts"]
+                           if x.get("name") == "training-warmup-lineage-chain"
+                           and x.get("expired") is False]
+                if (len(lineage) != 1 or type(lineage[0].get("id")) is not int
+                        or lineage[0]["id"] <= 0
+                        or not re.fullmatch(r"sha256:[0-9a-f]{64}", lineage[0].get("digest") or "")):
+                    selected = None
+                    continue
+                selected.update(lineage_artifact_id=lineage[0]["id"],
+                                lineage_digest=lineage[0]["digest"],
+                                requires_training_rebind=True)
             break
         result[name] = dict(candidate=selected, scanned=len(artifacts),
                             total_count=page["total_count"],

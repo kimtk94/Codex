@@ -1959,3 +1959,97 @@ jobs:
           path: sensitivity-118h.json
           retention-days: 14
           if-no-files-found: error
+
+  training-strict-rebound-136h:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact training and warmup lineage archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15373741262 sha256:7b7ba3792fcf21632c4e65691499a39a48f72e910e53b36d33268810ca400609 old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15373247735 sha256:a231e5efffb2456603f1f5642d74cf503a1b8d657701300b66f4c1f42fbd9310 old-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15373547475 sha256:4912b1af2508579c403fbd75358663a154ba65404205f0c0560bdd0f7083e155 source-lineage
+      - name: Audit strict quality, verify source binding and rebind without fetching
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from test_training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_rebind import rebind
+          source=json.loads(Path("source-lineage/warmup-chain-lineage.json").read_text())
+          if (source["status"]!="EXPLORATORY_ONLY" or source["training_artifact"]!=15373741262
+              or source["new"]!=validate_checkpoint("old-training","old-warmup")):
+              raise ValueError("source lineage binding HOLD")
+          strict=audit("new-training")
+          if strict["archive_restore"]!={"reusable_uncertified":136,"prior_hold":14,"pending":210}:
+              raise ValueError("training inventory HOLD")
+          excluded=[r for r in strict["rows"] if not r["eligible"]]
+          if (strict["strict_eligible"]!=135 or len(excluded)!=1
+              or (excluded[0]["symbol"],excluded[0]["hour_utc"])!=("EURUSD","2024-05-17T01")
+              or excluded[0]["missing_minutes"]!=[8]):
+              raise ValueError("strict eligibility inventory HOLD")
+          result=rebind("old-training","new-training","old-warmup","rebound-warmup",123,136,28)
+          Path("strict-eligibility.json").write_text(json.dumps(strict,indent=2,allow_nan=False)+"\n")
+          Path("warmup-rebind-136h.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("STRICT_REBIND "+json.dumps({"strict_eligible":strict["strict_eligible"],"excluded":excluded,"warmup":result["new_warmup"]}))
+          PY
+      - name: Verify strict eligibility of every scored target and warmup part, then replay
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from warmup_readiness import report, read_pair, timestamp
+          from warmup_plan import build_warmup_plan
+          from test_training_eligibility import strict_quality
+          from warmup_sensitivity import archive,LENGTHS,RULES,COST_PROFILES,EXIT_LATENCIES_MS,LATENCY_RULES
+          t=Path("new-training")
+          w=Path("rebound-warmup")
+          cache=w/"warmup-workspace"/"cache"
+          readiness=report(t,cache)
+          ready={(r["symbol"],r["hour_utc"]) for r in readiness["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          if len(ready)!=12:
+              raise ValueError("ready inventory HOLD")
+          for b in build_warmup_plan()["blocks"]:
+              if (b["symbol"],b["hour_utc"]) not in ready:
+                  continue
+              for h in b["warmup_hours_utc"]:
+                  if not strict_quality(read_pair(cache,dict(b,hour_utc=h)),timestamp(h))["eligible"]:
+                      raise ValueError("strict warmup HOLD")
+              if not strict_quality(read_pair(t/"train",b),timestamp(b["hour_utc"]))["eligible"]:
+                  raise ValueError("strict target HOLD")
+          result=archive(t,w)
+          rows=result["rows"]
+          if (result["status"]!="EXPLORATORY_ONLY" or result["readiness"]!=readiness["counts"]
+              or len(rows)!=len(ready) or {(r["symbol"],r["hour_utc"]) for r in rows}!=ready):
+              raise ValueError("replay identity HOLD")
+          if any(r["result"]["scored_minutes"]!=60 or
+                 len(r["result"]["scenarios"])!=len(LENGTHS)*len(RULES)*len(COST_PROFILES) or
+                 len(r["result"]["exit_latency"])!=len(EXIT_LATENCIES_MS)*len(LATENCY_RULES)*len(COST_PROFILES)
+                 for r in rows):
+              raise ValueError("scenario inventory HOLD")
+          Path("strict-rebound-sensitivity.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("STRICT_REBOUND_REPLAY "+json.dumps({"blocks":len(rows),"scored_ticks":sum(r["result"]["scored_ticks"] for r in rows),"status":"EXPLORATORY_ONLY"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-strict-rebound-136h
+          path: |
+            strict-eligibility.json
+            warmup-rebind-136h.json
+            strict-rebound-sensitivity.json
+          retention-days: 14
+          if-no-files-found: error
