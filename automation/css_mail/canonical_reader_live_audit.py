@@ -2,6 +2,7 @@
 """Authenticated read-only adapter parity check. Aggregate counters only."""
 import json
 import os
+import re
 import sys
 import time
 from collections import Counter
@@ -11,6 +12,50 @@ import incremental_sync as src
 from canonical_mail_reader import read_staging_compatible
 from mail_keyed_read import read_keyed_rows
 from mail_migration_inventory import fetch
+
+def classify_difference(source, target):
+    """Exclusive diagnostics; never equate differences for the strict gate."""
+    if source == target:
+        return "EXACT"
+    if source.strip() == target:
+        return "SOURCE_STRIP_ONLY"
+    if source.strip() == target.strip():
+        return "EDGE_WHITESPACE_OTHER"
+    def line_endings(value):
+        return value.replace("\r\n", "\n").replace("\r", "\n")
+    if line_endings(source).strip() == line_endings(target).strip():
+        return "LINE_ENDINGS_ONLY"
+    def unfold(value):
+        return re.sub(r"\n[ \t]+", " ", line_endings(value)).strip()
+    if unfold(source) == unfold(target):
+        return "HEADER_UNFOLD_ONLY"
+    if source.strip().casefold() == target.strip().casefold():
+        return "CASE_ONLY"
+    if not target.strip() and source.strip():
+        return "TARGET_VALUE_MISSING"
+    if not source.strip() and target.strip():
+        return "TARGET_VALUE_ADDED"
+    return "CONTENT_DIFFERENCE"
+
+
+def difference_counts(before, canonical, columns):
+    fields = Counter()
+    categories = {}
+    affected = set()
+    non_strip = set()
+    for key in before.keys() & canonical.keys():
+        for i, (a, b) in enumerate(zip(before[key], canonical[key])):
+            kind = classify_difference(a, b)
+            if kind == "EXACT":
+                continue
+            field = columns[i]
+            fields[field] += 1
+            categories.setdefault(field, Counter())[kind] += 1
+            affected.add(key)
+            if kind != "SOURCE_STRIP_ONLY":
+                non_strip.add(key)
+    return fields, categories, len(affected), len(non_strip)
+
 
 def audit():
     credentials = service_account.Credentials.from_service_account_info(
@@ -41,20 +86,20 @@ def audit():
     after = rows_by_key(stage_read())
     if before != after:
         raise RuntimeError("STAGING_CONTENT_DRIFT")
-    shared = before.keys() & canonical.keys()
     # The existing adapter intentionally returns an empty batch_numbers
     # field (index 13). Report populated source values separately; do not
     # claim complete field parity or silently waive the difference.
-    fields = Counter()
-    for key in shared:
-        for i, (a, b) in enumerate(zip(before[key], canonical[key])):
-            if a != b:
-                fields[src.COLS[i]] += 1
+    fields, categories, affected, non_strip = difference_counts(
+        before, canonical, src.COLS)
     summary = {
         "source_rows": len(before), "adapter_rows": len(canonical),
         "missing_keys": len(before.keys() - canonical.keys()),
         "extra_keys": len(canonical.keys() - before.keys()),
         "mismatched_fields": dict(sorted(fields.items())),
+        "difference_categories": {k: dict(sorted(v.items()))
+                                  for k, v in sorted(categories.items())},
+        "affected_rows": affected,
+        "rows_with_non_strip_difference": non_strip,
         "source_populated_batch_numbers": sum(bool(row[13]) for row in before.values()),
         "adapter_seconds": adapter_seconds,
         "total_seconds": round(time.monotonic() - started, 3),

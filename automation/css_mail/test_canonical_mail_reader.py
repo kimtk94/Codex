@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 import canonical_mail_reader as adapter
 from mail_keyed_read import read_keyed_rows
+from canonical_reader_live_audit import classify_difference, difference_counts
 class CanonicalMailReaderTests(unittest.TestCase):
     def test_maps_staging_and_ignores_legacy(self):
         l=[""]*27;l[0]="legacy:All Emails:2";l[1]="All Emails";l[7]="<legacy@id>"
@@ -62,5 +63,33 @@ class KeyedMailReadTests(unittest.TestCase):
     def test_empty_sheet_fails_closed(self):
         with self.assertRaisesRegex(RuntimeError, "MAIL_KEY_COLUMN_MISSING"):
             read_keyed_rows(lambda tab, area: [], "test", "N")
+
+
+class CanonicalDifferenceTests(unittest.TestCase):
+    def test_exact_and_strip_only(self):
+        self.assertEqual(classify_difference("same", "same"), "EXACT")
+        self.assertEqual(classify_difference("  <id@example.org>\n", "<id@example.org>"),
+                         "SOURCE_STRIP_ONLY")
+        self.assertEqual(classify_difference("value", " value "), "EDGE_WHITESPACE_OTHER")
+
+    def test_line_endings_and_header_unfold(self):
+        self.assertEqual(classify_difference("a\r\nb", "a\nb"), "LINE_ENDINGS_ONLY")
+        self.assertEqual(classify_difference("a\r\n b", "a b"), "HEADER_UNFOLD_ONLY")
+
+    def test_content_and_identity_not_waived(self):
+        self.assertEqual(classify_difference("<A@example.org>", "<a@example.org>"), "CASE_ONLY")
+        self.assertEqual(classify_difference("a", ""), "TARGET_VALUE_MISSING")
+        self.assertEqual(classify_difference("", "a"), "TARGET_VALUE_ADDED")
+        self.assertEqual(classify_difference("a b", "ab"), "CONTENT_DIFFERENCE")
+
+    def test_aggregate_counts_unique_rows(self):
+        a = {"k1": (" a", "b"), "k2": ("x", "z")}
+        b = {"k1": ("a", "B"), "k2": ("x", "")}
+        fields, cats, affected, non_strip = difference_counts(a,b,["one","two"])
+        self.assertEqual(dict(fields), {"one":1,"two":2})
+        self.assertEqual(cats["one"]["SOURCE_STRIP_ONLY"], 1)
+        self.assertEqual(cats["two"]["CASE_ONLY"], 1)
+        self.assertEqual(cats["two"]["TARGET_VALUE_MISSING"], 1)
+        self.assertEqual((affected, non_strip), (2,2))
 
 if __name__=="__main__":unittest.main()
