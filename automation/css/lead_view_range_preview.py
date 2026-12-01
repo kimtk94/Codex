@@ -5,7 +5,6 @@ import datetime as dt
 import json
 import os
 import re
-from collections import Counter
 from personal_lead_priority import personal_lead_rows
 
 BOOK = "1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
@@ -46,7 +45,43 @@ def proposed_formula(formula):
         raise ValueError("VIEW_FORMULA_OTHER_SOURCE_HOLD")
     return updated
 
-def plan(audit, raw, decisions, checkboxes, views, today):
+def policy_formula(kind):
+    """Dynamic candidate formula, not evaluated by the read-only planner.
+
+    First/Prior share NBA's published membership rather than duplicating its
+    ranking/eligibility algorithm. Recheck current decisions and mail status.
+    Requires source/pool parity and approved, independently tested Sheets
+    calculation/readback before use. A stale NBA pool can omit new candidates.
+    """
+    a = "'Lead My Sent Audit'!"
+    ids = a+"A2:A"
+    status = a+"O2:O"
+    closed = 'REGEXMATCH(UPPER(TRIM('+a+'H2:H)),"^(QUALIFIED|CONVERTED|CLOSED|UNQUALIFIED)$")'
+    opp = 'LEN(TRIM('+a+'I2:I))>0'
+    if kind == "qualified":
+        return '=IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'<>"SENT_AFTER_LEAD_CONFIRMED",('+closed+')+('+opp+')>0),"")'
+    if kind not in {"first","prior"}:
+        raise ValueError("POLICY_KIND_HOLD")
+    state = "NO_PERSONAL_OUTBOUND_EVIDENCE" if kind == "first" else "SENT_BEFORE_LEAD_ONLY"
+    # Match only LEAD rows with the corresponding mail evidence. Use exact
+    # normalized IDs, not email or customer-name similarity. Persisted user
+    # decisions may change after NBA publication and must still take priority.
+    pool = "'NBA Action Pool'!"
+    ledger = "'Lead Decision Ledger'!"
+    checks = "'NBA Decision Checkboxes'!"
+    pool_ids = 'IFNA(FILTER(UPPER(TRIM('+pool+'E2:E)),UPPER(TRIM('+pool+'D2:D))="LEAD",'+pool+'L2:L="'+state+'"),"")'
+    ledger_ids = 'IFNA(FILTER(UPPER(TRIM('+ledger+'A2:A)),REGEXMATCH(UPPER(TRIM('+ledger+'B2:B)),"^(DONE|CLOSED|EXCLUDED|SKIP|RESOLVED)$")),"")'
+    check_ids = 'IFNA(FILTER(UPPER(TRIM('+checks+'B2:B)),UPPER(TRIM('+checks+'A2:A))="LEAD",REGEXMATCH(UPPER(TRIM(TO_TEXT('+checks+'C2:C))),"^(TRUE|1|DONE|YES)$")),"")'
+    # TODAY is sheet-local; the planner requires Asia/Seoul workbook time.
+    created = 'IFERROR(DATEVALUE(LEFT('+a+'B2:B,10)),0)'
+    return ('=IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'="'+state+'",NOT('+closed+'),NOT('+opp+'),'
+            +created+'>0,'+created+'>=TODAY()-365,'
+            +'ISNUMBER(MATCH(UPPER(TRIM('+ids+')),'+pool_ids+',0)),'
+            +'ISNA(MATCH(UPPER(TRIM('+ids+')),'+ledger_ids+',0)),'
+            +'ISNA(MATCH(UPPER(TRIM('+ids+')),'+check_ids+',0))),"")')
+
+
+def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=None):
     ids = keyed(audit)
     if not raw or "SFDC Lead ID" not in raw[0]:
         raise ValueError("SFDC_SCHEMA_HOLD")
@@ -73,6 +108,17 @@ def plan(audit, raw, decisions, checkboxes, views, today):
     qualified = {r["Lead ID"] for r in records if r["My Mail Status"] != "SENT_AFTER_LEAD_CONFIRMED"
                  and (str(r["Lead Status"]).strip().upper() in CLOSED or str(r["Opportunity ID"]).strip())}
     expected = dict(never=never, present=present, missing=missing, first=first, prior=prior, qualified=qualified)
+    pool_parity = False
+    if pool is not None:
+        if not pool or pool[0][3:5] != ["Source", "Record ID"] or cell(pool[0],11) != "Verification":
+            raise ValueError("NBA_POOL_SCHEMA_HOLD")
+        lead_pool = [r for r in pool[1:] if cell(r,3).upper() == "LEAD"]
+        actual_first = {cell(r,4) for r in lead_pool if cell(r,11) == "NO_PERSONAL_OUTBOUND_EVIDENCE"}
+        actual_prior = {cell(r,4) for r in lead_pool if cell(r,11) == "SENT_BEFORE_LEAD_ONLY"}
+        pool_parity = (len(lead_pool) == len(actual_first)+len(actual_prior)
+                       and not actual_first & actual_prior
+                       and actual_first == first and actual_prior == prior)
+    policy_ready = pool_parity and timezone == "Asia/Seoul"
     results = {}
     for name, (kind, width) in VIEWS.items():
         formula, rows, capacity, columns = views[name]
@@ -88,9 +134,13 @@ def plan(audit, raw, decisions, checkboxes, views, today):
             "missing": len(target-actual), "extra": len(actual-target),
             "capacity_ok": capacity >= len(target)+1 and columns >= width,
             "policy_hold": policy_hold,
+            "policy_formula_proposal": policy_formula(kind) if policy_hold and policy_ready else None,
+            "formula_engine_verified": False,
         }
     return {"source_count": len(ids), "first_contact": len(first), "prior_contact": len(prior),
-            "views": results, "source_writes": 0, "target_writes": 0,
+            "views": results, "nba_pool_parity": pool_parity,
+            "workbook_timezone_verified": timezone == "Asia/Seoul",
+            "source_writes": 0, "target_writes": 0,
             "status": "READ_ONLY_PLAN_NOT_APPLIED"}
 
 def main():
@@ -105,7 +155,7 @@ def main():
         cfg, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     api = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets()
     def snapshot():
-        meta = api.get(spreadsheetId=BOOK, fields="sheets.properties(title,gridProperties(rowCount,columnCount))").execute()
+        meta = api.get(spreadsheetId=BOOK, fields="properties(timeZone),sheets.properties(title,gridProperties(rowCount,columnCount))").execute()
         grids = {x["properties"]["title"]: x["properties"]["gridProperties"] for x in meta["sheets"]}
         def read(name, width, mode="FORMATTED_VALUE", formula=False):
             limit = grids[name]["rowCount"]
@@ -119,10 +169,11 @@ def main():
             views[name] = (cell(formula[0],0) if formula else "", read(name, "T" if width == 20 else "M"),
                            grids[name]["rowCount"], grids[name]["columnCount"])
         return (read(SOURCE, "T"), read("SFDC Email Leads Raw", "W"),
-                read("Lead Decision Ledger", "G"), read("NBA Decision Checkboxes", "C", "UNFORMATTED_VALUE"), views)
+                read("Lead Decision Ledger", "G"), read("NBA Decision Checkboxes", "C", "UNFORMATTED_VALUE"), views,
+                read("NBA Action Pool", "P"), meta.get("properties",{}).get("timeZone"))
     first = snapshot()
     today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
-    report = plan(*first, today)
+    report = plan(*first[:5], today, pool=first[5], timezone=first[6])
     if first != snapshot():
         raise ValueError("SOURCE_OR_TARGET_CHANGED_HOLD")
     report["repeat_equal"] = True
