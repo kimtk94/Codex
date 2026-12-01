@@ -2418,3 +2418,79 @@ jobs:
             warmup-chain-lineage.json
           retention-days: 14
           if-no-files-found: error
+
+  training-pinned-rebind-141h-43w:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-rebind-141h-43w-15467162926-15465918944' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned 141h training and 43h warmup lineage without acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          python - <<'PY'
+          import json, os, sys, subprocess
+          from pathlib import Path
+          sys.path.insert(0, "research/kalman_breakout_grid")
+          from warmup_chain import check_run, require_job
+          from pinned_warmup_rebind import full_page, select_pinned
+          from warmup_next import prepare
+          from warmup_rebind import rebind
+          from training_eligibility import audit
+          repo, branch = os.environ["GITHUB_REPOSITORY"], os.environ["SOURCE_BRANCH"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          def pin(rid, name, aid, digest, job):
+              run = api(f"runs/{rid}")
+              check_run(run,repo,branch)
+              if run["id"] != rid or run["conclusion"] != "success":
+                  raise ValueError("source run HOLD")
+              require_job(full_page(api(f"runs/{rid}/jobs?per_page=100"),"jobs"),{job})
+              select_pinned(full_page(api(f"runs/{rid}/artifacts?per_page=100"),"artifacts"),name,aid,digest)
+          td = "3906bca828c1dbc059afe477f7ac0159a5139ec98577c191734e2a30c277905f"
+          wd = "fa39e1ebfdbb167d7d2df1833c2a8f91d7ee6f7feb3c5641ff8c1addbe77836f"
+          ld = "28b86e14d42721d30558f72940199ec53a20eb648f226e6ac313954b0969a968"
+          pin(46608280557,"training-backfill-smoke",15467162926,td,"training-backfill-resume")
+          pin(46607871035,"training-pinned-warmup-next-candidate",15465918944,wd,"training-pinned-warmup-next-136h")
+          pin(46607871035,"training-pinned-warmup-next-lineage",15466243214,ld,"training-pinned-warmup-next-136h")
+          prepare(repo,branch,"grid-warmup-next-46607871035-15465918944")
+          Path("new-training").rename("old-training")
+          subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",repo,"15467162926","sha256:"+td,"new-training"],check=True,timeout=180)
+          old, new = audit("old-training"), audit("new-training")
+          if (old["strict_eligible"],old["strict_hold"],new["strict_eligible"],new["strict_hold"]) != (135,1,140,1):
+              raise ValueError("strict inventory HOLD")
+          prior = {(r["symbol"],r["hour_utc"]):r for r in old["rows"]}
+          latest = {(r["symbol"],r["hour_utc"]):r for r in new["rows"]}
+          if any(latest.get(k)!=v for k,v in prior.items()):
+              raise ValueError("strict eligibility regression HOLD")
+          result = rebind("old-training","new-training","candidate-warmup","rebound-141h-43w",136,141,43)
+          if result["new_warmup"]["held"]!=6 or result["transitions"]["ready_preserved"]!=20 or result["new_warmup"]["readiness"]["READY_UNCERTIFIED"]!=20 or result["warmup_files_preserved"]!=86:
+              raise ValueError("warmup lineage HOLD")
+          proof = dict(status="EXPLORATORY_ONLY",training_artifact=15467162926,prior_training_artifact=15390852768,warmup_artifact=15465918944,warmup_lineage_artifact=15466243214,strict_eligible=140,strict_hold=1,provider_acquisitions=0,rebound=result)
+          Path("rebind-141h-43w-proof.json").write_text(json.dumps(proof,indent=2,allow_nan=False)+"\n")
+          print("REBIND_141H_43W "+json.dumps(proof,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-pinned-rebind-141h-43w
+          path: rebound-141h-43w/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-pinned-rebind-141h-43w-proof
+          path: rebind-141h-43w-proof.json
+          retention-days: 14
+          if-no-files-found: error
