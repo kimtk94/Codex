@@ -1,0 +1,102 @@
+name: Kalman 189h bounded warmup continuation (research only)
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-189h-warmup-next2.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-189h-warmup-next2-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: kalman-189h-warmup-next2-v1
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore pinned research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15524554728 sha256:668cc02aa9bb492af866e268dec5cbdbcc186db39ca1a9131e977c1bcb898c6b training-old &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15524959286 sha256:b162ffb9cbad2f951462b765ee888bbf1ebf02e71ca411f28e39e54ff03a6494 warmup-old &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15525074125 sha256:63ba8d73b3b41c3fc02ad49bbe0960beb97c5bd62f96ca1ce2784cb3b237cb19 lineage-old
+      - name: Acquire only two planned warmup hours
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from backfill_runner import atomic_json, fetch
+          from backfill_resume import validate_restore
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_runner import run
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          from checkpoint_lineage import quote_inventory,compare_inventory,training_holds,warmup_holds,compare_holds
+          def require(ok,msg):
+              if not ok:
+                  raise ValueError(msg)
+          t=Path("training-old")
+          old=validate_restore(t)
+          w=validate_checkpoint(t,"warmup-old")
+          lineage=json.loads(Path("lineage-old/next-lineage.json").read_text())
+          require(old==dict(reusable_uncertified=189,prior_hold=19,pending=152) and lineage["training"]==old and lineage["automatic_pin_promotion"] is False,"training lineage")
+          require(w==lineage["rebind"]["new_warmup"] and (w["warmup_pairs"],w["held"],w["readiness"]["READY_UNCERTIFIED"])==(60,12,28),"warmup lineage")
+          strict=audit(t)
+          require((strict["strict_eligible"],strict["strict_hold"])==(188,1),"strict admission")
+          before=report(t,Path("warmup-old/warmup-workspace/cache"))
+          original_quotes=quote_inventory(t)
+          original_holds=training_holds(t)
+          shutil.copytree("warmup-old","warmup-candidate")
+          allowed=[("BTCUSD","2024-05-16T23"),("BTCUSD","2024-05-17T00")]
+          calls=[]
+          def guarded(row,path):
+              key=(row["symbol"],row["hour_utc"])
+              require(len(calls)<len(allowed) and key==allowed[len(calls)],"unexpected target; no provider access")
+              calls.append(key)
+              return fetch(row,path)
+          result=run(t,"warmup-candidate/warmup-workspace",limit=2,downloader=guarded,retry_transient=False)
+          atomic_json(Path("warmup-candidate/warmup-acquire.json"),result)
+          new=validate_checkpoint(t,"warmup-candidate")
+          quotes=compare_inventory(quote_inventory("warmup-old"),quote_inventory("warmup-candidate"))
+          holds=compare_holds(warmup_holds("warmup-old"),warmup_holds("warmup-candidate"))
+          after=report(t,Path("warmup-candidate/warmup-workspace/cache"))
+          transitions=compare_readiness(before,after)
+          require(1<=len(calls)==result["attempts"]<=2 and calls==allowed[:len(calls)] and result["transient_retry_attempts"]==0,"bounded fetch")
+          require(quotes==dict(preserved=120,added=2*result["acquired"]) and new["warmup_pairs"]==60+result["acquired"],"warmup inventory")
+          require(holds["preserved"]==12 and holds["added"]<=1 and transitions["ready_preserved"]==28,"prior preservation")
+          require(quote_inventory(t)==original_quotes and training_holds(t)==original_holds,"training changed")
+          oldready={(x["symbol"],x["hour_utc"]) for x in before["rows"] if x["status"]=="READY_UNCERTIFIED"}
+          newready={(x["symbol"],x["hour_utc"]) for x in after["rows"] if x["status"]=="READY_UNCERTIFIED"}
+          require(oldready<=newready and newready-oldready<={("BTCUSD","2024-05-17T01")},"unexpected readiness transition")
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15524554728,warmup_artifact=15524959286,lineage_artifact=15525074125,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",old=w,new=new,quotes=quotes,holds=holds,transitions=transitions,new_ready=sorted(newready-oldready),attempted=calls,acquire=result,automatic_pin_promotion=False)
+          atomic_json(Path("warmup-lineage.json"),record)
+          print("WARMUP_NEXT2 "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-189h-warmup-next2-candidate
+          path: warmup-candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-189h-warmup-next2-lineage
+          path: warmup-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve acquisition failure status
+        run: python -c "import json; raise SystemExit(1 if json.load(open('warmup-lineage.json'))['acquire']['failure'] else 0)"
