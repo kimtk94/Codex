@@ -2309,3 +2309,37 @@ jobs:
             warmup-chain-lineage.json
           retention-days: 14
           if-no-files-found: error
+
+  training-strict-replay-136h-39w:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned training, recovered warmup, lineage and prior replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462992770 sha256:737d1203c4f1fae9e9a4fc5d2ff270d43a0e5e7dd087ca76c7d36af7a01c349c old-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463601560 sha256:29ac2a7459061be32a9d41abb717fd75adb01cfa231b0e15953f5d9c48bf3b7f recovered-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462979255 sha256:24d7cee78b8d8000d89c7d62559c7625e9f56968b9ebafb1128b467bd8b538d2 recovery-lineage
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462980824 sha256:85b61927bada15655a53dc9ae8e5187f707b8a7885f01e773cb58d906020d7ce prior-replay
+      - name: Replay frozen training strategy and verify exact prior path parity
+        run: PYTHONPATH=research/kalman_breakout_grid python research/kalman_breakout_grid/replay_recovered_warmup.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-strict-replay-136h-39w
+          path: |
+            strict-replay-39w.json
+            strict-replay-39w-increment.json
+            cost-adx-exit-latency-39w.json
+          retention-days: 14
+          if-no-files-found: error
