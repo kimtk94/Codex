@@ -271,5 +271,65 @@ class PublisherTests(unittest.TestCase):
             self.assertEqual(row[2],expected)
             self.assertIn(detail,row[8])
 
+
+    def test_skipped_monitor_retains_latest_and_reports_previous_execution(self):
+        recent=run(201)
+        earlier=run(200,updated="2026-10-29T18:00:00Z")
+        def jobs(rid):
+            return [{"name":"monitor","status":"completed","conclusion":"skipped" if rid==201 else "success"}]
+        rows=make_rows(lambda f:[recent,earlier],NOW,job_fetch=jobs)
+        row=next(r for r in rows if r[0]=="Feishu Recovery Watchdog")
+        self.assertEqual(row[2],"NO_MONITOR")
+        self.assertIn("/201",row[5])
+        self.assertIn("LAST_JOB_SUCCESS_RUN_ID=200",row[8])
+        self.assertIn("LAST_JOB_SUCCESS_FRESHNESS=WITHIN_THRESHOLD",row[8])
+
+    def test_failed_monitor_remains_failure_with_stale_last_success(self):
+        failed=run(201,conclusion="failure")
+        older=run(200,updated="2026-10-29T12:00:00Z")
+        rows=make_rows(lambda f:[failed,older],NOW,job_fetch=lambda rid:[
+            {"name":"monitor","status":"completed","conclusion":"failure" if rid==201 else "success"}])
+        row=next(r for r in rows if r[0]=="Feishu Recovery Watchdog")
+        self.assertEqual(row[2],"FAILED")
+        self.assertIn("LAST_JOB_SUCCESS_FRESHNESS=STALE",row[8])
+
+    def test_unknown_newer_job_scope_blocks_last_success_claim(self):
+        recent=run(201)
+        older=run(200,updated="2026-10-29T22:00:00Z")
+        rows=make_rows(lambda f:[recent,older],NOW,job_fetch=lambda rid:
+                       [] if rid==201 else [{"name":"monitor","status":"completed","conclusion":"success"}])
+        row=next(r for r in rows if r[0]=="Feishu Recovery Watchdog")
+        self.assertIn("LAST_JOB_SUCCESS_SCOPE_HOLD",row[8])
+        self.assertNotIn("LAST_JOB_SUCCESS_RUN_ID=",row[8])
+
+    def test_writer_history_cache_and_legacy_reference(self):
+        recent=run(301)
+        earlier=run(300,updated="2026-10-29T22:00:00Z")
+        calls=[]
+        def jobs(rid):
+            calls.append(rid)
+            return [{"name":n,"status":"completed","conclusion":"skipped" if rid==301 else "success"}
+                    for n in ("ingest","payment","lifecycle","monthly")]
+        rows=make_rows(lambda f:[recent,earlier],NOW,job_fetch=jobs)
+        writer=next(r for r in rows if r[0]=="Feishu Unified Writer")
+        self.assertEqual(writer[2],"NO_APPLY")
+        self.assertIn("LAST_JOB_SUCCESS_RUN_ID=300",writer[8])
+        self.assertEqual(calls.count(301),1)
+        self.assertEqual(calls.count(300),1)
+        legacy=next(r for r in rows if r[0]=="Payment Reconciliation")
+        self.assertIn("LEGACY_NOT_RECURRING_AUTHORITY",legacy[8])
+        self.assertIn("ACTIVE_RUN_STATE=NO_APPLY",legacy[8])
+
+    def test_history_budget_never_claims_unobserved_success(self):
+        from publish_central_workflow_health import last_executed_job_success, JOB_HISTORY_LIMIT
+        calls=[]
+        def jobs(rid):
+            calls.append(rid)
+            return [{"name":"monitor","status":"completed","conclusion":"skipped"}]
+        result=last_executed_job_success([run(i) for i in range(1,30)],NOW,6,jobs,
+                                         watchdog_monitor_job_result,"MONITOR_EXECUTED")
+        self.assertEqual(len(calls),JOB_HISTORY_LIMIT)
+        self.assertEqual(result,"LAST_JOB_SUCCESS_NOT_OBSERVED_WITHIN_BOUNDED_HISTORY")
+
 if __name__=="__main__":
     unittest.main()
