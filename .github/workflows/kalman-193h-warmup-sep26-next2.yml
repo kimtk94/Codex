@@ -1,0 +1,102 @@
+name: Kalman 193h XAU Sep26 bounded warmup continuation (research only)
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-193h-warmup-sep26-next2.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-193h-warmup-sep26-next2-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: kalman-193h-warmup-sep26-next2-v1
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore pinned research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15537682008 sha256:d2a6a21dec2b7cd97b8ea7bfc5f6df1d6bbbb357b13ec0e4b3cb36eac046275d training-old &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15547192659 sha256:e51d62b56170169dad720644ba65c8402ebf98237fb6ea4d45ffd0d77c840ef2 warmup-old &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15546717885 sha256:1e5ee99a3412e383a68fef5e861d49b191ee3e8e90168e5d8ae8bb29f76bec0b lineage-old
+      - name: Acquire only two planned warmup hours
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from backfill_runner import atomic_json, fetch
+          from backfill_resume import validate_restore
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_runner import run
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          from checkpoint_lineage import quote_inventory,compare_inventory,training_holds,warmup_holds,compare_holds
+          def require(ok,msg):
+              if not ok:
+                  raise ValueError(msg)
+          t=Path("training-old")
+          old=validate_restore(t)
+          w=validate_checkpoint(t,"warmup-old")
+          lineage=json.loads(Path("lineage-old/warmup-lineage.json").read_text())
+          require(old==dict(reusable_uncertified=193,prior_hold=19,pending=148) and lineage["training_artifact"]==15537682008 and lineage["acquire"]["acquired"]==0 and lineage["acquire"]["attempts"]==1 and lineage["acquire"]["failure"]["failure"]["category"]=="DATA_VALIDATION" and lineage["acquire"]["failure"]["failure"]["retry_candidate"] is False and lineage["attempted"]==[["XAUUSD","2024-09-02T23"]] and lineage["automatic_pin_promotion"] is False,"training lineage")
+          require(w==lineage["new"] and (w["warmup_pairs"],w["held"],w["readiness"]["READY_UNCERTIFIED"])==(66,13,31),"warmup lineage")
+          strict=audit(t)
+          require((strict["strict_eligible"],strict["strict_hold"])==(191,2),"strict admission")
+          before=report(t,Path("warmup-old/warmup-workspace/cache"))
+          original_quotes=quote_inventory(t)
+          original_holds=training_holds(t)
+          shutil.copytree("warmup-old","warmup-candidate")
+          allowed=[("XAUUSD","2024-09-25T23"),("XAUUSD","2024-09-26T00")]
+          calls=[]
+          def guarded(row,path):
+              key=(row["symbol"],row["hour_utc"])
+              require(len(calls)<len(allowed) and key==allowed[len(calls)],"unexpected target; no provider access")
+              calls.append(key)
+              return fetch(row,path)
+          result=run(t,"warmup-candidate/warmup-workspace",limit=2,downloader=guarded,retry_transient=False)
+          atomic_json(Path("warmup-candidate/warmup-acquire.json"),result)
+          new=validate_checkpoint(t,"warmup-candidate")
+          quotes=compare_inventory(quote_inventory("warmup-old"),quote_inventory("warmup-candidate"))
+          holds=compare_holds(warmup_holds("warmup-old"),warmup_holds("warmup-candidate"))
+          after=report(t,Path("warmup-candidate/warmup-workspace/cache"))
+          transitions=compare_readiness(before,after)
+          require(1<=len(calls)==result["attempts"]<=2 and calls==allowed[:len(calls)] and result["transient_retry_attempts"]==0,"bounded fetch")
+          require(quotes==dict(preserved=132,added=2*result["acquired"]) and new["warmup_pairs"]==66+result["acquired"],"warmup inventory")
+          require(holds["preserved"]==13 and holds["added"]<=1 and transitions["ready_preserved"]==31,"prior preservation")
+          require(quote_inventory(t)==original_quotes and training_holds(t)==original_holds,"training changed")
+          oldready={(x["symbol"],x["hour_utc"]) for x in before["rows"] if x["status"]=="READY_UNCERTIFIED"}
+          newready={(x["symbol"],x["hour_utc"]) for x in after["rows"] if x["status"]=="READY_UNCERTIFIED"}
+          require(oldready<=newready and newready-oldready<={("XAUUSD","2024-09-26T01")},"unexpected readiness transition")
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15537682008,warmup_artifact=15547192659,lineage_artifact=15546717885,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",old=w,new=new,quotes=quotes,holds=holds,transitions=transitions,new_ready=sorted(newready-oldready),attempted=calls,acquire=result,automatic_pin_promotion=False)
+          atomic_json(Path("warmup-lineage.json"),record)
+          print("WARMUP_NEXT2 "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-193h-warmup-sep26-next2-candidate
+          path: warmup-candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-193h-warmup-sep26-next2-lineage
+          path: warmup-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve acquisition failure status
+        run: python -c "import json; raise SystemExit(1 if json.load(open('warmup-lineage.json'))['acquire']['failure'] else 0)"
