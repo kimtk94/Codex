@@ -79,4 +79,24 @@ class TestCounts(unittest.TestCase):
         self.assertNotIn('put(s,DST,"SFDC Weekly Overview"',code)
         self.assertNotIn('SFDC Weekly Overview!G',code)
         self.assertIn('enumerate(existing[1:],2)',code)
+    def test_native_source_hold_does_not_clear_existing_active_values(self):
+        head=["week_start","approved_active_count","approved_active_krw",
+              "approved_active_k_usd","approved_active_status"]
+        old=[head,["2026-11-20",3,250000,0,"VERIFIED"]]
+        proposed=[head,["2026-11-20","","","","ACTIVE_QUOTE_NATIVE_SOURCE_HOLD"]]
+        with self.assertRaisesRegex(RuntimeError,"ACTIVE_PROJECTION_HOLD"):
+            prepare_weekly_publish(old,proposed,head,(3,5))
+        # Already empty rows may remain UNKNOWN; no fabricated amounts.
+        self.assertEqual(prepare_weekly_publish(proposed,proposed,head,(3,5)),proposed)
+        self.assertEqual(old[1],[ "2026-11-20",3,250000,0,"VERIFIED"])
+    def test_weekly_writer_does_not_promote_legacy_quote_snapshot(self):
+        import ast
+        source=(Path(__file__).resolve().parent/"weekly_overview.py").read_text(encoding="utf-8")
+        tree=ast.parse(source)
+        calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call)]
+        self.assertFalse(any(isinstance(n.func,ast.Name) and n.func.id=="weekly_verified" for n in calls))
+        self.assertFalse(any(isinstance(n.func,ast.Name) and n.func.id=="range_data"
+            and any(isinstance(a,ast.Constant) and a.value=="Quotation" for a in n.args)
+            for n in calls))
+        self.assertIn("ACTIVE_QUOTE_NATIVE_SOURCE_HOLD",source)
 if __name__=="__main__":unittest.main()
