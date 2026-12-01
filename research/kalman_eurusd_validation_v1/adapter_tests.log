@@ -1,0 +1,22 @@
+test_complete (test_validation_adapter.T.test_complete) ... ok
+test_corrupt (test_validation_adapter.T.test_corrupt) ... ok
+test_duplicate (test_validation_adapter.T.test_duplicate) ... ok
+test_future (test_validation_adapter.T.test_future) ... ok
+test_missing_minute (test_validation_adapter.T.test_missing_minute) ... ok
+test_mode_separate (test_validation_adapter.T.test_mode_separate) ... ok
+test_no_overwrite (test_validation_adapter.T.test_no_overwrite) ... ok
+test_oos (test_validation_adapter.T.test_oos) ... ok
+test_partial_publication (test_validation_adapter.T.test_partial_publication) ... ok
+test_partial_retry (test_validation_adapter.T.test_partial_retry) ... ok
+test_permanent_failure (test_validation_adapter.T.test_permanent_failure) ... ok
+test_pins (test_validation_adapter.T.test_pins) ... ok
+test_provider_mode_no_scoring (test_validation_adapter.T.test_provider_mode_no_scoring) ... ok
+test_retry_upstream (test_validation_adapter.T.test_retry_upstream) ... transient quote download failure; retry 2/4 after 5s
+transient quote download failure; retry 3/4 after 10s
+ok
+test_wrong_date (test_validation_adapter.T.test_wrong_date) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.359s
+
+OK

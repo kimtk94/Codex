@@ -1,0 +1,22 @@
+test_bidask (__main__.test.<locals>.T.test_bidask) ... ok
+test_censor_invariant (__main__.test.<locals>.T.test_censor_invariant) ... ok
+test_chronology (__main__.test.<locals>.T.test_chronology) ... ok
+test_cost_monotonic (__main__.test.<locals>.T.test_cost_monotonic) ... ok
+test_exit_delay (__main__.test.<locals>.T.test_exit_delay) ... ok
+test_first_eligible (__main__.test.<locals>.T.test_first_eligible) ... ok
+test_flat (__main__.test.<locals>.T.test_flat) ... ok
+test_missing (__main__.test.<locals>.T.test_missing) ... ok
+test_missing_minute (__main__.test.<locals>.T.test_missing_minute) ... ok
+test_nonfinite (__main__.test.<locals>.T.test_nonfinite) ... ok
+test_old_date (__main__.test.<locals>.T.test_old_date) ... ok
+test_oos_lock (__main__.test.<locals>.T.test_oos_lock) ... ok
+test_partition (__main__.test.<locals>.T.test_partition) ... ok
+test_prefix (__main__.test.<locals>.T.test_prefix) ... ok
+test_spread (__main__.test.<locals>.T.test_spread) ... ok
+test_symbol (__main__.test.<locals>.T.test_symbol) ... ok
+test_wrong_split (__main__.test.<locals>.T.test_wrong_split) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.002s
+
+OK

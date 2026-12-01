@@ -1,0 +1,23 @@
+test_censor_schedule (test_kalman_eurusd_session_engine_v1.Tests.test_censor_schedule) ... ok
+test_cross_hour_gap (test_kalman_eurusd_session_engine_v1.Tests.test_cross_hour_gap) ... ok
+test_crossed (test_kalman_eurusd_session_engine_v1.Tests.test_crossed) ... ok
+test_duplicate (test_kalman_eurusd_session_engine_v1.Tests.test_duplicate) ... ok
+test_empty (test_kalman_eurusd_session_engine_v1.Tests.test_empty) ... ok
+test_flat (test_kalman_eurusd_session_engine_v1.Tests.test_flat) ... ok
+test_future_prefix (test_kalman_eurusd_session_engine_v1.Tests.test_future_prefix) ... ok
+test_missing_entry (test_kalman_eurusd_session_engine_v1.Tests.test_missing_entry) ... ok
+test_missing_minute (test_kalman_eurusd_session_engine_v1.Tests.test_missing_minute) ... ok
+test_monotonic_cost (test_kalman_eurusd_session_engine_v1.Tests.test_monotonic_cost) ... ok
+test_nan (test_kalman_eurusd_session_engine_v1.Tests.test_nan) ... ok
+test_nonoverlap (test_kalman_eurusd_session_engine_v1.Tests.test_nonoverlap) ... ok
+test_oos_locked (test_kalman_eurusd_session_engine_v1.Tests.test_oos_locked) ... ok
+test_outside (test_kalman_eurusd_session_engine_v1.Tests.test_outside) ... ok
+test_pin (test_kalman_eurusd_session_engine_v1.Tests.test_pin) ... ok
+test_qc (test_kalman_eurusd_session_engine_v1.Tests.test_qc) ... ok
+test_reverse (test_kalman_eurusd_session_engine_v1.Tests.test_reverse) ... ok
+test_trend (test_kalman_eurusd_session_engine_v1.Tests.test_trend) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.201s
+
+OK
