@@ -360,6 +360,30 @@ def classify_preview(returncode, stdout, stderr):
                                                     "reason":raw["reason"]}
         except (ValueError,TypeError,KeyError,AttributeError):
             pass
+    # Optional diagnostic partition. No impact on global status/receipt.
+    # A completed incremental scan is not full history, atomic coverage or
+    # authorization to persist a cursor. Strictly reject foreign keys.
+    scope_lines=[line for line in out.splitlines()
+                 if line.startswith("QQ_PREVIEW_FOLDER_EVIDENCE ")]
+    if len(scope_lines)==1 and stage=="SOURCE_SCAN_FINISHED" and returncode==2:
+        try:
+            raw=json.loads(scope_lines[0].split(" ",1)[1])
+            classes={"noselect_quarantined","select_unverified","epoch_unverified",
+                     "candidate_scan_incomplete","incremental_epoch_checked"}
+            keys=classes|{"parsed_list_entries","duplicate_list_entries","list_response_entries"}
+            c=report.get("preview_counts",{})
+            if (isinstance(raw,dict) and set(raw)==keys and
+                    all(type(v) is int and 0<=v<=10000 for v in raw.values()) and
+                    sum(raw[k] for k in classes)==raw["parsed_list_entries"] and
+                    raw["parsed_list_entries"]<=raw["list_response_entries"] and
+                    raw["duplicate_list_entries"]<=raw["parsed_list_entries"] and
+                    c.get("sheet_writes")==c.get("cursor_writes")==0 and
+                    c.get("blocked") in (0,1) and
+                    out.splitlines().count("QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED")==1):
+                report["folder_evidence"]={**raw,"status":"INCREMENTAL_DIAGNOSTIC_ONLY",
+                    "full_history_proved":False,"cursor_write_authorized":False}
+        except (ValueError,TypeError,KeyError):
+            pass
     return report
 
 

@@ -385,6 +385,9 @@ def main():
     fallback_matched=0
     no_uidvalidity_folders=0
     preview_block_reasons=Counter()
+    # Diagnostic-only partition of parsed LIST entries, never a coverage certificate.
+    folder_evidence=Counter()
+    folder_scope_enabled=mode=="PREVIEW" and year==2026
 
     with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=60) as im:
         im.login(os.environ["CSS_QQ_MAIL_ADDRESS"],os.environ["CSS_QQ_MAIL_AUTH_CODE"])
@@ -419,6 +422,7 @@ def main():
                     "\\noselect" in mailbox_flags.get(folder,set())):
                 unfinished=True
                 preview_block_reasons["NOSELECT_LIST_QUARANTINED"]+=1
+                folder_evidence["noselect_quarantined"]+=1
                 if not isolated_probe_attempted:
                     isolated_probe_attempted=True
                     for label in probe_noselect_isolated(folder):
@@ -431,6 +435,7 @@ def main():
                 # A failed EXAMINE cannot establish folder coverage.
                 # Fail closed for 2026 PREVIEW; legacy APPLY is unchanged.
                 preview_block_reasons["FOLDER_SELECT_SKIPPED"]+=1
+                if folder_scope_enabled:folder_evidence["select_unverified"]+=1
                 if mode=="PREVIEW" and year==2026:
                     unfinished=True
                 continue
@@ -593,6 +598,7 @@ def main():
             outcomes={}
             if not uidvalidity and eligible:
                 unfinished=True
+                if folder_scope_enabled:folder_evidence["epoch_unverified"]+=1
                 continue
             # A 2026 PREVIEW folder must not influence later folders until
             # its final mailbox epoch recheck succeeds. Copy the maps (rows
@@ -685,7 +691,9 @@ def main():
                             previous_rows,previous_hints,previous_fetched)
                         last_bound_search=None
                     # Never propose a cursor for a folder with unstable identity.
+                    if folder_scope_enabled:folder_evidence["epoch_unverified"]+=1
                     continue
+            decision=None
             if processed_uids:
                 decision=safe_folder_checkpoint(checkpoint,processed_uids,outcomes)
                 if decision["checkpoint_safe"]>checkpoint:
@@ -697,7 +705,24 @@ def main():
             if scanned>=limit and len(processed_uids)<len(eligible):
                 unfinished=True
                 preview_block_reasons["SCAN_LIMIT_INCOMPLETE"]+=1
+            if folder_scope_enabled:
+                if not uidvalidity:
+                    folder_evidence["epoch_unverified"]+=1
+                elif (len(processed_uids)!=len(eligible) or
+                      (decision is not None and decision["blocked"])):
+                    folder_evidence["candidate_scan_incomplete"]+=1
+                else:
+                    folder_evidence["incremental_epoch_checked"]+=1
         im.logout()
+    if folder_scope_enabled:
+        # No mailbox names, UID values, counts per folder, or recovery authority.
+        categories=("noselect_quarantined","select_unverified","epoch_unverified",
+                    "candidate_scan_incomplete","incremental_epoch_checked")
+        scope={key:folder_evidence[key] for key in categories}
+        scope["parsed_list_entries"]=len(names)
+        scope["duplicate_list_entries"]=len(names)-len(set(names))
+        scope["list_response_entries"]=len(listing or [])
+        print("QQ_PREVIEW_FOLDER_EVIDENCE "+json.dumps(scope,sort_keys=True),flush=True)
     print("QQ_SAFE_STAGE=SOURCE_SCAN_FINISHED",flush=True)
     print("QQ_BACKFILL_BLOCK_DIAGNOSTIC "+json.dumps(dict(sorted(preview_block_reasons.items())),sort_keys=True),flush=True)
     print("QQ_BACKFILL_PARSER_DIAGNOSTIC "+json.dumps(dict(sorted(reject_reasons.items())),sort_keys=True)+" fallback_verified="+str(fallback_matched),flush=True)
