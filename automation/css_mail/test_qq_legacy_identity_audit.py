@@ -51,6 +51,25 @@ class IdentityTests(unittest.TestCase):
             verify_folder(im,"INBOX",candidates,Mock(side_effect=["7","9"]))
         self.assertTrue(all(c.kwargs=={"readonly":True} for c in im.select.call_args_list))
 
+    def test_bound_literal_absent_empty_and_malformed_are_distinct(self):
+        im=Mock()
+        im.select.return_value=("OK",[b"1"])
+        candidates={"3":({""},{("7","")})}
+        for payload,reason in ((b"\r\n","MESSAGE_ID_ABSENT"),
+                               (b"Message-ID:\r\n\r\n","MESSAGE_ID_EMPTY"),
+                               (b"Message-ID: invalid\r\n\r\n","MESSAGE_ID_MALFORMED"),
+                               (b"Message-ID: <a@x>\r\nMessage-ID: <b@x>\r\n\r\n","MESSAGE_ID_MULTIPLE")):
+            frame=b"1 (UID 3 BODY[HEADER.FIELDS (MESSAGE-ID)] {"+str(len(payload)).encode()+b"}"
+            im.uid.return_value=("OK",[(frame,payload),b")"])
+            self.assertEqual(verify_folder(im,"INBOX",candidates,Mock(return_value="7")),
+                             {"ORIGINAL_HEADER_HOLD_"+reason:1})
+        im.uid.return_value=("NO",[])
+        self.assertEqual(verify_folder(im,"INBOX",candidates,Mock(return_value="7")),
+                         {"ORIGINAL_HEADER_HOLD_FETCH_FAILED":1})
+        im.uid.side_effect=ValueError("private diagnostic must not leak")
+        self.assertEqual(verify_folder(im,"INBOX",candidates,Mock(return_value="7")),
+                         {"ORIGINAL_HEADER_HOLD_PARSE_UNVERIFIED":1})
+
     def test_original_fetch(self):
         im=Mock()
         im.select.return_value=("OK",[b"1"])
