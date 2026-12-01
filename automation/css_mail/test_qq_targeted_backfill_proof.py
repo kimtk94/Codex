@@ -643,6 +643,36 @@ class KoreanPdfLabelBindingTests(unittest.TestCase):
         for value in ("2026-02-30","2025-11-02","2026-11/02","2026-11-02 2026-11-03"):
             self.assertEqual(self.classify([base.replace("2026-11-02",value)]), "ISSUE_DATE_INVALID")
 
+    def test_unbound_subtypes_preserve_strict_legacy_decision(self):
+        base = "승인번호: 209126000001\n합계금액: 1100\n발급일자: 2026-11-02"
+        for page, reason in (
+            (base.replace("합계금액", "자료 합계금액"), "PREFIX"),
+            (base.replace("발급일자: 2026-11-02", "발급일자"), "NEXT_LINE_MISSING"),
+            (base.replace("합계금액: 1100", "합계금액=1100"), "SEPARATOR"),
+            (base.replace("합계금액: 1100", "합계금액\n\n1100"), "EMPTY_OR_LONG"),
+            (base.replace(self.number, "209126000001 209126000002"), "ID_FORMAT"),
+            (base.replace("1100", "1100 2200"), "GROSS_FORMAT"),
+        ):
+            with self.subTest(reason=reason):
+                self.assertEqual(self.classify([page]), "VALUE_UNBOUND")
+                self.assertEqual(proof.classify_korean_label_binding(
+                    [page], self.number, self.amount, detailed=True),
+                    "VALUE_UNBOUND_" + reason)
+
+    def test_unbound_subtype_protocol_parent_conservation(self):
+        from collections import Counter
+        totals = Counter()
+        for state in proof.KOREAN_UNBOUND_STATES:
+            code = proof.korean_pdf_diagnostic_code(254, None, state)
+            self.assertEqual(proof.decode_korean_pdf_diagnostic(code), (254, None))
+            self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+            self.assertEqual(totals["pdf_korean_binding_" + state.lower()], 1)
+            self.assertNotIn(self.number, code)
+        self.assertEqual(totals["pdf_korean_binding_value_unbound"], len(proof.KOREAN_UNBOUND_STATES))
+        self.assertEqual(totals["original_invoice_issue_date_proved"], 0)
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(
+            proof.KOREAN_PDF_PREFIX + ":254:NA:VALUE_UNBOUND_PRIVATE"))
+
     def test_candidate_only_protocol_does_not_promote_legacy_result(self):
         from collections import Counter
         code = proof.korean_pdf_diagnostic_code(254, None, "BOUND_FIELDS_CANDIDATE_ONLY")
