@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock
-from qq_legacy_identity_audit import targets, payload_for_uid, message_id, classify, verify_folder, repair_preview
+from qq_legacy_identity_audit import targets, payload_for_uid, message_id, classify, verify_folder, repair_preview, integrated_preview, CANON_HEADER, CACHE_HEADER
 
 class IdentityTests(unittest.TestCase):
     def test_target_filter(self):
@@ -103,6 +103,40 @@ class IdentityTests(unittest.TestCase):
                              Mock(return_value="7"),proofs)
         self.assertEqual(counts,{"LEGACY_MATCH_ONLY":1})
         self.assertEqual(proofs,[("INBOX|7|3","<b@x>","<a@x>")])
+
+    def test_integrated_preview_all_or_none(self):
+        old=[["uid","message_id"],["3","<a@x>"]]
+        stage=[["ingest_key","message_id","imap_uid","folder","uidvalidity"],
+               ["INBOX|7|3","<b@x>","3","INBOX","7"]]
+        canon=[CANON_HEADER,["legacy:All Emails:2","All Emails",2,"3","","","","<a@x>"],
+               ["imap:INBOX|7|3","CSS Git Ingest",2,"","INBOX","3","7","<b@x>"]]
+        folders={"INBOX":"INBOX","SENT":"Sent"}
+        proofs=[("INBOX|7|3","<b@x>","<a@x>")]
+        report=integrated_preview([old,stage,canon],[CACHE_HEADER],folders,proofs)
+        self.assertEqual(report["projected_staging_b_cells"],1)
+        self.assertEqual(report["projected_canonical_h_cells"],1)
+        self.assertEqual(report["projected_other_cells_changed"],0)
+        self.assertEqual(canon[2][7],"<b@x>")
+        self.assertNotIn("<a@x>",str(report))
+        report=integrated_preview([old,stage,canon],[CACHE_HEADER,["inbox:3","<b@x>","INBOX|7|3"]],folders,proofs)
+        self.assertEqual(report["held"],{"CACHE_COLLISION_OR_PRESENT":1})
+        self.assertEqual(report["projected_staging_b_cells"],0)
+        self.assertEqual(report["projected_canonical_h_cells"],0)
+
+    def test_integrated_lineage_and_stale_identity(self):
+        old=[["uid","message_id"],["3","<a@x>"]]
+        stage=[["ingest_key","message_id","imap_uid","folder","uidvalidity"],
+               ["INBOX|7|3","<b@x>","3","INBOX","7"]]
+        canon=[CANON_HEADER,["legacy:All Emails:2","All Emails",2,"3","","","","<a@x>"],
+               ["imap:INBOX|7|3","CSS Git Ingest",2,"","INBOX","3","7","<c@x>"]]
+        folders={"INBOX":"INBOX","SENT":"Sent"}
+        proofs=[("INBOX|7|3","<b@x>","<a@x>")]
+        report=integrated_preview([old,stage,canon],[CACHE_HEADER],folders,proofs)
+        self.assertEqual(report["held"],{"CANONICAL_IDENTITY_MISMATCH":1})
+        self.assertEqual(report["projected_staging_b_cells"],0)
+        for invalid in (canon[:-1],canon+[canon[-1]]):
+            with self.assertRaises(ValueError):
+                integrated_preview([old,stage,invalid],[CACHE_HEADER],folders,proofs)
 
     def test_original_fetch(self):
         im=Mock()

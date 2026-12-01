@@ -10,7 +10,7 @@ from email.parser import BytesParser
 
 LIMIT = 200
 BOOK = "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY"
-RANGES = ["'All Emails'!A:B", "'CSS Git Ingest'!A:E"]
+RANGES = ["'All Emails'!A:B", "'CSS Git Ingest'!A:E", "'Canonical Mail Ledger'!A:H"]
 HEADERS = [["uid", "message_id"], ["ingest_key", "message_id", "imap_uid", "folder", "uidvalidity"]]
 
 
@@ -29,10 +29,10 @@ def read_snapshot(session):
         timeout=90)
     response.raise_for_status()
     blocks = response.json().get("valueRanges", [])
-    if len(blocks) != 2:
+    if len(blocks) != 3:
         raise ValueError("SNAPSHOT_SCOPE")
     grids = [block.get("values", []) for block in blocks]
-    for grid, header in zip(grids, HEADERS):
+    for grid, header in zip(grids, HEADERS + [CANON_HEADER]):
         if not grid or grid[0] != header:
             raise ValueError("SCHEMA")
     return grids
@@ -148,7 +148,7 @@ def selected_epoch(im, folder, resolver):
 
 
 
-def repair_preview(grids, folders, proofs):
+def repair_preview(grids, folders, proofs, edits_out=None):
     """Pure in-memory B-column projection; never emits coordinates or IDs."""
     legacy, stage, ids = defaultdict(list), defaultdict(list), defaultdict(list)
     for n, row in enumerate(grids[0][1:], 2):
@@ -192,11 +192,139 @@ def repair_preview(grids, folders, proofs):
                for c, (x, y) in enumerate(zip(a, b), 1) if x != y}
     if changed != {(n, 2) for n in edits} or len(edits) + sum(holds.values()) != len(proofs):
         raise ValueError("PREVIEW_SCOPE")
+    if edits_out is not None:
+        edits_out.update(edits)
     return {"candidate_count": len(proofs), "eligible_cells": len(edits),
             "held": dict(holds), "projected_changed_columns": ["B"] if edits else [],
             "projected_other_cells_changed": 0, "projection_scope": "STAGING_A:E_ONLY",
             "production_writes": 0, "approval_required": True,
             "apply_implemented": False, "row_coordinates_logged": False}
+
+
+
+CANON_HEADER = ["canonical_key", "source_table", "source_row", "legacy_uid",
+                "imap_folder", "imap_uid", "uidvalidity", "message_id"]
+CACHE_HEADER = ["Mail UID", "Message-ID", "Thread Key"]
+CACHE_BOOK = "1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
+
+
+def cache_snapshot(session):
+    response = session.get(
+        "https://sheets.googleapis.com/v4/spreadsheets/" + CACHE_BOOK + "/values:batchGet",
+        params=[("ranges", "'CSS Mail Inbox Raw'!A:C"),
+                ("valueRenderOption", "UNFORMATTED_VALUE")], timeout=90)
+    response.raise_for_status()
+    blocks = response.json().get("valueRanges", [])
+    if len(blocks) != 1:
+        raise ValueError("CACHE_SCOPE")
+    grid = blocks[0].get("values", [])
+    if not grid or grid[0] != CACHE_HEADER:
+        raise ValueError("CACHE_SCHEMA")
+    return grid
+
+
+def integrated_preview(grids, cache, folders, proofs):
+    """Validate both shadow and source identities; all-or-none projection only."""
+    stage_edits = {}
+    base = repair_preview(grids, folders, proofs, stage_edits)
+    legacy, stage, canonical, id_index = {}, {}, {}, defaultdict(set)
+    expected = {}
+    for n, row in enumerate(grids[0][1:], 2):
+        if not row or not token(row[0]):
+            continue
+        k = "legacy:All Emails:" + str(n)
+        expected[k] = ("All Emails", str(n))
+        legacy[n] = row
+    for n, row in enumerate(grids[1][1:], 2):
+        if not row or not token(row[0]):
+            continue
+        k = "imap:" + token(row[0])
+        if k in expected:
+            raise ValueError("SOURCE_DUPLICATE")
+        expected[k] = ("CSS Git Ingest", str(n))
+        stage[n] = row
+    for n, row in enumerate(grids[2][1:], 2):
+        if not row or not token(row[0]):
+            if any(token(v) for v in row):
+                raise ValueError("CANONICAL_KEY_MISSING")
+            continue
+        if len(row) < 3:
+            raise ValueError("CANONICAL_ROW")
+        key = token(row[0])
+        if key in canonical or expected.get(key) != (token(row[1]), token(row[2])):
+            raise ValueError("CANONICAL_KEY_OR_LINEAGE")
+        canonical[key] = (n, row)
+        if len(row) > 7 and token(row[7]):
+            id_index[token(row[7]).casefold()].add(key)
+    if canonical.keys() != expected.keys():
+        raise ValueError("CANONICAL_KEY_PARITY")
+    cache_uid, cache_id, cache_key = set(), set(), set()
+    for row in cache[1:]:
+        if not row or not token(row[0]):
+            if any(token(v) for v in row):
+                raise ValueError("CACHE_KEY_MISSING")
+            continue
+        cache_uid.add(token(row[0]).casefold())
+        if len(row)>1 and token(row[1]):
+            cache_id.add(token(row[1]).casefold())
+        if len(row)>2 and token(row[2]):
+            cache_key.add(token(row[2]))
+    legacy_by_uid = defaultdict(list)
+    for n, row in legacy.items():
+        m = re.fullmatch(r"(?:(INBOX|SENT):)?([1-9][0-9]{0,9})", token(row[0]), re.I)
+        if not m or not uint(m[2]):
+            raise ValueError("LEGACY_UID")
+        legacy_by_uid[((m[1] or "INBOX").upper(), m[2])].append(n)
+    holds = Counter(base["held"])
+    canon_edits = {}
+    for n, source in stage_edits.items():
+        row = stage[n]
+        key, old, uid, folder, epoch = map(token, row[:5])
+        role = next((r for r, f in folders.items() if f == folder), None)
+        a = legacy_by_uid[(role, uid)]
+        if len(a) != 1:
+            holds["LEGACY_LINEAGE"] += 1
+            continue
+        legacy_key = "legacy:All Emails:" + str(a[0])
+        stage_key = "imap:" + key
+        _, lr = canonical[legacy_key]
+        cn, cr = canonical[stage_key]
+        if (len(lr)<8 or len(cr)<8 or token(lr[3])!=token(legacy[a[0]][0])
+                or lr[7]!=source or list(map(token, cr[4:7]))!=[folder,uid,epoch]
+                or cr[7]!=old):
+            holds["CANONICAL_IDENTITY_MISMATCH"] += 1
+            continue
+        if id_index[source.casefold()] != {legacy_key} or id_index[old.casefold()] != {stage_key}:
+            holds["CANONICAL_ID_COLLISION"] += 1
+            continue
+        if (role is None or role.lower()+":"+uid in cache_uid or key in cache_key
+                or source.casefold() in cache_id or old.casefold() in cache_id):
+            holds["CACHE_COLLISION_OR_PRESENT"] += 1
+            continue
+        canon_edits[cn] = source
+    if len(canon_edits)+sum(holds.values()) != len(proofs):
+        raise ValueError("INTEGRATED_COUNT")
+    eligible = len(canon_edits)
+    # Do not describe a partial subset as an executable plan.
+    if holds:
+        stage_edits.clear()
+        canon_edits.clear()
+    for grid, edits, col in ((grids[1], stage_edits, 2), (grids[2], canon_edits, 8)):
+        projected = [list(r) for r in grid]
+        for n, value in edits.items():
+            projected[n-1][col-1] = value
+        changed = {(n,c) for n,(a,b) in enumerate(zip(grid, projected),1)
+                   for c,(x,y) in enumerate(zip(a,b),1) if x!=y}
+        if changed != {(n,col) for n in edits}:
+            raise ValueError("INTEGRATED_SCOPE")
+    return {"status": "HOLD" if holds else "PREVIEW_ONLY",
+            "candidate_messages": len(proofs), "eligible_messages": eligible,
+            "held": dict(holds), "projected_staging_b_cells": len(stage_edits),
+            "projected_canonical_h_cells": len(canon_edits),
+            "projected_other_cells_changed": 0,
+            "canonical_source_key_parity": True,
+            "projection_scope": "STAGING_A:E_CANONICAL_A:H_CACHE_A:C_ONLY",
+            "production_writes": 0, "approval_required": True, "apply_implemented": False}
 
 
 def verify_folder(im, folder, candidates, resolver, proofs=None):
@@ -239,6 +367,7 @@ def run():
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     with AuthorizedSession(cred) as session:
         before = read_snapshot(session)
+        cache_before = cache_snapshot(session)
         with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=30) as im:
             im.login(os.environ["CSS_QQ_MAIL_ADDRESS"], os.environ["CSS_QQ_MAIL_AUTH_CODE"])
             selectable = [(f, t) for f, t in folder_names(im)
@@ -260,11 +389,11 @@ def run():
             for role, folder in folders.items():
                 subset = {uid: v for (r, uid), v in candidates.items() if r == role}
                 result[role] = dict(verify_folder(im, folder, subset, resolve_uidvalidity, proofs))
-        if before != read_snapshot(session):
+        if before != read_snapshot(session) or cache_before != cache_snapshot(session):
             raise ValueError("SHEETS_SNAPSHOT_CHANGED")
         if len(proofs) != sum(r.get("LEGACY_MATCH_ONLY", 0) for r in result.values()):
             raise ValueError("PROOF_COUNT")
-        preview = repair_preview(before, folders, proofs)
+        preview = integrated_preview(before, cache_before, folders, proofs)
     print("QQ_LEGACY_IDENTITY " + json.dumps({
         "status": "DIAGNOSTIC_ONLY", "target_count": len(candidates),
         "folders": result, "repair_preview": preview, "source_writes": 0, "sheet_writes": 0,
