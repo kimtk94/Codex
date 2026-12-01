@@ -1,0 +1,145 @@
+name: Kalman targeted EUR retry (research only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-160h-eur-retry.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retry:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-160h-eur-retry'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: kalman-160h-eur-retry
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Verify three pinned inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os,sys,subprocess
+          for aid,dest,digest in [(15504918402,"training","2882f74a1d270aaad7f1d0009730f49caf03dac8ab1d0fad01e7b8555f763b0d"),(15503889568,"warmup","d7aec9ab3778ff7d7ccb60fcb5a1070cf00001f8725ff29f7489f0184ef91dd8"),(15503434823,"lineage","b84ce280cef09cc5c32971f55ca668255941f6b71cf8d1fd4a90ae7bdaae82c8")]:
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",os.environ["GITHUB_REPOSITORY"],str(aid),"sha256:"+digest,dest],check=True)
+          PY
+      - name: One guarded retry with original provider and QC
+        id: retry
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import collections,hashlib,json,os,shutil,subprocess,tempfile
+          from pathlib import Path
+          from backfill_plan import build_plan,canonical_bytes
+          from backfill_runner import fetch,inspect,transient_retry_count,atomic_json,failure_record
+          from backfill_resume import validate_restore
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import rebind
+          from checkpoint_lineage import quote_inventory,compare_inventory,training_holds,training_recoveries,warmup_holds
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          old=Path("training"); new=Path("candidate-training"); warm=Path("warmup")
+          before=validate_restore(old); strict0=audit(old); w0=validate_checkpoint(old,warm)
+          proof=json.loads(Path("lineage/warmup-lineage.json").read_text())
+          require(before==dict(reusable_uncertified=160,prior_hold=14,pending=186),"training inventory HOLD")
+          require((strict0["strict_eligible"],strict0["strict_hold"])==(159,1),"strict HOLD")
+          require(proof["training_artifact"]==15504918402 and proof["new"]==w0 and proof["automatic_pin_promotion"] is False,"lineage HOLD")
+          require((w0["warmup_pairs"],w0["held"],w0["readiness"]["READY_UNCERTIFIED"])==(57,11,27),"warmup HOLD")
+          plan=build_plan(); rows=[r for r in plan["rows"] if r["split"]=="train"]
+          s,h="EURUSD","2024-08-13T01"
+          row=next(r for r in rows if (r["symbol"],r["hour_utc"])==(s,h))
+          oldhold=old/"train"/s/(h+".hold.json")
+          prior=json.loads(oldhold.read_text())
+          require(transient_retry_count(oldhold,row)==0 and prior["failure"]["category"]=="HTTP_TRANSIENT" and prior["failure"]["http_status"]==503,"retry eligibility HOLD")
+          require(not any(r["hour_utc"][:10]==h[:10] and r["status"]=="READY_UNCERTIFIED" for r in report(old,warm/"warmup-workspace/cache")["rows"]),"date already represented")
+          require(not any(s+"|"+p in warmup_holds(warm) for p in ["2024-08-12T23","2024-08-13T00"]),"warmup HOLD")
+          shutil.copytree(old,new)
+          parent=new/"train"/s; hold=parent/(h+".hold.json"); dest=parent/h
+          require(not dest.exists(),"refuse overwrite")
+          stage_name="fetch"; outcome=None
+          try:
+              with tempfile.TemporaryDirectory(prefix=".retry-stage-",dir=parent) as tmp:
+                  staged=Path(tmp)/h; staged.mkdir(); p=staged/(h+".csv")
+                  fetch(row,p)
+                  stage_name="validate"
+                  if {x.name for x in staged.iterdir()}!={p.name,p.with_suffix(".manifest.json").name} or any(x.is_symlink() or not x.is_file() for x in staged.iterdir()):
+                      raise ValueError("unexpected staged files")
+                  count=inspect(p,row)
+                  stage_name="publish"
+                  require(not dest.exists(),"refuse overwrite")
+                  staged.rename(dest)
+              hold.unlink()
+              outcome=dict(row,status="FETCHED_UNCERTIFIED",rows=count,transient_retries=1)
+          except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+              failure=failure_record(exc,stage_name)
+              outcome=dict(row,status="HOLD_FETCH",error=failure["category"],failure=failure,transient_retries=1)
+              atomic_json(hold,outcome)
+          success=outcome["status"]=="FETCHED_UNCERTIFIED"
+          summary=[]
+          for r in rows:
+              sym,hour=r["symbol"],r["hour_utc"]; p=new/"train"/sym/hour/(hour+".csv")
+              if (sym,hour)==(s,h): v=outcome
+              elif p.exists(): v=dict(r,status="REUSED_UNCERTIFIED",rows=inspect(p,r))
+              elif (new/"train"/sym/(hour+".hold.json")).exists(): v=dict(r,status="HOLD_PRIOR_FAILURE")
+              else: v=dict(r,status="PENDING")
+              summary.append(v)
+          counts=dict(collections.Counter(r["status"] for r in summary))
+          atomic_json(new/"training_status.json",dict(plan_sha256=hashlib.sha256(canonical_bytes(plan)).hexdigest(),split="train",attempts=1,transient_retry_attempts=1,status="EXPLORATORY_ONLY",counts=counts,rows=summary))
+          after=validate_restore(new); strict1=audit(new)
+          oq,nq=quote_inventory(old),quote_inventory(new); q=compare_inventory(oq,nq)
+          oh,nh=training_holds(old),training_holds(new); key=str(oldhold.relative_to(old))
+          require(all(nh.get(k)==v for k,v in oh.items() if k!=key) and set(nh)==(set(oh)-{key} if success else set(oh)),"non-target HOLD changed")
+          require(q==dict(preserved=320,added=2*int(success)),"quote lineage HOLD")
+          require(after==dict(reusable_uncertified=160+int(success),prior_hold=14-int(success),pending=186),"inventory accounting HOLD")
+          r=None
+          if success:
+              r=rebind(old,new,warm,"candidate-warmup",160,161,57)
+              require(r["transitions"]["ready_preserved"]==27 and r["warmup_files_preserved"]==114 and r["warmup_holds"]==dict(preserved=11,added=0),"warmup lineage HOLD")
+              require(len(r["training_holds"]["recovery_compatible"])==1 and r["training_holds"]["preserved"]==13,"recovery lineage HOLD")
+          else:
+              require(nh[key]==outcome and nh[key]["transient_retries"]==1,"retry failure not retained")
+          target_strict=next((v for v in strict1["rows"] if (v["symbol"],v["hour_utc"])==(s,h)),None)
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15504918402,parent_warmup_artifact=15503889568,parent_lineage_artifact=15503434823,target=[s,h],attempts=1,prior_hold=prior,outcome=outcome,recovered=success,strict_target=target_strict,training_before=before,training_after=after,strict_before=strict0["strict_eligible"],strict_after=strict1["strict_eligible"],quotes=q,rebind=r,automatic_pin_promotion=False,validation_oos_access=False)
+          atomic_json(Path("retry-lineage.json"),record)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f: f.write("recovered="+str(success).lower()+"\n")
+          print("EUR_RETRY "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-eur-retry-training-candidate
+          path: candidate-training/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: steps.retry.outputs.recovered == 'true'
+        with:
+          name: kalman-eur-retry-rebound-warmup
+          path: candidate-warmup/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-eur-retry-lineage
+          path: retry-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve failure and strict admission
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open("retry-lineage.json"))
+          if not r["recovered"] or not r["strict_target"] or not r["strict_target"]["eligible"]:
+              raise SystemExit("retry or strict quality HOLD; inspect lineage")
+          PY
