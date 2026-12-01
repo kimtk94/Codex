@@ -9,6 +9,7 @@ from pathlib import Path
 from backfill_runner import (atomic_json, fetch, inspect, failure_record,
                              MAX_TRANSIENT_RETRIES, TRANSIENT_HTTP)
 from baseline import load_ticks
+from training_eligibility import audit as audit_training
 from quote_quality import metrics
 from warmup_plan import build_warmup_plan
 from warmup_readiness import report, pair_path, timestamp, MAX_GAP_SECONDS
@@ -65,6 +66,10 @@ def run(training, workspace, limit=2, downloader=fetch, retry_transient=False):
         raise ValueError("separate workspace required")
     cache = workspace/"cache"
     initial = report(training,cache)
+    strict = audit_training(training)
+    admission = {(r["symbol"], r["hour_utc"]): r for r in strict["rows"]}
+    if len(admission) != len(strict["rows"]):
+        raise ValueError("strict target inventory HOLD")
     plan = build_warmup_plan()
     expected = {(r["symbol"],r["hour_utc"]):r for r in plan["warmup_quotes"]}
     digest = hashlib.sha256(json.dumps(plan,sort_keys=True,separators=(",",":")).encode()).hexdigest()
@@ -90,8 +95,15 @@ def run(training, workspace, limit=2, downloader=fetch, retry_transient=False):
         queue = []
         blocked_target_blocks = 0
         viable = []
+        excluded = []
         for b in initial["rows"]:
             if b.get("target_present") and b["status"] == "HOLD_MISSING":
+                key = (b["symbol"], b["hour_utc"])
+                if key not in admission:
+                    raise ValueError("strict target identity HOLD")
+                if not admission[key]["eligible"]:
+                    excluded.append(admission[key])
+                    continue
                 missing = [(b["symbol"], h) for h in b["missing_warmup_hours"]]
                 held = [key for key in missing if "|".join(key) in state["holds"]]
                 retry_key = None
@@ -103,11 +115,13 @@ def run(training, workspace, limit=2, downloader=fetch, retry_transient=False):
                         blocked_target_blocks += 1
                         continue
                 viable.append((missing, retry_key, b["hour_utc"][:10]))
+        print("WARMUP_TARGET_QC " + json.dumps(dict(strict_eligible=strict["strict_eligible"],
+              strict_hold=strict["strict_hold"], excluded_pending=excluded), sort_keys=True, allow_nan=False))
         # Prioritize unrepresented target dates, then lower acquisition cost.
         # Quote-blind: no returns or signal outcomes enter this ordering.
         ready_dates = {}
         for b in initial["rows"]:
-            if b["status"] == "READY_UNCERTIFIED":
+            if b["status"] == "READY_UNCERTIFIED" and admission.get((b["symbol"], b["hour_utc"]), {}).get("eligible"):
                 day = b["hour_utc"][:10]
                 ready_dates[day] = ready_dates.get(day, 0) + 1
         selected_retry = None

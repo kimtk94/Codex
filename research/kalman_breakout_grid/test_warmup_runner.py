@@ -176,6 +176,42 @@ class WarmupRunnerTests(unittest.TestCase):
             self.assertEqual(result["transient_retry_attempts"],0)
             self.assertEqual(result["blocked_target_blocks"],1)
 
+    def test_ineligible_target_does_not_consume_download_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def missing_minute(row,path):
+                dense(row,path)
+                if row["symbol"]=="XAUUSD":
+                    lines=path.read_text().splitlines()
+                    del lines[9]
+                    path.write_text("\n".join(lines)+"\n")
+                    m=json.loads(path.with_suffix(".manifest.json").read_text())
+                    m.update(rows=59,csv_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+                    path.with_suffix(".manifest.json").write_text(json.dumps(m))
+            train(root/"train",2,downloader=missing_minute)
+            from training_eligibility import audit
+            self.assertEqual(audit(root/"train")["strict_hold"],1)
+            calls=[]
+            def good(row,path):
+                calls.append((row["symbol"],row["hour_utc"]))
+                dense(row,path)
+            before={str(p):p.read_bytes() for p in (root/"train").rglob("*") if p.is_file()}
+            result=run(root/"train",root/"warm",downloader=good)
+            self.assertEqual(result["acquired"],2)
+            self.assertEqual(calls,[("EURUSD","2024-01-09T23"),("EURUSD","2024-01-10T00")])
+            self.assertEqual(result["readiness"]["READY_UNCERTIFIED"],1)
+            second=run(root/"train",root/"warm",downloader=lambda *a:self.fail("ineligible target download"))
+            self.assertEqual(second["attempts"],0)
+            self.assertEqual(before,{str(p):p.read_bytes() for p in (root/"train").rglob("*") if p.is_file()})
+
+    def test_sparse_only_target_never_fetches(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            train(root/"train",1,downloader=fake)
+            result=run(root/"train",root/"warm",downloader=lambda *a:self.fail("ineligible target download"))
+            self.assertEqual((result["attempts"],result["acquired"],result["held"]),(0,0,0))
+            self.assertEqual(result["readiness"]["READY_UNCERTIFIED"],0)
+
     def test_bounds_and_separate_root(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
