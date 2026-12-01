@@ -38,6 +38,18 @@ class TestCounts(unittest.TestCase):
             with self.assertRaises(RuntimeError):prepare_weekly_publish(old,bad,head,(3,2))
         with self.assertRaisesRegex(RuntimeError,"CAPACITY"):
             prepare_weekly_publish(old,new,head,(2,2))
+    def test_existing_active_projection_protected(self):
+        head=["week_start","approved_active_count","approved_active_krw",
+              "approved_active_k_usd","approved_active_status"]
+        old=[head,["2026-11-20",1,100,0.1,"UNKNOWN"]]
+        for row in (["2026-11-20","","","","MISSING_SOURCE"],
+                    ["2026-11-20",1,100,"","VERIFIED"],
+                    ["2026-11-20",1,100,0.1,"MISSING_SOURCE"]):
+            with self.assertRaisesRegex(RuntimeError,"ACTIVE_PROJECTION_HOLD"):
+                prepare_weekly_publish(old,[head,row],head,(3,5))
+        good=[head,["2026-11-27","","","","VERIFIED"],
+              ["2026-11-20",1,100,0.1,"VERIFIED"]]
+        self.assertEqual(prepare_weekly_publish(old,good,head,(3,5)),good)
     def test_readback(self):
         proposed=[["week","count"],["2026-11-27",""]]
         verify_weekly_readback([proposed[0],["2026-11-27"]],proposed,2)

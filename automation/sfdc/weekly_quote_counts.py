@@ -74,6 +74,22 @@ def prepare_weekly_publish(old, proposed, head, capacity):
         raise RuntimeError("WEEKLY_PUBLISH_SHRINK")
     if any(len(r)!=len(head) for r in proposed) or capacity[0]<len(proposed) or capacity[1]<len(head):
         raise RuntimeError("WEEKLY_PUBLISH_CAPACITY")
+    # A valid key set does not authorize erasing another writer's existing
+    # Active Quote projection. Incomplete source is UNKNOWN, not a clear.
+    active_names=("approved_active_count","approved_active_krw","approved_active_k_usd")
+    if all(name in head for name in active_names):
+        cols=[head.index(name) for name in active_names]
+        state=head.index("approved_active_status")
+        by_week={str(r[0]).strip():r for r in proposed[1:]}
+        for row in old[1:]:
+            before=normalized([row],len(head))[0]
+            after=by_week[str(row[0]).strip()]
+            if any(str(before[i] if before[i] is not None else "").strip() for i in cols):
+                if after[state]!="VERIFIED" or any(
+                        str(before[i] if before[i] is not None else "").strip()
+                        and not str(after[i] if after[i] is not None else "").strip()
+                        for i in cols):
+                    raise RuntimeError("WEEKLY_PUBLISH_ACTIVE_PROJECTION_HOLD")
     return proposed
 
 def verify_weekly_readback(actual, proposed, width):
