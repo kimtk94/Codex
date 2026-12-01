@@ -2214,3 +2214,98 @@ jobs:
             warmup-chain-lineage.json
           retention-days: 14
           if-no-files-found: error
+
+  training-pinned-warmup-retry-136h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-retry-15462992770' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact failed acquisition and preserved retry checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463136094 sha256:17e7e73265f63db098162c35f94e8622ff512f41c7a05b5efe50fcb625ec5e82 prior-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462992770 sha256:737d1203c4f1fae9e9a4fc5d2ff270d43a0e5e7dd087ca76c7d36af7a01c349c rebound-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462279960 sha256:fdb3022ea78f55f2e80fb46056947e6f8fa4c9c172e3c3f151795f0e49769d25 source-lineage
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          from warmup_chain import check_run,require_job
+          from pinned_warmup_rebind import select_pinned,full_page
+          from warmup_resume import validate_checkpoint
+          from training_eligibility import audit
+          from checkpoint_lineage import warmup_holds,compare_holds,quote_inventory,compare_inventory
+          from warmup_runner import warmup_retry_count
+          repo=os.environ["GITHUB_REPOSITORY"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          rid=46599194627
+          r=api(f"runs/{rid}")
+          check_run(r,repo,"research/kalman-breakout-grid-tick-v1")
+          if r["id"]!=rid or r["conclusion"]!="failure" or r["head_sha"]!="131d20aa640c76fc596777b5bbb96be072b4e662":
+              raise ValueError("retry source run HOLD")
+          jobs=full_page(api(f"runs/{rid}/jobs?per_page=100"),"jobs")
+          require_job(jobs,{"training-pinned-warmup-acquire-136h"},"Verify quote lineage and HOLD transitions")
+          job=next(j for j in jobs if j["name"]=="training-pinned-warmup-acquire-136h" and j["conclusion"]!="skipped")
+          if job["conclusion"]!="failure" or not any(s["name"]=="Acquire at most two strict-eligible warmup hours without retry" and s["conclusion"]=="failure" for s in job["steps"]):
+              raise ValueError("retry failure identity HOLD")
+          items=full_page(api(f"runs/{rid}/artifacts?per_page=100"),"artifacts")
+          select_pinned(items,"training-pinned-warmup-candidate",15462992770,"737d1203c4f1fae9e9a4fc5d2ff270d43a0e5e7dd087ca76c7d36af7a01c349c")
+          select_pinned(items,"training-pinned-warmup-lineage",15462279960,"fdb3022ea78f55f2e80fb46056947e6f8fa4c9c172e3c3f151795f0e49769d25")
+          old=validate_checkpoint("new-training","prior-warmup")
+          new=validate_checkpoint("new-training","rebound-warmup")
+          lineage=json.loads(Path("source-lineage/warmup-chain-lineage.json").read_text())
+          if lineage["status"]!="EXPLORATORY_ONLY" or lineage["training_artifact"]!=15390852768 or lineage["parent_warmup_artifact"]!=15463136094 or lineage["old"]!=old or lineage["new"]!=new:
+              raise ValueError("retry source lineage HOLD")
+          if new["warmup_pairs"]!=37 or new["held"]!=7 or new["readiness"]["READY_UNCERTIFIED"]!=17 or audit("new-training")["strict_eligible"]!=135:
+              raise ValueError("retry source inventory HOLD")
+          a,b=warmup_holds("prior-warmup"),warmup_holds("rebound-warmup")
+          q=compare_inventory(quote_inventory("prior-warmup"),quote_inventory("rebound-warmup"))
+          h=compare_holds(a,b)
+          if q!={"preserved":74,"added":0} or q!=lineage["quotes"] or h!={"preserved":6,"added":1} or lineage["holds"]!=dict(h,recovery_compatible=[],retry_counter_advanced=[]):
+              raise ValueError("retry source transition HOLD")
+          key=("USDJPY","2024-05-16T23")
+          if set(b)-set(a)!={"|".join(key)} or warmup_retry_count(b["|".join(key)],key)!=0:
+              raise ValueError("retry eligibility HOLD")
+          if b["|".join(key)]["failure"]["http_status"]!=503:
+              raise ValueError("retry HTTP identity HOLD")
+          if any(warmup_retry_count(v,tuple(k.split("|"))) is not None for k,v in a.items()):
+              raise ValueError("unexpected alternative retry candidate")
+          shutil.copytree("rebound-warmup","candidate-warmup")
+          Path("warmup-chain-rebind.json").write_text(json.dumps(dict(training_artifact=15390852768,parent_warmup_artifact=15462992770,source_lineage_artifact=15462279960,source_run=rid,source_conclusion="failure"),indent=2)+"\n")
+          PY
+      - name: Acquire at most two hours with existing bounded transient retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2 --retry-transient
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-retry-candidate
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-retry-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
