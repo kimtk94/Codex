@@ -80,6 +80,20 @@ class WarmupSensitivityTests(unittest.TestCase):
             if p["same_path"]:
                 self.assertAlmostEqual(p["path_residual"],0)
 
+    def test_optional_cost_adx_latency_preserves_frozen_results(self):
+        parts,h=fixture("oscillation")
+        old=evaluate(parts,h,latency_stress=True)
+        extra=evaluate(parts,h,latency_stress=True,latency_rules=(*LATENCY_RULES,"cost2_adx"))
+        rows=extra["exit_latency"]
+        added=[r for r in rows if r["rule"]=="cost2_adx"]
+        self.assertEqual(len(added),len(EXIT_LATENCIES_MS)*len(COST_PROFILES))
+        self.assertTrue(all(r["same_path"] and r["delta_pnl"]==0 for r in added if r["delay_ms"]==0))
+        extra["exit_latency"]=[r for r in rows if r["rule"] in LATENCY_RULES]
+        self.assertEqual(old,extra)
+        for rules in (("unknown",),("cost2_adx","cost2_adx")):
+            with self.assertRaises(ValueError):
+                evaluate(parts,h,latency_stress=True,latency_rules=rules)
+
     def test_kalman_warmup_cap_and_prefix(self):
         parts,h=fixture("oscillation")
         a=evaluate(parts,h)["kalman_warmup"]

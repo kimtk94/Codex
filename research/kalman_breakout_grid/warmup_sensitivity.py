@@ -88,7 +88,9 @@ def cost_path_pair(low, high, low_profile, high_profile):
                 fee_delta=hi["fee"]-lo["fee"],slippage_delta=hi["slippage"]-lo["slippage"],
                 status="NO_FILL_BOTH" if not low["fills"] and not high["fills"] else "OBSERVED_PATH_DIAGNOSTIC")
 
-def evaluate(parts, hour, latency_stress=False):
+def evaluate(parts, hour, latency_stress=False, latency_rules=LATENCY_RULES):
+    if len(set(latency_rules)) != len(latency_rules) or not set(latency_rules) <= set(RULES):
+        raise ValueError("unknown or duplicate latency rule")
     history, target = split_block(parts,hour)
     start = timestamp(hour)
     # Common scale known at the first target quote, never future prices.
@@ -129,7 +131,7 @@ def evaluate(parts, hour, latency_stress=False):
                     raise ValueError("warmup trading leakage")
                 scenarios.append(dict(length=length,rule=rule,fee=fee,slip=slip,pnl=v["net_pnl"],
                     fills=v["fills"],placements=v["placements"],path=path_summary(trace,v),status="TRADED" if v["fills"] else "NO_FILL" if v["placements"] else "NO_PLACEMENT"))
-                if latency_stress and length==120 and rule in LATENCY_RULES:
+                if latency_stress and length==120 and rule in latency_rules:
                     reference = path_summary(trace,v)
                     for delay in EXIT_LATENCIES_MS:
                         delayed_trace=[]
@@ -191,7 +193,7 @@ def fixture(kind):
 def synthetic():
     return dict(status="SYNTHETIC_ONLY",cases={k:evaluate(*fixture(k)) for k in ("flat","reversal","oscillation")})
 
-def archive(training,bundle):
+def archive(training,bundle,latency_rules=LATENCY_RULES):
     validate_checkpoint(training,bundle)
     training,bundle=Path(training),Path(bundle)
     cache=bundle/"warmup-workspace"/"cache"
@@ -204,7 +206,7 @@ def archive(training,bundle):
         b=blocks[(row["symbol"],row["hour_utc"])]
         parts=[read_pair(cache,dict(b,hour_utc=h)) for h in b["warmup_hours_utc"]]
         parts.append(read_pair(training/"train",b))
-        out.append(dict(symbol=b["symbol"],hour_utc=b["hour_utc"],result=evaluate(parts,b["hour_utc"],latency_stress=True)))
+        out.append(dict(symbol=b["symbol"],hour_utc=b["hour_utc"],result=evaluate(parts,b["hour_utc"],latency_stress=True,latency_rules=latency_rules)))
     return dict(status="EXPLORATORY_ONLY" if out else "HOLD_NO_COMPLETE_BLOCKS",readiness=ready["counts"],rows=out)
 
 if __name__=="__main__":

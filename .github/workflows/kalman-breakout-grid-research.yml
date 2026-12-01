@@ -2031,7 +2031,21 @@ jobs:
                       raise ValueError("strict warmup HOLD")
               if not strict_quality(read_pair(t/"train",b),timestamp(b["hour_utc"]))["eligible"]:
                   raise ValueError("strict target HOLD")
-          result=archive(t,w)
+          result=archive(t,w,latency_rules=(*LATENCY_RULES,"cost2_adx"))
+          additional=[]
+          for row in result["rows"]:
+              data=row["result"]
+              extra=[x for x in data["exit_latency"] if x["rule"]=="cost2_adx"]
+              expected={(fee,slip,delay) for fee,slip in COST_PROFILES for delay in EXIT_LATENCIES_MS}
+              if len(extra)!=len(expected) or {(x["fee"],x["slip"],x["delay_ms"]) for x in extra}!=expected:
+                  raise ValueError("cost ADX latency inventory HOLD")
+              for x in extra:
+                  if x["delay_ms"]==0:
+                      ref=next(y for y in data["scenarios"] if y["length"]==120 and y["rule"]=="cost2_adx" and y["fee"]==x["fee"] and y["slip"]==x["slip"])
+                      if not x["same_path"] or x["delta_pnl"]!=0 or x["pnl"]!=ref["pnl"] or x["path"]!=ref["path"]:
+                          raise ValueError("cost ADX zero delay parity HOLD")
+              additional.append(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],rows=extra))
+              data["exit_latency"]=[x for x in data["exit_latency"] if x["rule"] in LATENCY_RULES]
           rows=result["rows"]
           if (result["status"]!="EXPLORATORY_ONLY" or result["readiness"]!=readiness["counts"]
               or len(rows)!=len(ready) or {(r["symbol"],r["hour_utc"]) for r in rows}!=ready):
@@ -2066,6 +2080,7 @@ jobs:
                           preserved=len(old),added=added,added_rows=[new[k] for k in added])
           Path("paired-increment.json").write_text(json.dumps(comparison,indent=2,allow_nan=False)+"\n")
           print("PAIRED_INCREMENT "+json.dumps({k:v for k,v in comparison.items() if k!="added_rows"}))
+          Path("cost-adx-exit-latency.json").write_text(json.dumps(dict(status="TRAINING_EXIT_ONLY",rows=additional),indent=2,allow_nan=False)+"\n")
           Path("strict-rebound-sensitivity.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
           print("STRICT_REBOUND_REPLAY "+json.dumps({"blocks":len(rows),"scored_ticks":sum(r["result"]["scored_ticks"] for r in rows),"status":"EXPLORATORY_ONLY"}))
           PY
@@ -2078,5 +2093,6 @@ jobs:
             warmup-rebind-136h.json
             strict-rebound-sensitivity.json
             paired-increment.json
+            cost-adx-exit-latency.json
           retention-days: 14
           if-no-files-found: error
