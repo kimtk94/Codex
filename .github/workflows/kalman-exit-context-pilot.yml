@@ -71,7 +71,32 @@ jobs:
           assert strict(dict(model='immediate',status='HOLD',reason='entry_gap'),dict(model='immediate',status='OBSERVED',entry_utc=3600),3600,3600)['reason']=='signal_outside_target'
           paths=sorted((source/'train'/'EURUSD').glob('*/*.csv'))
           assert len(paths)==26
-          targets=paths[:2]
+          # Diagnostic selection by existing coverage only, never realized returns.
+          # Keep previous acquisition artifact immutable; do not retry its hours here.
+          import bisect
+          eligible=[]
+          for p in paths:
+              h=p.parent.name
+              q,_=verify(p,'EURUSD',h)
+              end=utc(h).timestamp()+3600
+              times=[t.ts for t in q]
+              events=study(q,horizons=(60,180,300,600,900))['events']
+              for e in events:
+                  signal=e['signal_utc']
+                  if not signal<end<=signal+900:
+                      continue
+                  base=evaluate_event(q,times,e)
+                  if not all(r['status']=='HOLD' and r['reason']=='exit_gap' for r in base):
+                      continue
+                  i=bisect.bisect_left(times,signal)
+                  if i>=len(times) or times[i]-signal>5:
+                      continue
+                  if any(b-a>10 for a,b in zip(times[i:],times[i+1:])):
+                      continue
+                  eligible.append(p)
+                  break
+          targets=eligible[:2]
+          assert [p.parent.name for p in targets]==['2024-01-23T10','2024-02-13T15']
           results=[]
           for p in targets:
               h=p.parent.name
@@ -109,14 +134,14 @@ jobs:
                   record.update(status='HOLD',error_type=type(exc).__name__)
               results.append(record)
               print('EXIT_PILOT',json.dumps(record,allow_nan=False),flush=True)
-          (out/'result.json').write_text(json.dumps(dict(status='EXPLORATORY_ONLY',selection='first two EURUSD training hours in chronological order, no outcome selection',source_artifact=15390852768,source_sha256='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483',results=results),indent=2,allow_nan=False)+'\n')
+          (out/'result.json').write_text(json.dumps(dict(status='EXPLORATORY_ONLY',selection='first two chronological EURUSD training exit-gap hours with timely entry and <=10s observed pre-boundary gaps; coverage diagnostic only, not an unbiased profitability sample',source_artifact=15390852768,source_sha256='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483',results=results),indent=2,allow_nan=False)+'\n')
           if any(r['status']=='HOLD' for r in results):
               sys.exit(1)
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kalman-exit-context-pilot-v1
+          name: kalman-exit-context-boundary-pilot-v2
           path: exit-pilot/
           if-no-files-found: error
           retention-days: 14
