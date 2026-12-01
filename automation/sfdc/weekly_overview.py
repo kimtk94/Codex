@@ -7,7 +7,7 @@ import re
 import urllib.parse
 from followup_stage1 import auth,call,SOURCE_ID,OUTPUT_ID
 from opportunity_quote_mirror import range_data
-from approved_active_quote import weekly_verified,RATE
+from approved_active_quote import RATE
 from weekly_quote_counts import quote_counts,prepare_weekly_publish,verify_weekly_readback
 
 TAB="SFDC Weekly Overview"
@@ -41,9 +41,12 @@ def main():
     approvals=range_data(sess,SOURCE_ID,"Quotation Approval List",2000)
     auto_approvals=range_data(sess,SOURCE_ID,"Quotation Approval Auto",2000)
     invoices=range_data(sess,SOURCE_ID,"CSS Tax Invoice List",2000)
-    quotation_details=range_data(sess,OUTPUT_ID,"Quotation",2000)
     dedup=range_data(sess,OUTPUT_ID,"Quote Approval Dedup",2000)
-    approved_values,approved_state=weekly_verified(approvals,quotation_details)
+    # The legacy Quotation mirror is Opportunity-shaped; the existing Quote
+    # Export is USD-converted, not a verified native-KRW Quote snapshot.
+    # Do not certify Active amounts until the native source contract is reviewed.
+    # prepare_weekly_publish rejects erasure of existing nonblank O:Q values.
+    approved_values,approved_state={},"ACTIVE_QUOTE_NATIVE_SOURCE_HOLD"
     if not op or not css:raise RuntimeError("Required weekly source missing")
     oh=op[0]; ch=css[0]
     if not {"week_start","week_end","quotation_count"}.issubset(set(ch)):
