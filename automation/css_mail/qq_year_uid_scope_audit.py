@@ -15,6 +15,63 @@ PAD_START = "31-Dec-2025"
 PAD_END = "02-Jan-2027"
 
 
+SAFE_REASONS = frozenset({
+    "DATE_PARTITION_OVERLAP", "DATE_PARTITION_INCOMPLETE", "PADDED_SCOPE_INCONSISTENT",
+    "MAILBOX_EPOCH_CHANGED", "MAILBOX_COUNT_CHANGED", "MAILBOX_UID_OR_DATE_SCOPE_CHANGED",
+    "MAILBOX_SCOPE_AMBIGUOUS", "STAGING_SCHEMA", "DUPLICATE_STAGING_KEY",
+    "FEISHU_DIRECTION_MISMATCH", "CROSS_SINK_PARTITION", "FEISHU_KEY_SCHEMA",
+    "FEISHU_PAGE_SHAPE", "FEISHU_TOTAL_CHANGED", "FEISHU_RECORD_ID",
+    "FEISHU_FIELD_PROJECTION_UNSUPPORTED", "FEISHU_DUPLICATE_SMOKE",
+    "FEISHU_KEY_OR_DIRECTION", "FEISHU_PAGE_COUNT", "FEISHU_PAGINATION",
+    "FEISHU_PAGE_LIMIT", "FEISHU_MAIL_TABLE_MISSING", "FEISHU_SNAPSHOT_CHANGED",
+    "STAGING_SNAPSHOT_CHANGED", "QQ_BACKFILL_SEARCH_UNAVAILABLE",
+    "UIDVALIDITY_UNAVAILABLE_AFTER_STATUS",
+})
+SAFE_PHASES = frozenset({
+    "CONFIG", "FEISHU_AUTH_TABLE", "CSS_FIRST", "FEISHU_FIRST",
+    "IMAP_CONNECT", "IMAP_LOGIN", "IMAP_ROLES", "IMAP_INBOX", "IMAP_SENT",
+    "IMAP_CLOSE", "FEISHU_SECOND", "CSS_SECOND", "COMPARE_FEISHU", "COMPARE_CSS",
+})
+
+
+def safe_failure(phase, exc):
+    """Never expose arbitrary exception messages, raw source data or credentials."""
+    reason = "UNCLASSIFIED"
+    if type(exc) in (ValueError, RuntimeError) and str(exc) in SAFE_REASONS:
+        reason = str(exc)
+    elif type(exc).__name__ == "SafeError":
+        m = re.fullmatch(r"(year_scope_read_keys|audit_tables|table_list|field_list|feishu_auth)_(HTTP|CODE)_([0-9]{1,9})", str(exc))
+        if m:
+            reason = "FEISHU_API_" + m.group(2) + "_" + m.group(3)
+        elif re.fullmatch(r"(year_scope_read_keys|table_list|field_list|feishu_auth)_NETWORK_ERROR", str(exc)):
+            reason = "FEISHU_NETWORK_ERROR"
+        else:
+            reason = "FEISHU_SAFE_ERROR_OTHER"
+    elif isinstance(exc, TimeoutError):
+        reason = "TIMEOUT"
+    elif isinstance(exc, imaplib.IMAP4.error):
+        reason = "IMAP_PROTOCOL_ERROR"
+    elif type(exc).__name__ == "HTTPError":
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        reason = "HTTP_" + str(status) if type(status) is int and 100 <= status <= 599 else "HTTP_ERROR"
+    return {"status":"SOURCE_OR_STABILITY_HOLD",
+            "phase":phase if phase in SAFE_PHASES else "UNKNOWN",
+            "reason":reason, "source_writes":0, "sheet_writes":0, "cursor_writes":0}
+
+
+class AuditFailure(Exception):
+    def __init__(self, phase, exc):
+        self.report = safe_failure(phase, exc)
+        super().__init__("YEAR_SCOPE_HOLD")
+
+
+def checked(phase, fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        raise AuditFailure(phase, exc) from None
+
+
 def search(im, *criteria):
     return validated_uid_search(*im.uid("SEARCH", None, *criteria))
 
@@ -183,19 +240,27 @@ def run():
     credentials = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
-    read_feishu = feishu_reader() if os.getenv('QQ_YEAR_CROSS_SINK') == 'YES' else None
+    read_feishu = checked("FEISHU_AUTH_TABLE", feishu_reader) if os.getenv('QQ_YEAR_CROSS_SINK') == 'YES' else None
     with AuthorizedSession(credentials) as session:
-        keys = read_keys(session, src)
-        feishu = read_feishu() if read_feishu else None
-        with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=45) as im:
-            im.login(os.environ["CSS_QQ_MAIL_ADDRESS"], os.environ["CSS_QQ_MAIL_AUTH_CODE"])
-            roles = resolve_roles(src.folder_names(im))
-            results = [mailbox_year(im, folder, role, keys, feishu_keys=feishu)
+        keys = checked("CSS_FIRST", read_keys, session, src)
+        feishu = checked("FEISHU_FIRST", read_feishu) if read_feishu else None
+        im = checked("IMAP_CONNECT", imaplib.IMAP4_SSL, "imap.exmail.qq.com", 993, timeout=45)
+        try:
+            checked("IMAP_LOGIN", im.login, os.environ["CSS_QQ_MAIL_ADDRESS"], os.environ["CSS_QQ_MAIL_AUTH_CODE"])
+            roles = checked("IMAP_ROLES", lambda: resolve_roles(src.folder_names(im)))
+            results = [checked("IMAP_" + role, mailbox_year, im, folder, role, keys, feishu_keys=feishu)
                        for role, folder in roles]
-        if read_feishu and feishu != read_feishu():
-            raise ValueError("FEISHU_SNAPSHOT_CHANGED")
-        if keys != read_keys(session, src):
-            raise ValueError("STAGING_SNAPSHOT_CHANGED")
+        except Exception:
+            try:
+                im.logout()
+            except Exception:
+                pass
+            raise
+        checked("IMAP_CLOSE", im.logout)
+        if read_feishu and feishu != checked("FEISHU_SECOND", read_feishu):
+            raise AuditFailure("COMPARE_FEISHU", ValueError("FEISHU_SNAPSHOT_CHANGED"))
+        if keys != checked("CSS_SECOND", read_keys, session, src):
+            raise AuditFailure("COMPARE_CSS", ValueError("STAGING_SNAPSHOT_CHANGED"))
     print("QQ_YEAR_UID_SCOPE " + json.dumps({
         "status": "CURRENT_SERVER_CALENDAR_OBSERVATION_ONLY",
         "folders": results, "year": 2026, "feishu_key_comparison": read_feishu is not None, "exact_kst_denominator_proved": False,
@@ -208,6 +273,9 @@ def run():
 if __name__ == "__main__":
     try:
         run()
-    except Exception:
-        print("QQ_YEAR_UID_SCOPE status=SOURCE_OR_STABILITY_HOLD")
+    except AuditFailure as exc:
+        print("QQ_YEAR_UID_SCOPE_HOLD " + json.dumps(exc.report, sort_keys=True))
+        raise SystemExit(2) from None
+    except Exception as exc:
+        print("QQ_YEAR_UID_SCOPE_HOLD " + json.dumps(safe_failure("CONFIG", exc), sort_keys=True))
         raise SystemExit(2) from None

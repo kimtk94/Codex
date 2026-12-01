@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 from qq_year_uid_scope_audit import (mailbox_year, resolve_roles, snapshot,
-                                    cross_sink, feishu_key_snapshot)
+                                    cross_sink, feishu_key_snapshot, safe_failure, checked, AuditFailure)
 import hashlib
 
 
@@ -135,6 +135,32 @@ class CrossSinkTests(unittest.TestCase):
         q = self.fake([{"total":2,"items":[item,other],"has_more":False}])
         with self.assertRaisesRegex(ValueError,"KEY_OR_DIRECTION"):
             feishu_key_snapshot(q,"t","/path")
+
+class DiagnosticTests(unittest.TestCase):
+    def test_known_phase_and_reason(self):
+        r = safe_failure("FEISHU_FIRST", ValueError("FEISHU_PAGE_COUNT"))
+        self.assertEqual(r["phase"], "FEISHU_FIRST")
+        self.assertEqual(r["reason"], "FEISHU_PAGE_COUNT")
+
+    def test_arbitrary_data_never_echoed(self):
+        r = safe_failure("synthetic-private-phase", ValueError("synthetic-private-payload"))
+        self.assertEqual(r["phase"], "UNKNOWN")
+        self.assertEqual(r["reason"], "UNCLASSIFIED")
+        self.assertNotIn("synthetic-private", str(r))
+
+    def test_safe_api_code_only(self):
+        class SafeError(RuntimeError):
+            pass
+        self.assertEqual(safe_failure("FEISHU_FIRST", SafeError("year_scope_read_keys_HTTP_429"))["reason"],
+                         "FEISHU_API_HTTP_429")
+        self.assertEqual(safe_failure("FEISHU_FIRST", SafeError("year_scope_read_keys_HTTP_429 private"))["reason"],
+                         "FEISHU_SAFE_ERROR_OTHER")
+
+    def test_wrapper_propagates_safe_failure(self):
+        with self.assertRaises(AuditFailure) as e:
+            checked("IMAP_INBOX", Mock(side_effect=ValueError("MAILBOX_COUNT_CHANGED")))
+        self.assertEqual(e.exception.report["reason"], "MAILBOX_COUNT_CHANGED")
+        self.assertEqual(e.exception.report["phase"], "IMAP_INBOX")
 
 if __name__ == "__main__":
     unittest.main()
