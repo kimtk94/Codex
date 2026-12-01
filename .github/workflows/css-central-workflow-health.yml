@@ -1,6 +1,11 @@
 name: CSS Central Workflow Health Publisher
 on:
   workflow_dispatch:
+    inputs:
+      preview_only:
+        description: 'Read-only GitHub job evidence preview; no Sheets writes'
+        type: boolean
+        default: false
   schedule:
     - cron: '17 0,3,6,9,12,15,18,21 * * *' # eight daily fallback checks, events drive most updates
   pull_request:
@@ -57,7 +62,7 @@ jobs:
 
   publish:
     needs: offline-tests
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.preview_only) && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 10
@@ -75,3 +80,23 @@ jobs:
         run: python automation/ops/publish_central_workflow_health.py
       - name: Audit boundary
         run: echo 'This workflow changes only Automation Workflow Runs. No customer emails, CRM saves or source Sheet edits.'
+
+  preview:
+    needs: offline-tests
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_only == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      CENTRAL_HEALTH_PREVIEW: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install client imports
+        run: python -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Read job evidence only (no Sheets credentials)
+        run: python automation/ops/publish_central_workflow_health.py
