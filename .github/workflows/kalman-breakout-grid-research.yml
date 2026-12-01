@@ -2372,3 +2372,49 @@ jobs:
           path: kalman-direction-paired.json
           retention-days: 14
           if-no-files-found: error
+
+  training-pinned-warmup-next-136h:
+    if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'grid-warmup-next-') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify explicit same-training source, pinned anchor and lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          SOURCE_LABEL: ${{ github.event.label.name }}
+        run: python research/kalman_breakout_grid/warmup_next.py "$GITHUB_REPOSITORY" "$SOURCE_BRANCH" "$SOURCE_LABEL"
+      - name: Acquire at most two strict-eligible warmup hours without retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-next-candidate
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-next-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
