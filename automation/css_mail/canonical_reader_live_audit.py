@@ -59,6 +59,23 @@ def difference_counts(before, canonical, columns):
     return fields, categories, len(affected), len(non_strip)
 
 
+def thread_monitor(categories, missing_keys, extra_keys):
+    """Any non-strip thread drift is HOLD; no historical baseline waiver."""
+    names = ("in_reply_to", "references")
+    counts = Counter()
+    for name in names:
+        for kind, count in categories.get(name, {}).items():
+            if kind != "SOURCE_STRIP_ONLY":
+                counts[kind] += count
+    total = sum(counts.values())
+    return {"status": "HOLD" if total or missing_keys or extra_keys else "PASS",
+            "thread_non_strip_cells": total,
+            "thread_missing_cells": counts["TARGET_VALUE_MISSING"],
+            "thread_other_difference_cells": total-counts["TARGET_VALUE_MISSING"],
+            "missing_keys": missing_keys, "extra_keys": extra_keys,
+            "source_writes": 0, "target_writes": 0, "apply_allowed": False}
+
+
 def audit():
     credentials = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["CKD_DRIVE_SA_JSON"]),
@@ -131,6 +148,9 @@ def audit():
     }
     summary["status"] = ("PASS" if not summary["missing_keys"] and not
                          summary["extra_keys"] and not fields else "HOLD")
+    print("CANONICAL_THREAD_MONITOR " + json.dumps(
+        thread_monitor(categories, summary["missing_keys"], summary["extra_keys"]),
+        sort_keys=True))
     print("CANONICAL_READER_LIVE_AUDIT " + json.dumps(summary, sort_keys=True))
     return 0 if summary["status"] == "PASS" else 2
 

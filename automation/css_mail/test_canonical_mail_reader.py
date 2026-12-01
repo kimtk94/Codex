@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 import canonical_mail_reader as adapter
 from mail_keyed_read import read_keyed_rows
-from canonical_reader_live_audit import classify_difference, difference_counts
+from canonical_reader_live_audit import classify_difference, difference_counts, thread_monitor
 from canonical_thread_preview import preview
 class CanonicalMailReaderTests(unittest.TestCase):
     def test_maps_staging_and_ignores_legacy(self):
@@ -135,5 +135,40 @@ class ThreadPreviewTests(unittest.TestCase):
         s,t=self.fixtures()
         with self.assertRaisesRegex(RuntimeError,"PREVIEW_KEY_MEMBERSHIP"):
             preview(s,t[:1],adapter.src.COLS,adapter.HEAD,[])
+
+
+class ThreadMonitorTests(unittest.TestCase):
+    def test_missing_fields_hold_even_if_known_historical(self):
+        report=thread_monitor({"references":{"TARGET_VALUE_MISSING":190},
+                               "in_reply_to":{"TARGET_VALUE_MISSING":190}},0,0)
+        self.assertEqual(report["status"],"HOLD")
+        self.assertEqual(report["thread_missing_cells"],380)
+        self.assertFalse(report["apply_allowed"])
+
+    def test_strip_only_thread_monitor_pass_not_strict_parity(self):
+        report=thread_monitor({"references":{"SOURCE_STRIP_ONLY":59}},0,0)
+        self.assertEqual(report["status"],"PASS")
+        self.assertEqual(report["thread_non_strip_cells"],0)
+
+    def test_other_differences_and_key_drift_hold(self):
+        self.assertEqual(thread_monitor({"references":{"CASE_ONLY":1}},0,0)
+                         ["thread_other_difference_cells"],1)
+        self.assertEqual(thread_monitor({},1,0)["status"],"HOLD")
+        self.assertEqual(thread_monitor({},0,1)["status"],"HOLD")
+
+    def test_writer_groups_same_and_audit_is_separate(self):
+        from pathlib import Path
+        import re
+        workflows=Path(__file__).resolve().parents[2]/".github"/"workflows"
+        names=("css-mail-readonly.yml","css-canonical-mail-shadow-load.yml",
+               "css-mail-migration-inventory.yml")
+        texts=[(workflows/name).read_text(encoding="utf-8") for name in names]
+        groups=[re.search(r"^  group: (.+)$",text,re.M).group(1) for text in texts]
+        self.assertEqual(groups[0],groups[1])
+        self.assertNotEqual(groups[0],groups[2])
+        self.assertTrue(all("cancel-in-progress: false" in text for text in texts))
+        self.assertIn("schedule:",texts[2])
+        self.assertIn("github.event_name == 'schedule'",texts[2])
+        self.assertNotIn("mail_shadow_load.py",texts[2])
 
 if __name__=="__main__":unittest.main()

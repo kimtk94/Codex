@@ -8,6 +8,9 @@ on:
       - 'automation/sfdc/quotation_email_ingest.py'
       - 'automation/sfdc/test_quotation_email_ingest.py'
       - '.github/workflows/unified-sales-tests.yml'
+      - '.github/workflows/css-mail-readonly.yml'
+      - '.github/workflows/css-canonical-mail-shadow-load.yml'
+      - '.github/workflows/css-mail-migration-inventory.yml'
   push:
     branches: [main]
     paths:
