@@ -1,6 +1,9 @@
 name: CSS Mail Migration Inventory
 on:
   workflow_dispatch:
+  schedule:
+    # Daily read-only recurrence monitor; do not enqueue in the writer group.
+    - cron: '55 2 * * *'
   push:
     branches: [main]
     paths:
@@ -8,6 +11,9 @@ on:
       - '.github/workflows/css-mail-migration-inventory.yml'
 permissions:
   contents: read
+concurrency:
+  group: css-mail-migration-inventory-readonly
+  cancel-in-progress: false
 jobs:
   inventory:
     runs-on: ubuntu-latest
@@ -23,3 +29,6 @@ jobs:
       - run: python -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - run: python -m py_compile automation/css_mail/mail_migration_inventory.py
       - run: python automation/css_mail/mail_migration_inventory.py
+      - name: Verify canonical reader against staging (read only)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        run: python automation/css_mail/canonical_reader_live_audit.py

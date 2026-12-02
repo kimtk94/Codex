@@ -11,6 +11,9 @@ on:
       - 'automation/sfdc/quotation_email_ingest.py'
       - 'automation/sfdc/test_quotation_email_ingest.py'
       - '.github/workflows/unified-sales-tests.yml'
+      - '.github/workflows/css-mail-readonly.yml'
+      - '.github/workflows/css-canonical-mail-shadow-load.yml'
+      - '.github/workflows/css-mail-migration-inventory.yml'
   push:
     branches: [main]
     paths:
@@ -40,6 +43,8 @@ jobs:
           python3 -m py_compile automation/css_mail/unified_followup_sync.py automation/css_mail/followup_priority.py automation/css_mail/sfdc_quote_validation.py automation/feishu/project_status_sync.py automation/sfdc/weekly_overview.py
       - name: Offline regression test
         run: |
+          python3 automation/css_mail/test_canonical_mail_reader.py
+          python3 automation/css_mail/test_canonical_thread_recovery_contract.py
           python3 automation/css_mail/test_source_vat_integrity.py
           python3 automation/css_mail/test_unified_followup.py
           python3 automation/css_mail/test_sfdc_quote_validation.py
