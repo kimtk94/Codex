@@ -5,17 +5,76 @@ import os
 import re
 import sys
 import urllib.parse
+import datetime as dt
+import time
+from email.utils import parsedate_to_datetime
 from collections import Counter
+from requests.exceptions import RequestException
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from mail_keyed_read import read_keyed_rows
 
 BOOK=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
+# A local reader budget, not a reservation of shared Google quota.
+READ_INTERVAL_SECONDS=2
+QUOTA_COOLDOWN_SECONDS=65
+MAX_RETRY_AFTER_SECONDS=120
+MAX_ATTEMPTS=3
+
+
+class InventoryReadError(RuntimeError):
+    """Controlled diagnostic; never include a URL, response body or mail data."""
+
+
+def quota_delay(response):
+    raw=response.headers.get("Retry-After")
+    if raw is None or raw=="":
+        return QUOTA_COOLDOWN_SECONDS
+    if not isinstance(raw,str) or len(raw)>100:
+        raise InventoryReadError("RETRY_AFTER_INVALID")
+    try:
+        if raw.isascii() and raw.isdigit():
+            seconds=int(raw)
+        else:
+            until=parsedate_to_datetime(raw)
+            if until.tzinfo is None:
+                raise ValueError("timezone")
+            seconds=(until-dt.datetime.now(dt.timezone.utc)).total_seconds()
+    except (ValueError,TypeError,OverflowError):
+        raise InventoryReadError("RETRY_AFTER_INVALID") from None
+    delay=max(QUOTA_COOLDOWN_SECONDS,seconds)
+    if delay>MAX_RETRY_AFTER_SECONDS:
+        raise InventoryReadError("RETRY_AFTER_BOUND")
+    return delay
+
+
 def fetch(session,tab,area):
     address=urllib.parse.quote("'"+tab+"'!"+area,safe="")
-    r=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values/"+address,timeout=90)
-    r.raise_for_status()
-    return r.json().get("values",[])
+    url="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values/"+address
+    for attempt in range(MAX_ATTEMPTS):
+        # Pace actual GETs, including retries; the keyed reader is sequential.
+        time.sleep(READ_INTERVAL_SECONDS)
+        try:
+            r=session.get(url,timeout=90)
+        except RequestException:
+            raise InventoryReadError("TRANSPORT_FAILED") from None
+        if r.status_code==429 and attempt+1<MAX_ATTEMPTS:
+            delay=quota_delay(r)
+            print("CSS_MAIL_INVENTORY_QUOTA_RETRY attempt="+str(attempt+1)
+                  +" wait_seconds="+str(round(delay,1)),flush=True)
+            time.sleep(delay)
+            continue
+        if not r.ok:
+            raise InventoryReadError("HTTP_"+str(r.status_code))
+        try:
+            payload=r.json()
+            values=payload.get("values",[])
+        except (ValueError,AttributeError,TypeError):
+            raise InventoryReadError("INVALID_RESPONSE") from None
+        if not isinstance(values,list):
+            raise InventoryReadError("INVALID_RESPONSE")
+        return values
+    raise InventoryReadError("RETRY_EXHAUSTED")
 def value(row,i):
     return str(row[i]).strip() if len(row)>i and row[i] is not None else ""
 def run():
@@ -52,5 +111,6 @@ def run():
 if __name__=="__main__":
     try:sys.exit(run())
     except Exception as exc:
-        print("CSS_MAIL_MIGRATION_ERROR "+type(exc).__name__+":"+str(exc)[:150],file=sys.stderr)
+        reason=str(exc) if isinstance(exc,InventoryReadError) else type(exc).__name__
+        print("CSS_MAIL_MIGRATION_ERROR "+reason,file=sys.stderr)
         sys.exit(1)
