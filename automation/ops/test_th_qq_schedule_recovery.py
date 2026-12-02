@@ -72,6 +72,32 @@ class THRecoveryTest(unittest.TestCase):
             recovery.check(recovery.QQ_SYNC, None, True)
             gh.assert_not_called()
 
+    def test_unfiltered_feed_prevents_second_dispatch_during_index_lag(self):
+        old = record(300, 1)
+        running = record(5, 2, "workflow_dispatch", state="in_progress", conclusion=None)
+        def filtered(path):
+            if "/runs?" not in path:
+                return {"state": "active", "path": ".github/workflows/" + recovery.QQ_SYNC}
+            rows = [old] if "event=schedule" in path else []
+            return {"workflow_runs": rows, "total_count": len(rows)}
+        with patch.object(recovery, "api", side_effect=filtered), patch.object(recovery, "recent_runs", return_value=[running]):
+            rows = recovery.history(recovery.QQ_SYNC)
+            self.assertEqual(recovery.assess(recovery.QQ_SYNC, rows, NOW)[0], "ACTIVE_OR_UNKNOWN_RUN")
+            self.assertTrue(recovery.busy(recovery.QQ_SYNC))
+
+    def test_recent_feed_overrides_outdated_result_for_same_run(self):
+        previous = record(200, 8)
+        retry = dict(previous, status="in_progress", conclusion=None)
+        def filtered(path):
+            if "/runs?" not in path:
+                return {"state": "active", "path": ".github/workflows/" + recovery.CSS_SOURCE}
+            rows = [previous] if "event=schedule" in path else []
+            return {"workflow_runs": rows, "total_count": len(rows)}
+        with patch.object(recovery, "api", side_effect=filtered), patch.object(recovery, "recent_runs", return_value=[retry]):
+            rows = recovery.history(recovery.CSS_SOURCE)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["status"], "in_progress")
+
     def test_allowlisted_dispatch_and_unknown_result(self):
         with patch.object(recovery, "history", return_value=[]), \
              patch.object(recovery, "assess", return_value=("MISSED_TICKS", 1)), \

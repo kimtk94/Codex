@@ -26,6 +26,19 @@ def api(path):
     return json.loads(gh("api", f"repos/{REPO}/{path}"))
 
 
+def recent_runs(workflow):
+    # GitHub's search-backed event/status filters can lag the unfiltered feed.
+    # The live workflow feed returned an in-progress job absent in both filters.
+    payload = api(f"actions/workflows/{workflow}/runs?per_page=100")
+    rows = payload["workflow_runs"]
+    if not isinstance(rows, list) or len(rows) != min(100, payload["total_count"]):
+        raise ValueError("INCOMPLETE_RECENT_RUNS")
+    for row in rows:
+        if type(row["id"]) != int or not row["status"] or not row["event"] or not row["head_branch"]:
+            raise ValueError("UNEXPECTED_RECENT_RUN")
+    return rows
+
+
 def history(workflow):
     prefix = f"actions/workflows/{workflow}"
     info = api(prefix)
@@ -44,7 +57,11 @@ def history(workflow):
             if r["head_branch"] != "main" or r["event"] != event or type(r["id"]) != int:
                 raise ValueError("UNEXPECTED_RUN")
         runs.extend(batch)
-    return runs
+    by_id = {r["id"]: r for r in runs}
+    for r in recent_runs(workflow):
+        if r["head_branch"] == "main" and r["event"] in events:
+            by_id[r["id"]] = r
+    return list(by_id.values())
 
 
 def finished(job):
@@ -102,6 +119,8 @@ def assess(workflow, runs, now, verify=proof):
 
 def busy(workflow):
     for name in (workflow, COMPANIONS[workflow]):
+        if any(r["status"] != "completed" and r["event"] != "pull_request" for r in recent_runs(name)):
+            return True
         for state in sorted(ACTIVE):
             page = api(f"actions/workflows/{name}/runs?branch=main&status={state}&per_page=1")
             total = page["total_count"]
