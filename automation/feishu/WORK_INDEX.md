@@ -8,12 +8,12 @@
 
 검색어 QQ Mail, CSS, General, IMAP, freshness
 
-CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다.
+CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다. 12월 2일 감사에서 원본 Inventory 조회는 성공했으나 Canonical 비교의 안전 중단이 발생했다. #1282는 조회 속도 제한과 단계별 고정 진단을 보강하고 있으며 전환 및 원본 복구는 허용하지 않는다.
 
-- Workflow `.github/workflows/css-mail-readonly.yml`, `.github/workflows/qq-mail-feishu-sync.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`
-- 구현 `automation/css_mail/incremental_sync.py`, `automation/feishu/qq_mail_ingest.py`, `automation/feishu/qq_mail_audit.py`, `automation/ops/css_writer_schedule_watchdog.py`
-- 테스트 `automation/feishu/test_qq_mail_ingest.py`, `automation/ops/test_css_writer_schedule_watchdog.py`
-- 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [run 46851450611](https://github.com/kimtk94/Codex/actions/runs/46851450611) · [run 46856644398](https://github.com/kimtk94/Codex/actions/runs/46856644398)
+- Workflow `.github/workflows/css-mail-readonly.yml`, `.github/workflows/qq-mail-feishu-sync.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-mail-migration-inventory.yml`
+- 구현 `automation/css_mail/incremental_sync.py`, `automation/feishu/qq_mail_ingest.py`, `automation/feishu/qq_mail_audit.py`, `automation/ops/css_writer_schedule_watchdog.py`, `automation/css_mail/mail_keyed_read.py`, `automation/css_mail/mail_migration_inventory.py`, `automation/css_mail/canonical_reader_live_audit.py`, `automation/css_mail/canonical_thread_recovery_contract.py`
+- 테스트 `automation/feishu/test_qq_mail_ingest.py`, `automation/ops/test_css_writer_schedule_watchdog.py`, `automation/css_mail/test_canonical_mail_reader.py`, `automation/css_mail/test_canonical_thread_recovery_contract.py`
+- 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [PR #1235](https://github.com/kimtk94/Codex/pull/1235) · [PR #1282](https://github.com/kimtk94/Codex/pull/1282) · [run 46863508610](https://github.com/kimtk94/Codex/actions/runs/46863508610) · [run 46867012522](https://github.com/kimtk94/Codex/actions/runs/46867012522) · [run 46869298179](https://github.com/kimtk94/Codex/actions/runs/46869298179) · [run 46851450611](https://github.com/kimtk94/Codex/actions/runs/46851450611) · [run 46856644398](https://github.com/kimtk94/Codex/actions/runs/46856644398)
 
 ## P0.2 Feishu Unified
 
