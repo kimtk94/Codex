@@ -74,6 +74,30 @@ def prepare_weekly_publish(old, proposed, head, capacity):
         raise RuntimeError("WEEKLY_PUBLISH_SHRINK")
     if any(len(r)!=len(head) for r in proposed) or capacity[0]<len(proposed) or capacity[1]<len(head):
         raise RuntimeError("WEEKLY_PUBLISH_CAPACITY")
+    # A reconciled week is not allowed to silently lose known approval counts.
+    # A lower count or lost creation evidence may be a legitimate correction,
+    # but requires a reviewed repair rather than an unattended overwrite.
+    count_names=("quotation_approvals","approvals_created_in_week")
+    if all(name in head for name in count_names):
+        cols=[head.index(name) for name in count_names]
+        by_week={str(r[0]).strip():r for r in proposed[1:]}
+        def count_value(value):
+            if value is None or value=="":
+                return None
+            if type(value) is int and value>=0:
+                return value
+            if type(value) is float and value.is_integer() and value>=0:
+                return int(value)
+            if isinstance(value,str) and value.strip().isascii() and value.strip().isdigit():
+                return int(value.strip())
+            raise RuntimeError("WEEKLY_PUBLISH_COUNT_FORMAT_HOLD")
+        for row in old[1:]:
+            before=normalized([row],len(head))[0]
+            after=by_week[str(row[0]).strip()]
+            for i in cols:
+                prior,next_count=count_value(before[i]),count_value(after[i])
+                if prior is not None and (next_count is None or next_count<prior):
+                    raise RuntimeError("WEEKLY_PUBLISH_APPROVAL_REGRESSION_HOLD")
     # A valid key set does not authorize erasing another writer's existing
     # Active Quote projection. Incomplete source is UNKNOWN, not a clear.
     active_names=("approved_active_count","approved_active_krw","approved_active_k_usd")
