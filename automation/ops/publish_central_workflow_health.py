@@ -22,10 +22,10 @@ KST=dt.timezone(dt.timedelta(hours=9))
 HEADERS=["Workflow","Domain","Run State","Last Run UTC","Age Hours",
          "GitHub Run URL","Event","Checked KST","Verification Boundary","Workflow File"]
 # A status row never claims user-facing email was sent or SFDC values saved.
-from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC
+from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC, css_source_health, CSS_SOURCE
 
 WORKFLOWS=(
- ("QQ Mail Source","Mail","css-mail-readonly.yml",6,"Read-only IMAP/source probe"),
+ ("QQ Mail Source","Mail",CSS_SOURCE,1.5,"Scheduled CSS collection/canonical append/heartbeat execution only; manual or push recovery cannot certify schedule; source freshness separately required"),
  ("SFDC 3-Report Ingest","Report","sfdc-three-report-email-digestion.yml",8,"3-report staging; not Salesforce writeback"),
  ("Lead Personal Audit","Lead","lead-unsent-gap-refresh.yml",8,"Exact personal sender evidence; no emails sent"),
  ("NBA Pipeline","Follow-up","nba-verified-pool-pipeline.yml",8,"Pool validation and approved scheduled staging"),
@@ -186,6 +186,8 @@ def make_rows(fetch, now, job_fetch=None):
         if filename in seen:raise ValueError("DUPLICATE_WORKFLOW_FILENAME")
         seen.add(filename)
         runs=fetch(filename)
+        if filename in (QQ_SYNC,CSS_SOURCE):
+            runs=[r for r in runs if r.get("event")=="schedule" and r.get("head_branch")=="main"]
         state,time,age,event,run=evaluate_runs(runs,now,threshold)
         url=""
         if run:
@@ -232,8 +234,15 @@ def make_rows(fetch, now, job_fetch=None):
                         state="NO_MONITOR"
                     elif proof!="MONITOR_EXECUTED":
                         state="UNVERIFIED_MONITOR_SCOPE"
-        if filename == QQ_SYNC:
-            proof = qq_sync_health(runs,now,job_fetch or (lambda rid: None))
+        if filename in (QQ_SYNC,CSS_SOURCE):
+            health = qq_sync_health if filename==QQ_SYNC else css_source_health
+            proof = health(runs,now,job_fetch or (lambda rid: None))
+            if proof["run_id"] is not None:
+                selected=[r for r in runs if r.get("id")==proof["run_id"]]
+                if len(selected)!=1:
+                    raise RuntimeError("SCHEDULE_PROOF_RUN_MISMATCH")
+                _,time,_,event,run=evaluate_runs(selected,now,threshold)
+                url="https://github.com/"+REPO+"/actions/runs/"+str(proof["run_id"])
             detail = boundary+"; "+proof["state"]
             age = proof["schedule_age_hours"]
             sync_states = {"RECENT_SCHEDULE_EXECUTION":"PASS_EXECUTION_ONLY",
@@ -257,6 +266,7 @@ RECURRING_EVENTS={
     "css-live-freshness-evidence.yml": ("schedule","workflow_dispatch"),
     "qq-mail-2026-backfill.yml": ("schedule","workflow_dispatch"),
     QQ_SYNC: ("schedule",),
+    CSS_SOURCE: ("schedule",),
 }
 
 

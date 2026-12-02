@@ -20,7 +20,8 @@ import urllib.parse
 
 from dashboard_drilldown_plan import (
     DrilldownError, EXCLUDE, INCLUSION, REVIEW, REVIEW_FIELDS, SOURCE_FIELDS,
-    USER_FIELDS, member_totals, plan, read_sources, review_chart_config,
+    USER_FIELDS, CANONICAL_START, member_totals, plan, read_sources, review_chart_config,
+    review_materialization_plan,
     text, validate_review_member, won,
 )
 from monthly_revenue_canonical import evidence_rows
@@ -116,10 +117,10 @@ def decimal_value(value):
     return d
 
 
-def verify_official(records,expected):
-    if set(expected)!=set(MONTHS):
+def verify_official(records,expected,months=MONTHS):
+    if set(expected)!=set(months) or not months:
         fail("OFFICIAL_SCOPE_MISMATCH")
-    for month in MONTHS:
+    for month in months:
         hits=[rec for rec in records if plain(rec.get("fields",{}).get("Source Key"))=="INVOICE:"+month]
         if len(hits)!=1:
             fail("OFFICIAL_MONTH_MISSING_OR_DUPLICATE:"+month)
@@ -280,6 +281,208 @@ def chart_readback_config(actual,chart):
     native={"field_name":"Membership State","operator":"is","value":[INCLUSION]}
     conditions=[{**c,"value":INCLUSION} if c==native else c for c in rule["conditions"]]
     return {**actual,"filter":{**rule,"conditions":conditions}}
+
+
+def prepare_refresh_generation(summary,ready,existing,required,review_digest):
+    """Private in-memory desired snapshot for a NEW isolated review surface.
+
+    Not a Feishu create or publication operation. The input must come from
+    the official-parity-checked refresh_plan, not user-submitted member data.
+    The frozen pilot and its record IDs are never modified.
+    """
+    if (not isinstance(review_digest,str) or not re.fullmatch(r"[0-9a-f]{64}",review_digest)
+            or not ready or set(required)!=set(ready)):
+        fail("GENERATION_SCOPE_OR_DIGEST")
+    proposal,changes=review_materialization_plan(summary,ready,existing)
+    if any(not proposal["months"].get(m,{}).get("analysis_enabled",False) for m in required):
+        fail("GENERATION_MEMBER_HOLD")
+    prior={r["Source Key"]:r for r in existing}
+    members=[]
+    for month in sorted(ready):
+        for row in ready[month]:
+            if set(row)!=SOURCE_FIELDS:
+                fail("GENERATION_SOURCE_SCHEMA")
+            key=validate_review_member(row)
+            old=prior.get(key)
+            members.append({**row,EXCLUDE:old[EXCLUDE] if old else False,
+                            "제외 사유":old["제외 사유"] if old else ""})
+    members.sort(key=lambda r:r["Source Key"])
+    if (len({r["Source Key"] for r in members})!=len(members)
+            or not set(prior)<={r["Source Key"] for r in members}
+            or len(members)!=len(existing)+proposal["proposed_creates"]
+            or proposal["proposed_deletes"] or proposal["manual_update_fields"]):
+        fail("GENERATION_MEMBER_SET")
+    counts={}
+    for month in sorted(required):
+        rows=[r for r in members if r["Month"]==month]
+        selected={r["Source Key"] for r in rows if r[EXCLUDE]}
+        totals=member_totals(rows,selected)
+        if any(v["gross_unknown_count"] or v["net_unknown_count"] for v in totals.values()):
+            fail("GENERATION_UNKNOWN_AMOUNT")
+        counts[month]={"original":totals["original"],"excluded":totals["excluded"],
+                       "selected":totals["selected"]}
+    body={"schema":"REVIEW_GENERATION_V1","frozen_table":RECOVERY_TABLE,
+          "official_table":OFFICIAL_ID,"review_digest":review_digest,
+          "prior_digest":sha(sorted(existing,key=lambda r:r["Source Key"])),
+          "members":members,"month_totals":counts}
+    return {**body,"generation_digest":sha(body)}
+
+
+def verify_refresh_generation_readback(fresh,approved_digest,staging_table,first,second):
+    """Pure fail-closed verification of two independently supplied reads.
+
+    The fresh manifest must be recomputed from current official source and
+    frozen manual state immediately before this comparison. The caller must
+    separately prove new table identity, isolation and permissions. No live
+    writer, chart switch, publication, or concurrency lock is supplied.
+    """
+    if (not isinstance(fresh,dict) or not isinstance(approved_digest,str)
+            or not re.fullmatch(r"[0-9a-f]{64}",approved_digest)):
+        fail("GENERATION_APPROVAL_FORMAT")
+    body={k:v for k,v in fresh.items() if k!="generation_digest"}
+    if (fresh.get("schema")!="REVIEW_GENERATION_V1"
+            or fresh.get("frozen_table")!=RECOVERY_TABLE or fresh.get("official_table")!=OFFICIAL_ID
+            or fresh.get("generation_digest")!=approved_digest or sha(body)!=approved_digest):
+        fail("GENERATION_APPROVAL_DRIFT")
+    if (not isinstance(staging_table,str) or not re.fullmatch(r"tbl[A-Za-z0-9]+",staging_table)
+            or staging_table in (RECOVERY_TABLE,OFFICIAL_ID)):
+        fail("GENERATION_ISOLATED_TABLE_REQUIRED")
+    expected=fresh["members"]
+    by_key={r["Source Key"]:r for r in expected}
+    if len(by_key)!=len(expected) or not expected:
+        fail("GENERATION_MEMBER_SET")
+    def observed(records):
+        if not isinstance(records,list) or len(records)!=len(expected):
+            fail("GENERATION_READBACK_COUNT")
+        result={}
+        ids=set()
+        for raw in records:
+            row=normalize(raw)
+            if row is None:
+                fail("GENERATION_BLANK_RECORD")
+            key=validate_review_member(row)
+            rid=row["record_id"]
+            if rid in ids or key in result or key not in by_key:
+                fail("GENERATION_READBACK_ID_OR_KEY")
+            if sha({k:row[k] for k in REVIEW_FIELDS})!=sha(by_key[key]):
+                fail("GENERATION_READBACK_CONTENT_OR_MANUAL_DRIFT")
+            ids.add(rid)
+            result[key]=row
+        if set(result)!=set(by_key):
+            fail("GENERATION_READBACK_MEMBERSHIP")
+        return sha(sorted(result.values(),key=lambda r:r["Source Key"]))
+    first_digest=observed(first)
+    if observed(second)!=first_digest:
+        fail("GENERATION_READBACK_RECORD_DRIFT")
+    return {"state":"GENERATION_READBACK_VERIFIED_ONLY","generation_digest":approved_digest,
+            "members":len(expected),"months":len(fresh["month_totals"]),
+            "publication_enabled":False,"apply_allowed":False,"source_writes":0,
+            "review_writes":0,"tenant_permissions":"NOT_ATTESTED",
+            "chart_membership":"NOT_TESTED","atomic_switch":"NOT_IMPLEMENTED"}
+
+
+def refresh_plan(source,backend):
+    """Read-only current-source projection preview against the existing pilot.
+
+    A ready proposal is NOT permission to append, expose new charts, or
+    replace the frozen snapshot. No backend write method is called here.
+    """
+    summary,ready=plan(source)
+    tables,pages=backend.tables(),backend.pages()
+    if named_id(tables,OFFICIAL)!=OFFICIAL_ID:
+        fail("REFRESH_OFFICIAL_TABLE_ID")
+    table=named_id(tables,REVIEW)
+    page=named_id(pages,TITLE)
+    if table!=RECOVERY_TABLE or not page or named_id(pages,LEGACY_TITLE):
+        fail("REFRESH_PILOT_ID_OR_SCOPE")
+    check_schema(backend.fields(table))
+    raw=backend.records(table)
+    existing=[]
+    ids=set()
+    for rec in raw:
+        rid=rec.get("record_id")
+        if rid in ids:
+            fail("REFRESH_DUPLICATE_RECORD_ID")
+        ids.add(rid)
+        row=normalize(rec)
+        if row is not None:
+            existing.append(row)
+    if not existing:
+        fail("REFRESH_EXISTING_MEMBERS_REQUIRED")
+    # Validate actual official rows against current canonical month totals,
+    # not the hard-coded 48+42 count of the frozen pilot.
+    official_rows=backend.records(OFFICIAL_ID)
+    expected={}
+    for month,rows in ready.items():
+        evidence=evidence_rows({
+            name:[r for r in source[name] if text(r,"Month")==month]
+            for name in ("BI Revenue Net VAT Monthly","BI Revenue Lifecycle Monthly","Revenue Source Authority")})
+        if len(evidence)!=1 or evidence[0]["Month"]!=month:
+            fail("REFRESH_AUTHORITY_MISMATCH")
+        expected[month]=evidence[0]
+    if expected:
+        verify_official(official_rows,expected,tuple(sorted(expected)))
+    issued=set()
+    for record in official_rows:
+        fields=record.get("fields",{})
+        key=plain(fields.get("Source Key"))
+        match=re.fullmatch(r"INVOICE:(20\d{2}-(?:0[1-9]|1[0-2]))",key)
+        if not match or match[1]<CANONICAL_START:
+            continue
+        if plain(fields.get("Month"))!=match[1]:
+            fail("REFRESH_OFFICIAL_MONTH_KEY")
+        amounts=[decimal_value(fields.get(k)) for k in OFFICIAL_METRICS[:3]]
+        if any(amounts):
+            if not all(amounts) or match[1] in issued:
+                fail("REFRESH_OFFICIAL_ISSUED_SCOPE")
+            issued.add(match[1])
+    proposal,changes=review_materialization_plan(summary,ready,existing)
+    # Existing and nonzero published months are mandatory. A held or
+    # missing month must not silently disappear from a future live chart.
+    required=issued|set(ready)|{r["Month"] for r in existing}
+    held={m for m in required if m not in ready or m not in issued
+          or not proposal["months"].get(m,{}).get("analysis_enabled",False)}
+    for m,state in summary["months"].items():
+        if m>=CANONICAL_START and state.get("state") not in (
+                "NO_ISSUED_POINT","VERIFIED_PUBLISHED_MONTH_MEMBERS"):
+            held.add(m)
+    if tables!=backend.tables() or pages!=backend.pages():
+        fail("REFRESH_CATALOG_CHANGED")
+    # Ignore list order but not row values/selection. No atomic snapshot
+    # claim; a future apply must re-read and bind an approved exact plan.
+    def records_digest(records):
+        return sha(sorted(records,key=lambda r:str(r.get("record_id",""))))
+    if (records_digest(raw)!=records_digest(backend.records(table)) or
+            records_digest(official_rows)!=records_digest(backend.records(OFFICIAL_ID))):
+        fail("REFRESH_TARGET_OR_OFFICIAL_DRIFT")
+    digest=sha({"target":table,"page":page,"existing":records_digest(raw),
+                "official":records_digest(official_rows),
+                "ready":sorted((r for rows in ready.values() for r in rows),
+                               key=lambda r:r["Source Key"]),
+                "changes":changes,"held":sorted(held)})
+    # Bind a prospective separate generation to the verified exact source
+    # and frozen user choices. Never export the private candidate rows.
+    generation=prepare_refresh_generation(summary,ready,existing,required,digest) if ready and not held else None
+    # Never output member IDs, reasons, amounts or write payloads.
+    public_months={}
+    for month in sorted(required|held):
+        row=dict(proposal["months"].get(month,{}))
+        row["projection_ready"]=bool(row.pop("analysis_enabled",False) and month not in held)
+        row["publication_enabled"]=False
+        public_months[month]=row
+    return {**proposal,"months":public_months,"state":"REFRESH_PREVIEW_HOLD" if held or not ready
+            else "REFRESH_PREVIEW_READY","held_months":sorted(held),
+            "existing_members":len(existing),
+            "current_verified_members":sum(len(rows) for rows in ready.values()),
+            "existing_exclusions":sum(r[EXCLUDE] for r in existing),
+            "review_digest":digest,"official_positive_months":len(issued),
+            "generation_digest":generation["generation_digest"] if generation else None,
+            "generation_members":len(generation["members"]) if generation else 0,
+            "generation_state":"PRIVATE_PREVIEW_ONLY" if generation else "HOLD",
+            "target_table":table,"target_dashboard":page,
+            "source_writes":0,"review_writes":0,"apply_allowed":False,
+            "publication_enabled":False,"snapshot_atomic":False,
+            "ui_click_edit_restore":"NOT_TESTED"}
 
 
 def reconcile(source,backend,mode="plan",expected_digest=""):
@@ -539,12 +742,13 @@ class NativeBackend:
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--mode",choices=("plan","apply","resume-empty"),default="plan")
+    parser.add_argument("--mode",choices=("plan","refresh-plan","apply","resume-empty"),default="plan")
     parser.add_argument("--expected-digest",default="")
     args=parser.parse_args()
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
         fail("WRONG_BASE")
-    if args.mode!="plan" and (os.environ.get("GITHUB_REF")!="refs/heads/main" or
+    writing=args.mode in ("apply","resume-empty")
+    if writing and (os.environ.get("GITHUB_REF")!="refs/heads/main" or
             os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch" or
             not re.fullmatch(r"[0-9a-f]{64}",args.expected_digest)):
         fail("APPLY_REQUIRES_REVIEWED_MAIN_DISPATCH")
@@ -553,8 +757,16 @@ def main():
     from native_dashboard_cli import cli
     source=read_sources(sheets_session())
     token,root=auth()
-    backend=NativeBackend(token,root,api,cli,allow_write=args.mode!="plan",
+    backend=NativeBackend(token,root,api,cli,allow_write=writing,
                           allow_empty_recovery=args.mode=="resume-empty")
+    if args.mode=="refresh-plan":
+        if args.expected_digest:
+            fail("REFRESH_PREVIEW_DIGEST_NOT_ACCEPTED")
+        result=refresh_plan(source,backend)
+        print("REVENUE_REVIEW_REFRESH_PREVIEW "+canonical_json(result))
+        if result["state"]!="REFRESH_PREVIEW_READY":
+            fail("REFRESH_PREVIEW_HOLD")
+        return
     result=reconcile(source,backend,args.mode,args.expected_digest)
     print("REVENUE_REVIEW_PILOT "+canonical_json(result))
     if result["state"]=="PARTIAL_TARGET_REQUIRES_REVIEW":
