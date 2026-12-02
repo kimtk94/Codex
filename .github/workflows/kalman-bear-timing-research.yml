@@ -1,7 +1,7 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202]
     paths:
       - 'research/kalman_bear_timing/**'
       - 'research/kalman_bear_intensity/**'
@@ -9,13 +9,14 @@ on:
       - 'research/kalman_bear_reentry/**'
       - 'research/kalman_bear_fill_ranking/**'
       - 'research/kalman_bull_expected_return/**'
+      - 'research/kalman_bull_risk_budget/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202' || github.head_ref == 'research/kalman-bull-expected-return-20261202')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202' || github.head_ref == 'research/kalman-bull-expected-return-20261202' || github.head_ref == 'research/kalman-bull-risk-budget-20261202')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -194,5 +195,35 @@ jobs:
         with:
           name: bull-expected-return-aggregate-research-only
           path: outputs/bull-expected.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        if: github.head_ref == 'research/kalman-bull-risk-budget-20261202'
+        with:
+          artifact-ids: '15596379548'
+          run-id: '46868430544'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-bull-expected
+          merge-multiple: true
+      - name: Verify frozen Bull risk-budget contracts and replay
+        if: github.head_ref == 'research/kalman-bull-risk-budget-20261202'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          printf '%s  %s\n' e30ae3af0cc5ec8caeea9322eab89d6aa8ac6cf1d23a3709ee0a7eade13a7b6e "$RUNNER_TEMP/prior-bull-expected/bull-expected.json" | sha256sum -c -
+          python -m unittest discover -s research/kalman_bull_risk_budget -p 'test_*.py' -v
+          mkdir -p "$RUNNER_TEMP/bull-risk-root" outputs
+          mv "$RUNNER_TEMP/frozen-data" "$RUNNER_TEMP/bull-risk-root/data"
+          mv "$RUNNER_TEMP/frozen-results" "$RUNNER_TEMP/bull-risk-root/results"
+          ln -s "$GITHUB_WORKSPACE/original-source" "$RUNNER_TEMP/bull-risk-root/original-source"
+          python research/kalman_bull_risk_budget/risk_budget.py --root "$RUNNER_TEMP/bull-risk-root" --prior "$RUNNER_TEMP/prior-bull-expected/bull-expected.json" --out outputs/bull-risk-budget.json
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-bull-risk-budget-20261202'
+        with:
+          name: bull-risk-budget-aggregate-research-only
+          path: outputs/bull-risk-budget.json
           if-no-files-found: error
           retention-days: 45
