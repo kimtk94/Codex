@@ -11,7 +11,9 @@ from mail_keyed_read import read_keyed_rows
 TAB="Canonical Mail Ledger"
 HEAD=["canonical_key","source_table","source_row","legacy_uid","imap_folder","imap_uid","uidvalidity","message_id","received_at","from_name","from_email","recipient_to","cc","reply_to","subject","attachments","attachment_count","amea_numbers","h_project_numbers","sam_numbers","direction","fetched_at_utc","in_reply_to","references","migration_state","owner_verification","invoice_numbers"]
 
-def read_canonical_rows(session):
+def read_canonical_rows(session,*,fetcher=None):
+    if fetcher is not None:
+        return read_keyed_rows(fetcher,TAB,"AA")
     def fetch(tab, area):
         path=urllib.parse.quote("'"+tab+"'!"+area,safe="")
         return src.api(session,"GET",src.endpoint("/values/"+path)).get("values",[])
