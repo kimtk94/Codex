@@ -19,6 +19,9 @@ import urllib.request
 UTC = dt.timezone.utc
 FEISHU = "feishu-sources-unified.yml"
 QQ = "qq-mail-2026-backfill.yml"
+QQ_SYNC = "qq-mail-feishu-sync.yml"
+QQ_SYNC_WARN_HOURS = 1.5
+QQ_SYNC_CRITICAL_HOURS = 3
 REPO = "kimtk94/Codex"
 WRITER_MAX_AGE_HOURS = 6
 QQ_MAX_AGE_HOURS = 12
@@ -111,7 +114,7 @@ def inspect(runs, now, max_age_hours, cooldown_hours=RETRY_COOLDOWN_HOURS,
 def request_json(repo, workflow, token):
     if repo != REPO:
         raise ValueError("WATCHDOG_REPO_NOT_ALLOWLISTED")
-    if workflow not in (FEISHU, QQ):
+    if workflow not in (FEISHU, QQ, QQ_SYNC):
         raise ValueError("WATCHDOG_WORKFLOW_NOT_ALLOWLISTED")
     # Separately query each production event: a busy repository with dozens
     # of PR test runs must not evict the older scheduled success baseline from
@@ -119,7 +122,7 @@ def request_json(repo, workflow, token):
     base = ("https://api.github.com/repos/" + repo + "/actions/workflows/" +
             urllib.parse.quote(workflow, safe="") + "/runs")
     merged = {}
-    for event in ("schedule", "workflow_dispatch"):
+    for event in (("schedule",) if workflow == QQ_SYNC else ("schedule", "workflow_dispatch")):
         query = urllib.parse.urlencode({"branch": "main", "event": event, "per_page": 40})
         req = urllib.request.Request(base + "?" + query, headers={
             "Authorization": "Bearer " + token,
@@ -141,6 +144,67 @@ def request_json(repo, workflow, token):
                 raise RuntimeError("WORKFLOW_RUN_DUPLICATE_ID")
             merged[run_id] = item
     return list(merged.values())
+
+
+def qq_sync_health(runs, now, job_fetch):
+    """Scheduled sync only; manual probe/smoke and green CI are not ingestion."""
+    result = {"state": "RUN_HISTORY_UNVERIFIED", "schedule_age_hours": None,
+              "run_id": None, "auto_dispatch": False}
+    if not isinstance(runs, list) or now.tzinfo is None:
+        return result
+    selected = []
+    seen = set()
+    for run in runs:
+        if not isinstance(run, dict):
+            return result
+        if run.get("event") != "schedule" or run.get("head_branch") != "main":
+            continue
+        stamp = timestamp(run.get("created_at"))
+        rid = run.get("id")
+        if stamp is None or stamp > now or type(rid) is not int or rid <= 0 or rid in seen:
+            return result
+        seen.add(rid)
+        selected.append((stamp, rid, run))
+    if not selected:
+        return dict(result, state="NO_SCHEDULE_HISTORY_HOLD")
+    stamp, rid, run = max(selected, key=lambda x: (x[0], x[1]))
+    age = (now-stamp).total_seconds()/3600
+    result.update(schedule_age_hours=round(age, 2), run_id=rid)
+    if run.get("status") in ACTIVE:
+        return dict(result, state="STALLED_RUN_HOLD" if age >= QQ_SYNC_CRITICAL_HOURS else "RUNNING")
+    if run.get("status") != "completed":
+        return result
+    if run.get("conclusion") != "success":
+        return dict(result, state="LATEST_SCHEDULE_FAILURE_HOLD")
+    try:
+        jobs = job_fetch(rid)
+        if not isinstance(jobs, list) or any(not isinstance(j, dict) for j in jobs):
+            return dict(result, state="JOB_EVIDENCE_HOLD")
+        required = {"feishu", "mail_audit"}
+        matches = [j for j in jobs if j.get("name") in required]
+        if (len(matches) != len(required) or {j.get("name") for j in matches} != required
+                or any(j.get("status") != "completed" or j.get("conclusion") != "success" for j in matches)):
+            return dict(result, state="JOB_EVIDENCE_HOLD")
+    except Exception:
+        return dict(result, state="JOB_EVIDENCE_HOLD")
+    state = ("STALE_CRITICAL" if age >= QQ_SYNC_CRITICAL_HOURS else
+             "STALE_WARNING" if age >= QQ_SYNC_WARN_HOURS else "RECENT_SCHEDULE_EXECUTION")
+    return dict(result, state=state)
+
+
+def qq_sync_jobs(repo, token, rid):
+    if repo != REPO or type(rid) is not int or rid <= 0:
+        raise ValueError("QQ_SYNC_JOB_SCOPE_INVALID")
+    url = "https://api.github.com/repos/"+repo+"/actions/runs/"+str(rid)+"/jobs?per_page=40"
+    request = urllib.request.Request(url, headers={
+        "Authorization":"Bearer "+token, "Accept":"application/vnd.github+json",
+        "X-GitHub-Api-Version":"2022-11-28"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.load(response)
+    jobs = payload.get("jobs")
+    if not isinstance(jobs,list) or type(payload.get("total_count")) is not int or payload["total_count"] != len(jobs):
+        raise RuntimeError("QQ_SYNC_JOB_HISTORY_INCOMPLETE")
+    return jobs
 
 
 def applied_dispatch_job_ids(repo, token, runs, now,
@@ -242,6 +306,13 @@ def main():
         result=reconcile(feishu_runs,qq_runs,now,auto,
                          lambda:dispatch_existing_writer(repo,token),
                          verified_applied_ids=verified)
+        # Read-only QQ status is isolated from the existing Feishu dispatch decision.
+        try:
+            result["qq_sync"] = qq_sync_health(request_json(repo, QQ_SYNC, token), now,
+                                                lambda rid: qq_sync_jobs(repo, token, rid))
+        except Exception:
+            result["qq_sync"] = {"state":"RUN_HISTORY_UNVERIFIED", "schedule_age_hours":None,
+                                 "run_id":None, "auto_dispatch":False}
         result["checked_utc"]=now.isoformat()
     except Exception as exc:
         result={"checked_utc":now.isoformat(),"state":"RUN_HISTORY_UNVERIFIED",
@@ -260,6 +331,10 @@ def main():
                 out.write("| "+name+" | "+str(item.get("state","RUN_HISTORY_UNVERIFIED"))+
                           " | "+str(item.get("last_success_age_hours"))+
                           " | "+str(item.get("last_attempt_age_hours"))+" |\n")
+            sync = result.get("qq_sync") or {}
+            out.write("\nQQ general sync (scheduled execution only, no replay): **"+
+                      str(sync.get("state","RUN_HISTORY_UNVERIFIED"))+"**, scheduled age (h): "+
+                      str(sync.get("schedule_age_hours"))+"\\n")
             out.write("\nRecovery: **"+result.get("dispatch_state","NOT_REQUESTED")+
                       "**. No SFDC, QQ replay, payment or original finance writes.\n")
     if "feishu" not in result or "qq_2026" not in result:
@@ -276,6 +351,12 @@ def main():
             or result["dispatch_state"]=="DISPATCH_DEPENDENCY_UNAVAILABLE"
             or (result["feishu"]["state"]=="STALE_WRITER_ELIGIBLE"
                 and result["dispatch_state"]!="EXISTING_FEISHU_WRITER_REQUESTED")):
+        return 2
+    sync_state = (result.get("qq_sync") or {}).get("state")
+    if sync_state == "STALE_WARNING":
+        print("::warning title=QQ general sync stale::Scheduled run age exceeds 90 minutes; no replay")
+    elif sync_state not in {"RECENT_SCHEDULE_EXECUTION", "RUNNING"}:
+        print("::error title=QQ general sync HOLD::Scheduled execution or job evidence unavailable or stale; no replay")
         return 2
     return 0
 

@@ -22,6 +22,8 @@ KST=dt.timezone(dt.timedelta(hours=9))
 HEADERS=["Workflow","Domain","Run State","Last Run UTC","Age Hours",
          "GitHub Run URL","Event","Checked KST","Verification Boundary","Workflow File"]
 # A status row never claims user-facing email was sent or SFDC values saved.
+from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC
+
 WORKFLOWS=(
  ("QQ Mail Source","Mail","css-mail-readonly.yml",6,"Read-only IMAP/source probe"),
  ("SFDC 3-Report Ingest","Report","sfdc-three-report-email-digestion.yml",8,"3-report staging; not Salesforce writeback"),
@@ -45,6 +47,7 @@ WORKFLOWS=(
  ("CSS Release Policy","Release","css-vercel-build-scope-guard.yml",30,"CSS Production auto-deploy denied; Vercel Preview E2E not certified"),
  ("Operational Acceptance","Acceptance","css-operational-acceptance.yml",12,"Source readiness flags; payment and Preview RELEASE may remain BLOCK"),
  ("Payment Reconciliation","Payment","sales-payment-reconciliation.yml",24,"Derived finance QC, receipt and ownership not certified"),
+ ("QQ General Mail Sync","Mail",QQ_SYNC,1.5,"Scheduled sync and independent mail audit execution only; no full UID/body completeness or auto replay"),
 
 )
 
@@ -229,6 +232,16 @@ def make_rows(fetch, now, job_fetch=None):
                         state="NO_MONITOR"
                     elif proof!="MONITOR_EXECUTED":
                         state="UNVERIFIED_MONITOR_SCOPE"
+        if filename == QQ_SYNC:
+            proof = qq_sync_health(runs,now,job_fetch or (lambda rid: None))
+            detail = boundary+"; "+proof["state"]
+            age = proof["schedule_age_hours"]
+            sync_states = {"RECENT_SCHEDULE_EXECUTION":"PASS_EXECUTION_ONLY",
+                           "STALE_WARNING":"STALE","STALE_CRITICAL":"STALE",
+                           "RUNNING":"IN_PROGRESS","STALLED_RUN_HOLD":"STALE",
+                           "NO_SCHEDULE_HISTORY_HOLD":"NOT_RUN",
+                           "LATEST_SCHEDULE_FAILURE_HOLD":"FAILED"}
+            state = sync_states.get(proof["state"],"UNVERIFIED_WRITER_SCOPE")
         rows.append([label,group,state,time,str(age) if age is not None else "",
                      url,event,now.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
                      detail,filename])
@@ -243,6 +256,7 @@ RECURRING_EVENTS={
     "css-recurring-sources-watchdog.yml": ("schedule","workflow_dispatch","workflow_run"),
     "css-live-freshness-evidence.yml": ("schedule","workflow_dispatch"),
     "qq-mail-2026-backfill.yml": ("schedule","workflow_dispatch"),
+    QQ_SYNC: ("schedule",),
 }
 
 
