@@ -1,18 +1,19 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202]
     paths:
       - 'research/kalman_bear_timing/**'
       - 'research/kalman_bear_intensity/**'
       - 'research/kalman_full_bear_breadth/**'
+      - 'research/kalman_bear_reentry/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -110,5 +111,35 @@ jobs:
         with:
           name: full-bear-breadth-aggregate-research-only
           path: outputs/bear-breadth.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-reentry-20261202'
+        with:
+          artifact-ids: '15593499705'
+          run-id: '46865250023'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-breadth
+          merge-multiple: true
+      - name: Verify prior report and replay candidate reentry restrictions
+        if: github.head_ref == 'research/kalman-bear-reentry-20261202'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          printf '%s  %s\n' c868ea62df329a25492368e292ab5d58601486c429ac2964645dc985bc5098ce "$RUNNER_TEMP/prior-breadth/bear-breadth.json" | sha256sum -c -
+          python -m unittest discover -s research/kalman_bear_reentry -p 'test_*.py' -v
+          mkdir -p "$RUNNER_TEMP/reentry-root" outputs
+          mv "$RUNNER_TEMP/frozen-data" "$RUNNER_TEMP/reentry-root/data"
+          mv "$RUNNER_TEMP/frozen-results" "$RUNNER_TEMP/reentry-root/results"
+          ln -s "$GITHUB_WORKSPACE/original-source" "$RUNNER_TEMP/reentry-root/original-source"
+          python research/kalman_bear_reentry/reentry.py --root "$RUNNER_TEMP/reentry-root" --prior "$RUNNER_TEMP/prior-breadth/bear-breadth.json" --out outputs/bear-reentry.json
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-reentry-20261202'
+        with:
+          name: bear-reentry-aggregate-research-only
+          path: outputs/bear-reentry.json
           if-no-files-found: error
           retention-days: 45
