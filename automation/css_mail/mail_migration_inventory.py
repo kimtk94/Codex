@@ -48,9 +48,13 @@ def quota_delay(response):
     return delay
 
 
-def fetch(session,tab,area):
+def fetch(session,tab,area,*,value_render_option=None):
     address=urllib.parse.quote("'"+tab+"'!"+area,safe="")
     url="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values/"+address
+    if value_render_option is not None:
+        if value_render_option!="FORMULA":
+            raise InventoryReadError("RENDER_OPTION_INVALID")
+        url+="?valueRenderOption=FORMULA"
     for attempt in range(MAX_ATTEMPTS):
         # Pace actual GETs, including retries; the keyed reader is sequential.
         time.sleep(READ_INTERVAL_SECONDS)
