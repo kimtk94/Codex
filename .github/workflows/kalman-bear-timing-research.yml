@@ -1,7 +1,7 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202, research/kalman-bull-risk-budget-20261202]
     paths:
       - 'research/kalman_bear_timing/**'
       - 'research/kalman_bear_intensity/**'
@@ -10,13 +10,14 @@ on:
       - 'research/kalman_bear_fill_ranking/**'
       - 'research/kalman_bull_expected_return/**'
       - 'research/kalman_bull_risk_budget/**'
+      - 'research/kalman_strategy_attribution/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202' || github.head_ref == 'research/kalman-bull-expected-return-20261202' || github.head_ref == 'research/kalman-bull-risk-budget-20261202')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202' || github.head_ref == 'research/kalman-bull-expected-return-20261202' || github.head_ref == 'research/kalman-bull-risk-budget-20261202' || github.head_ref == 'research/kalman-strategy-attribution-20261202')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -225,5 +226,35 @@ jobs:
         with:
           name: bull-risk-budget-aggregate-research-only
           path: outputs/bull-risk-budget.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        if: github.head_ref == 'research/kalman-strategy-attribution-20261202'
+        with:
+          artifact-ids: '15598410798'
+          run-id: '46869525877'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-risk-budget
+          merge-multiple: true
+      - name: Verify frozen attribution contracts and replay benchmark and omission comparisons
+        if: github.head_ref == 'research/kalman-strategy-attribution-20261202'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          printf '%s  %s\n' 26d798415ab082227e14187bfaefc0800d21c80a0767954abf1515f989651c2d "$RUNNER_TEMP/prior-risk-budget/bull-risk-budget.json" | sha256sum -c -
+          python -m unittest discover -s research/kalman_strategy_attribution -p 'test_*.py' -v
+          mkdir -p "$RUNNER_TEMP/strategy-attribution-root" outputs
+          mv "$RUNNER_TEMP/frozen-data" "$RUNNER_TEMP/strategy-attribution-root/data"
+          mv "$RUNNER_TEMP/frozen-results" "$RUNNER_TEMP/strategy-attribution-root/results"
+          ln -s "$GITHUB_WORKSPACE/original-source" "$RUNNER_TEMP/strategy-attribution-root/original-source"
+          python research/kalman_strategy_attribution/strategy_attribution.py --root "$RUNNER_TEMP/strategy-attribution-root" --prior "$RUNNER_TEMP/prior-risk-budget/bull-risk-budget.json" --out outputs/strategy-attribution.json
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-strategy-attribution-20261202'
+        with:
+          name: strategy-attribution-aggregate-research-only
+          path: outputs/strategy-attribution.json
           if-no-files-found: error
           retention-days: 45
