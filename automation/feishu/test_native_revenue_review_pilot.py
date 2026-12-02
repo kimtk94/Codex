@@ -5,10 +5,10 @@ from unittest.mock import Mock,patch
 from native_revenue_review_pilot import *
 from test_dashboard_drilldown_plan import sources,inv
 
-def fixture():
+def fixture(counts=None):
     out={}
     offset=0
-    for month,count in EXPECTED_COUNTS.items():
+    for month,count in (EXPECTED_COUNTS if counts is None else counts).items():
         s=sources(month=month,rows=[inv("209126"+str(offset+i+1).zfill(6),month=month)
                                     for i in range(count)],
                   count=count,gross=11000*count,net=10000*count)
@@ -55,6 +55,75 @@ class Fake:
         self.writes.append("block");self.charts[c["name"]]=copy.deepcopy(c)
     def verify_page(self,p,charts):
         if self.charts!={c["name"]:c for c in charts}:fail("FAKE_CHART_DRIFT")
+
+class RefreshPreviewTests(unittest.TestCase):
+    def setUp(self):
+        old=fixture()
+        self.b=Fake(old)
+        reconcile(old,self.b,"apply",snapshot(old)["digest"])
+        self.b.ts[RECOVERY_TABLE]=self.b.ts.pop("tblReview")
+        self.b.rows[RECOVERY_TABLE]=self.b.rows.pop("tblReview")
+        self.b.rows[RECOVERY_TABLE][0]["fields"][EXCLUDE]=True
+        self.b.rows[RECOVERY_TABLE][0]["fields"]["제외 사유"]="private review note"
+        self.b.writes=[]
+        self.s=fixture({"2026-10":48,"2026-11":57})
+        self.b.rows[OFFICIAL_ID]=[{"record_id":"recOfficial"+str(n),"fields":r}
+                                 for n,r in enumerate(evidence_rows(self.s))]
+
+    def test_expand_90_to_105_without_writes_or_manual_loss(self):
+        before=copy.deepcopy(self.b.rows)
+        out=refresh_plan(self.s,self.b)
+        self.assertEqual(out["state"],"REFRESH_PREVIEW_READY")
+        self.assertEqual((out["existing_members"],out["current_verified_members"],
+                          out["proposed_creates"],out["proposed_deletes"]),(90,105,15,0))
+        self.assertEqual(out["existing_exclusions"],1)
+        self.assertEqual(out["months"]["2026-10"]["selected_count"],47)
+        self.assertEqual(out["months"]["2026-11"]["selected_count"],57)
+        self.assertFalse(out["apply_allowed"])
+        self.assertTrue(all(not m["publication_enabled"] for m in out["months"].values()))
+        self.assertEqual(self.b.rows,before)
+        self.assertEqual(self.b.writes,[])
+        self.assertNotIn("private review note",json.dumps(out))
+        self.assertNotIn("209126000001",json.dumps(out))
+        self.assertEqual(out["review_digest"],refresh_plan(self.s,self.b)["review_digest"])
+
+    def test_new_month_does_not_require_hardcoded_counts(self):
+        self.s=fixture({"2026-10":48,"2026-11":42,"2026-12":2})
+        self.b.rows[OFFICIAL_ID]=[{"record_id":"recOfficial"+str(n),"fields":r}
+                                 for n,r in enumerate(evidence_rows(self.s))]
+        out=refresh_plan(self.s,self.b)
+        self.assertEqual(out["proposed_creates"],2)
+        self.assertEqual(out["months"]["2026-12"]["original_count"],2)
+        self.assertEqual(out["state"],"REFRESH_PREVIEW_READY")
+        self.assertFalse(self.b.writes)
+
+    def test_existing_member_loss_holds_month(self):
+        self.s=fixture({"2026-10":48,"2026-11":41})
+        self.b.rows[OFFICIAL_ID]=[{"record_id":"recOfficial"+str(n),"fields":r}
+                                 for n,r in enumerate(evidence_rows(self.s))]
+        out=refresh_plan(self.s,self.b)
+        self.assertEqual(out["state"],"REFRESH_PREVIEW_HOLD")
+        self.assertIn("2026-11",out["held_months"])
+        self.assertFalse(out["months"]["2026-11"]["projection_ready"])
+        self.assertEqual(out["proposed_deletes"],0)
+        self.assertFalse(self.b.writes)
+
+    def test_official_mismatch_and_manual_drift_fail_closed(self):
+        self.b.rows[OFFICIAL_ID][0]["fields"]["Invoice Count"]+=1
+        with self.assertRaisesRegex(DrilldownError,"OFFICIAL_CHART_TOTAL_MISMATCH"):
+            refresh_plan(self.s,self.b)
+        self.b.rows[OFFICIAL_ID][0]["fields"]["Invoice Count"]-=1
+        original=self.b.records
+        def drift(table):
+            out=original(table)
+            if table==RECOVERY_TABLE:
+                self.b.rows[table][0]["fields"]["제외 사유"]+="!"
+            return out
+        self.b.records=drift
+        with self.assertRaisesRegex(DrilldownError,"REFRESH_TARGET_OR_OFFICIAL_DRIFT"):
+            refresh_plan(self.s,self.b)
+        self.assertFalse(self.b.writes)
+
 
 class PilotTests(unittest.TestCase):
     def setUp(self):
