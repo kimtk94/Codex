@@ -23,10 +23,43 @@ class CoverageTests(unittest.TestCase):
     def test_literal_keys_not_column_label_or_name(self):
         self.assertEqual(g.keys(QID,"QID"),({("QID",QID)},"OBSERVED"))
         self.assertEqual(g.keys(QID,"AMEA"),(set(),"FORMAT_REVIEW"))
-        self.assertEqual(g.keys(QUOTE+"AAA","QUOTE_OBJECT"),({("QUOTE_OBJECT",QUOTE)},"OBSERVED"))
+        self.assertEqual(g.keys(g.quote18(QUOTE),"QUOTE_OBJECT"),({("QUOTE_OBJECT",QUOTE)},"OBSERVED"))
         self.assertEqual(g.keys(QUOTE.upper(),"QUOTE_OBJECT"),(set(),"FORMAT_REVIEW"))
         self.assertEqual(g.keys("006123456789012","OPP_REF"),(set(),"FORMAT_REVIEW"))
         self.assertEqual(g.keys("OPP-2026-1","OPP_ANY"),({("OPP_REF","OPP-2026-1")},"OBSERVED"))
+
+    def test_object_checksum_guard_preserves_distinct_contact_prefixes(self):
+        cases = (("ACCOUNT_OBJECT", "001Abc123456789"),
+                 ("OPP_OBJECT", "006Abc123456789"),
+                 ("LEAD_OBJECT", "00QAbc123456789"),
+                 ("QUOTE_OBJECT", QUOTE),
+                 ("CONTACT_OBJECT", "CP2Abc123456789"),
+                 ("CONTACT_OBJECT", "003Abc123456789"))
+        for kind, raw in cases:
+            with self.subTest(kind=kind, prefix=raw[:3]):
+                full = g.object18(raw)
+                self.assertEqual(len(full), 18)
+                self.assertEqual(g.typed(raw, kind), (kind, raw))
+                self.assertEqual(g.typed(full, kind), (kind, raw))
+                wrong = full[:-1] + ("B" if full[-1] == "A" else "A")
+                self.assertIsNone(g.typed(wrong, kind))
+                self.assertEqual(g.keys(wrong, kind), (set(), "FORMAT_REVIEW"))
+        self.assertNotEqual(g.typed("CP2Abc123456789", "CONTACT_OBJECT"),
+                            g.typed("003Abc123456789", "CONTACT_OBJECT"))
+        self.assertEqual(g.keys("OPP-2026-000001", "OPP_ANY"),
+                         ({("OPP_REF", "OPP-2026-000001")}, "OBSERVED"))
+
+    def test_invalid_account_suffix_cannot_create_edge(self):
+        s = rows()
+        acct = "001Abc123456789"
+        valid = g.object18(acct)
+        invalid = valid[:-1] + ("B" if valid[-1] == "A" else "A")
+        s["SFDC Email Opportunities Raw"] = [{"Opportunity ID": OPP,
+            "Lead Converted ID": "", "Account ID": invalid}]
+        out = g.coverage(s)
+        self.assertNotIn("OPP_REF->ACCOUNT_OBJECT", out["observed_reference_edges"])
+        self.assertEqual(out["field_observation_counts"]["SFDC Email Opportunities Raw"]["Account ID"],
+                         {"FORMAT_REVIEW": 1})
 
     def test_union_preserves_outside_baseline_without_owner_filter(self):
         s=rows()
@@ -73,7 +106,7 @@ class CoverageTests(unittest.TestCase):
     def test_quote_alias_and_repeated_line_dedup(self):
         s=rows()
         s["Quote Portfolio"]=[{"Approved AMEA ID":P,"Quote QID":QID,
-                               "Salesforce Quote ID (18)":QUOTE+"AAA","Opportunity ID":OPP}]
+                               "Salesforce Quote ID (18)":g.quote18(QUOTE),"Opportunity ID":OPP}]
         s["SFDC Quote Export"]=[{"Salesforce Record ID":QUOTE,"AMEA Quotation ID":QID,
                                    "Opportunity ID":OPP,"Account ID":"","Contact ID":""}]
         line={"SFDC Quotation ID":QID,"Quotation Product ID":"QD-2026-01",
