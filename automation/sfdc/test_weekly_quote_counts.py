@@ -1,7 +1,8 @@
 import datetime as dt
 import unittest
 from pathlib import Path
-from weekly_quote_counts import quote_counts,prepare_weekly_publish,verify_weekly_readback,plan_gh_repair
+from weekly_quote_counts import (quote_counts,prepare_weekly_publish,verify_weekly_readback,plan_gh_repair,
+    preserve_held_active_projection,ACTIVE_NATIVE_HOLD)
 
 def date(x):
     try:return dt.date.fromisoformat(x[:10])
@@ -111,6 +112,42 @@ class TestCounts(unittest.TestCase):
         # Already empty rows may remain UNKNOWN; no fabricated amounts.
         self.assertEqual(prepare_weekly_publish(proposed,proposed,head,(3,5)),proposed)
         self.assertEqual(old[1],[ "2026-11-20",3,250000,0,"VERIFIED"])
+    def test_hold_retains_exact_prior_values_across_new_week_and_reorder(self):
+        head=["week_start","week_end"]+["field"+str(i) for i in range(2,14)]+[
+            "approved_active_count","approved_active_krw","approved_active_k_usd","approved_active_status","fx"]
+        def row(start,end,active,state):
+            return [start,end]+[""]*12+active+[state,1500]
+        old=[head,row("2026-11-20","2026-11-26",[3,250000,0],"UNKNOWN"),
+                  row("2026-11-13","2026-11-19",[4,400000,0.2],"UNKNOWN")]
+        new=[head,row("2026-11-27","2026-12-03",["","",""],ACTIVE_NATIVE_HOLD),
+                  row("2026-11-13","2026-11-19",["","",""],ACTIVE_NATIVE_HOLD),
+                  row("2026-11-20","2026-11-26",["","",""],ACTIVE_NATIVE_HOLD)]
+        out=preserve_held_active_projection(old,new,head,old)
+        self.assertEqual(out[1][14:17],["","",""])
+        self.assertEqual(out[2][14:17],[4,400000,0.2])
+        self.assertEqual(out[3][14:17],[3,250000,0])
+        self.assertTrue(all(r[17]==ACTIVE_NATIVE_HOLD for r in out[1:]))
+        self.assertIn("NOT CURRENTLY VERIFIED",out[3][13])
+        self.assertEqual(prepare_weekly_publish(old,out,head,(4,19),allow_held_active=True),out)
+        out[3][15]=1
+        with self.assertRaisesRegex(RuntimeError,"ACTIVE_PROJECTION_HOLD"):
+            prepare_weekly_publish(old,out,head,(4,19),allow_held_active=True)
+
+    def test_hold_preservation_refuses_formula_drift_or_missing_week(self):
+        head=["week_start","week_end"]+["field"+str(i) for i in range(2,14)]+[
+            "approved_active_count","approved_active_krw","approved_active_k_usd","approved_active_status","fx"]
+        old=[head,["2026-11-20","2026-11-26"]+[""]*12+[3,100,0,"UNKNOWN",1500]]
+        new=[head,["2026-11-20","2026-11-26"]+[""]*12+["","","",ACTIVE_NATIVE_HOLD,1500]]
+        formulas=[list(r) for r in old]
+        formulas[1][15]="=50*2"
+        with self.assertRaisesRegex(RuntimeError,"FORMULA_OR_DRIFT"):
+            preserve_held_active_projection(old,new,head,formulas)
+        with self.assertRaisesRegex(RuntimeError,"PRESERVE_SHRINK"):
+            preserve_held_active_projection(old,[head],head,old)
+        old[1][15]="unverified text"
+        with self.assertRaisesRegex(RuntimeError,"PRESERVE_VALUE"):
+            preserve_held_active_projection(old,new,head,old)
+
     def test_weekly_writer_does_not_promote_legacy_quote_snapshot(self):
         import ast
         source=(Path(__file__).resolve().parent/"weekly_overview.py").read_text(encoding="utf-8")
