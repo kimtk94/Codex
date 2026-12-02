@@ -283,6 +283,104 @@ def chart_readback_config(actual,chart):
     return {**actual,"filter":{**rule,"conditions":conditions}}
 
 
+def prepare_refresh_generation(summary,ready,existing,required,review_digest):
+    """Private in-memory desired snapshot for a NEW isolated review surface.
+
+    Not a Feishu create or publication operation. The input must come from
+    the official-parity-checked refresh_plan, not user-submitted member data.
+    The frozen pilot and its record IDs are never modified.
+    """
+    if (not isinstance(review_digest,str) or not re.fullmatch(r"[0-9a-f]{64}",review_digest)
+            or not ready or set(required)!=set(ready)):
+        fail("GENERATION_SCOPE_OR_DIGEST")
+    proposal,changes=review_materialization_plan(summary,ready,existing)
+    if any(not proposal["months"].get(m,{}).get("analysis_enabled",False) for m in required):
+        fail("GENERATION_MEMBER_HOLD")
+    prior={r["Source Key"]:r for r in existing}
+    members=[]
+    for month in sorted(ready):
+        for row in ready[month]:
+            if set(row)!=SOURCE_FIELDS:
+                fail("GENERATION_SOURCE_SCHEMA")
+            key=validate_review_member(row)
+            old=prior.get(key)
+            members.append({**row,EXCLUDE:old[EXCLUDE] if old else False,
+                            "제외 사유":old["제외 사유"] if old else ""})
+    members.sort(key=lambda r:r["Source Key"])
+    if (len({r["Source Key"] for r in members})!=len(members)
+            or not set(prior)<={r["Source Key"] for r in members}
+            or len(members)!=len(existing)+proposal["proposed_creates"]
+            or proposal["proposed_deletes"] or proposal["manual_update_fields"]):
+        fail("GENERATION_MEMBER_SET")
+    counts={}
+    for month in sorted(required):
+        rows=[r for r in members if r["Month"]==month]
+        selected={r["Source Key"] for r in rows if r[EXCLUDE]}
+        totals=member_totals(rows,selected)
+        if any(v["gross_unknown_count"] or v["net_unknown_count"] for v in totals.values()):
+            fail("GENERATION_UNKNOWN_AMOUNT")
+        counts[month]={"original":totals["original"],"excluded":totals["excluded"],
+                       "selected":totals["selected"]}
+    body={"schema":"REVIEW_GENERATION_V1","frozen_table":RECOVERY_TABLE,
+          "official_table":OFFICIAL_ID,"review_digest":review_digest,
+          "prior_digest":sha(sorted(existing,key=lambda r:r["Source Key"])),
+          "members":members,"month_totals":counts}
+    return {**body,"generation_digest":sha(body)}
+
+
+def verify_refresh_generation_readback(fresh,approved_digest,staging_table,first,second):
+    """Pure fail-closed verification of two independently supplied reads.
+
+    The fresh manifest must be recomputed from current official source and
+    frozen manual state immediately before this comparison. The caller must
+    separately prove new table identity, isolation and permissions. No live
+    writer, chart switch, publication, or concurrency lock is supplied.
+    """
+    if (not isinstance(fresh,dict) or not isinstance(approved_digest,str)
+            or not re.fullmatch(r"[0-9a-f]{64}",approved_digest)):
+        fail("GENERATION_APPROVAL_FORMAT")
+    body={k:v for k,v in fresh.items() if k!="generation_digest"}
+    if (fresh.get("schema")!="REVIEW_GENERATION_V1"
+            or fresh.get("frozen_table")!=RECOVERY_TABLE or fresh.get("official_table")!=OFFICIAL_ID
+            or fresh.get("generation_digest")!=approved_digest or sha(body)!=approved_digest):
+        fail("GENERATION_APPROVAL_DRIFT")
+    if (not isinstance(staging_table,str) or not re.fullmatch(r"tbl[A-Za-z0-9]+",staging_table)
+            or staging_table in (RECOVERY_TABLE,OFFICIAL_ID)):
+        fail("GENERATION_ISOLATED_TABLE_REQUIRED")
+    expected=fresh["members"]
+    by_key={r["Source Key"]:r for r in expected}
+    if len(by_key)!=len(expected) or not expected:
+        fail("GENERATION_MEMBER_SET")
+    def observed(records):
+        if not isinstance(records,list) or len(records)!=len(expected):
+            fail("GENERATION_READBACK_COUNT")
+        result={}
+        ids=set()
+        for raw in records:
+            row=normalize(raw)
+            if row is None:
+                fail("GENERATION_BLANK_RECORD")
+            key=validate_review_member(row)
+            rid=row["record_id"]
+            if rid in ids or key in result or key not in by_key:
+                fail("GENERATION_READBACK_ID_OR_KEY")
+            if sha({k:row[k] for k in REVIEW_FIELDS})!=sha(by_key[key]):
+                fail("GENERATION_READBACK_CONTENT_OR_MANUAL_DRIFT")
+            ids.add(rid)
+            result[key]=row
+        if set(result)!=set(by_key):
+            fail("GENERATION_READBACK_MEMBERSHIP")
+        return sha(sorted(result.values(),key=lambda r:r["Source Key"]))
+    first_digest=observed(first)
+    if observed(second)!=first_digest:
+        fail("GENERATION_READBACK_RECORD_DRIFT")
+    return {"state":"GENERATION_READBACK_VERIFIED_ONLY","generation_digest":approved_digest,
+            "members":len(expected),"months":len(fresh["month_totals"]),
+            "publication_enabled":False,"apply_allowed":False,"source_writes":0,
+            "review_writes":0,"tenant_permissions":"NOT_ATTESTED",
+            "chart_membership":"NOT_TESTED","atomic_switch":"NOT_IMPLEMENTED"}
+
+
 def refresh_plan(source,backend):
     """Read-only current-source projection preview against the existing pilot.
 
@@ -362,6 +460,9 @@ def refresh_plan(source,backend):
                 "ready":sorted((r for rows in ready.values() for r in rows),
                                key=lambda r:r["Source Key"]),
                 "changes":changes,"held":sorted(held)})
+    # Bind a prospective separate generation to the verified exact source
+    # and frozen user choices. Never export the private candidate rows.
+    generation=prepare_refresh_generation(summary,ready,existing,required,digest) if ready and not held else None
     # Never output member IDs, reasons, amounts or write payloads.
     public_months={}
     for month in sorted(required|held):
@@ -375,6 +476,9 @@ def refresh_plan(source,backend):
             "current_verified_members":sum(len(rows) for rows in ready.values()),
             "existing_exclusions":sum(r[EXCLUDE] for r in existing),
             "review_digest":digest,"official_positive_months":len(issued),
+            "generation_digest":generation["generation_digest"] if generation else None,
+            "generation_members":len(generation["members"]) if generation else 0,
+            "generation_state":"PRIVATE_PREVIEW_ONLY" if generation else "HOLD",
             "target_table":table,"target_dashboard":page,
             "source_writes":0,"review_writes":0,"apply_allowed":False,
             "publication_enabled":False,"snapshot_atomic":False,

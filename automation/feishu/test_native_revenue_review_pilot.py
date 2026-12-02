@@ -80,12 +80,77 @@ class RefreshPreviewTests(unittest.TestCase):
         self.assertEqual(out["months"]["2026-10"]["selected_count"],47)
         self.assertEqual(out["months"]["2026-11"]["selected_count"],57)
         self.assertFalse(out["apply_allowed"])
+        self.assertEqual(out["generation_members"],105)
+        self.assertEqual(out["generation_state"],"PRIVATE_PREVIEW_ONLY")
+        self.assertRegex(out["generation_digest"],r"^[0-9a-f]{64}$")
         self.assertTrue(all(not m["publication_enabled"] for m in out["months"].values()))
         self.assertEqual(self.b.rows,before)
         self.assertEqual(self.b.writes,[])
         self.assertNotIn("private review note",json.dumps(out))
         self.assertNotIn("209126000001",json.dumps(out))
         self.assertEqual(out["review_digest"],refresh_plan(self.s,self.b)["review_digest"])
+
+    def generation_fixture(self):
+        summary,ready=plan(self.s)
+        prior=[normalize(r) for r in self.b.records(RECOVERY_TABLE)]
+        preview=refresh_plan(self.s,self.b)
+        generation=prepare_refresh_generation(summary,ready,prior,set(ready),preview["review_digest"])
+        self.assertEqual(generation["generation_digest"],preview["generation_digest"])
+        records=[{"record_id":"recStage"+str(n),"fields":copy.deepcopy(row)}
+                 for n,row in enumerate(generation["members"])]
+        return generation,records
+
+    def test_generation_full_readback_preserves_exact_manual_selection(self):
+        generation,rows=self.generation_fixture()
+        old=normalize(self.b.rows[RECOVERY_TABLE][0])
+        by={r["Source Key"]:r for r in generation["members"]}
+        self.assertEqual(by[old["Source Key"]][EXCLUDE],True)
+        self.assertEqual(by[old["Source Key"]]["제외 사유"],"private review note")
+        self.assertEqual(len(generation["members"]),105)
+        self.assertEqual(generation["month_totals"]["2026-10"]["selected"]["count"],47)
+        self.assertEqual(generation["month_totals"]["2026-11"]["original"]["count"],57)
+        result=verify_refresh_generation_readback(generation,generation["generation_digest"],
+                "tblSyntheticStage",rows,list(reversed(rows)))
+        self.assertEqual(result["state"],"GENERATION_READBACK_VERIFIED_ONLY")
+        self.assertFalse(result["publication_enabled"])
+        self.assertFalse(result["apply_allowed"])
+        self.assertNotIn("private review note",json.dumps(result))
+        self.assertFalse(self.b.writes)
+
+    def test_generation_partial_or_changed_manual_or_money_holds(self):
+        generation,rows=self.generation_fixture()
+        digest=generation["generation_digest"]
+        with self.assertRaisesRegex(DrilldownError,"GENERATION_READBACK_COUNT"):
+            verify_refresh_generation_readback(generation,digest,"tblStage",rows[:-1],rows)
+        for field,value in ((EXCLUDE,False),("제외 사유","lost"),("Gross KRW",22000)):
+            changed=copy.deepcopy(rows)
+            row=next(r for r in changed if r["fields"][EXCLUDE])
+            row["fields"][field]=value
+            with self.assertRaises(DrilldownError):
+                verify_refresh_generation_readback(generation,digest,"tblStage",changed,changed)
+        self.assertFalse(self.b.writes)
+
+    def test_generation_requires_distinct_table_and_stable_readback_ids(self):
+        generation,rows=self.generation_fixture()
+        digest=generation["generation_digest"]
+        for table in (RECOVERY_TABLE,OFFICIAL_ID,"","invalid"):
+            with self.assertRaisesRegex(DrilldownError,"GENERATION_ISOLATED_TABLE_REQUIRED"):
+                verify_refresh_generation_readback(generation,digest,table,rows,rows)
+        changed=copy.deepcopy(rows)
+        changed[0]["record_id"]="recReplaced"
+        with self.assertRaisesRegex(DrilldownError,"GENERATION_READBACK_RECORD_DRIFT"):
+            verify_refresh_generation_readback(generation,digest,"tblStage",rows,changed)
+        changed[0]["record_id"]=changed[1]["record_id"]
+        with self.assertRaisesRegex(DrilldownError,"GENERATION_READBACK_ID_OR_KEY"):
+            verify_refresh_generation_readback(generation,digest,"tblStage",changed,changed)
+
+    def test_fresh_generation_rejects_stale_approved_manual_state(self):
+        generation,rows=self.generation_fixture()
+        self.b.rows[RECOVERY_TABLE][0]["fields"]["제외 사유"]="updated after review"
+        fresh,_=self.generation_fixture()
+        self.assertNotEqual(fresh["generation_digest"],generation["generation_digest"])
+        with self.assertRaisesRegex(DrilldownError,"GENERATION_APPROVAL_DRIFT"):
+            verify_refresh_generation_readback(fresh,generation["generation_digest"],"tblStage",rows,rows)
 
     def test_new_month_does_not_require_hardcoded_counts(self):
         self.s=fixture({"2026-10":48,"2026-11":42,"2026-12":2})
@@ -115,6 +180,8 @@ class RefreshPreviewTests(unittest.TestCase):
                                  for n,r in enumerate(evidence_rows(self.s))]
         out=refresh_plan(self.s,self.b)
         self.assertEqual(out["state"],"REFRESH_PREVIEW_HOLD")
+        self.assertIsNone(out["generation_digest"])
+        self.assertEqual(out["generation_members"],0)
         self.assertIn("2026-11",out["held_months"])
         self.assertFalse(out["months"]["2026-11"]["projection_ready"])
         self.assertEqual(out["proposed_deletes"],0)
