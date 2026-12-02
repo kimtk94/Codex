@@ -1,0 +1,185 @@
+name: Kalman exit-only context pilot
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-exit-context-pilot.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-exit-context-pilot-v1
+  cancel-in-progress: false
+jobs:
+  bounded-exit-context:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-exit-context-pilot-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c6c8a40e8005f3a85b58bce23fb1cd5b386478f
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify frozen training source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 training-source
+      - name: Verify immutable prior exit-context sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15455694075 sha256:88bfeefa522bc57e49095c31123461a987538f815593fa2e5130e0a093f5511b prior-v1
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15455774266 sha256:94f67acb90952ccc2282199401142e661664c664c00ddf98b0d4ba8eeac05df0 prior-v2
+      - name: Preserve existing pairs and acquire at most two unseen eligible hours
+        run: |
+          python - <<'PY'
+          import sys, json, hashlib, math, subprocess, tempfile, shutil
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          sys.path.insert(0, 'research/kalman_breakout_grid')
+          from baseline import load_ticks
+          from event_study import study
+          from breakout_entry_policy import evaluate_event
+          source=Path('training-source')
+          out=Path('exit-pilot')
+          out.mkdir()
+          plan=json.loads((source/'plan.json').read_text())['rows']
+          train={(r['symbol'],r['hour_utc']) for r in plan if r['split']=='train'}
+          heldout={(r['symbol'],r['hour_utc']) for r in plan if r['split']!='train'}
+          def utc(h): return datetime.strptime(h,'%Y-%m-%dT%H').replace(tzinfo=timezone.utc)
+          def stamp(d): return d.strftime('%Y-%m-%dT%H')
+          def verify(p,s,h):
+              m=json.loads(p.with_suffix('.manifest.json').read_text())
+              d=utc(h)
+              url=f'https://datafeed.dukascopy.com/datafeed/{s}/{d.year:04d}/{d.month-1:02d}/{d.day:02d}/{d.hour:02d}h_ticks.bi5'
+              assert m['symbol']==s and m['hour']==d.isoformat() and m['source']==url
+              assert m['scale']==100000 and m['instrument_class']=='broker_quote'
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==m['csv_sha256']
+              assert len(m['raw_sha256'])==64 and all(c in '0123456789abcdef' for c in m['raw_sha256'])
+              q=list(load_ticks(p))
+              assert len(q)==m['rows'] and q
+              assert all(d.timestamp()<=t.ts<d.timestamp()+3600 and 0<t.bid<=t.ask and all(map(math.isfinite,(t.ts,t.bid,t.ask))) for t in q)
+              assert all(a.ts<b.ts for a,b in zip(q,q[1:]))
+              return q,m
+          def strict(before,after,signal,end):
+              if signal>=end:
+                  assert before['status']=='HOLD'
+                  return dict(before,reason='signal_outside_target')
+              if after['status']=='OBSERVED' and after['entry_utc']>=end:
+                  assert before['status']=='HOLD'
+                  return dict(model=after['model'],status='NO_TRIGGER',reason='entry_outside_target')
+              if before['status']!='HOLD': assert before==after
+              return after
+          assert strict(dict(model='retest',status='HOLD',reason='exit_gap'),dict(model='retest',status='OBSERVED',entry_utc=3600),3540,3600)['reason']=='entry_outside_target'
+          assert strict(dict(model='immediate',status='HOLD',reason='entry_gap'),dict(model='immediate',status='OBSERVED',entry_utc=3600),3600,3600)['reason']=='signal_outside_target'
+          paths=sorted((source/'train'/'EURUSD').glob('*/*.csv'))
+          assert len(paths)==26
+          # Diagnostic selection by existing coverage only, never realized returns.
+          # Keep previous acquisition artifact immutable; do not retry its hours here.
+          import bisect
+          eligible=[]
+          for p in paths:
+              h=p.parent.name
+              q,_=verify(p,'EURUSD',h)
+              end=utc(h).timestamp()+3600
+              times=[t.ts for t in q]
+              events=study(q,horizons=(60,180,300,600,900))['events']
+              for e in events:
+                  signal=e['signal_utc']
+                  if not signal<end<=signal+900:
+                      continue
+                  base=evaluate_event(q,times,e)
+                  if not all(r['status']=='HOLD' and r['reason']=='exit_gap' for r in base):
+                      continue
+                  i=bisect.bisect_left(times,signal)
+                  if i>=len(times) or times[i]-signal>5:
+                      continue
+                  if any(b-a>10 for a,b in zip(times[i:],times[i+1:])):
+                      continue
+                  eligible.append(p)
+                  break
+          parents=[('prior-v1',15455694075),('prior-v2',15455774266)]
+          previous=[]
+          known={}
+          for root,aid in parents:
+              root=Path(root)
+              prior=json.loads((root/'result.json').read_text())
+              assert prior['source_artifact']==15390852768 and prior['source_sha256']=='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483'
+              expected={'result.json'}
+              for r in prior['results']:
+                  h,nh=r['target'],r['context']
+                  assert r['role']=='EXIT_ONLY' and ('EURUSD',h) in train and (source/'train'/'EURUSD'/h/(h+'.csv')).is_file()
+                  assert nh==stamp(utc(h)+timedelta(hours=1)) and nh[:10]==h[:10] and ('EURUSD',nh) not in heldout
+                  assert nh not in known
+                  known[nh]=r['status']
+                  previous.append(dict(parent_artifact=aid,**r))
+                  if r['status']=='HOLD':
+                      continue
+                  assert r['status']=='EXPLORATORY_ONLY'
+                  p=root/'EURUSD'/nh/(nh+'.csv')
+                  q,m=verify(p,'EURUSD',nh)
+                  assert len(q)==r['full_ticks'] and m['csv_sha256']==r['csv_sha256'] and m['raw_sha256']==r['raw_sha256']
+                  assert sum(t.ts<=utc(nh).timestamp()+905 for t in q)==r['used_ticks']
+                  for src in (p,p.with_suffix('.manifest.json')):
+                      rel=src.relative_to(root)
+                      expected.add(str(rel))
+                      dst=out/rel
+                      dst.parent.mkdir(parents=True,exist_ok=True)
+                      assert not dst.exists()
+                      shutil.copy2(src,dst)
+                      assert dst.read_bytes()==src.read_bytes()
+              assert {str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()}==expected
+          assert len(known)==4 and list(known.values()).count('EXPLORATORY_ONLY')==3
+          targets=[p for p in eligible if stamp(utc(p.parent.name)+timedelta(hours=1)) not in known][:2]
+          assert [p.parent.name for p in targets]==['2024-02-29T15']
+          results=[]
+          for p in targets:
+              h=p.parent.name
+              nh=stamp(utc(h)+timedelta(hours=1))
+              assert ('EURUSD',h) in train and ('EURUSD',nh) not in heldout and nh[:10]==h[:10] and nh.startswith('2024-')
+              q,m=verify(p,'EURUSD',h)
+              end=utc(h).timestamp()+3600
+              events=study(q,horizons=(60,180,300,600,900))['events']
+              record=dict(target=h,context=nh,role='EXIT_ONLY',signals=len(events),status='HOLD')
+              try:
+                  with tempfile.TemporaryDirectory() as td:
+                      ext=Path(td)/(nh+'.csv')
+                      subprocess.run([sys.executable,'research/kalman_breakout_grid/download_hour.py','EURUSD',nh,str(ext)],check=True,timeout=180)
+                      eq,em=verify(ext,'EURUSD',nh)
+                      context=[t for t in eq if t.ts<=end+905]
+                      assert context
+                      combined=q+context
+                      before_times=[t.ts for t in q]
+                      after_times=[t.ts for t in combined]
+                      rows=[]
+                      for e in events:
+                          before=evaluate_event(q,before_times,e)
+                          after=evaluate_event(combined,after_times,e)
+                          assert len(before)==len(after)==3
+                          for a,b in zip(before,after):
+                              assert a['model']==b['model']
+                              c=strict(a,b,e['signal_utc'],end)
+                              rows.append(dict(signal=e['signal_utc'],before=a,strict=c))
+                      dest=out/'EURUSD'/nh
+                      dest.mkdir(parents=True)
+                      shutil.copy2(ext,dest/ext.name)
+                      shutil.copy2(ext.with_suffix('.manifest.json'),dest/ext.with_suffix('.manifest.json').name)
+                      record.update(status='EXPLORATORY_ONLY',full_ticks=len(eq),used_ticks=len(context),csv_sha256=em['csv_sha256'],raw_sha256=em['raw_sha256'],rows=rows)
+              except (ValueError,AssertionError,OSError,subprocess.SubprocessError) as exc:
+                  record.update(status='HOLD',error_type=type(exc).__name__)
+              results.append(record)
+              print('EXIT_PILOT',json.dumps(record,allow_nan=False),flush=True)
+          (out/'result.json').write_text(json.dumps(dict(status='EXPLORATORY_ONLY',selection='unseen chronological EURUSD training exit-gap hours with timely entry and <=10s observed pre-boundary gaps; coverage diagnostic only, not an unbiased profitability sample',parent_artifacts=[15455694075,15455774266],prior_results=previous,prior_pairs_preserved=3,source_artifact=15390852768,source_sha256='367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483',results=results),indent=2,allow_nan=False)+'\n')
+          if any(r['status']=='HOLD' for r in results):
+              sys.exit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-exit-context-cumulative-v3
+          path: exit-pilot/
+          if-no-files-found: error
+          retention-days: 14
