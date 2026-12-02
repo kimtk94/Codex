@@ -1,7 +1,7 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202, research/kalman-bull-risk-budget-20261202]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202, research/kalman-bull-risk-budget-20261202, research/kalman-strategy-attribution-20261202]
     paths:
       - 'research/kalman_bear_timing/**'
       - 'research/kalman_bear_intensity/**'
@@ -11,6 +11,7 @@ on:
       - 'research/kalman_bull_expected_return/**'
       - 'research/kalman_bull_risk_budget/**'
       - 'research/kalman_strategy_attribution/**'
+      - 'research/kalman_validation_preflight/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
@@ -256,5 +257,64 @@ jobs:
         with:
           name: strategy-attribution-aggregate-research-only
           path: outputs/strategy-attribution.json
+          if-no-files-found: error
+          retention-days: 45
+  validation_preflight:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/kalman-validation-preflight-20261203'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15533546699'
+          run-id: '46731662290'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preflight/failed-prior
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15549869368'
+          run-id: '46766854465'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preflight/failed-latest
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15550886467'
+          run-id: '46767237116'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preflight/ops
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15572125884'
+          run-id: '46812249098'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preflight/watchdog
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15598675332'
+          run-id: '46870241944'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preflight/history
+          merge-multiple: true
+      - name: Verify pinned snapshot and draft-only protocol contracts
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python -m unittest discover -s research/kalman_validation_preflight -p 'test_*.py' -v
+          mkdir -p outputs
+          python research/kalman_validation_preflight/preflight.py --root "$RUNNER_TEMP/preflight" --out outputs/preflight.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-validation-preflight-snapshot-only
+          path: outputs/preflight.json
           if-no-files-found: error
           retention-days: 45
