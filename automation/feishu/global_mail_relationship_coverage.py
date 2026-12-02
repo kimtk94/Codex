@@ -44,6 +44,7 @@ TABLE_FIELDS = {
          "Downstream Source","Downstream Mail Key"),
     SIF: ("Project ID","SIF Source","SIF Mail Key"),
 }
+SEARCH_INDEX_FIELDS = {QQ: TABLE_FIELDS[QQ], CRM: TABLE_FIELDS[CRM]}
 REFERENCE_FIELDS = {"AMEA":"amea_numbers","H":"h_project_numbers","SAM":"sam_numbers","CMS":"invoice_numbers"}
 SUBJECT_KINDS = ("AMEA","H","X_PROJECT","SAM","QID")
 SOURCE_CODES = {"All Emails":"LEGACY","CSS Git Ingest":"STAGING"}
@@ -778,7 +779,18 @@ def read_canonical(session,book):
     return result
 
 
-def read_feishu():
+def feishu_read_fields(scope):
+    # Only the relationship audit consumes identity/PO/SIF state. The
+    # exact reference index deliberately never turns them into edges.
+    if scope=="relationship-audit":
+        return TABLE_FIELDS
+    if scope=="search-index":
+        return SEARCH_INDEX_FIELDS
+    raise MailAuditError("MAIL_READ_SCOPE_INVALID")
+
+
+def read_feishu(*,scope="relationship-audit"):
+    fields_by_table=feishu_read_fields(scope)
     from qq_mail_ingest import auth, api, plain_field
     from project_health_check import strict_pages
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
@@ -790,7 +802,7 @@ def read_feishu():
         return api(method,path,token,**kwargs)
     catalog=strict_pages(get_only,token,root+"/tables","mail_audit_catalog")
     result={}
-    for name,fields in TABLE_FIELDS.items():
+    for name,fields in fields_by_table.items():
         hits=[r for r in catalog if r.get("name")==name]
         if len(hits)!=1 or not re.fullmatch(r"tbl[A-Za-z0-9]+",str(hits[0].get("table_id",""))):
             raise MailAuditError("MAIL_TABLE_MISSING_OR_AMBIGUOUS")
@@ -818,6 +830,8 @@ def read_feishu():
             if any(row.values()):
                 output.append(row)
         result[name]=output
+        print("MAIL_FEISHU_TABLE_READ_COMPLETE scope="+scope+" table="+name+
+              " rows="+str(len(output)),flush=True)
     return result
 
 
