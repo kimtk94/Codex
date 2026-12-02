@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
-const {projectAutomationConsole}=require('../lib/automation-console');
+const {projectAutomationConsole,REQUIRED_WORKFLOWS,OPTIONAL_WORKFLOWS}=require('../lib/automation-console');
 
 const MASTER_HEAD=['Task ID','Area','Deliverable','Baseline Status','Acceptance',
   'Evidence URL','Owner','Last Checked KST','Blocker','CI Run','Notes'];
@@ -57,19 +57,19 @@ test('prevents run URL open redirect and flags a failed workflow',()=>{
 function runtime(){
  const head=['Workflow','Domain','Run State','Last Run UTC','Age Hours',
    'GitHub Run URL','Event','Checked KST','Verification Boundary','Workflow File'];
- const items=Array.from({length:18},(_,i)=>[
-   i===6?'Feishu Schema Audit':'Workflow '+i,'System',
-   i===6?'FAILED':'PASS_EXECUTION_ONLY','2026-10-29T15:00:00Z','1.0',
+ const items=Object.entries(REQUIRED_WORKFLOWS).map(([name,file],i)=>[
+   name,'System',
+   name==='Feishu Schema Audit'?'FAILED':'PASS_EXECUTION_ONLY','2026-10-29T15:00:00Z','1.0',
    'https://github.com/kimtk94/Codex/actions/runs/'+(40903357351+i),
-   'schedule','2026-10-30 00:50:00 KST','Read-only evidence','workflow'+i+'.yml'
+   'schedule','2026-10-30 00:50:00 KST','Read-only evidence',file
  ]);
  return [head,...items];
 }
-test('18 tracked GitHub run states centralize failures without fake success',()=>{
+test('required GitHub run identities centralize failures without fake success',()=>{
  const o=projectAutomationConsole(master(),parallel(),[],runtime());
  assert.equal(o.workflows.available,true);
- assert.equal(o.workflows.items.length,18);
- assert.equal(o.workflows.items[6].state,'FAILED');
+ assert.equal(o.workflows.items.length,Object.keys(REQUIRED_WORKFLOWS).length);
+ assert.equal(o.workflows.items.find(x=>x.name==='Feishu Schema Audit').state,'FAILED');
  assert.ok(o.issues.some(x=>x.includes('Feishu Schema Audit')&&x.includes('FAILED')));
  assert.equal(o.progress.accepted,0);
 });
@@ -131,4 +131,35 @@ test('mail backfill coverage is available only through authenticated read-only c
  assert.ok(html.includes('id="mailBackfillStatus"'));
  assert.ok(html.includes('bf.remaining'));
  assert.ok(!html.includes('mailBackfillApprove'));
+});
+
+
+test('consumer required registry matches publisher literal workflow identities',()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,'../../../automation/ops/publish_central_workflow_health.py'),'utf8');
+ const entries=[...source.matchAll(/^\s*\("([^"]+)","[^"]+","([^"]+\.yml)",/gm)].map(x=>[x[1],x[2]]);
+ assert.deepEqual(Object.fromEntries(entries),REQUIRED_WORKFLOWS);
+ assert.equal(entries.length,Object.keys(REQUIRED_WORKFLOWS).length);
+});
+test('scope holds remain non-success and known optional QQ row is safe',()=>{
+ const r=runtime(),watchdog=r.find(x=>x[0]==='Feishu Recovery Watchdog'),writer=r.find(x=>x[0]==='Feishu Unified Writer');
+ for(const [ws,ms] of [['NO_APPLY','NO_MONITOR'],['UNVERIFIED_WRITER_SCOPE','UNVERIFIED_MONITOR_SCOPE']]){
+   watchdog[2]=ms;writer[2]=ws;
+   const o=projectAutomationConsole(master(),parallel(),[],r);
+   assert.equal(o.workflows.available,true);
+   assert.equal(o.workflows.items.find(x=>x.name===watchdog[0]).state,ms);
+   assert.ok(o.issues.some(x=>x.includes(ms)));
+   assert.ok(o.issues.some(x=>x.includes(ws)));
+   assert.equal(o.progress.accepted,0);
+ }
+ r.push(['QQ General Mail Sync','Mail','STALE','','','','schedule','','No replay',OPTIONAL_WORKFLOWS['QQ General Mail Sync']]);
+ const o=projectAutomationConsole(master(),parallel(),[],r);
+ assert.equal(o.workflows.available,true);
+ assert.equal(o.workflows.items.length,Object.keys(REQUIRED_WORKFLOWS).length+1);
+ assert.ok(o.issues.some(x=>x.includes('QQ General Mail Sync')&&x.includes('STALE')));
+});
+test('reject same-count substituted identity and wrong workflow filename',()=>{
+ const r=runtime();r[1][0]='Untracked Workflow';
+ assert.throws(()=>projectAutomationConsole(master(),parallel(),[],r),/WORKFLOW_RUN_SCHEMA_INVALID/);
+ const s=runtime();s[1][9]='wrong.yml';
+ assert.throws(()=>projectAutomationConsole(master(),parallel(),[],s),/WORKFLOW_RUN_SCHEMA_INVALID/);
 });
