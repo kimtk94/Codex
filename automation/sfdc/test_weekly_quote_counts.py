@@ -38,6 +38,28 @@ class TestCounts(unittest.TestCase):
             with self.assertRaises(RuntimeError):prepare_weekly_publish(old,bad,head,(3,2))
         with self.assertRaisesRegex(RuntimeError,"CAPACITY"):
             prepare_weekly_publish(old,new,head,(2,2))
+    def test_reconciled_week_counts_cannot_silently_decrease_or_disappear(self):
+        head=["week_start","quotation_approvals","approvals_created_in_week"]
+        old=[head,["2026-11-20",2,1],["2026-11-13","",""]]
+        for counts in ((1,1),(2,0),(2,""),("","")):
+            proposed=[head,["2026-11-27",1,0],
+                      ["2026-11-20",*counts],["2026-11-13","",""]]
+            with self.assertRaisesRegex(RuntimeError,"APPROVAL_REGRESSION_HOLD"):
+                prepare_weekly_publish(old,proposed,head,(4,3))
+        good=[head,["2026-11-27",1,0],["2026-11-20",3,2],["2026-11-13",1,0]]
+        self.assertEqual(prepare_weekly_publish(old,good,head,(4,3)),good)
+        self.assertEqual(old[1],["2026-11-20",2,1])
+
+    def test_known_zero_and_invalid_count_not_silently_erased(self):
+        head=["week_start","quotation_approvals","approvals_created_in_week"]
+        old=[head,["2026-11-20",2,0]]
+        with self.assertRaisesRegex(RuntimeError,"APPROVAL_REGRESSION_HOLD"):
+            prepare_weekly_publish(old,[head,["2026-11-20",2,""]],head,(2,3))
+        for invalid in (True,-1,1.5,"unknown"):
+            with self.assertRaisesRegex(RuntimeError,"COUNT_FORMAT_HOLD"):
+                prepare_weekly_publish(old,[head,["2026-11-20",invalid,0]],head,(2,3))
+        self.assertEqual(prepare_weekly_publish(old,[head,["2026-11-20",2,0]],head,(2,3)),old)
+
     def test_existing_active_projection_protected(self):
         head=["week_start","approved_active_count","approved_active_krw",
               "approved_active_k_usd","approved_active_status"]
