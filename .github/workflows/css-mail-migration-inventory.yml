@@ -2,13 +2,10 @@ name: CSS Mail Migration Inventory
 on:
   workflow_dispatch:
   schedule:
-    # Daily read-only recurrence monitor; do not enqueue in the writer group.
+    # Daily read-only recurrence monitor. No push-triggered API audit:
+    # merging an audit patch can also trigger the CSS ingestion writer.
+    # Verify on an explicit quiet-window dispatch, then monitor daily.
     - cron: '55 2 * * *'
-  push:
-    branches: [main]
-    paths:
-      - 'automation/css_mail/mail_migration_inventory.py'
-      - '.github/workflows/css-mail-migration-inventory.yml'
 permissions:
   contents: read
 concurrency:
@@ -30,5 +27,4 @@ jobs:
       - run: python -m py_compile automation/css_mail/mail_migration_inventory.py
       - run: python automation/css_mail/mail_migration_inventory.py
       - name: Verify canonical reader against staging (read only)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: python automation/css_mail/canonical_reader_live_audit.py
