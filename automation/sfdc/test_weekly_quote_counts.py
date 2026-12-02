@@ -148,6 +148,16 @@ class TestCounts(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"PRESERVE_VALUE"):
             preserve_held_active_projection(old,new,head,old)
 
+    def test_sales_display_does_not_promote_held_prior_amounts(self):
+        from sales_overview import verified_active_display
+        row={"approved_active_count":3,"approved_active_krw":0,
+             "approved_active_k_usd":0,"approved_active_status":ACTIVE_NATIVE_HOLD}
+        self.assertEqual(verified_active_display(row),["","",""])
+        row["approved_active_status"]="VERIFIED"
+        self.assertEqual(verified_active_display(row),[3,0,0])
+        row["approved_active_status"]="UNKNOWN"
+        self.assertEqual(verified_active_display(row),["","",""])
+
     def test_weekly_writer_does_not_promote_legacy_quote_snapshot(self):
         import ast
         source=(Path(__file__).resolve().parent/"weekly_overview.py").read_text(encoding="utf-8")
