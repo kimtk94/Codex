@@ -8,7 +8,8 @@ import urllib.parse
 from followup_stage1 import auth,call,SOURCE_ID,OUTPUT_ID
 from opportunity_quote_mirror import range_data
 from approved_active_quote import RATE
-from weekly_quote_counts import quote_counts,prepare_weekly_publish,verify_weekly_readback
+from weekly_quote_counts import (quote_counts,prepare_weekly_publish,verify_weekly_readback,
+    preserve_held_active_projection)
 
 TAB="SFDC Weekly Overview"
 HEAD=["week_start","week_end","weekly_basis","opportunity_created","opportunity_closed_target","opportunity_closed_won_target","quotation_approvals","approvals_created_in_week","approval_invoice_count","realized_invoice_amount_krw","active_quote_count","quote_active_unknown","source","data_quality","approved_active_count","approved_active_krw","approved_active_k_usd","approved_active_status","krw_per_usd"]
@@ -45,7 +46,7 @@ def main():
     # The legacy Quotation mirror is Opportunity-shaped; the existing Quote
     # Export is USD-converted, not a verified native-KRW Quote snapshot.
     # Do not certify Active amounts until the native source contract is reviewed.
-    # prepare_weekly_publish rejects erasure of existing nonblank O:Q values.
+    # Prior O:Q are retained by exact week and marked HOLD, not verified.
     approved_values,approved_state={},"ACTIVE_QUOTE_NATIVE_SOURCE_HOLD"
     if not op or not css:raise RuntimeError("Required weekly source missing")
     oh=op[0]; ch=css[0]
@@ -131,12 +132,21 @@ def main():
         return call(sess,"GET",target("A:S")+"?valueRenderOption=UNFORMATTED_VALUE",
                     stage="weekly_prepost_read").get("values",[])
     old=read_target()
-    prepare_weekly_publish(old,result,HEAD,(grid.get("rowCount",0),grid.get("columnCount",0)))
+    formulas=call(sess,"GET",target("A:S")+"?valueRenderOption=FORMULA",
+                  stage="weekly_formula_preflight").get("values",[])
+    result=preserve_held_active_projection(old,result,HEAD,formulas)
+    prepare_weekly_publish(old,result,HEAD,(grid.get("rowCount",0),grid.get("columnCount",0)),
+                           allow_held_active=True)
+    if read_target()!=old:
+        raise RuntimeError("WEEKLY_PUBLISH_TARGET_CHANGED")
     # Never clear the tab. One scoped RAW PUT; followup_stage1.call never retries writes.
     call(sess,"PUT",target("A1:S"+str(len(result)))+"?valueInputOption=RAW",
          json={"majorDimension":"ROWS","values":result},stage="weekly_scoped_publish")
     verify_weekly_readback(read_target(),result,len(HEAD))
-    print("WEEKLY_OVERVIEW_READBACK_PASS rows="+str(len(result)-1),flush=True)
+    print("WEEKLY_OVERVIEW_READBACK_PASS rows="+str(len(result)-1)
+          +" active_state="+approved_state
+          +" retained_active_cells="+str(sum(x not in ("",None) for r in result[1:] for x in r[14:17])),
+          flush=True)
     print(json.dumps({"weeks":len(result)-1,"opportunity_rows":len(op)-1,
         "quotation_active_unknown_global":audit.get("unknown_status","UNAVAILABLE"),
         "latest_week":str(keys[0]) if keys else None}))
