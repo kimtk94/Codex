@@ -14,6 +14,16 @@ class CanonicalMailReaderTests(unittest.TestCase):
         self.assertEqual(rows[1][0],"INBOX|123|456")
         self.assertEqual(rows[1][1],"<new@id>")
         self.assertEqual(rows[1][15],"INBOUND")
+    def test_adapter_can_use_same_paced_reader_for_all_pages(self):
+        from unittest.mock import Mock
+        data=[adapter.HEAD,["legacy:All Emails:2","All Emails"]]
+        keys=[[adapter.HEAD[0]],["legacy:All Emails:2"]]
+        fetch=Mock(side_effect=[keys,data,keys])
+        with patch.object(adapter.src,"api") as default:
+            self.assertEqual(adapter.read_canonical_rows(object(),fetcher=fetch),data)
+        default.assert_not_called()
+        self.assertEqual([c.args for c in fetch.call_args_list],
+                         [(adapter.TAB,"A:A"),(adapter.TAB,"A1:AA2"),(adapter.TAB,"A:A")])
     def test_invalid_header_fails(self):
         with patch.object(adapter.src,"api",return_value={"values":[["wrong"]]}):
             with self.assertRaisesRegex(RuntimeError,"CANONICAL_SCHEMA_MISMATCH"):
@@ -107,6 +117,20 @@ class InventoryQuotaTests(unittest.TestCase):
                 inventory.fetch(session,"Test","A1:A2")
         self.assertEqual(session.get.call_count,3)
         self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,90,2,90,2])
+
+    def test_formula_read_keeps_render_option_and_rejects_other_options(self):
+        from unittest.mock import Mock
+        import mail_migration_inventory as inventory
+        session=Mock()
+        session.get.return_value=Mock(status_code=200,ok=True)
+        session.get.return_value.json.return_value={"values":[["=synthetic"]]}
+        with patch.object(inventory.time,"sleep"):
+            self.assertEqual(inventory.fetch(session,"Test","W2:X2",value_render_option="FORMULA"),
+                             [["=synthetic"]])
+            self.assertTrue(session.get.call_args.args[0].endswith("?valueRenderOption=FORMULA"))
+            with self.assertRaisesRegex(inventory.InventoryReadError,"RENDER_OPTION_INVALID"):
+                inventory.fetch(session,"Test","A1:A2",value_render_option="OTHER")
+        session.get.assert_called_once()
 
     def test_transport_exception_is_not_retried_or_exposed(self):
         from unittest.mock import Mock
