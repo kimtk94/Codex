@@ -187,3 +187,8 @@ Feishu monthly rows and target absence, and generate a fresh digest.
 No previous digest may be reused; a subsequent explicit apply must use
 that reviewed digest. All existing write, catalog, partial-target and
 manual-state protection remains in force. This is not recurring sync.
+
+
+## Current-member refresh preview (read-only)
+
+The existing pilot remains frozen. Manual `refresh-plan` on main validates current canonical month membership and exact official totals, reads the known review table and manual exclusions, and calculates additive creates/updates without a fixed count. It rejects changed or missing prior members, mismatched official totals, catalog/target drift and duplicate IDs. The output is aggregate counts plus a plan digest; no private record payloads. It does not authorize apply, append, updates, deletion, dashboard changes, or publication. The 90-to-105 and new-month cases are synthetic regression fixtures, not a fresh live finding. A separately reviewed publication barrier, exact manual-state transfer, permissions and tenant UI tests are still required before live charts are exposed.
