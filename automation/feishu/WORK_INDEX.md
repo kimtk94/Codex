@@ -85,7 +85,7 @@ Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확�
 
 검색어 drilldown, 제외, 복원, 매출, 차트
 
-공식 Invoice 집계와 분석 멤버·사용자 제외·의견의 저장 위치를 먼저 비교한다. 기존 파일럿 검증일은 11월 25일이다. 자동 갱신, 그래프 클릭, 제외·복원은 각각 새 증거가 필요하다.
+공식 Invoice 집계와 분석 멤버·사용자 제외·의견의 저장 위치를 먼저 비교한다. 기존 파일럿 검증일은 11월 25일이다. 새 수동 refresh-plan 모드는 현재 공식 월별 원본과 기존 리뷰 테이블을 대조하고 추가·갱신·보류 건수 및 Digest만 출력한다. 자동 쓰기/공개는 금지 상태이며 그래프 클릭, 제외·복원은 각각 새 증거가 필요하다.
 
 - Workflow `.github/workflows/feishu-revenue-review-pilot.yml`, `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/native_revenue_review_pilot.py`, `automation/feishu/dashboard_drilldown_plan.py`, `automation/feishu/monthly_revenue_actual_sync.py`, `automation/feishu/CHART_DRILLDOWN.md`
