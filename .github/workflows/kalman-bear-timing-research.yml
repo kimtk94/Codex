@@ -1,16 +1,17 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202]
     paths:
       - 'research/kalman_bear_timing/**'
+      - 'research/kalman_bear_intensity/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/kalman-bear-timing-20261202'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -42,6 +43,7 @@ jobs:
           path: ${{ runner.temp }}/frozen-results
           merge-multiple: true
       - name: Replay fixed arms with original simulator
+        if: github.head_ref == 'research/kalman-bear-timing-20261202'
         env:
           OMP_NUM_THREADS: '1'
           OPENBLAS_NUM_THREADS: '1'
@@ -49,8 +51,33 @@ jobs:
         run: |
           python research/kalman_bear_timing/replay.py --data "$RUNNER_TEMP/frozen-data" --results "$RUNNER_TEMP/frozen-results" --original-source original-source --out outputs/bear-timing.json
       - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-timing-20261202'
         with:
           name: bear-timing-aggregate-research-only
           path: outputs/bear-timing.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-intensity-20261202'
+        with:
+          artifact-ids: '15594281093'
+          run-id: '46861253064'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-timing
+          merge-multiple: true
+      - name: Verify intensity contracts and reproduce 360 fixed cash scenarios
+        if: github.head_ref == 'research/kalman-bear-intensity-20261202'
+        env:
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          python -m unittest discover -s research/kalman_bear_intensity -p 'test_*.py' -v
+          python research/kalman_bear_intensity/intensity.py --data "$RUNNER_TEMP/frozen-data" --results "$RUNNER_TEMP/frozen-results" --original-source original-source --prior "$RUNNER_TEMP/prior-timing/bear-timing.json" --out outputs/bear-intensity.json
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-intensity-20261202'
+        with:
+          name: bear-intensity-aggregate-research-only
+          path: outputs/bear-intensity.json
           if-no-files-found: error
           retention-days: 45
