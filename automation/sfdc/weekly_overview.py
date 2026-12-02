@@ -131,6 +131,26 @@ def main():
     def read_target():
         return call(sess,"GET",target("A:S")+"?valueRenderOption=UNFORMATTED_VALUE",
                     stage="weekly_prepost_read").get("values",[])
+    # The write reorders the owned A:S rows by week. Refuse to detach any
+    # additional manual columns from their original row keys.
+    def column_name(n):
+        name=""
+        while n:
+            n,mod=divmod(n-1,26)
+            name=chr(65+mod)+name
+        return name
+    columns=grid.get("columnCount",0)
+    if type(columns) is not int or not 19<=columns<=100:
+        raise RuntimeError("WEEKLY_PUBLISH_COLUMN_SCOPE_HOLD")
+    def read_extra():
+        if columns==19:
+            return []
+        return call(sess,"GET",target("T:"+column_name(columns))+"?valueRenderOption=FORMULA",
+                    stage="weekly_extra_column_preflight").get("values",[])
+    def check_extra():
+        if any(cell not in ("",None) for r in read_extra() for cell in r):
+            raise RuntimeError("WEEKLY_PUBLISH_EXTRA_COLUMNS_HOLD")
+    check_extra()
     old=read_target()
     formulas=call(sess,"GET",target("A:S")+"?valueRenderOption=FORMULA",
                   stage="weekly_formula_preflight").get("values",[])
@@ -139,6 +159,7 @@ def main():
                            allow_held_active=True)
     if read_target()!=old:
         raise RuntimeError("WEEKLY_PUBLISH_TARGET_CHANGED")
+    check_extra()
     # Never clear the tab. One scoped RAW PUT; followup_stage1.call never retries writes.
     call(sess,"PUT",target("A1:S"+str(len(result)))+"?valueInputOption=RAW",
          json={"majorDimension":"ROWS","values":result},stage="weekly_scoped_publish")
