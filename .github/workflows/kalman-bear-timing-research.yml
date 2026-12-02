@@ -1,19 +1,20 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202]
     paths:
       - 'research/kalman_bear_timing/**'
       - 'research/kalman_bear_intensity/**'
       - 'research/kalman_full_bear_breadth/**'
       - 'research/kalman_bear_reentry/**'
+      - 'research/kalman_bear_fill_ranking/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -141,5 +142,35 @@ jobs:
         with:
           name: bear-reentry-aggregate-research-only
           path: outputs/bear-reentry.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-fill-ranking-20261202'
+        with:
+          artifact-ids: '15595891592'
+          run-id: '46866071611'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-reentry
+          merge-multiple: true
+      - name: Verify prior report and replay actual-fill spacing and rank controls
+        if: github.head_ref == 'research/kalman-bear-fill-ranking-20261202'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          printf '%s  %s\n' 557538afc91ab7833a105d7655c2e8f799761b4bd3a8bbe19301ebffb207c3bc "$RUNNER_TEMP/prior-reentry/bear-reentry.json" | sha256sum -c -
+          python -m unittest discover -s research/kalman_bear_fill_ranking -p 'test_*.py' -v
+          mkdir -p "$RUNNER_TEMP/fill-ranking-root" outputs
+          mv "$RUNNER_TEMP/frozen-data" "$RUNNER_TEMP/fill-ranking-root/data"
+          mv "$RUNNER_TEMP/frozen-results" "$RUNNER_TEMP/fill-ranking-root/results"
+          ln -s "$GITHUB_WORKSPACE/original-source" "$RUNNER_TEMP/fill-ranking-root/original-source"
+          python research/kalman_bear_fill_ranking/fill_ranking.py --root "$RUNNER_TEMP/fill-ranking-root" --prior "$RUNNER_TEMP/prior-reentry/bear-reentry.json" --out outputs/bear-fill-ranking.json
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-bear-fill-ranking-20261202'
+        with:
+          name: bear-fill-ranking-aggregate-research-only
+          path: outputs/bear-fill-ranking.json
           if-no-files-found: error
           retention-days: 45

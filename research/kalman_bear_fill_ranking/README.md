@@ -1,0 +1,19 @@
+# Frozen Bear actual-fill reentry and rank controls
+
+2026-12-02 authorized NGKR-SAL-TH isolated Windows standard PyArrow run, exit 0 (62.90 s). Original source 06c66c0fea6de93eeb581ce856d648d24c0ff942, 187 verified payload members, 59,150 close-lineage checks, 727 sessions, 60 model coverage rows, 89/89 archived candidate keys (maximum score difference 1.4610535e-13; label difference 9.8879238e-17), 980 eligible and 267 qualified symbol-dates over 49 gate dates. PRIMARY16 has 784 eligible and 217 qualified observations. Previous #1287 CI 4/4 passed, actual artifact 15595891592, run 46866071611, independent inner report SHA256 557538afc91ab7833a105d7655c2e8f799761b4bd3a8bbe19301ebffb207c3bc; local prior SHA256 b3dce7dbf5d0c72074ad3f76901359c9db1b809d789f9324c9f5ee92879982a8. All 384 previous rows have identical return, MDD, exposure and fill count across local and independent reports. New remote aggregate report SHA256 5bbba85481165838e11bda9b7f473d2900c5e77458966632bc9f7287240ed9a1. Local code file SHA256 6acec56629e40b8d2b15a6d2759ab22289947adeeb524cdcfc221b435af55144 (remote newline convention).
+
+768 cash scenarios: 2 cohorts x 2 capacities x 3 costs x 8 spacing policies x 4 fixed rankings x 2 assets. New independent cash ledger exact original parity on 48 control scenarios (equity and fill PnL max absolute error zero); 96 RAW/FILL_GAP0 comparisons identical; 384/384 paired stock-SMH source-symbol fill key sets equal. No leverage; next-session open entries, fourth-session close exits; no same-day close proceeds funding open. Actual-fill spacing uses last completed simulated exit only. Candidate spacing is original prefilter. Gaps 0/1/2/3/5/10; no gap0/RAW distinction expected. Rankings: fixed existing score, adjacent-session same-fold score delta, low NATR14, alphabetical non-financial comparator. Missing priority falls last, no training changes or future outcome use. Five fixed paired historical 20-session block contrasts x10,000 draws.
+
+PRIMARY16 POS5, score ranking, stock total return % 20/40/80bp and 20bp close MDD:
+- Candidate gap1 32.814/30.228/25.207; -8.246; 49 fills.
+- Actual fill gap1 22.366/19.645/14.384; -10.415; 56 fills.
+- Fill gap2 11.075/8.653/3.969; -12.106; 55 fills.
+- Fill gap3 14.221/11.776/7.043; -11.366; 54 fills.
+- Fill gap5 6.065/3.916/-0.252; -15.326; 51 fills.
+- Fill gap10 1.633/0.007/-3.165; -13.575; 40 fills.
+- RAW / actual gap0 10.553/7.800/2.500; -13.527; 63 fills.
+Actual gap1 versus candidate gap1 difference -10.448pp; paired descriptive percentile range [-48.056,+3.829]pp. No causal claim.
+
+Candidate gap1 PRIMARY16 POS5 20bp ranking stock return/MDD (%): SCORE 32.814/-8.246; ALPHABET 30.990/-8.113; DELTA1 30.017/-7.336; LOW_NATR 29.361/-7.114. SMH substitute 29.820/-8.720 across all four rankings. Rank delta, low NATR, and alphabetical versus score paired percentile ranges respectively [-14.053,+1.298],[-14.606,+0.475],[-6.907,~0]pp. No independent ranking superiority. On 217 qualifying PRIMARY16 observations, up score136 mean net .9255%, nonup81 mean 1.9804%; same-date difference -.5857pp on30 dates. Top3 vs rest by score +.9126pp, delta +.1374pp, low NATR -.5877pp, alpha -.0021pp on30 dates. Overlapping labels; candidate return convention gross minus20bp, actual ledger symmetric friction.
+
+Preserve original candidate restriction as baseline, not a selected new trading rule. Stop searching cooldown thresholds on this inspected history; prioritize separate bull, expected-return and risk research. Original source/PIT/listing remain HOLD; sparse bear episodes and 2025 dependence. No new holdout, #1078 modification, live trading, model promotion, main merge, production or schedule writes. Repository adds six synthetic contracts and read-only independent PR replay pinned to prior independent artifact. CI pending.
