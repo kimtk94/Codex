@@ -246,7 +246,10 @@ class ThreadMonitorTests(unittest.TestCase):
         self.assertNotEqual(groups[0],groups[2])
         self.assertTrue(all("cancel-in-progress: false" in text for text in texts))
         self.assertIn("schedule:",texts[2])
-        self.assertIn("github.event_name == 'schedule'",texts[2])
+        self.assertIn("workflow_dispatch:",texts[2])
+        self.assertNotIn("\\n  push:",texts[2].replace("\\r",""))
+        self.assertNotRegex(texts[2],r"(?m)^  push:")
+        self.assertIn("run: python automation/css_mail/canonical_reader_live_audit.py",texts[2])
         self.assertNotIn("mail_shadow_load.py",texts[2])
 
 if __name__=="__main__":unittest.main()
