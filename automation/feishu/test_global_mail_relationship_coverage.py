@@ -25,6 +25,51 @@ def canonical(**kwargs):
             "amea_numbers":P,"h_project_numbers":H,"sam_numbers":"","invoice_numbers":"",
             "subject":"","direction":"INBOUND","from_email":"customer@example.invalid",**kwargs}
 
+class FeishuReadScopeTests(unittest.TestCase):
+    def test_search_scope_skips_only_nonindexed_tables(self):
+        import os
+        import sys
+        from types import SimpleNamespace
+        catalog=[{"name":name,"table_id":"tbl"+str(n)}
+                 for n,name in enumerate(m.TABLE_FIELDS)]
+        mapping={r["table_id"]:r["name"] for r in catalog}
+        reads=[]
+        def fake_pages(api,token,path,action,max_pages=200):
+            self.assertEqual(token,"synthetic")
+            if path=="/root/tables":
+                return catalog
+            table=path.split("/")[-2]
+            reads.append((mapping[table],action))
+            if action=="mail_audit_fields":
+                return [{"field_name":f,"type":1} for f in m.TABLE_FIELDS[mapping[table]]]
+            self.assertEqual(action,"mail_audit_records")
+            # Include a record populated only outside the reference fields:
+            # full mail field scope must still reveal a malformed blank key.
+            return [{"record_id":"rec"+table,"fields":{m.TABLE_FIELDS[mapping[table]][1]:"synthetic"}}]
+        def reject_io(*args,**kwargs):
+            raise AssertionError("UNEXPECTED_DIRECT_API")
+        fake_mail=SimpleNamespace(auth=lambda:("synthetic","/root"),
+                                  api=reject_io,plain_field=lambda x:x or "")
+        fake_health=SimpleNamespace(strict_pages=fake_pages)
+        with patch.dict(sys.modules,{"qq_mail_ingest":fake_mail,"project_health_check":fake_health}), \
+                patch.dict(os.environ,{"FEISHU_BASE_APP_TOKEN":m.BASE}),patch("builtins.print"):
+            result=m.read_feishu(scope="search-index")
+            self.assertEqual(set(result),{m.QQ,m.CRM})
+            self.assertEqual({x[0] for x in reads},{m.QQ,m.CRM})
+            self.assertEqual(len(reads),4)
+            self.assertEqual(len(result[m.QQ]),1)
+            with self.assertRaisesRegex(m.MailAuditError,"MAIL_FEISHU_KEY_INVALID_OR_DUPLICATE"):
+                m.keyed(result[m.QQ],"Mail Key",True)
+            reads.clear()
+            self.assertEqual(set(m.read_feishu()),set(m.TABLE_FIELDS))
+            self.assertEqual({x[0] for x in reads},set(m.TABLE_FIELDS))
+            self.assertEqual(len(reads),10)
+
+    def test_unknown_read_scope_rejected_before_authentication(self):
+        with self.assertRaisesRegex(m.MailAuditError,"MAIL_READ_SCOPE_INVALID"):
+            m.read_feishu(scope="anything-else")
+
+
 class MailTests(unittest.TestCase):
     def test_exact_tuple_crosswalk_not_message_id_merge(self):
         c=[canonical(),canonical(canonical_key="legacy:All Emails:2",source_table="All Emails",
