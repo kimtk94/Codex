@@ -87,3 +87,8 @@ claiming an interactive native search exists.
 ## Permission-filtered Explorer projection (offline contract only)
 
 `project_explorer_scope.py` filters exact search hits through a trusted, injected per-request authorization adapter before computing any visible counts, pages or edges. A grant binds the authenticated principal, ephemeral row digest and explicitly permitted typed references. The row digest is not an ACL or stable locator. A denied row is not represented even by a count; bad/stale grants and provider errors fail the entire projection. No owner inference, unverified links, ordinal exposure, network or shared UI route is supplied. Real tenant identity, row/field permissions and independently verified stable source locators remain deployment gates. Do not expose this function to caller-supplied grants or use the aggregate all-owner index as permission evidence.
+
+
+## Search-only read minimization
+
+The exact search index consumes Canonical Mail Ledger, QQ Mail Intake and CRM Filtered Mail Intake plus the existing nonmail sources. Read only the two Feishu mail tables in `search-index` mode; the separate `relationship-audit` still reads Mail Identity 2026, Contract PO Tracker and SIF Evidence Tracker as well. Keep the existing full mail metadata field selection for both indexed tables so a nonempty row with an invalid/blank key is not hidden by narrower field projection. The index parity gate requires exactly the two indexed Feishu mail tables. No parser, key, pagination, retry, access or write contract is weakened. Table-completion logs contain source names and aggregate row counts only. This is a request-scope optimization, not a claim of measured live speedup or independent completeness.
