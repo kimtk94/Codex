@@ -1,5 +1,6 @@
 """Pure immutable-ID approval counts; unknown creation dates remain blank."""
 import datetime as dt
+import math
 from collections import defaultdict
 
 def week(day):
@@ -56,7 +57,69 @@ def quote_counts(dedup, legacy, auto, parse_date):
 def normalized(rows, width):
     return [(list(row)+[""]*width)[:width] for row in rows]
 
-def prepare_weekly_publish(old, proposed, head, capacity):
+ACTIVE_NATIVE_HOLD="ACTIVE_QUOTE_NATIVE_SOURCE_HOLD"
+
+
+def preserve_held_active_projection(old, proposed, head, formulas):
+    """Keep prior numeric O:Q by exact week, never treat them as current proof.
+
+    Only the explicitly held native-source path may call this. Do not convert
+    existing formulas to RAW values. Refuse any target drift, unsupported
+    Active value or mismatched identity before the caller writes.
+    """
+    width=len(head)
+    if width!=19 or head[14:18]!=[
+            "approved_active_count","approved_active_krw","approved_active_k_usd","approved_active_status"]:
+        raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_HEADER")
+    if not old or not formulas or len(old)!=len(formulas):
+        raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_SNAPSHOT")
+    if normalized(old,width)!=normalized(formulas,width):
+        raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_FORMULA_OR_DRIFT")
+    if any(len(row)>width for row in old+formulas):
+        raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_WIDTH")
+    if any(isinstance(cell,str) and cell.startswith("=") for row in formulas for cell in row):
+        raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_FORMULA_OR_DRIFT")
+    def binding(row):
+        if len(row)<2:
+            raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_KEY")
+        try:
+            start,end=map(dt.date.fromisoformat,row[:2])
+        except (ValueError,TypeError):
+            raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_KEY") from None
+        if start.weekday()!=4 or end-start!=dt.timedelta(days=6):
+            raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_KEY")
+        return (row[0],row[1])
+    prior={}
+    for row in normalized(old[1:],width):
+        key=binding(row)
+        if key in prior:
+            raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_KEY")
+        prior[key]=row
+    result=[list(proposed[0])]
+    seen=set()
+    for row in proposed[1:]:
+        if len(row)!=width or row[17]!=ACTIVE_NATIVE_HOLD or any(x not in ("",None) for x in row[14:17]):
+            raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_SCOPE")
+        key=binding(row)
+        if key in seen:
+            raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_KEY")
+        seen.add(key)
+        next_row=list(row)
+        if key in prior:
+            cells=prior[key][14:17]
+            if any(x not in ("",None) and (type(x) not in (int,float) or not math.isfinite(x) or x<0)
+                   for x in cells):
+                raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_VALUE")
+            next_row[14:17]=cells
+            if any(x not in ("",None) for x in cells):
+                next_row[13]=str(next_row[13])+"; prior Active values retained; NOT CURRENTLY VERIFIED"
+        result.append(next_row)
+    if set(prior)-seen:
+        raise RuntimeError("WEEKLY_ACTIVE_PRESERVE_SHRINK")
+    return result
+
+
+def prepare_weekly_publish(old, proposed, head, capacity, *, allow_held_active=False):
     """Only replace the owned rectangle; preserve every prior week and fail closed."""
     if not old or not proposed or proposed[0]!=head:
         raise RuntimeError("WEEKLY_PUBLISH_HEADER")
@@ -109,6 +172,12 @@ def prepare_weekly_publish(old, proposed, head, capacity):
             before=normalized([row],len(head))[0]
             after=by_week[str(row[0]).strip()]
             if any(str(before[i] if before[i] is not None else "").strip() for i in cols):
+                if allow_held_active and after[state]==ACTIVE_NATIVE_HOLD:
+                    if any(after[i]!=before[i] or type(after[i])!=type(before[i]) for i in cols):
+                        raise RuntimeError("WEEKLY_PUBLISH_ACTIVE_PROJECTION_HOLD")
+                    if tuple(after[:2])!=tuple(before[:2]):
+                        raise RuntimeError("WEEKLY_PUBLISH_ACTIVE_PROJECTION_HOLD")
+                    continue
                 if after[state]!="VERIFIED" or any(
                         str(before[i] if before[i] is not None else "").strip()
                         and not str(after[i] if after[i] is not None else "").strip()
