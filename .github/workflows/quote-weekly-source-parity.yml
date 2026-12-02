@@ -18,6 +18,11 @@ on:
   schedule:
     - cron: '10 3,15 * * *'
   workflow_dispatch:
+    inputs:
+      repair_preview:
+        description: 'Read-only G:H repair preview, no apply'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -58,6 +63,17 @@ jobs:
           python-version: '3.11'
       - name: Install read-only Google Sheet client
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Preview scoped weekly G:H repair without writes
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_preview == true }}
+        run: python3 automation/sfdc/weekly_quote_repair_preview.py
+      - name: Save aggregate repair preview
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.repair_preview == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-quote-repair-preview
+          path: weekly-quote-repair-preview.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Audit source counts and immutable approvals without source writes
         run: python3 automation/feishu/quote_weekly_source_parity.py
       - name: Save sanitized Quote coverage evidence

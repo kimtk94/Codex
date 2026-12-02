@@ -43,6 +43,10 @@ def key(r):
 def week_start(d):
     # Friday–Thursday, preserving calendar-year crossover.
     return d-dt.timedelta(days=(d.weekday()-4)%7)
+def dashboard_active_formula(prefix,column,row):
+    if column not in ("O","P","Q") or type(row) is not int or row<2:
+        raise ValueError("WEEKLY_ACTIVE_DISPLAY_RANGE")
+    return f'=IF(AND({prefix}R{row}="VERIFIED",{prefix}{column}{row}<>""),{prefix}{column}{row},"미검증")'
 def main():
     s=css.authorize()
     old=get(s,SRC,"Quotation Approval List","A1:P10000")
@@ -110,21 +114,15 @@ def main():
     put(s,DST,"SFDC Import QC","A1",qc,"RAW")
     today=dt.datetime.now(KST).date(); this_start=week_start(today)
     existing=get(s,DST,"SFDC Weekly Overview","A1:P1000")
-    idx={str(r[0]):i+1 for i,r in enumerate(existing[1:],2) if r}
-    # Weekly row is updated at its own calendar key; never replace a previous week.
+    # SFDC weekly_overview owns the weekly date/approval columns. Never patch
+    # G:H by physical row number or copy total approvals into created-in-week.
+    idx={}
+    for row, values in enumerate(existing[1:],2):
+        if not values or not str(values[0]).strip():continue
+        label=str(values[0]).strip()
+        if label in idx:raise RuntimeError("DUPLICATE_WEEKLY_SOURCE_WEEK")
+        idx[label]=row
     per_week.setdefault((this_start,this_start+dt.timedelta(days=6)),0)
-    weekly_batch=[]
-    for (first,last),count in sorted(per_week.items(),reverse=True):
-        label=first.isoformat()
-        if label not in idx:
-            row=max(2,len(existing)+1)
-            idx[label]=row;existing.append([])
-            put(s,DST,"SFDC Weekly Overview","A"+str(row),[[label,last.isoformat(),"FRI_THU_IN_PROGRESS" if first==this_start else "FRI_THU_VERIFIED",0,0,0,0,0,0,0]])
-        row=idx[label]
-        formula='=COUNTIF(\'Quote Approval Dedup\'!F2:F,"'+first.isoformat()+' ~ '+last.isoformat()+'")'
-        weekly_batch.append({"range":"SFDC Weekly Overview!G"+str(row),"values":[[formula,formula]]})
-    if weekly_batch:
-        req(s,"POST",base(DST)+"/values:batchUpdate",json={"valueInputOption":"USER_ENTERED","data":weekly_batch})
     # Dashboard links to the true current-week row even if data is not in row 2.
     ensure(s,DST,"Executive Dashboard")
     current_row=idx.get(this_start.isoformat())
@@ -136,8 +134,8 @@ def main():
             elif address=="H10":formula='=IF('+p+'C'+str(current_row)+'="FRI_THU_IN_PROGRESS","진행 중","마감")'
             else:formula='=IFERROR('+p+col+str(current_row)+',0)'
             put(s,DST,"Executive Dashboard",address,[[formula]])
-        put(s,DST,"Executive Dashboard","F14",[[f'=IF({p}O{current_row}="","미검증",{p}O{current_row})']])
-        put(s,DST,"Executive Dashboard","H14",[[f'=IF({p}P{current_row}="","미검증",{p}P{current_row})']])
+        put(s,DST,"Executive Dashboard","F14",[[dashboard_active_formula(p,"O",current_row)]])
+        put(s,DST,"Executive Dashboard","H14",[[dashboard_active_formula(p,"P",current_row)]])
     ensure(s,DST,"Automation Health")
     stamp=dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST")
     put(s,DST,"Automation Health","A1",[["Component","Last success KST","State","Detail"],["CSS Quotes",stamp,"PASS","Unique="+str(len(items))+" current_week="+str(per_week.get((this_start,this_start+dt.timedelta(days=6)),0))]])
