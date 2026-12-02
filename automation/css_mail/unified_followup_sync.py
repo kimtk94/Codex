@@ -43,6 +43,10 @@ def key(r):
 def week_start(d):
     # Friday–Thursday, preserving calendar-year crossover.
     return d-dt.timedelta(days=(d.weekday()-4)%7)
+def dashboard_active_formula(prefix,column,row):
+    if column not in ("O","P","Q") or type(row) is not int or row<2:
+        raise ValueError("WEEKLY_ACTIVE_DISPLAY_RANGE")
+    return f'=IF(AND({prefix}R{row}="VERIFIED",{prefix}{column}{row}<>""),{prefix}{column}{row},"미검증")'
 def main():
     s=css.authorize()
     old=get(s,SRC,"Quotation Approval List","A1:P10000")
@@ -130,8 +134,8 @@ def main():
             elif address=="H10":formula='=IF('+p+'C'+str(current_row)+'="FRI_THU_IN_PROGRESS","진행 중","마감")'
             else:formula='=IFERROR('+p+col+str(current_row)+',0)'
             put(s,DST,"Executive Dashboard",address,[[formula]])
-        put(s,DST,"Executive Dashboard","F14",[[f'=IF({p}O{current_row}="","미검증",{p}O{current_row})']])
-        put(s,DST,"Executive Dashboard","H14",[[f'=IF({p}P{current_row}="","미검증",{p}P{current_row})']])
+        put(s,DST,"Executive Dashboard","F14",[[dashboard_active_formula(p,"O",current_row)]])
+        put(s,DST,"Executive Dashboard","H14",[[dashboard_active_formula(p,"P",current_row)]])
     ensure(s,DST,"Automation Health")
     stamp=dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST")
     put(s,DST,"Automation Health","A1",[["Component","Last success KST","State","Detail"],["CSS Quotes",stamp,"PASS","Unique="+str(len(items))+" current_week="+str(per_week.get((this_start,this_start+dt.timedelta(days=6)),0))]])
