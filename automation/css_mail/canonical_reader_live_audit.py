@@ -5,7 +5,6 @@ import os
 import re
 import sys
 import time
-import urllib.parse
 from collections import Counter
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
@@ -13,7 +12,7 @@ import incremental_sync as src
 from canonical_mail_reader import read_canonical_rows, adapt_rows, HEAD, TAB
 from canonical_thread_preview import preview
 from mail_keyed_read import read_keyed_rows
-from mail_migration_inventory import fetch
+from mail_migration_inventory import fetch, InventoryReadError
 
 def classify_difference(source, target):
     """Exclusive diagnostics; never equate differences for the strict gate."""
@@ -101,15 +100,14 @@ def audit():
     source_rows = stage_read()
     before = rows_by_key(source_rows)
     adapter_started = time.monotonic()
-    target_rows = read_canonical_rows(session)
+    # All audit-only GETs share the inventory reader's bounded pacing and
+    # quota cooldown. The production adapter default remains unchanged.
+    target_rows = read_canonical_rows(session,fetcher=lambda tab,area:fetch(session,tab,area))
     canonical = rows_by_key(adapt_rows(target_rows))
     adapter_seconds = round(time.monotonic() - adapter_started, 3)
-    formula_path = urllib.parse.quote("'" + TAB + "'!W2:X" + str(len(target_rows)), safe="")
-    formula_rows = src.api(session, "GET", src.endpoint("/values/" + formula_path)
-                           + "?valueRenderOption=FORMULA").get("values", [])
+    formula_rows = fetch(session,TAB,"W2:X"+str(len(target_rows)),value_render_option="FORMULA")
     # Re-read keys after formula observation to guard physical row positions.
-    key_path = urllib.parse.quote("'" + TAB + "'!A:A", safe="")
-    final_keys = src.api(session, "GET", src.endpoint("/values/" + key_path)).get("values", [])
+    final_keys = fetch(session,TAB,"A:A")
     def keys(rows):
         return [str(r[0]) if r and r[0] is not None else "" for r in rows]
     if keys(target_rows) != keys(final_keys):
@@ -159,5 +157,11 @@ if __name__ == "__main__":
         sys.exit(audit())
     except Exception as exc:
         # Never include remote response bodies, mail fields, or credentials.
-        print("CANONICAL_READER_LIVE_AUDIT_ERROR " + type(exc).__name__, file=sys.stderr)
+        reason=str(exc) if isinstance(exc,InventoryReadError) else type(exc).__name__
+        # Key drift is safe and useful to distinguish from a quota failure.
+        if type(exc) is RuntimeError and str(exc) in (
+                "MAIL_PAGE_KEY_DRIFT","MAIL_KEY_SNAPSHOT_DRIFT","STAGING_CONTENT_DRIFT",
+                "PREVIEW_TARGET_KEY_DRIFT","MAIL_PAGE_SHAPE"):
+            reason=str(exc)
+        print("CANONICAL_READER_LIVE_AUDIT_ERROR " + reason, file=sys.stderr)
         sys.exit(1)
