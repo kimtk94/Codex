@@ -2,7 +2,8 @@ import unittest
 from unittest.mock import patch
 import canonical_mail_reader as adapter
 from mail_keyed_read import read_keyed_rows
-from canonical_reader_live_audit import classify_difference, difference_counts, thread_monitor
+from canonical_reader_live_audit import (classify_difference, difference_counts, thread_monitor,
+    compare_observed, diagnostic_reason)
 from canonical_thread_preview import preview
 class CanonicalMailReaderTests(unittest.TestCase):
     def test_maps_staging_and_ignores_legacy(self):
@@ -142,6 +143,40 @@ class InventoryQuotaTests(unittest.TestCase):
             with self.assertRaisesRegex(inventory.InventoryReadError,"^TRANSPORT_FAILED$"):
                 inventory.fetch(session,"Test","A1:A2")
         session.get.assert_called_once()
+
+
+class AuditMembershipDiagnosticsTests(unittest.TestCase):
+    def test_membership_hold_reports_both_counts_without_simulation(self):
+        import json
+        import time
+        row=tuple(["synthetic"]+[""]*17)
+        before={"private-key-1":row,"private-key-2":row}
+        target={"private-key-1":row,"private-key-3":row}
+        with patch("canonical_reader_live_audit.preview") as preview_mock:
+            repair,monitor,summary=compare_observed([],[],[],before,target,1.0,time.monotonic(),None)
+        preview_mock.assert_not_called()
+        self.assertEqual((summary["source_rows"],summary["adapter_rows"]), (2,2))
+        self.assertEqual((summary["missing_keys"],summary["extra_keys"]), (1,1))
+        self.assertEqual((repair["status"],monitor["status"],summary["status"]),("HOLD",)*3)
+        self.assertFalse(repair["simulation_performed"])
+        self.assertFalse(repair["apply_allowed"])
+        self.assertFalse(summary["cutover_allowed"])
+        self.assertNotIn("private-key",json.dumps([repair,monitor,summary]))
+
+    def test_known_preview_error_holds_even_when_adapter_fields_match(self):
+        import time
+        row=tuple(["synthetic"]+[""]*17)
+        before={"key":row}
+        with patch("canonical_reader_live_audit.preview",side_effect=RuntimeError("PREVIEW_FORMULA_EXTENT")):
+            repair,_,summary=compare_observed([],[],[],before,before,1.0,time.monotonic(),None)
+        self.assertEqual(repair["reason"],"PREVIEW_FORMULA_EXTENT")
+        self.assertEqual(summary["status"],"HOLD")
+        self.assertFalse(repair["simulation_performed"])
+
+    def test_only_known_static_diagnostics_exposed(self):
+        for code in ("PREVIEW_KEY_MEMBERSHIP","CANONICAL_SCHEMA_MISMATCH","STAGING_CONTENT_DRIFT"):
+            self.assertEqual(diagnostic_reason(RuntimeError(code)),code)
+        self.assertEqual(diagnostic_reason(RuntimeError("private@example.invalid")),"RuntimeError")
 
 
 class CanonicalDifferenceTests(unittest.TestCase):
