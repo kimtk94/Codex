@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Read-only plan, create a fresh pilot, or resume the approved empty November 25 table'
+        description: 'Read-only frozen plan or current refresh preview; explicitly approved frozen create/recovery'
         required: true
         type: choice
         default: plan
-        options: [plan, apply, resume-empty]
+        options: [plan, refresh-plan, apply, resume-empty]
       expected_digest:
         description: 'Exact approved review_digest from the plan; required for apply'
         required: false
@@ -36,6 +36,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python3 -m unittest discover -s automation/feishu -p test_native_revenue_review_pilot.py -v
+      - run: python3 -m unittest discover -s automation/feishu -p test_dashboard_drilldown_plan.py -v
   pilot:
     needs: offline
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.offline.result == 'success' }}
