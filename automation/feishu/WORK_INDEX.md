@@ -63,7 +63,7 @@ Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Eviden
 
 검색어 Workflow, console, health, 최신성, 마지막 성공
 
-Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다.
+Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 수동/Push 성공으로 정기 실행 누락을 가리지 않으며 신규 자동 dispatch는 허용하지 않는다.
 
 - Workflow `.github/workflows/css-central-workflow-health.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-central-operations-console-tests.yml`
 - 구현 `automation/ops/publish_central_workflow_health.py`, `automation/ops/css_writer_schedule_watchdog.py`, `apps/css-sales-workspace/lib/automation-console.js`, `apps/css-sales-workspace/test/automation-console.test.js`

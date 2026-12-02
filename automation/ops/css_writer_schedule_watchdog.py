@@ -20,6 +20,13 @@ UTC = dt.timezone.utc
 FEISHU = "feishu-sources-unified.yml"
 QQ = "qq-mail-2026-backfill.yml"
 QQ_SYNC = "qq-mail-feishu-sync.yml"
+CSS_SOURCE = "css-mail-readonly.yml"
+CSS_SOURCE_STEPS = (
+    "Read-only QQ IMAP probe",
+    "Sync inbound and sent mail metadata to CSS staging",
+    "Mirror new QQ mail into canonical ledger (append only)",
+    "Verify mail ingestion heartbeat in Google Sheets",
+)
 QQ_SYNC_WARN_HOURS = 1.5
 QQ_SYNC_CRITICAL_HOURS = 3
 REPO = "kimtk94/Codex"
@@ -114,7 +121,7 @@ def inspect(runs, now, max_age_hours, cooldown_hours=RETRY_COOLDOWN_HOURS,
 def request_json(repo, workflow, token):
     if repo != REPO:
         raise ValueError("WATCHDOG_REPO_NOT_ALLOWLISTED")
-    if workflow not in (FEISHU, QQ, QQ_SYNC):
+    if workflow not in (FEISHU, QQ, QQ_SYNC, CSS_SOURCE):
         raise ValueError("WATCHDOG_WORKFLOW_NOT_ALLOWLISTED")
     # Separately query each production event: a busy repository with dozens
     # of PR test runs must not evict the older scheduled success baseline from
@@ -122,7 +129,7 @@ def request_json(repo, workflow, token):
     base = ("https://api.github.com/repos/" + repo + "/actions/workflows/" +
             urllib.parse.quote(workflow, safe="") + "/runs")
     merged = {}
-    for event in (("schedule",) if workflow == QQ_SYNC else ("schedule", "workflow_dispatch")):
+    for event in (("schedule",) if workflow in (QQ_SYNC, CSS_SOURCE) else ("schedule", "workflow_dispatch")):
         query = urllib.parse.urlencode({"branch": "main", "event": event, "per_page": 40})
         req = urllib.request.Request(base + "?" + query, headers={
             "Authorization": "Bearer " + token,
@@ -146,8 +153,8 @@ def request_json(repo, workflow, token):
     return list(merged.values())
 
 
-def qq_sync_health(runs, now, job_fetch):
-    """Scheduled sync only; manual probe/smoke and green CI are not ingestion."""
+def scheduled_sync_health(runs, now, job_fetch, required_jobs, required_steps=()):
+    """Scheduled execution only; no manual/push success substitutes for a tick."""
     result = {"state": "RUN_HISTORY_UNVERIFIED", "schedule_age_hours": None,
               "run_id": None, "auto_dispatch": False}
     if not isinstance(runs, list) or now.tzinfo is None:
@@ -180,16 +187,41 @@ def qq_sync_health(runs, now, job_fetch):
         jobs = job_fetch(rid)
         if not isinstance(jobs, list) or any(not isinstance(j, dict) for j in jobs):
             return dict(result, state="JOB_EVIDENCE_HOLD")
-        required = {"feishu", "mail_audit"}
+        required = set(required_jobs)
         matches = [j for j in jobs if j.get("name") in required]
         if (len(matches) != len(required) or {j.get("name") for j in matches} != required
                 or any(j.get("status") != "completed" or j.get("conclusion") != "success" for j in matches)):
             return dict(result, state="JOB_EVIDENCE_HOLD")
+        if required_steps:
+            if len(matches) != 1 or not isinstance(matches[0].get("steps"),list):
+                return dict(result, state="JOB_EVIDENCE_HOLD")
+            steps=matches[0]["steps"]
+            if any(not isinstance(step,dict) for step in steps):
+                return dict(result, state="JOB_EVIDENCE_HOLD")
+            required=set(required_steps)
+            matched=[step for step in steps if step.get("name") in required]
+            if (len(matched)!=len(required) or {step.get("name") for step in matched}!=required
+                    or any(step.get("status")!="completed" or step.get("conclusion")!="success"
+                           for step in matched)):
+                return dict(result,state="JOB_EVIDENCE_HOLD")
     except Exception:
         return dict(result, state="JOB_EVIDENCE_HOLD")
     state = ("STALE_CRITICAL" if age >= QQ_SYNC_CRITICAL_HOURS else
              "STALE_WARNING" if age >= QQ_SYNC_WARN_HOURS else "RECENT_SCHEDULE_EXECUTION")
     return dict(result, state=state)
+
+
+def qq_sync_health(runs, now, job_fetch):
+    return scheduled_sync_health(runs,now,job_fetch,("feishu","mail_audit"))
+
+
+def css_source_health(runs, now, job_fetch):
+    """Verify CSS's distinct scheduled job plus collection/heartbeat steps.
+
+    A green execution does not establish source timestamp freshness, mailbox
+    completeness, or successful downstream financial reconciliation.
+    """
+    return scheduled_sync_health(runs,now,job_fetch,("css-mail",),CSS_SOURCE_STEPS)
 
 
 def qq_sync_jobs(repo, token, rid):
@@ -313,6 +345,12 @@ def main():
         except Exception:
             result["qq_sync"] = {"state":"RUN_HISTORY_UNVERIFIED", "schedule_age_hours":None,
                                  "run_id":None, "auto_dispatch":False}
+        try:
+            result["css_source"] = css_source_health(request_json(repo,CSS_SOURCE,token),now,
+                                                       lambda rid: qq_sync_jobs(repo,token,rid))
+        except Exception:
+            result["css_source"] = {"state":"RUN_HISTORY_UNVERIFIED","schedule_age_hours":None,
+                                    "run_id":None,"auto_dispatch":False}
         result["checked_utc"]=now.isoformat()
     except Exception as exc:
         result={"checked_utc":now.isoformat(),"state":"RUN_HISTORY_UNVERIFIED",
@@ -335,6 +373,10 @@ def main():
             out.write("\nQQ general sync (scheduled execution only, no replay): **"+
                       str(sync.get("state","RUN_HISTORY_UNVERIFIED"))+"**, scheduled age (h): "+
                       str(sync.get("schedule_age_hours"))+"\\n")
+            css = result.get("css_source") or {}
+            out.write("\nCSS QQ source (scheduled collection and heartbeat execution only): **"+
+                      str(css.get("state","RUN_HISTORY_UNVERIFIED"))+"**, scheduled age (h): "+
+                      str(css.get("schedule_age_hours"))+"\\n")
             out.write("\nRecovery: **"+result.get("dispatch_state","NOT_REQUESTED")+
                       "**. No SFDC, QQ replay, payment or original finance writes.\n")
     if "feishu" not in result or "qq_2026" not in result:
@@ -357,6 +399,12 @@ def main():
         print("::warning title=QQ general sync stale::Scheduled run age exceeds 90 minutes; no replay")
     elif sync_state not in {"RECENT_SCHEDULE_EXECUTION", "RUNNING"}:
         print("::error title=QQ general sync HOLD::Scheduled execution or job evidence unavailable or stale; no replay")
+        return 2
+    css_state=(result.get("css_source") or {}).get("state")
+    if css_state=="STALE_WARNING":
+        print("::warning title=CSS QQ source stale::Scheduled run age exceeds 90 minutes; report only")
+    elif css_state not in {"RECENT_SCHEDULE_EXECUTION","RUNNING"}:
+        print("::error title=CSS QQ source HOLD::Scheduled collection or heartbeat evidence unavailable or stale; no replay")
         return 2
     return 0
 

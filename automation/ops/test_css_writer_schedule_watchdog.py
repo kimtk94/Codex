@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from css_writer_schedule_watchdog import (
     inspect, reconcile, request_json, applied_dispatch_job_ids, FEISHU, QQ, REPO, QQ_SYNC, qq_sync_health, qq_sync_jobs,
+    CSS_SOURCE, CSS_SOURCE_STEPS, css_source_health,
 )
 
 NOW=dt.datetime(2026,11,23,12,0,tzinfo=dt.timezone.utc)
@@ -235,6 +236,44 @@ class RecurringWatchdogTests(unittest.TestCase):
         self.assertEqual(qq_sync_health([dict(run(-1),id=91)],NOW,lambda rid:[])["state"],"RUN_HISTORY_UNVERIFIED")
         self.assertEqual(qq_sync_health([dict(run(1),id=91)],NOW,
                          lambda rid: (_ for _ in ()).throw(RuntimeError()))["state"],"JOB_EVIDENCE_HOLD")
+
+    def test_css_schedule_requires_actual_collection_and_heartbeat_steps(self):
+        steps=[{"name":name,"status":"completed","conclusion":"success"}
+               for name in CSS_SOURCE_STEPS]
+        good={"name":"css-mail","status":"completed","conclusion":"success","steps":steps}
+        records=[dict(run(1),id=301)]
+        self.assertEqual(css_source_health(records,NOW,lambda rid:[good])["state"],
+                         "RECENT_SCHEDULE_EXECUTION")
+        for jobs in ([dict(good,steps=steps[:-1])],[dict(good,steps=steps+steps[:1])],
+                     [dict(good,steps=[dict(step,conclusion="skipped") for step in steps])],
+                     [dict(good,steps=None)],[good,good],
+                     [{"name":"tests","status":"completed","conclusion":"success"}]):
+            self.assertEqual(css_source_health(records,NOW,lambda rid:jobs)["state"],
+                             "JOB_EVIDENCE_HOLD")
+
+    def test_css_push_manual_never_mask_schedule_failure_or_delay(self):
+        steps=[{"name":name,"status":"completed","conclusion":"success"}
+               for name in CSS_SOURCE_STEPS]
+        good=[{"name":"css-mail","status":"completed","conclusion":"success","steps":steps}]
+        records=[dict(run(4),id=301),dict(run(.1,event="push"),id=302),
+                 dict(run(.2,event="workflow_dispatch"),id=303)]
+        result=css_source_health(records,NOW,lambda rid:good)
+        self.assertEqual(result["state"],"STALE_CRITICAL")
+        self.assertEqual(result["run_id"],301)
+        self.assertFalse(result["auto_dispatch"])
+        records.append(dict(run(.3,result="failure"),id=304))
+        self.assertEqual(css_source_health(records,NOW,lambda rid:good)["state"],
+                         "LATEST_SCHEDULE_FAILURE_HOLD")
+        self.assertEqual(css_source_health(records[1:3],NOW,lambda rid:good)["state"],
+                         "NO_SCHEDULE_HISTORY_HOLD")
+
+    def test_css_history_reads_only_main_schedule(self):
+        with patch("css_writer_schedule_watchdog.urllib.request.urlopen",
+                   return_value=io.BytesIO(json.dumps({"workflow_runs":[dict(run(1),id=301)]}).encode())) as get:
+            self.assertEqual(len(request_json(REPO,CSS_SOURCE,"MOCK")),1)
+            get.assert_called_once()
+            self.assertIn("event=schedule",get.call_args.args[0].full_url)
+            self.assertIn("branch=main",get.call_args.args[0].full_url)
 
     def test_qq_sync_history_only_schedule_and_truncated_jobs_hold(self):
         with patch("css_writer_schedule_watchdog.urllib.request.urlopen",

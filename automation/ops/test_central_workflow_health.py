@@ -124,8 +124,9 @@ class PublisherTests(unittest.TestCase):
         for label in ("Feishu Unified Writer","Feishu Recovery Watchdog",
                       "CSS Original/Mirror Audit","QQ 2026 Historical Backfill"):
             self.assertIn(label, [r[0] for r in rows[1:]])
-        self.assertTrue(all(row[2]=="PASS_EXECUTION_ONLY" for row in rows[1:] if row[0]!="QQ General Mail Sync"))
+        self.assertTrue(all(row[2]=="PASS_EXECUTION_ONLY" for row in rows[1:] if row[0] not in ("QQ General Mail Sync","QQ Mail Source")))
         self.assertEqual(next(row for row in rows if row[0]=="QQ General Mail Sync")[2],"UNVERIFIED_WRITER_SCOPE")
+        self.assertEqual(next(row for row in rows if row[0]=="QQ Mail Source")[2],"UNVERIFIED_WRITER_SCOPE")
         policy=next(row for row in rows if row[0]=="CSS Release Policy")
         self.assertIn("not certified",policy[8].lower())
 
@@ -257,6 +258,29 @@ class PublisherTests(unittest.TestCase):
         rows=make_rows(lambda filename:[],NOW)
         self.assertEqual(len(rows),len(WORKFLOWS)+1)
         self.assertTrue(all(r[2]=="NOT_RUN" for r in rows[1:]))
+
+    def test_css_source_schedule_age_and_link_are_not_masked_by_recent_push(self):
+        from css_writer_schedule_watchdog import CSS_SOURCE,CSS_SOURCE_STEPS
+        jobs=[{"name":"css-mail","status":"completed","conclusion":"success",
+               "steps":[{"name":n,"status":"completed","conclusion":"success"} for n in CSS_SOURCE_STEPS]}]
+        schedule=run(id=100,updated="2026-10-29T20:00:00Z")
+        push=dict(run(id=200),event="push")
+        rows=make_rows(lambda f:[schedule,push] if f==CSS_SOURCE else [],NOW,job_fetch=lambda rid:jobs)
+        row=next(r for r in rows if r[9]==CSS_SOURCE)
+        self.assertEqual((row[2],row[4],row[6]),("STALE","4.0","schedule"))
+        self.assertTrue(row[5].endswith("/100"))
+        self.assertIn("STALE_CRITICAL",row[8])
+        rows=make_rows(lambda f:[push] if f==CSS_SOURCE else [],NOW,job_fetch=lambda rid:jobs)
+        row=next(r for r in rows if r[9]==CSS_SOURCE)
+        self.assertEqual((row[2],row[5]),("NOT_RUN",""))
+
+    def test_css_source_success_requires_named_steps(self):
+        from css_writer_schedule_watchdog import CSS_SOURCE,CSS_SOURCE_STEPS
+        jobs=[{"name":"css-mail","status":"completed","conclusion":"success",
+               "steps":[{"name":n,"status":"completed","conclusion":"success"} for n in CSS_SOURCE_STEPS]}]
+        for evidence,expected in ((jobs,"PASS_EXECUTION_ONLY"),([],"UNVERIFIED_WRITER_SCOPE")):
+            rows=make_rows(lambda f:[run(id=555)] if f==CSS_SOURCE else [],NOW,job_fetch=lambda rid:evidence)
+            self.assertEqual(next(r for r in rows if r[9]==CSS_SOURCE)[2],expected)
 
     def test_qq_general_sync_requires_independent_jobs_and_exposes_staleness(self):
         good=[{"name":name,"status":"completed","conclusion":"success"}
