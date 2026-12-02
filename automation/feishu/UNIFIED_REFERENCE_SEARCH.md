@@ -82,3 +82,8 @@ writer until a separate approval and actual tenant role/permission checks.
 Native Feishu searchable table/view capability and supported link behavior
 must be verified; if unsupported, retain the local lookup instead of
 claiming an interactive native search exists.
+
+
+## Permission-filtered Explorer projection (offline contract only)
+
+`project_explorer_scope.py` filters exact search hits through a trusted, injected per-request authorization adapter before computing any visible counts, pages or edges. A grant binds the authenticated principal, ephemeral row digest and explicitly permitted typed references. The row digest is not an ACL or stable locator. A denied row is not represented even by a count; bad/stale grants and provider errors fail the entire projection. No owner inference, unverified links, ordinal exposure, network or shared UI route is supplied. Real tenant identity, row/field permissions and independently verified stable source locators remain deployment gates. Do not expose this function to caller-supplied grants or use the aggregate all-owner index as permission evidence.
