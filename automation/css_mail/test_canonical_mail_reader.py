@@ -66,6 +66,60 @@ class KeyedMailReadTests(unittest.TestCase):
             read_keyed_rows(lambda tab, area: [], "test", "N")
 
 
+class InventoryQuotaTests(unittest.TestCase):
+    def test_429_waits_for_quota_window_then_reads_same_range(self):
+        from unittest.mock import Mock
+        import mail_migration_inventory as inventory
+        session=Mock()
+        limited=Mock(status_code=429,headers={},ok=False)
+        good=Mock(status_code=200,ok=True)
+        good.json.return_value={"values":[["key"],["synthetic"]]}
+        session.get.side_effect=[limited,good]
+        with patch.object(inventory.time,"sleep") as sleep:
+            self.assertEqual(inventory.fetch(session,"Test","A1:A2"),[["key"],["synthetic"]])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,65,2])
+        self.assertEqual(session.get.call_count,2)
+        self.assertEqual(session.get.call_args_list[0],session.get.call_args_list[1])
+        session.post.assert_not_called()
+        session.put.assert_not_called()
+
+    def test_retry_after_bound_and_nonquota_errors_do_not_retry(self):
+        from unittest.mock import Mock
+        import mail_migration_inventory as inventory
+        for status,headers,reason in ((429,{"Retry-After":"121"},"RETRY_AFTER_BOUND"),
+                                      (429,{"Retry-After":"bad"},"RETRY_AFTER_INVALID"),
+                                      (403,{},"HTTP_403"),(503,{},"HTTP_503")):
+            session=Mock()
+            session.get.return_value=Mock(status_code=status,headers=headers,ok=False)
+            with patch.object(inventory.time,"sleep") as sleep:
+                with self.assertRaisesRegex(inventory.InventoryReadError,reason):
+                    inventory.fetch(session,"Test","A1:A2")
+            session.get.assert_called_once()
+            sleep.assert_called_once_with(2)
+
+    def test_longer_server_cooldown_and_exhaustion(self):
+        from unittest.mock import Mock
+        import mail_migration_inventory as inventory
+        session=Mock()
+        session.get.return_value=Mock(status_code=429,headers={"Retry-After":"90"},ok=False)
+        with patch.object(inventory.time,"sleep") as sleep:
+            with self.assertRaisesRegex(inventory.InventoryReadError,"HTTP_429"):
+                inventory.fetch(session,"Test","A1:A2")
+        self.assertEqual(session.get.call_count,3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,90,2,90,2])
+
+    def test_transport_exception_is_not_retried_or_exposed(self):
+        from unittest.mock import Mock
+        from requests.exceptions import ConnectionError
+        import mail_migration_inventory as inventory
+        session=Mock()
+        session.get.side_effect=ConnectionError("private payload")
+        with patch.object(inventory.time,"sleep"):
+            with self.assertRaisesRegex(inventory.InventoryReadError,"^TRANSPORT_FAILED$"):
+                inventory.fetch(session,"Test","A1:A2")
+        session.get.assert_called_once()
+
+
 class CanonicalDifferenceTests(unittest.TestCase):
     def test_exact_and_strip_only(self):
         self.assertEqual(classify_difference("same", "same"), "EXACT")
