@@ -89,6 +89,18 @@ class RefreshPreviewTests(unittest.TestCase):
 
     def test_new_month_does_not_require_hardcoded_counts(self):
         self.s=fixture({"2026-10":48,"2026-11":42,"2026-12":2})
+        # Synthetic new-month evidence is observed on Dec 1, not the
+        # fixture's usual midmonth date (which is still in the future).
+        for row in self.s["CSS Tax Invoice Extract"]:
+            if row["received_at"].startswith("2026-12"):
+                row["received_at"]="2026-12-01T10:00:00+09:00"
+                row["extracted_at_utc"]="2026-12-01T02:00:00Z"
+        for tab,field in (("BI Revenue Net VAT Monthly","Verified At KST"),
+                          ("Revenue Source Authority","Verified KST"),
+                          ("BI Revenue Lifecycle Monthly","Snapshot KST")):
+            for row in self.s[tab]:
+                if row["Month"]=="2026-12":
+                    row[field]="2026-12-01 18:00:00 KST"
         self.b.rows[OFFICIAL_ID]=[{"record_id":"recOfficial"+str(n),"fields":r}
                                  for n,r in enumerate(evidence_rows(self.s))]
         out=refresh_plan(self.s,self.b)
