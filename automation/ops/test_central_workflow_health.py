@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).parent))
 from publish_central_workflow_health import (evaluate_runs, make_rows, bi_job_result,
                                              feishu_writer_job_result, watchdog_monitor_job_result,
-                                             github_fetch, WORKFLOWS, UTC)
+                                             github_fetch, mail_markers, WORKFLOWS, UTC)
 
 NOW=dt.datetime(2026,10,30,0,0,tzinfo=UTC)
 
@@ -20,6 +20,69 @@ def run(id=1,conclusion="success",updated="2026-10-29T23:00:00Z",
             "event":"schedule"}
 
 class PublisherTests(unittest.TestCase):
+    def test_only_timestamped_aggregate_lines_enter_mail_evidence(self):
+        stamp="2026-10-29T23:00:00.1234567Z "
+        sync="FEISHU_MAIL_SYNC_PASS added=0 scanned=0"
+        self.assertEqual(mail_markers([sync,stamp+"echo "+sync,stamp+"other text",stamp+sync]),
+                         {"general_added":"0"})
+        self.assertEqual(mail_markers([stamp+"MAIL_SINK_READBACK_PASS records=40 smoke=1 duplicate_keys=1 writes=0"]),{})
+        with self.assertRaisesRegex(ValueError,"AMBIGUOUS"):
+            mail_markers([stamp+sync,stamp+sync])
+
+    def test_failed_schedule_with_verified_general_manual_collection(self):
+        from css_writer_schedule_watchdog import QQ_SYNC
+        failed=run(10,conclusion="failure",updated="2026-10-29T20:00:00Z")
+        manual=dict(run(11),event="workflow_dispatch")
+        jobs=[{"id":i,"name":n,"status":"completed","conclusion":"success","completed_at":manual["updated_at"]}
+              for i,n in ((41,"feishu"),(42,"mail_audit"))]
+        def row(marks, job_list=jobs):
+            rows=make_rows(lambda f:[failed,manual] if f==QQ_SYNC else [],NOW,
+                           lambda rid:job_list,lambda jid:marks[jid])
+            return next(r for r in rows if r[9]==QQ_SYNC)
+        good={41:{"general_added":"4"},42:{"general_readback":"80"}}
+        r=row(good)
+        self.assertEqual((r[2],r[6]),("FAILED","schedule"))
+        self.assertTrue(r[5].endswith("/10"))
+        self.assertIn("workflow_dispatch #11",r[8])
+        self.assertIn("added=4 stored=80 duplicate_keys=0",r[8])
+        for marks,js in [({41:{},42:good[42]},jobs),(good,jobs[:1]),(good,jobs+jobs[:1]),
+                          ({41:good[41],42:{"general_readback":"2"}},jobs)]:
+            self.assertIn("DATA_READBACK_UNVERIFIED",row(marks,js)[8])
+        self.assertIn("DATA_READBACK_UNAVAILABLE",row({})[8])
+
+    def test_css_data_requires_collection_append_heartbeat_and_ingest_time(self):
+        from css_writer_schedule_watchdog import CSS_SOURCE,CSS_SOURCE_STEPS
+        manual=dict(run(11),event="workflow_dispatch")
+        steps=[{"name":n,"status":"completed","conclusion":"success"} for n in CSS_SOURCE_STEPS]
+        job={"name":"css-mail","id":92,"status":"completed","conclusion":"success",
+             "steps":steps,"completed_at":manual["updated_at"]}
+        def row(steps,ingest):
+            rows=make_rows(lambda f:[manual] if f==CSS_SOURCE else [],NOW,
+                           lambda rid:[dict(job,steps=steps)],lambda jid:{"css_added":"0","css_heartbeat":ingest})
+            return next(r for r in rows if r[9]==CSS_SOURCE)
+        good=row(steps,"2026-10-29T22:00:00Z")
+        self.assertEqual(good[2],"NOT_RUN")
+        self.assertIn("added=0 last_ingest_utc=2026-10-29T22:00:00+00:00",good[8])
+        self.assertIn("DATA_READBACK_UNVERIFIED",row(steps[:-1],"2026-10-29T22:00:00Z")[8])
+        self.assertIn("DATA_READBACK_UNVERIFIED",row(steps,"2026-10-30T01:00:00Z")[8])
+
+    def test_mail_unfiltered_feed_supersedes_lagging_schedule_response(self):
+        from css_writer_schedule_watchdog import QQ_SYNC
+        stored=run(91,status="in_progress",conclusion=None)
+        def get(url,headers,params,timeout):
+            from unittest.mock import Mock
+            if "event" in params:
+                values=[stored]
+            else:
+                self.assertEqual(params,{"per_page":50})
+                values=[run(91),dict(run(92),event="workflow_dispatch"),dict(run(93),event="pull_request")]
+            res=Mock()
+            res.json.return_value={"workflow_runs":values}
+            return res
+        with patch.dict(os.environ,{"GITHUB_TOKEN":"MOCK"}), patch("publish_central_workflow_health.requests.get",side_effect=get):
+            rows=github_fetch(QQ_SYNC)
+        self.assertEqual([(r["id"],r["conclusion"]) for r in rows],[(91,"success"),(92,"success")])
+
     def test_active_health_fetch_is_scoped_to_schedule_and_dispatch(self):
         calls=[]
         class Response:
