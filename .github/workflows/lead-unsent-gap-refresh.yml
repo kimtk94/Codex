@@ -36,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: personal-lead-sent-qq-review
+  # Keep credential-free PR tests independent of the serialized live queue.
+  group: ${{ github.event_name == 'pull_request' && format('personal-lead-sent-qq-review-pr-{0}', github.event.pull_request.number) || 'personal-lead-sent-qq-review' }}
   cancel-in-progress: false
 
 jobs:
