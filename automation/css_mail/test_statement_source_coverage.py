@@ -137,6 +137,7 @@ class PartialMimeTests(unittest.TestCase):
             actual_len=length+1 if self.defect=="literal" else length
             if self.defect=="short": data=data[:-1]
             meta=f"1 (UID {actual_uid} BODY[]<{actual_start}> {{{actual_len}}}".encode()
+            if self.defect=="marker": meta=meta.rsplit(b" ",1)[0]
             return "OK",[(meta,data),b")"]
 
     def test_partial_mime_exact_complete_multi_chunk(self):
@@ -147,10 +148,18 @@ class PartialMimeTests(unittest.TestCase):
         self.assertEqual(len(fake.queries),3)
 
     def test_partial_binding_fails_closed(self):
-        for defect in ("uid","offset","literal","short"):
-            fake=self.Fake(b"abcdef",defect);counts=Counter()
-            self.assertIsNone(full_body(fake,"123",6,counts))
-            self.assertEqual(counts["STATEMENT_PARTIAL_BINDING_REVIEW"],1)
+        for defect, reason in (("uid","UID"),("offset","OFFSET"),
+                               ("literal","LITERAL_LENGTH"),("short","DATA_LENGTH"),
+                               ("marker","LITERAL_MARKER")):
+            with self.subTest(defect=defect):
+                fake=self.Fake(b"abcdef",defect);counts=Counter()
+                self.assertIsNone(full_body(fake,"123",6,counts))
+                self.assertEqual(counts["STATEMENT_PARTIAL_BINDING_REVIEW"],1)
+                self.assertEqual(counts["STATEMENT_PARTIAL_"+reason+"_REVIEW"],1)
+                self.assertEqual(sum(v for k,v in counts.items()
+                    if k.startswith("STATEMENT_PARTIAL_") and k != "STATEMENT_PARTIAL_BINDING_REVIEW"),1)
+                self.assertNotIn("abcdef",json.dumps(counts))
+                self.assertNotIn("123",json.dumps(counts))
 
 if __name__=="__main__":
     unittest.main()
