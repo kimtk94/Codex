@@ -398,5 +398,35 @@ class DrivePublisherTests(unittest.TestCase):
 
 
 
+class PortableZipContractTests(unittest.TestCase):
+    def test_nested_member_paths_and_sha_manifest_match(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "payload"
+            nested = root / "market" / "raw" / "yfinance"
+            nested.mkdir(parents=True)
+            (nested / "yf_spy.parquet").write_bytes(b"frozen-test-bytes")
+            (root / "qc.json").write_bytes(b"{}")
+            result = build_zip(root, Path(td) / "out.zip", {"research_only": True})
+            with ZipFile(result) as z:
+                manifest = json.loads(z.read("drive_manifest.json"))
+                names = set(z.namelist()) - {"drive_manifest.json"}
+                self.assertEqual(names, {"market/raw/yfinance/yf_spy.parquet", "qc.json"})
+                self.assertEqual(set(manifest["payload_hashes_sha256"]), names)
+                self.assertEqual(manifest["payload_hashes_sha256"],
+                    {n: hashlib.sha256(z.read(n)).hexdigest() for n in names})
+
+    def test_reserved_manifest_duplicate_cannot_be_published(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "payload"
+            root.mkdir()
+            (root / "qc.json").write_bytes(b"{}")
+            (root / "drive_manifest.json").write_bytes(b"{}")
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with self.assertRaisesRegex(RuntimeError, "ZIP_HASH_MANIFEST_PATH_MISMATCH"):
+                    build_zip(root, Path(td) / "out.zip", {"research_only": True})
+
+
 if __name__ == "__main__":
     unittest.main()
