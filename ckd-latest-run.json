@@ -1,12 +1,12 @@
 {
   "workflow": "CKD Drive Readonly Intake",
-  "run_id": 46813526539,
+  "run_id": 47038345925,
   "run_attempt": 1,
-  "run_url": "https://github.com/kimtk94/Codex/actions/runs/46813526539",
+  "run_url": "https://github.com/kimtk94/Codex/actions/runs/47038345925",
   "event": "schedule",
   "intake_conclusion": "success",
   "verified_output": "CKD_STAGE_2B_TO_3B_QC_REPORT",
   "scientific_recomputation": false,
-  "source_commit": "5486c46f2f7258e892899e537398a6b1070f51af",
-  "recorded_utc": "2026-12-02T04:57:40.694794+00:00"
+  "source_commit": "18628aa5068be94614aef49fd298620df6067f93",
+  "recorded_utc": "2026-12-03T04:52:25.019297+00:00"
 }
