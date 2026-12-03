@@ -835,6 +835,44 @@ def read_feishu(*,scope="relationship-audit"):
     return result
 
 
+def mail_audit_lines(summary):
+    """Bounded aggregate output; no record identifiers or raw field values."""
+    def line(tag, values):
+        if any(type(v) is not int or v < 0 for _, v in values):
+            raise MailAuditError("MAIL_AUDIT_COUNT_INVALID")
+        return tag + " " + " ".join(f"{k}={v}" for k, v in values)
+
+    population = summary["project_reference_population"]
+    keys = ("nonmail", "mail", "intersection", "mail_only", "nonmail_only", "union")
+    result = [line("GLOBAL_MAIL_POPULATION_V1", [(k, population[k]) for k in keys])]
+    for name in ("canonical", "qq", "crm"):
+        src = summary[name]
+        fields = ("ANY_IDENTIFIER_REFERENCE", "ANY_AMEA", "ANY_H", "ANY_X_PROJECT",
+                  "ANY_QID", "ANY_SAM", "CONTACT_EMAIL_REFERENCE", "LEAD_EMAIL_REFERENCE")
+        result.append(line("GLOBAL_MAIL_SOURCE_V1 source=" + name,
+                           [("rows", src["rows"]), ("duplicate_message_id_groups", src["duplicate_message_id_groups"])]
+                           + [(k, src["reference_rows"].get(k, 0)) for k in fields]))
+    cross = summary["qq_canonical_crosswalk"]
+    fields = ("EXACT_IMAP_TUPLE_KEY", "EXACT_KEY_MESSAGE_ID_MATCH",
+              "EXACT_KEY_MESSAGE_ID_CONFLICT", "EXACT_KEY_MESSAGE_ID_UNAVAILABLE",
+              "MESSAGE_ID_ONE_CANDIDATE_ONLY", "MESSAGE_ID_MULTIPLE_CANDIDATES_ONLY",
+              "NO_CANONICAL_KEY_OR_MESSAGE_ID_OBSERVED")
+    result.append(line("GLOBAL_MAIL_CROSSWALK_V1",
+                       [(k, cross.get(k, 0)) for k in fields]
+                       + [("canonical_tuple_keys_not_in_qq", summary["canonical_tuple_keys_not_in_qq"])]))
+    only = summary["mail_only_reference_audit"]
+    states = ("EXACT_X_LITERAL_COOBSERVATION", "H_OR_SAM_LITERAL_COOBSERVATION",
+              "QID_LITERAL_COOBSERVATION", "INVOICE_NUMBER_REFERENCE_ONLY",
+              "SINGLE_AMEA_NO_OTHER_CLEAN_REFERENCE", "AMBIGUOUS_OR_FORMAT_REVIEW_ONLY")
+    counts = [(k, only["candidate_partition"].get(k, 0)) for k in states]
+    if (set(only["candidate_partition"]) - set(states)
+            or sum(v for _, v in counts) != only["mail_only_amea"]
+            or only["mail_only_amea"] != population["mail_only"]):
+        raise MailAuditError("MAIL_ONLY_PARTITION_MISMATCH")
+    result.append(line("GLOBAL_MAIL_ONLY_V1", [("total", only["mail_only_amea"])] + counts + [("business_writes", 0)]))
+    return result
+
+
 def main():
     from sales_metrics_sync import CSS_SHEET,sheets_session
     from global_relationship_coverage import read_sources
@@ -848,6 +886,8 @@ def main():
     summary=audit(canonical,tables,sources)
     summary["read_started_kst"]=started
     summary["read_finished_kst"]=dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
+    for line in mail_audit_lines(summary):
+        print(line, flush=True)
     print("GLOBAL_MAIL_RELATIONSHIP_COVERAGE "+json.dumps(summary,sort_keys=True))
     print("GLOBAL_MAIL_RELATIONSHIP_READ_COMPLETED business_writes=0 owner_filter_applied=0")
 
