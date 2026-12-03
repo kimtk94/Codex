@@ -3,6 +3,7 @@ import json
 import unittest
 from unittest.mock import Mock,patch
 from native_revenue_review_pilot import *
+import native_revenue_review_pilot as pilot
 from test_dashboard_drilldown_plan import sources,inv
 
 def fixture(counts=None):
@@ -142,6 +143,118 @@ class RefreshPreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(DrilldownError,"UI_REHEARSAL_MEMBER_OR_MANUAL_STATE"):
             rehearse_point_selection([row,row])
 
+    def stage_fixture(self):
+        preview,generation=pilot._read_refresh_generation(self.s,self.b)
+        base="PrivateSyntheticBase"
+        table="tblPrivateStage"
+        class Stage:
+            def __init__(stage):
+                stage.rows=[]
+                stage.batches=[]
+                stage.proof="a"*64
+            def assert_private_target(stage,b,t):
+                if (b,t)!=(base,table):
+                    raise DrilldownError("WRONG_STAGE_TARGET")
+                return stage.proof
+            def fields(stage,b,t):
+                stage.assert_private_target(b,t)
+                return self.b.fields(RECOVERY_TABLE)
+            def records(stage,b,t):
+                stage.assert_private_target(b,t)
+                return copy.deepcopy(stage.rows)
+            def create_members(stage,b,t,rows):
+                stage.assert_private_target(b,t)
+                stage.batches.append(len(rows))
+                for row in rows:
+                    stage.rows.append({"record_id":"recStage"+str(len(stage.rows)),
+                                       "fields":copy.deepcopy(row)})
+        stage=Stage()
+        def run(**overrides):
+            args={"approved_digest":preview["generation_digest"],
+                  "target_base":base,"target_table":table}
+            args.update(overrides)
+            return private_stage_transaction(
+                lambda:pilot._read_refresh_generation(self.s,self.b),stage,**args)
+        return stage,run,generation
+
+    def test_private_stage_105_exact_create_batches_and_manual_state(self):
+        stage,run,generation=self.stage_fixture()
+        source_before=copy.deepcopy(self.b.rows)
+        result=run()
+        self.assertEqual(stage.batches,[25,25,25,25,5])
+        self.assertEqual(result["members"],105)
+        self.assertEqual(result["review_writes"],105)
+        self.assertFalse(result["publication_enabled"])
+        self.assertEqual(result["tenant_permissions"],"NOT_ATTESTED")
+        self.assertEqual(self.b.rows,source_before)
+        self.assertEqual(self.b.writes,[])
+        self.assertEqual([r["fields"] for r in stage.rows],generation["members"])
+        self.assertEqual(sum(r["fields"][EXCLUDE] for r in stage.rows),1)
+        self.assertNotIn("private review note",json.dumps(result))
+        self.assertNotIn("209126000001",json.dumps(result))
+        with self.assertRaisesRegex(DrilldownError,"STAGE_TARGET_NOT_EMPTY"):
+            run()
+        self.assertEqual(stage.batches,[25,25,25,25,5])
+
+    def test_private_stage_refuses_bad_approval_or_isolation(self):
+        stage,run,_=self.stage_fixture()
+        for args in ({"approved_digest":"0"*64},{"target_base":BASE},
+                     {"target_table":OFFICIAL_ID},{"target_table":RECOVERY_TABLE},
+                     {"target_base":"invalid"}):
+            with self.assertRaises(DrilldownError):
+                run(**args)
+        stage.proof=None
+        with self.assertRaisesRegex(DrilldownError,"STAGE_PERMISSION_NOT_ATTESTED"):
+            run()
+        self.assertEqual(stage.batches,[])
+
+    def test_private_stage_permission_change_stops_after_first_batch(self):
+        stage,run,_=self.stage_fixture()
+        old=stage.create_members
+        def change(*args):
+            old(*args)
+            stage.proof="b"*64
+        stage.create_members=change
+        with self.assertRaisesRegex(DrilldownError,"STAGE_PERMISSION_DRIFT"):
+            run()
+        self.assertEqual(stage.batches,[25])
+
+    def test_private_stage_source_manual_change_stops_after_first_batch(self):
+        stage,run,_=self.stage_fixture()
+        old=stage.create_members
+        def change(*args):
+            old(*args)
+            self.b.rows[RECOVERY_TABLE][0]["fields"]["\uc81c\uc678 \uc0ac\uc720"]="changed"
+        stage.create_members=change
+        with self.assertRaisesRegex(DrilldownError,"STAGE_APPROVED_GENERATION_DRIFT"):
+            run()
+        self.assertEqual(stage.batches,[25])
+
+    def test_private_stage_ambiguous_create_never_retries(self):
+        stage,run,_=self.stage_fixture()
+        old=stage.create_members
+        def uncertain(*args):
+            old(*args)
+            raise TimeoutError("unknown result")
+        stage.create_members=uncertain
+        with self.assertRaises(TimeoutError):
+            run()
+        self.assertEqual(stage.batches,[25])
+        with self.assertRaisesRegex(DrilldownError,"STAGE_TARGET_NOT_EMPTY"):
+            run()
+        self.assertEqual(stage.batches,[25])
+
+    def test_private_stage_detects_corrupt_prefix_and_stops(self):
+        stage,run,_=self.stage_fixture()
+        old=stage.create_members
+        def corrupt(*args):
+            old(*args)
+            stage.rows[-1]["fields"][EXCLUDE]=True
+        stage.create_members=corrupt
+        with self.assertRaisesRegex(DrilldownError,"STAGE_PREFIX_CONTENT_OR_ID"):
+            run()
+        self.assertEqual(stage.batches,[25])
+
     def generation_fixture(self):
         summary,ready=plan(self.s)
         prior=[normalize(r) for r in self.b.records(RECOVERY_TABLE)]
@@ -259,6 +372,38 @@ class RefreshPreviewTests(unittest.TestCase):
 class PilotTests(unittest.TestCase):
     def setUp(self):
         self.s=fixture();self.b=Fake(self.s);self.digest=snapshot(self.s)["digest"]
+
+    def test_staging_permission_role_inventory_is_observation_only(self):
+        request=Mock(return_value={"items":[
+            {"role_name":"private user label","table_roles":[{"table_id":RECOVERY_TABLE}]},
+            {"role_name":"another label","table_roles":[{"table_id":OFFICIAL_ID}]}],
+            "has_more":False})
+        backend=NativeBackend(None,ROOT,request,None)
+        out=staging_permission_preflight(backend)
+        self.assertEqual(out["role_inventory_state"],"OBSERVED_ONLY")
+        self.assertEqual(out["custom_roles"],2)
+        self.assertEqual(out["roles_with_frozen_table"],1)
+        self.assertEqual(out["roles_with_official_table"],1)
+        self.assertFalse(out["target_permissions_proven"])
+        self.assertFalse(out["live_adapter_enabled"])
+        self.assertFalse(out["apply_allowed"])
+        self.assertNotIn("private user label",json.dumps(out))
+        request.assert_called_once_with("GET","/open-apis/base/v2/apps/"+BASE+
+                                        "/roles?page_size=100",None,action="revenue_pilot_list")
+
+    def test_staging_permission_role_unavailable_or_invalid_fails_closed(self):
+        from qq_mail_ingest import SafeError
+        request=Mock(side_effect=SafeError("revenue_pilot_list_CODE_1254301"))
+        backend=NativeBackend(None,ROOT,request,None)
+        out=staging_permission_preflight(backend)
+        self.assertEqual(out["role_inventory_state"],"UNAVAILABLE")
+        self.assertEqual(out["role_error_code"],1254301)
+        self.assertFalse(out["apply_allowed"])
+        request.side_effect=None
+        request.return_value={"items":[{"role_name":"unknown"}],"has_more":False}
+        out=staging_permission_preflight(backend)
+        self.assertEqual(out["role_inventory_state"],"INCOMPLETE_OR_UNSUPPORTED")
+        self.assertFalse(out["target_permissions_proven"])
 
     def test_plan_matches_official_and_never_writes(self):
         result=reconcile(self.s,self.b)
