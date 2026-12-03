@@ -111,6 +111,8 @@ Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확�
 
 2026-12-03 ui-audit 47058142836: five chart blocks and eight in-memory selection scenarios passed. Private-stage create-only transaction tested separately; real destination adapter remains disabled pending ACL verification. staging-preflight reads existing advanced role inventory, never grants access or certifies new-table permissions.
 
+2026-12-03 preflight 47060308820: 105 members reverified; role inventory HTTP 400, permissions not attested. Metadata-first diagnosis distinguishes disabled/version/availability, with read-only v2 role lookup only for observed enabled v2. No ACL changes or publication.
+
 - Workflow `.github/workflows/feishu-revenue-review-pilot.yml`, `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/native_revenue_review_pilot.py`, `automation/feishu/dashboard_drilldown_plan.py`, `automation/feishu/monthly_revenue_actual_sync.py`, `automation/feishu/CHART_DRILLDOWN.md`
 - 테스트 `automation/feishu/test_native_revenue_review_pilot.py`, `automation/feishu/test_dashboard_drilldown_plan.py`

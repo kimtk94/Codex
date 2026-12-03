@@ -374,12 +374,17 @@ class PilotTests(unittest.TestCase):
         self.s=fixture();self.b=Fake(self.s);self.digest=snapshot(self.s)["digest"]
 
     def test_staging_permission_role_inventory_is_observation_only(self):
-        request=Mock(return_value={"items":[
+        meta={"app":{"app_token":BASE,"is_advanced":True,"advance_version":"v2","name":"private base label"}}
+        roles={"items":[
             {"role_name":"private user label","table_roles":[{"table_id":RECOVERY_TABLE}]},
             {"role_name":"another label","table_roles":[{"table_id":OFFICIAL_ID}]}],
-            "has_more":False})
+            "has_more":False}
+        request=Mock(side_effect=[meta,roles])
         backend=NativeBackend(None,ROOT,request,None)
         out=staging_permission_preflight(backend)
+        self.assertEqual(out["base_metadata_state"],"OBSERVED_ONLY")
+        self.assertTrue(out["base_advanced_permission_enabled"])
+        self.assertEqual(out["base_advanced_permission_version"],"v2")
         self.assertEqual(out["role_inventory_state"],"OBSERVED_ONLY")
         self.assertEqual(out["custom_roles"],2)
         self.assertEqual(out["roles_with_frozen_table"],1)
@@ -388,22 +393,57 @@ class PilotTests(unittest.TestCase):
         self.assertFalse(out["live_adapter_enabled"])
         self.assertFalse(out["apply_allowed"])
         self.assertNotIn("private user label",json.dumps(out))
-        request.assert_called_once_with("GET","/open-apis/base/v2/apps/"+BASE+
-                                        "/roles?page_size=100",None,action="revenue_pilot_list")
+        self.assertNotIn("private base label",json.dumps(out))
+        self.assertEqual(request.call_count,2)
+        self.assertEqual(request.call_args_list[0].args,("GET",ROOT,None))
+        request.assert_called_with("GET","/open-apis/base/v2/apps/"+BASE+
+                                   "/roles?page_size=10",None,action="revenue_pilot_list")
 
     def test_staging_permission_role_unavailable_or_invalid_fails_closed(self):
         from qq_mail_ingest import SafeError
-        request=Mock(side_effect=SafeError("revenue_pilot_list_CODE_1254301"))
+        meta={"app":{"app_token":BASE,"is_advanced":True,"advance_version":"v2"}}
+        request=Mock(side_effect=[meta,SafeError("revenue_pilot_list_HTTP_400")])
         backend=NativeBackend(None,ROOT,request,None)
         out=staging_permission_preflight(backend)
         self.assertEqual(out["role_inventory_state"],"UNAVAILABLE")
-        self.assertEqual(out["role_error_code"],1254301)
+        self.assertEqual(out["role_error_code"],400)
         self.assertFalse(out["apply_allowed"])
-        request.side_effect=None
-        request.return_value={"items":[{"role_name":"unknown"}],"has_more":False}
+        request.side_effect=[meta,{"items":[{"role_name":"unknown"}],"has_more":False}]
         out=staging_permission_preflight(backend)
         self.assertEqual(out["role_inventory_state"],"INCOMPLETE_OR_UNSUPPORTED")
         self.assertFalse(out["target_permissions_proven"])
+
+    def test_staging_permission_metadata_prevents_unsupported_queries(self):
+        for enabled,version,expected in [
+            (False,"v2","ADVANCED_PERMISSION_DISABLED"),
+            (True,"v1","ADVANCED_VERSION_REVIEW_REQUIRED"),
+            (True,None,"ADVANCED_VERSION_REVIEW_REQUIRED"),
+        ]:
+            with self.subTest(enabled=enabled,version=version):
+                request=Mock(return_value={"app":{"app_token":BASE,"is_advanced":enabled,
+                                                  "advance_version":version}})
+                out=staging_permission_preflight(NativeBackend(None,ROOT,request,None))
+                self.assertEqual(out["role_inventory_state"],expected)
+                self.assertFalse(out["target_permissions_proven"])
+                self.assertFalse(out["apply_allowed"])
+                request.assert_called_once_with("GET",ROOT,None,action="revenue_pilot_base_metadata")
+
+    def test_staging_permission_metadata_wrong_target_and_bad_type_hold(self):
+        from qq_mail_ingest import SafeError
+        for meta in ({"app":{"app_token":"wrong","is_advanced":True,"advance_version":"v2"}},
+                     {"app":{"app_token":BASE,"is_advanced":"true","advance_version":"v2"}},{}):
+            request=Mock(return_value=meta)
+            out=staging_permission_preflight(NativeBackend(None,ROOT,request,None))
+            self.assertEqual(out["base_metadata_state"],"INCOMPLETE_OR_UNSUPPORTED")
+            self.assertEqual(out["role_inventory_state"],"NOT_QUERIED")
+            self.assertFalse(out["apply_allowed"])
+            self.assertEqual(request.call_count,1)
+        request=Mock(side_effect=SafeError("revenue_pilot_base_metadata_HTTP_403"))
+        out=staging_permission_preflight(NativeBackend(None,ROOT,request,None))
+        self.assertEqual(out["base_metadata_error_code"],403)
+        self.assertEqual(out["role_inventory_state"],"NOT_QUERIED")
+        self.assertFalse(out["target_permissions_proven"])
+        self.assertEqual(request.call_count,1)
 
     def test_plan_matches_official_and_never_writes(self):
         result=reconcile(self.s,self.b)
