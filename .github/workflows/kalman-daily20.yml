@@ -471,41 +471,11 @@ jobs:
               --review output/daily20/research/corporate_action_forensics/review_queue.csv \
               --out-dir output/daily20/research/issuer_ca_primary
           fi
-          python - <<'PY'
-          import csv, json
-          from pathlib import Path
-          root=Path("output/daily20/research/issuer_ca_primary")
-          report=json.loads((root/"report.json").read_text())
-          with (root/"unresolved_review.csv").open(newline="") as stream:
-            cases=list(csv.DictReader(stream))
-          assert report["version"] == "daily20-issuer-ca-primary-evidence-v1"
-          assert report["research_only"] is True
-          assert report["production_writes"] is False
-          assert report["strategy_promoted"] is False
-          assert report["source_finality_verified"] == 0
-          assert report["factor_certified"] == 0
-          assert report["issuer_action_payments_certified"] == 0
-          assert report["issuer_identities_certified"] == 0
-          assert report["remaining_review_case_count"] == len(cases)
-          assert len(cases) == report["unresolved_cases_analyzed"]
-          assert report["curated_official_leads"] == 15
-          assert 0 <= report["issuer_fund_historical_document_leads"] <= 1
-          assert 0 <= report["sec_filed_third_party_quote_leads"] <= 3
-          assert 0 <= report["issuer_split_context_leads"] <= 1
-          assert report["split_2025_is_not_cash_2023_attestation"] is True
-          if "${{ github.event_name }}" != "pull_request":
-              # Only protected main has actual Alpaca comparisons: 15 rows.
-              assert report["unresolved_cases_analyzed"] == 15
-              assert report["issuer_fund_historical_document_leads"] == 1
-              assert report["sec_filed_third_party_quote_leads"] == 3
-              assert report["issuer_split_context_leads"] == 1
-          assert report["sec_hosted_third_party_quote_not_issuer_certified"] is True
-          assert all(r["independent_adjustment_factor_certified"] == "False" for r in cases)
-          print("DAILY20_CA_PRIMARY_HOLD",report["unresolved_cases_analyzed"],
-                "pending",report["official_leads_applicable"],"issuer leads",
-                report["live_source_anchor_supported_cases"],"live anchors",
-                report["raw_source_fetch_success"],"source bodies; certified 0/26")
-          PY
+          python research/kalman_daily20/issuer_ca_primary_workflow_gate.py \
+            --comparison-dir output/daily20/research/corporate_actions \
+            --forensic-dir output/daily20/research/corporate_action_forensics \
+            --primary-dir output/daily20/research/issuer_ca_primary \
+            --out output/daily20/research/issuer_ca_primary/workflow_gate.json
       - name: Issuer dividend gap audit (research-only; no promotion)
         run: |
           python research/kalman_daily20/issuer_ca_gap_audit.py \
