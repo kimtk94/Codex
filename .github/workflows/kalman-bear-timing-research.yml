@@ -14,6 +14,7 @@ on:
       - 'research/kalman_validation_preflight/**'
       - 'research/kalman_offline_evaluator/**'
       - 'research/kalman_frozen_candidate_audit/**'
+      - 'research/kalman_vix_sensitivity/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
@@ -367,7 +368,8 @@ jobs:
         with:
           python-version: '3.12.10'
       - name: Install fixed research reader dependencies
-        run: python -m pip install --only-binary=:all: -r research/kalman_frozen_candidate_audit/requirements.txt
+        run: |
+          python -m pip install --only-binary=:all: -r research/kalman_frozen_candidate_audit/requirements.txt
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: '14914022566'
@@ -396,5 +398,27 @@ jobs:
         with:
           name: frozen-candidate-audit-aggregate-research-only
           path: outputs/frozen-candidate-audit/aggregate.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15687616195'
+          run-id: '47038633483'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-offline-evaluator
+          merge-multiple: true
+      - name: Audit VIX alignment sensitivity on inspected frozen history
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          python -m unittest discover -s research/kalman_vix_sensitivity -p 'test_*.py' -v
+          python research/kalman_vix_sensitivity/sensitivity.py --root "$RUNNER_TEMP/candidate-root" --prior "$RUNNER_TEMP/prior-offline-evaluator/offline-evaluator.json" --out outputs/frozen-candidate-audit/vix-sensitivity.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frozen-vix-calendar-sensitivity-research-only
+          path: outputs/frozen-candidate-audit/vix-sensitivity.json
           if-no-files-found: error
           retention-days: 45
