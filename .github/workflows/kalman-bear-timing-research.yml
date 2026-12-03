@@ -1,7 +1,7 @@
 name: Kalman Bear timing independent replay (research only)
 on:
   pull_request:
-    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202, research/kalman-bull-risk-budget-20261202, research/kalman-strategy-attribution-20261202]
+    branches: [research/kalman-outcome-attribution-20261125, research/kalman-bear-timing-20261202, research/kalman-bear-intensity-20261202, research/kalman-full-bear-breadth-20261202, research/kalman-bear-reentry-20261202, research/kalman-bear-fill-ranking-20261202, research/kalman-bull-expected-return-20261202, research/kalman-bull-risk-budget-20261202, research/kalman-strategy-attribution-20261202, research/kalman-validation-preflight-20261203]
     paths:
       - 'research/kalman_bear_timing/**'
       - 'research/kalman_bear_intensity/**'
@@ -12,13 +12,14 @@ on:
       - 'research/kalman_bull_risk_budget/**'
       - 'research/kalman_strategy_attribution/**'
       - 'research/kalman_validation_preflight/**'
+      - 'research/kalman_offline_evaluator/**'
       - '.github/workflows/kalman-bear-timing-research.yml'
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202' || github.head_ref == 'research/kalman-bull-expected-return-20261202' || github.head_ref == 'research/kalman-bull-risk-budget-20261202' || github.head_ref == 'research/kalman-strategy-attribution-20261202')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/kalman-bear-timing-20261202' || github.head_ref == 'research/kalman-bear-intensity-20261202' || github.head_ref == 'research/kalman-full-bear-breadth-20261202' || github.head_ref == 'research/kalman-bear-reentry-20261202' || github.head_ref == 'research/kalman-bear-fill-ranking-20261202' || github.head_ref == 'research/kalman-bull-expected-return-20261202' || github.head_ref == 'research/kalman-bull-risk-budget-20261202' || github.head_ref == 'research/kalman-strategy-attribution-20261202' || github.head_ref == 'research/kalman-offline-evaluator-20261203')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -257,6 +258,36 @@ jobs:
         with:
           name: strategy-attribution-aggregate-research-only
           path: outputs/strategy-attribution.json
+          if-no-files-found: error
+          retention-days: 45
+      - uses: actions/download-artifact@v4
+        if: github.head_ref == 'research/kalman-offline-evaluator-20261203'
+        with:
+          artifact-ids: '15598675332'
+          run-id: '46870241944'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-attribution
+          merge-multiple: true
+      - name: Rehearse inactive protocol with independent offline cash evaluator
+        if: github.head_ref == 'research/kalman-offline-evaluator-20261203'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          printf '%s  %s\n' 4ad3be00ea60054e63756f394b40789d0c69762513e644f0527769d3b165426f "$RUNNER_TEMP/prior-attribution/strategy-attribution.json" | sha256sum -c -
+          python -m unittest discover -s research/kalman_offline_evaluator -p 'test_*.py' -v
+          mkdir -p "$RUNNER_TEMP/offline-evaluator-root" outputs
+          mv "$RUNNER_TEMP/frozen-data" "$RUNNER_TEMP/offline-evaluator-root/data"
+          mv "$RUNNER_TEMP/frozen-results" "$RUNNER_TEMP/offline-evaluator-root/results"
+          ln -s "$GITHUB_WORKSPACE/original-source" "$RUNNER_TEMP/offline-evaluator-root/original-source"
+          python research/kalman_offline_evaluator/replay.py --root "$RUNNER_TEMP/offline-evaluator-root" --prior "$RUNNER_TEMP/prior-attribution/strategy-attribution.json" --out outputs/offline-evaluator.json
+      - uses: actions/upload-artifact@v4
+        if: github.head_ref == 'research/kalman-offline-evaluator-20261203'
+        with:
+          name: offline-independent-evaluator-research-only
+          path: outputs/offline-evaluator.json
           if-no-files-found: error
           retention-days: 45
   validation_preflight:
