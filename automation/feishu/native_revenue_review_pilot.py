@@ -809,10 +809,10 @@ class NativeBackend:
         self.allow_write=allow_write;self.write_table=None;self.created_page=None
         self.allow_empty_recovery=allow_empty_recovery
 
-    def listing(self,path):
+    def listing(self,path,*,page_size=100):
         out=[];seen=set();cursor=None
         for _ in range(200):
-            query=urllib.parse.urlencode({"page_size":100,**({"page_token":cursor} if cursor else {})})
+            query=urllib.parse.urlencode({"page_size":page_size,**({"page_token":cursor} if cursor else {})})
             obj=self.request("GET",path+"?"+query,self.token,action="revenue_pilot_list")
             # Feishu may omit items on an empty records table. Accept only
             # an explicit zero total on the first and terminal records page.
@@ -835,20 +835,39 @@ class NativeBackend:
         fail("PAGINATION_BOUND")
 
     def role_inventory(self):
+        """Observe metadata before selecting the supported role API; never mutate ACLs."""
         from qq_mail_ingest import SafeError
+
+        def error_code(exc):
+            match=re.search(r"_(?:HTTP|CODE)_(\d+)$",str(exc))
+            return int(match[1]) if match else None
+
         try:
-            roles=self.listing("/open-apis/base/v2/apps/"+BASE+"/roles")
+            data=self.request("GET",ROOT,self.token,action="revenue_pilot_base_metadata")
         except SafeError as exc:
-            reason=str(exc)
-            code=re.search(r"_(?:HTTP|CODE)_(\d+)$",reason)
-            return {"role_inventory_state":"UNAVAILABLE",
-                    "role_error_code":int(code[1]) if code else None}
+            return {"base_metadata_state":"UNAVAILABLE","base_metadata_error_code":error_code(exc),
+                    "role_inventory_state":"NOT_QUERIED"}
+        app=data.get("app") if isinstance(data,dict) else None
+        if (not isinstance(app,dict) or app.get("app_token")!=BASE
+                or type(app.get("is_advanced")) is not bool):
+            return {"base_metadata_state":"INCOMPLETE_OR_UNSUPPORTED","role_inventory_state":"NOT_QUERIED"}
+        version=app.get("advance_version")
+        observed={"base_metadata_state":"OBSERVED_ONLY","base_advanced_permission_enabled":app["is_advanced"],
+                  "base_advanced_permission_version":version if version in ("v1","v2") else "UNKNOWN"}
+        if not app["is_advanced"]:
+            return {**observed,"role_inventory_state":"ADVANCED_PERMISSION_DISABLED"}
+        if version!="v2":
+            return {**observed,"role_inventory_state":"ADVANCED_VERSION_REVIEW_REQUIRED"}
+        try:
+            roles=self.listing("/open-apis/base/v2/apps/"+BASE+"/roles",page_size=10)
+        except SafeError as exc:
+            return {**observed,"role_inventory_state":"UNAVAILABLE","role_error_code":error_code(exc)}
         except DrilldownError:
-            return {"role_inventory_state":"INCOMPLETE_OR_UNSUPPORTED"}
+            return {**observed,"role_inventory_state":"INCOMPLETE_OR_UNSUPPORTED"}
         if any(not isinstance(r,dict) or not isinstance(r.get("table_roles"),list)
                or any(not isinstance(t,dict) for t in r["table_roles"]) for r in roles):
-            return {"role_inventory_state":"INCOMPLETE_OR_UNSUPPORTED"}
-        return {"role_inventory_state":"OBSERVED_ONLY","custom_roles":len(roles),
+            return {**observed,"role_inventory_state":"INCOMPLETE_OR_UNSUPPORTED"}
+        return {**observed,"role_inventory_state":"OBSERVED_ONLY","custom_roles":len(roles),
                 "roles_with_frozen_table":sum(any(t.get("table_id")==RECOVERY_TABLE
                     for t in r["table_roles"]) for r in roles),
                 "roles_with_official_table":sum(any(t.get("table_id")==OFFICIAL_ID

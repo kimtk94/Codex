@@ -241,3 +241,15 @@ denial or incomplete data stays a hold. No role names, member data or
 record payloads are logged. No permission or data writes occur. A real
 isolated destination and independently verified access are required
 before the create-only transaction can be wired to a production adapter.
+
+
+### Permission diagnostic follow-up (2026-12-03)
+
+Run 47060308820 reconfirmed 105 current members and the same generation digest,
+but the role-list request returned HTTP 400. The result did not attest permissions.
+Read-only preflight now requests Base metadata first, checks the exact app token,
+and observes the advanced-permission switch and version. It queries the v2 role
+list with page size 10 only when v2 is explicitly enabled. Disabled, v1, missing,
+or malformed metadata are separate hold states. These observations never enable
+advanced permissions, modify sharing, authorize copying, or certify the separate
+destination. No production adapter is enabled.
