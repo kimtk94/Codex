@@ -134,11 +134,17 @@ test('mail backfill coverage is available only through authenticated read-only c
 });
 
 
-test('consumer required registry matches publisher literal workflow identities',()=>{
- const source=fs.readFileSync(path.resolve(__dirname,'../../../automation/ops/publish_central_workflow_health.py'),'utf8');
- const entries=[...source.matchAll(/^\s*\("([^"]+)","[^"]+","([^"]+\.yml)",/gm)].map(x=>[x[1],x[2]]);
- assert.deepEqual(Object.fromEntries(entries),REQUIRED_WORKFLOWS);
- assert.equal(entries.length,Object.keys(REQUIRED_WORKFLOWS).length);
+test('consumer registry matches all published workflow identities',()=>{
+ const ops=path.resolve(__dirname,'../../../automation/ops');
+ const publisher=fs.readFileSync(path.join(ops,'publish_central_workflow_health.py'),'utf8');
+ const watchdog=fs.readFileSync(path.join(ops,'css_writer_schedule_watchdog.py'),'utf8');
+ const constants=Object.fromEntries([...watchdog.matchAll(/^(\w+)\s*=\s*"([^"]+\.yml)"$/gm)].map(m=>[m[1],m[2]]));
+ const registry=publisher.match(/^WORKFLOWS\s*=\s*\(([\s\S]*?)^\)/m)[1];
+ const entries=[...registry.matchAll(/^\s*\("([^"]+)","[^"]+",(?:"([^"]+\.yml)"|(\w+)),/gm)]
+   .map(m=>[m[1],m[2]||constants[m[3]]]);
+ const expected={...REQUIRED_WORKFLOWS,...OPTIONAL_WORKFLOWS};
+ assert.deepEqual(Object.fromEntries(entries),expected);
+ assert.equal(entries.length,Object.keys(expected).length);
 });
 test('scope holds remain non-success and known optional QQ row is safe',()=>{
  const r=runtime(),watchdog=r.find(x=>x[0]==='Feishu Recovery Watchdog'),writer=r.find(x=>x[0]==='Feishu Unified Writer');

@@ -8,11 +8,10 @@ import base64
 import datetime as dt
 import json
 import os
+import re
 import sys
 from urllib.parse import quote
 import requests
-from google.oauth2 import service_account
-from google.auth.transport.requests import AuthorizedSession
 
 REPO="kimtk94/Codex"
 BOOK="1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
@@ -22,7 +21,7 @@ KST=dt.timezone(dt.timedelta(hours=9))
 HEADERS=["Workflow","Domain","Run State","Last Run UTC","Age Hours",
          "GitHub Run URL","Event","Checked KST","Verification Boundary","Workflow File"]
 # A status row never claims user-facing email was sent or SFDC values saved.
-from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC, css_source_health, CSS_SOURCE
+from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC, css_source_health, CSS_SOURCE, CSS_SOURCE_STEPS
 
 WORKFLOWS=(
  ("QQ Mail Source","Mail",CSS_SOURCE,1.5,"Scheduled CSS collection/canonical append/heartbeat execution only; manual or push recovery cannot certify schedule; source freshness separately required"),
@@ -179,13 +178,95 @@ def watchdog_monitor_job_result(jobs):
                                                    "MONITOR_UNVERIFIED")
 
 
-def make_rows(fetch, now, job_fetch=None):
+MAIL_MARKERS = {
+    "css_added": re.compile(r"CSS_MAIL_SYNC_PASS new=(\d+) existing_keys=\d+ fetched_headers=\d+ direction=(?:both|inbound|outbound)"),
+    "css_heartbeat": re.compile(r"CSS_MAIL_HEALTH_PASS latest_message=\S+ latest_ingest=([0-9T:.+Z-]+) age_hours=[\d.]+ stale_threshold_hours=[\d.]+"),
+    "general_added": re.compile(r"FEISHU_MAIL_SYNC_PASS added=(\d+) scanned=\d+"),
+    "general_readback": re.compile(r"MAIL_SINK_READBACK_PASS records=(\d+) smoke=\d+ duplicate_keys=0 writes=0"),
+}
+
+
+def mail_markers(lines):
+    """Keep only complete, timestamped aggregate output lines from the job."""
+    result = {}
+    for line in lines:
+        stamp, _, message = line.partition(" ")
+        if not re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+Z", stamp):
+            continue
+        for name, pattern in MAIL_MARKERS.items():
+            match = pattern.fullmatch(message)
+            if match:
+                if name in result:
+                    raise ValueError("AMBIGUOUS_MAIL_OUTPUT")
+                result[name] = match.group(1)
+    return result
+
+
+def github_mail_markers(job_id):
+    if type(job_id) is not int or job_id <= 0:
+        raise ValueError("INVALID_JOB_ID")
+    url = f"https://api.github.com/repos/{REPO}/actions/jobs/{job_id}/logs"
+    with requests.get(url, headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]},
+                      stream=True, timeout=30) as response:
+        response.raise_for_status()
+        return mail_markers(line.decode("utf-8", errors="replace") for line in response.iter_lines())
+
+
+def mail_data_evidence(filename, runs, now, job_fetch, marker_fetch):
+    """A collector's own output plus independent readback; manual probes have no sync marker."""
+    events = {"workflow_dispatch", "schedule"}
+    if filename == CSS_SOURCE:
+        events.add("push")
+    candidates = [r for r in runs if r.get("head_branch") == "main" and r.get("event") in events
+                  and r.get("status") == "completed" and r.get("conclusion") == "success"]
+    for run in sorted(candidates, key=lambda r: r["created_at"], reverse=True)[:3]:
+        rid = run["id"]
+        if type(rid) is not int or rid <= 0:
+            raise ValueError("INVALID_RUN_ID")
+        jobs = job_fetch(rid)
+        required = ("css-mail",) if filename == CSS_SOURCE else ("feishu", "mail_audit")
+        matched = [j for j in jobs if j["name"] in required]
+        if (len(matched) != len(required) or {j["name"] for j in matched} != set(required)
+                or any(j["status"] != "completed" or j["conclusion"] != "success" for j in matched)):
+            continue
+        by_name = {j["name"]: j for j in matched}
+        if filename == CSS_SOURCE:
+            job = by_name["css-mail"]
+            steps = [s for s in job["steps"] if s["name"] in CSS_SOURCE_STEPS]
+            if (len(steps) != len(CSS_SOURCE_STEPS) or {s["name"] for s in steps} != set(CSS_SOURCE_STEPS)
+                    or any(s["status"] != "completed" or s["conclusion"] != "success" for s in steps)):
+                continue
+            marks = marker_fetch(job["id"])
+            if not {"css_added", "css_heartbeat"} <= marks.keys():
+                continue
+            ingest = parse_time(marks["css_heartbeat"])
+            checked = parse_time(job["completed_at"])
+            if ingest > checked:
+                continue
+            detail = f"added={marks['css_added']} last_ingest_utc={ingest.isoformat()}"
+        else:
+            marks = marker_fetch(by_name["feishu"]["id"])
+            if "general_added" not in marks:
+                continue
+            audit = by_name["mail_audit"]
+            stored = marker_fetch(audit["id"]).get("general_readback")
+            if stored is None or int(stored) < int(marks["general_added"]):
+                continue
+            checked = parse_time(audit["completed_at"])
+            detail = f"added={marks['general_added']} stored={stored} duplicate_keys=0"
+        if parse_time(run["created_at"]) <= checked <= now:
+            return f"DATA_READBACK {run['event']} #{rid} checked_utc={checked.isoformat()} {detail}"
+    return "DATA_READBACK_UNVERIFIED"
+
+
+def make_rows(fetch, now, job_fetch=None, marker_fetch=None):
     rows=[]
     seen=set()
     for label,group,filename,threshold,boundary in WORKFLOWS:
         if filename in seen:raise ValueError("DUPLICATE_WORKFLOW_FILENAME")
         seen.add(filename)
         runs=fetch(filename)
+        source_runs=runs
         if filename in (QQ_SYNC,CSS_SOURCE):
             runs=[r for r in runs if r.get("event")=="schedule" and r.get("head_branch")=="main"]
         state,time,age,event,run=evaluate_runs(runs,now,threshold)
@@ -251,6 +332,12 @@ def make_rows(fetch, now, job_fetch=None):
                            "NO_SCHEDULE_HISTORY_HOLD":"NOT_RUN",
                            "LATEST_SCHEDULE_FAILURE_HOLD":"FAILED"}
             state = sync_states.get(proof["state"],"UNVERIFIED_WRITER_SCOPE")
+            if marker_fetch and job_fetch:
+                try:
+                    evidence = mail_data_evidence(filename, source_runs, now, job_fetch, marker_fetch)
+                except (requests.RequestException, RuntimeError, ValueError, KeyError, TypeError):
+                    evidence = "DATA_READBACK_UNAVAILABLE"
+                detail += "; " + evidence
         rows.append([label,group,state,time,str(age) if age is not None else "",
                      url,event,now.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
                      detail,filename])
@@ -265,8 +352,8 @@ RECURRING_EVENTS={
     "css-recurring-sources-watchdog.yml": ("schedule","workflow_dispatch","workflow_run"),
     "css-live-freshness-evidence.yml": ("schedule","workflow_dispatch"),
     "qq-mail-2026-backfill.yml": ("schedule","workflow_dispatch"),
-    QQ_SYNC: ("schedule",),
-    CSS_SOURCE: ("schedule",),
+    QQ_SYNC: ("schedule", None),
+    CSS_SOURCE: ("schedule", None),
 }
 
 
@@ -275,10 +362,13 @@ def github_fetch(filename):
     if not gh:raise RuntimeError("GITHUB_READ_TOKEN_MISSING")
     url="https://api.github.com/repos/"+REPO+"/actions/workflows/"+quote(filename)+"/runs"
     events=RECURRING_EVENTS.get(filename, (None,))
-    result=[]
-    ids=set()
+    by_id={}
     for event in events:
         params={"branch":"main","per_page":40 if event else 12}
+        mail_feed = filename in (CSS_SOURCE, QQ_SYNC) and event is None
+        if mail_feed:
+            # Search-backed event filters can lag the workflow's unfiltered feed.
+            params = {"per_page": 50}
         if event:params["event"]=event
         response=requests.get(url,headers={"Accept":"application/vnd.github+json",
             "Authorization":"Bearer "+gh,"X-GitHub-Api-Version":"2022-11-28"},
@@ -287,19 +377,26 @@ def github_fetch(filename):
         data=response.json()
         rows=data.get("workflow_runs")
         if not isinstance(rows,list):raise RuntimeError("GITHUB_WORKFLOW_RUNS_MISSING")
+        page_ids=set()
         for row in rows:
             if not isinstance(row,dict):raise RuntimeError("GITHUB_WORKFLOW_RUN_INVALID")
             if event and (row.get("event")!=event or row.get("head_branch")!="main"):
                 raise RuntimeError("GITHUB_PRODUCTION_RUN_SCOPE_INVALID")
             rid=row.get("id")
-            if type(rid) is not int or rid<=0 or rid in ids:
+            if type(rid) is not int or rid<=0 or rid in page_ids or (rid in by_id and not mail_feed):
                 raise RuntimeError("GITHUB_WORKFLOW_RUN_ID_INVALID")
-            ids.add(rid)
-            result.append(row)
-    return result
+            page_ids.add(rid)
+            if mail_feed:
+                if row.get("head_branch")!="main" or row.get("event") not in ("schedule","workflow_dispatch","push"):
+                    continue
+            by_id[rid] = row
+    return list(by_id.values())
 
 
 def google_client():
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import AuthorizedSession
+
     raw=os.environ.get("CKD_DRIVE_SA_JSON")
     if not raw:raise RuntimeError("SHEET_WRITER_CREDENTIAL_MISSING")
     try:
@@ -339,7 +436,7 @@ def publish(session, rows):
 
 def main():
     now=dt.datetime.now(UTC)
-    rows=make_rows(github_fetch,now,job_fetch=github_job_fetch)
+    rows=make_rows(github_fetch,now,job_fetch=github_job_fetch,marker_fetch=github_mail_markers)
     if len(rows)!=len(WORKFLOWS)+1:
         raise RuntimeError("WORKFLOW_COVERAGE_INVALID")
     failures=publish(google_client(),rows)

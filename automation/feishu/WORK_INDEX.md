@@ -75,9 +75,9 @@ Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Eviden
 
 검색어 Workflow, console, health, 최신성, 마지막 성공
 
-인계 23행 운영 화면 재조회 성공. QQ 두 행은 예약 상태를 표시하고 수동 복구 실적은 P0.1에서 확인.
+인계 23행 운영 화면. QQ 두 행의 예약 상태와 DATA_READBACK 수집 시각·건수를 함께 대조.
 
-Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 수동/Push 성공으로 정기 실행 누락을 가리지 않으며 신규 자동 dispatch는 이 콘솔의 담당 범위 밖이다. TH의 별도 복구 작업은 P0.1에서 확인한다.
+Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 예약 상태·링크는 예약 실행을 가리킨다. 같은 행의 DATA_READBACK은 최근 성공 후보 3회 안에서 실제 수집 출력과 독립 재조회가 함께 확인된 실행의 시각·건수를 표시한다. TH의 별도 복구 작업은 P0.1에서 확인한다.
 
 - Workflow `.github/workflows/css-central-workflow-health.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-central-operations-console-tests.yml`
 - 구현 `automation/ops/publish_central_workflow_health.py`, `automation/ops/css_writer_schedule_watchdog.py`, `apps/css-sales-workspace/lib/automation-console.js`, `apps/css-sales-workspace/test/automation-console.test.js`
