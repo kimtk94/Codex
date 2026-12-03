@@ -40,6 +40,8 @@ TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS�
 
 금~목 승인 주차·SFDC 견적 ID로 G를 집계한다. H는 승인된 견적 중 같은 주에 생성된 건수다. 집계 교정 전 두 writer와 Active O:Q를 확인한다. #1240에 #1238의 변경이 포함되어 병합됐고 #1238은 별도 병합 없이 종료됐다. 12월 2일 G·H 교정 후 예약 감사에서 98주 중 근거가 있는 88주의 승인 합계가 일치했다. 최신 주차 검증에는 생성일을 독립 대조한다.
 
+Weekly parity reads the allocated Weekly Overview and Quote Approval Dedup grids instead of fixed 1500/1600-row ranges. Grid identity and extent are rechecked; over-limit or changed metadata holds. This is a read-only coverage check, not an atomic snapshot or proof of historical mail completeness. Historical blank weeks remain unknown. Independent G:H preview remains separate.
+
 - Workflow `.github/workflows/unified-sales-followup.yml`, `.github/workflows/sfdc_api_free_followup.yml`, `.github/workflows/sfdc-quotation-email-import.yml`, `.github/workflows/quote-weekly-source-parity.yml`
 - 구현 `automation/sfdc/weekly_overview.py`, `automation/css_mail/unified_followup_sync.py`, `automation/css_mail/sfdc_quote_validation.py`, `automation/feishu/quote_weekly_source_parity.py`
 - 테스트 `automation/feishu/test_quote_weekly_source_parity.py`
