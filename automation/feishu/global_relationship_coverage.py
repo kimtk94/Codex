@@ -475,6 +475,16 @@ def quote18(raw):
     return object18(raw)
 
 
+BLANK_QUOTE_IDENTITY_REASONS = (
+    "OBJECT_EMPTY", "OBJECT_FORMAT", "QID_EMPTY", "QID_FORMAT",
+    "OPP_EMPTY", "OPP_FORMAT", "PORTFOLIO_OBJECT_MULTIPLE",
+    "PORTFOLIO_QID_MULTIPLE", "EXPORT_OBJECT_MISSING", "EXPORT_OBJECT_MULTIPLE",
+    "EXPORT_QID_MISSING", "EXPORT_QID_MULTIPLE",
+    "EXPORT_OBJECT_QID_DISAGREE", "EXPORT_OPP_NOT_EXACT",
+)
+BLANK_QUOTE_ACTIVITY_LABELS = ("ACTIVE", "INACTIVE", "EMPTY", "OTHER")
+
+
 def blank_quote_amea_audit(sources, evidence):
     """Classify blank Portfolio AMEA rows; explicit references are candidates only."""
     portfolio = sources["Quote Portfolio"]
@@ -494,21 +504,51 @@ def blank_quote_amea_audit(sources, evidence):
     e_qid = index(exports, "AMEA Quotation ID")
     registry = index(sources[REGISTRY_NAME], "sfdc_quote_id", quote18)
     payment = index(evidence["Payment & Tax Invoice"], "SFDC Quote ID", quote18)
-    counts = Counter()
+    counts, reasons, primary, activity = Counter(), Counter(), Counter(), Counter()
     blank = 0
+    opp_case_variant = 0
     for row in portfolio:
         if value(row, "Approved AMEA ID"):
             continue
         blank += 1
-        q = quote18(value(row, "Salesforce Quote ID (18)"))
+        label = value(row, "Active")
+        activity[label if label in ("ACTIVE", "INACTIVE") else "OTHER" if label else "EMPTY"] += 1
+        raw_q = value(row, "Salesforce Quote ID (18)")
+        q = quote18(raw_q)
         qid = value(row, "Quote QID")
         opp = value(row, "Opportunity ID")
-        if (not q or not re.fullmatch(FORMATS["QID"], qid)
-                or not re.fullmatch(FORMATS["OPP_REF"], opp)
-                or len(p_obj[q]) != 1 or len(p_qid[qid]) != 1
-                or len(e_obj[q]) != 1 or len(e_qid[qid]) != 1
-                or e_obj[q][0] is not e_qid[qid][0]
-                or value(e_obj[q][0], "Opportunity ID") != opp):
+        problems = set()
+        if not q:
+            problems.add("OBJECT_FORMAT" if raw_q else "OBJECT_EMPTY")
+        valid_qid = bool(re.fullmatch(FORMATS["QID"], qid))
+        if not valid_qid:
+            problems.add("QID_FORMAT" if qid else "QID_EMPTY")
+        # Use the same syntax convention as registry_reference_audit.
+        # Never case-fold or otherwise normalize the actual Opportunity join.
+        valid_opp = bool(re.fullmatch(FORMATS["OPP_REF"], opp.upper()))
+        if not valid_opp:
+            problems.add("OPP_FORMAT" if opp else "OPP_EMPTY")
+        elif opp != opp.upper():
+            opp_case_variant += 1
+        for valid, key, p_index, e_index, kind in (
+                (bool(q), q, p_obj, e_obj, "OBJECT"),
+                (valid_qid, qid, p_qid, e_qid, "QID")):
+            if not valid:
+                continue
+            if len(p_index[key]) != 1:
+                problems.add("PORTFOLIO_" + kind + "_MULTIPLE")
+            n = len(e_index[key])
+            if n != 1:
+                problems.add("EXPORT_" + kind + ("_MULTIPLE" if n else "_MISSING"))
+        if q and valid_qid and len(e_obj[q]) == len(e_qid[qid]) == 1:
+            if e_obj[q][0] is not e_qid[qid][0]:
+                problems.add("EXPORT_OBJECT_QID_DISAGREE")
+        if q and valid_opp and len(e_obj[q]) == 1:
+            if value(e_obj[q][0], "Opportunity ID") != opp:
+                problems.add("EXPORT_OPP_NOT_EXACT")
+        if problems:
+            reasons.update(problems)
+            primary[next(k for k in BLANK_QUOTE_IDENTITY_REASONS if k in problems)] += 1
             counts["QUOTE_IDENTITY_REVIEW"] += 1
             continue
         # Only explicit AMEA fields on the same exact quote object. Do not
@@ -529,7 +569,13 @@ def blank_quote_amea_audit(sources, evidence):
         counts[state] += 1
     if sum(counts.values()) != blank:
         raise CoverageError("BLANK_QUOTE_AMEA_PARTITION_MISMATCH")
+    if sum(primary.values()) != counts["QUOTE_IDENTITY_REVIEW"] or sum(activity.values()) != blank:
+        raise CoverageError("BLANK_QUOTE_IDENTITY_PARTITION_MISMATCH")
     return {"blank_portfolio_rows": blank, "states": dict(counts),
+            "identity_review_reasons": dict(reasons),
+            "identity_review_primary": dict(primary),
+            "observed_activity_labels": dict(activity),
+            "opp_case_variant_syntax_rows": opp_case_variant,
             "approval_certified": False, "business_writes": 0}
 
 
@@ -559,6 +605,29 @@ def project_audit_lines(summary):
     counts = [(k, blank["states"].get(k, 0)) for k in states]
     if set(blank["states"]) - set(states) or sum(v for _, v in counts) != blank["blank_portfolio_rows"]:
         raise CoverageError("BLANK_QUOTE_AMEA_PARTITION_MISMATCH")
+    all_reasons = blank["identity_review_reasons"]
+    primary = blank["identity_review_primary"]
+    activity = blank["observed_activity_labels"]
+    review = blank["states"].get("QUOTE_IDENTITY_REVIEW", 0)
+    if (set(all_reasons) - set(BLANK_QUOTE_IDENTITY_REASONS)
+            or set(primary) - set(BLANK_QUOTE_IDENTITY_REASONS)
+            or set(activity) - set(BLANK_QUOTE_ACTIVITY_LABELS)
+            or sum(primary.values()) != review
+            or sum(activity.values()) != blank["blank_portfolio_rows"]
+            or any(primary.get(k, 0) > all_reasons.get(k, 0)
+                   or all_reasons.get(k, 0) > review for k in BLANK_QUOTE_IDENTITY_REASONS)
+            or blank["opp_case_variant_syntax_rows"] > blank["blank_portfolio_rows"]):
+        raise CoverageError("BLANK_QUOTE_IDENTITY_PARTITION_MISMATCH")
+    result.append(line("GLOBAL_BLANK_QUOTE_IDENTITY_REASONS_V1",
+                       [("review_rows", review)] +
+                       [(k, all_reasons.get(k, 0)) for k in BLANK_QUOTE_IDENTITY_REASONS]))
+    result.append(line("GLOBAL_BLANK_QUOTE_IDENTITY_PRIMARY_V1",
+                       [("review_rows", review)] +
+                       [(k, primary.get(k, 0)) for k in BLANK_QUOTE_IDENTITY_REASONS]))
+    result.append(line("GLOBAL_BLANK_QUOTE_ACTIVITY_V1",
+                       [("total", blank["blank_portfolio_rows"]),
+                        ("opp_case_variant_syntax_rows", blank["opp_case_variant_syntax_rows"])] +
+                       [(k, activity.get(k, 0)) for k in BLANK_QUOTE_ACTIVITY_LABELS]))
     result.append(line("GLOBAL_BLANK_QUOTE_AMEA_V1",
                        [("total", blank["blank_portfolio_rows"])] + counts + [("business_writes", 0)]))
     return result

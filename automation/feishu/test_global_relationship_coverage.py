@@ -278,14 +278,69 @@ class RegistryReferenceTests(unittest.TestCase):
         s["SFDC Quote Export"][0]["Opportunity ID"] = "OPP-OTHER"
         self.assertEqual(g.blank_quote_amea_audit(s,e)["states"], {"QUOTE_IDENTITY_REVIEW":1})
 
+    def test_blank_amea_mixed_case_opportunity_syntax_but_exact_join(self):
+        s,e = self.fixture()
+        row=s["Quote Portfolio"][0]
+        row["Approved AMEA ID"]=""
+        row["Opportunity ID"]="OPP-2026-aBc"
+        s["SFDC Quote Export"][0]["Opportunity ID"]="OPP-2026-aBc"
+        out=g.blank_quote_amea_audit(s,e)
+        self.assertEqual(out["states"], {"TWO_SURFACES_SAME_LITERAL_CANDIDATE":1})
+        self.assertEqual(out["opp_case_variant_syntax_rows"],1)
+        self.assertEqual(out["identity_review_reasons"],{})
+        self.assertEqual(out["observed_activity_labels"], {"ACTIVE":1})
+        s["SFDC Quote Export"][0]["Opportunity ID"]="OPP-2026-ABC"
+        out=g.blank_quote_amea_audit(s,e)
+        self.assertEqual(out["states"], {"QUOTE_IDENTITY_REVIEW":1})
+        self.assertEqual(out["identity_review_reasons"], {"EXPORT_OPP_NOT_EXACT":1})
+        self.assertEqual(out["identity_review_primary"], {"EXPORT_OPP_NOT_EXACT":1})
+
+    def test_blank_amea_missing_export_and_blank_fields_counted_separately(self):
+        s,e=self.fixture()
+        row=s["Quote Portfolio"][0]
+        row["Approved AMEA ID"]=""
+        s["SFDC Quote Export"]=[]
+        row["Opportunity ID"]=""
+        row["Active"]=""
+        out=g.blank_quote_amea_audit(s,e)
+        self.assertEqual(out["identity_review_reasons"],
+                         {"OPP_EMPTY":1,"EXPORT_OBJECT_MISSING":1,"EXPORT_QID_MISSING":1})
+        self.assertEqual(out["identity_review_primary"], {"OPP_EMPTY":1})
+        self.assertEqual(out["observed_activity_labels"], {"EMPTY":1})
+
+    def test_blank_amea_crossed_object_qid_rejected(self):
+        s,e=self.fixture()
+        row=s["Quote Portfolio"][0]
+        row["Approved AMEA ID"]=""
+        source=s["SFDC Quote Export"][0]
+        original=dict(source)
+        source["AMEA Quotation ID"]="QID-2026-000002"
+        s["SFDC Quote Export"].append(dict(original, **{"Salesforce Record ID":g.quote18("a0P123456789012")}))
+        out=g.blank_quote_amea_audit(s,e)
+        self.assertEqual(out["identity_review_reasons"], {"EXPORT_OBJECT_QID_DISAGREE":1})
+        self.assertEqual(out["states"], {"QUOTE_IDENTITY_REVIEW":1})
+
+    def test_blank_amea_invalid_values_never_logged(self):
+        s,e=self.fixture()
+        row=s["Quote Portfolio"][0]
+        row.update({"Approved AMEA ID":"", "Salesforce Quote ID (18)":"private-invalid",
+                    "Quote QID":"", "Opportunity ID":"bad-private", "Active":"private-label"})
+        out=g.blank_quote_amea_audit(s,e)
+        self.assertEqual(out["identity_review_reasons"],{"OBJECT_FORMAT":1,"QID_EMPTY":1,"OPP_FORMAT":1})
+        self.assertEqual(out["identity_review_primary"],{"OBJECT_FORMAT":1})
+        self.assertEqual(out["observed_activity_labels"],{"OTHER":1})
+        for raw in ("private-invalid","bad-private","private-label"):
+            self.assertNotIn(raw,json.dumps(out))
+
     def test_compact_project_lines_bounded_and_numeric(self):
         s,e = self.fixture()
         summary = g.coverage(s)
         summary["project_reference_coverage"], _ = g.project_relationships(s)
         summary["blank_quote_amea_audit"] = g.blank_quote_amea_audit(s,e)
         lines = g.project_audit_lines(summary)
-        self.assertEqual(len(lines),6)
+        self.assertEqual(len(lines),9)
         self.assertTrue(all(len(line)<1024 for line in lines))
+        self.assertTrue(any(line.startswith("GLOBAL_BLANK_QUOTE_IDENTITY_REASONS_V1") for line in lines))
         self.assertIn("total=0",lines[-1])
         self.assertNotIn(P," ".join(lines))
         summary["blank_quote_amea_audit"]["states"]["UNKNOWN"] = 1
