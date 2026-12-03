@@ -42,6 +42,8 @@ TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS�
 
 Weekly parity reads the allocated Weekly Overview and Quote Approval Dedup grids instead of fixed 1500/1600-row ranges. Grid identity and extent are rechecked; over-limit or changed metadata holds. This is a read-only coverage check, not an atomic snapshot or proof of historical mail completeness. Historical blank weeks remain unknown. Independent G:H preview remains separate.
 
+2026-12-03 full allocated parity 47061878350: 98 weeks, 88 covered, 643 approvals, zero conflicts. Detailed report mirror 46988432146 re-read 4,229 current lines unchanged, retained 46 historical lines; earlier bridge ValueError 46980338180 not localized. New optional detail_creation_audit reads the full bound grids twice, verifies the QQ report receipt hash, matches exact unique Quote object/QID, and compares H only for fully covered weeks. No Created Date inferred from QID, no approvals or zero imputed, no live CRM attestation or writes. Implementation: `automation/feishu/quote_weekly_creation_evidence.py`; tests: `automation/feishu/test_quote_weekly_creation_evidence.py`.
+
 - Workflow `.github/workflows/unified-sales-followup.yml`, `.github/workflows/sfdc_api_free_followup.yml`, `.github/workflows/sfdc-quotation-email-import.yml`, `.github/workflows/quote-weekly-source-parity.yml`
 - 구현 `automation/sfdc/weekly_overview.py`, `automation/css_mail/unified_followup_sync.py`, `automation/css_mail/sfdc_quote_validation.py`, `automation/feishu/quote_weekly_source_parity.py`
 - 테스트 `automation/feishu/test_quote_weekly_source_parity.py`
