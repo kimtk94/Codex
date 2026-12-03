@@ -80,22 +80,58 @@ jobs:
         id: personal
         env:
           LEAD_PERSONAL_APPLY: 'true'
-        run: python automation/css/lead_my_sent_refresh.py 2>&1 | tee lead-personal.log
+        run: |
+          if python automation/css/lead_my_sent_refresh.py > lead-personal.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_PERSONAL=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_PERSONAL=FAIL'
+            exit 1
+          fi
       - name: '2. Apply only verified sent-mail and Description evidence to Feishu'
         id: mirror
-        run: python automation/feishu/lead_mail_description_sync.py --apply 2>&1 | tee lead-mirror.log
+        run: |
+          if python automation/feishu/lead_mail_description_sync.py --apply > lead-mirror.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_MIRROR=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_MIRROR=FAIL'
+            exit 1
+          fi
       - name: '3. Apply rolling one-year eligibility and action priority labels'
         id: queue
-        run: python automation/feishu/lead_action_queue_views.py --apply 2>&1 | tee lead-queue.log
+        run: |
+          if python automation/feishu/lead_action_queue_views.py --apply > lead-queue.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_QUEUE=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_QUEUE=FAIL'
+            exit 1
+          fi
       - name: '4. Refresh four recent-year outbound-evidence and no-evidence views'
         id: views
-        run: python automation/feishu/lead_mail_views_sync.py --apply 2>&1 | tee lead-views.log
+        run: |
+          if python automation/feishu/lead_mail_views_sync.py --apply > lead-views.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_VIEWS=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_VIEWS=FAIL'
+            exit 1
+          fi
       - name: '5a. Read-only Feishu delta freshness and outstanding changes'
         id: preview
-        run: python automation/feishu/lead_action_delta_sync.py 2>&1 | tee lead-delta-preview.log
+        run: |
+          if python automation/feishu/lead_action_delta_sync.py > lead-delta-preview.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_DELTA_PREVIEW=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_DELTA_PREVIEW=FAIL'
+            exit 1
+          fi
       - name: '5b. Re-read all records and verify views after chain'
         id: apply
-        run: python automation/feishu/lead_action_delta_sync.py --apply 2>&1 | tee lead-delta-apply.log
+        run: |
+          if python automation/feishu/lead_action_delta_sync.py --apply > lead-delta-apply.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_DELTA_APPLY=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_DELTA_APPLY=FAIL'
+            exit 1
+          fi
       - name: '6. Verify complete source-to-view parity and export aggregate-only evidence'
         id: proof
         run: |

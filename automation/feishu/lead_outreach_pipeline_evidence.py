@@ -65,13 +65,19 @@ def validate(personal_log, mirror_log, queue_log, views_log, delta_preview, delt
 
     require(confirmed(mirror_log, "FEISHU_LEAD_MAIL_DESCRIPTION_READBACK=PASS"),
             "FEISHU_MIRROR_NOT_VERIFIED")
+    mirror_plan = one_json(mirror_log, "LEAD_MAIL_DESCRIPTION_PLAN=")
+    existing, created = mirror_plan.get("existing"), mirror_plan.get("create")
+    require(type(existing) is int and existing >= 0
+            and type(created) is int and created >= 0
+            and mirror_plan.get("total")==leads
+            and existing + created == leads
+            and mirror_plan.get("retained_not_deleted")==0, "FEISHU_MIRROR_COUNT_MISMATCH")
+    # Existing records carry prior user decisions. Newly created records have
+    # no previous decisions to preserve; the mirror's full desired-field
+    # readback and downstream ID/view checks remain mandatory for all Leads.
     preserve = line_values(mirror_log, "LEAD_MANUAL_SELECTION_PRESERVED=")
     require(len(preserve)>=1 and preserve[-1].isdigit()
-            and int(preserve[-1]) == leads, "LEAD_MANUAL_FLAGS_NOT_PRESERVED")
-    mirror_plan = one_json(mirror_log, "LEAD_MAIL_DESCRIPTION_PLAN=")
-    require(mirror_plan.get("total")==leads
-            and mirror_plan.get("existing")==leads
-            and mirror_plan.get("retained_not_deleted")==0, "FEISHU_MIRROR_COUNT_MISMATCH")
+            and int(preserve[-1]) == existing, "LEAD_MANUAL_FLAGS_NOT_PRESERVED")
 
     require(confirmed(queue_log,"LEAD_QUEUE_READBACK_PASS=1 MODE=APPLY"),
             "FEISHU_ACTION_QUEUES_NOT_VERIFIED")
