@@ -2,37 +2,43 @@
 
 다음 세션에서는 저장소 루트에서 `python automation/ops/feishu_work_index.py`로 업무 목록을 확인한다. 예를 들어 `python automation/ops/feishu_work_index.py P0.3`은 Weekly Quote에 필요한 경로만 출력한다. `--since <직전에 검증한 커밋>`을 추가하면 해당 업무의 경로 중 변경된 파일을 표시한다. `--check`는 경로와 분류를 검증한다.
 
-2026-12-02에 등록한 경로와 증거 위치다. PR 번호와 Actions 실행 번호는 과거 기록의 조회 키다. 현재 상태는 PR head·main SHA와 해당 워크플로의 최신 운영 실행, 원본·대상 readback에서 확인한다. 경로 변경 검사는 아래에 등재된 파일을 기준으로 한다. 신규 모듈을 추가하는 PR에서 해당 업무의 인덱스도 갱신한다.
+2026-12-03 KST 인계 기준이다. `python automation/ops/feishu_work_index.py --brief`는 10개 업무의 확인 결과와 다음 점검을 한 줄씩 출력한다. 업무 번호와 함께 쓰면 한 줄만 조회한다. PR 번호와 Actions 실행 번호는 과거 기록의 조회 키다. 현재 상태는 PR head·main SHA와 해당 워크플로의 최신 운영 실행, 원본·대상 readback에서 확인한다. 경로 변경 검사는 아래에 등재된 파일을 기준으로 한다. 신규 모듈을 추가하는 PR에서 해당 업무의 인덱스도 갱신한다.
 
 ## P0.1 QQ 수집
 
 검색어 QQ Mail, CSS, General, IMAP, freshness
 
-CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다. General schedule 46865181123은 인증 이후 IMAP abort로 실패했다. 일반 sync는 IMAP 사전 인증, Base 인덱스 조회, 새 읽기 전용 IMAP 수집, 저장을 분리하여 연결 유휴 시간을 줄이며 단계별 집계 로그를 출력한다. 실제 재검증 필요; 백필 모드와 쓰기 재시도 정책은 유지한다. 12월 2일 감사에서 원본 Inventory 조회는 성공했으나 Canonical 비교의 안전 중단이 발생했다. #1282는 조회 속도 제한과 단계별 고정 진단을 보강하고 있으며 전환 및 원본 복구는 허용하지 않는다.
+인계 TH 양쪽 자동 수집 성공. 두 번째 30분 점검에서 추가 요청 0건. GitHub 예약 재개 추적.
+
+CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다. General schedule 46865181123은 인증 이후 IMAP abort로 실패했다. 일반 sync는 IMAP 사전 인증, Base 인덱스 조회, 새 읽기 전용 IMAP 수집, 저장을 분리하여 연결 유휴 시간을 줄이며 단계별 집계 로그를 출력한다. 일반 sync 복구는 #46928667017과 #47035526838에서 수집·독립 재조회를 확인했다. 12월 2일 감사에서 원본 Inventory 조회는 성공했으나 Canonical 비교의 안전 중단이 발생했다. #1282가 조회 속도 제한과 단계별 진단을 보강했다.
 
 TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS와 General을 각각 검사하고, 90분 이상 공백이 생기면 실행 중인 같은 워크플로와 관련 writer를 확인한 뒤 기존 main 워크플로만 요청한다. 같은 기준 실행에 대한 요청은 한 번이다. 최근 실행 실패나 응답 불명은 독립 확인이 필요하다. 점검 결과는 TH 사용자 LocalAppData의 `FeishuQQRecovery/state/latest.json`에 저장한다.
 
 - Workflow `.github/workflows/css-mail-readonly.yml`, `.github/workflows/qq-mail-feishu-sync.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-mail-migration-inventory.yml`
 - 구현 `automation/ops/th_qq_schedule_recovery.py`, `automation/ops/install_th_qq_schedule_recovery.ps1`, `automation/css_mail/incremental_sync.py`, `automation/feishu/qq_mail_ingest.py`, `automation/feishu/qq_mail_audit.py`, `automation/ops/css_writer_schedule_watchdog.py`, `automation/css_mail/mail_keyed_read.py`, `automation/css_mail/mail_migration_inventory.py`, `automation/css_mail/canonical_reader_live_audit.py`, `automation/css_mail/canonical_thread_recovery_contract.py`
 - 테스트 `automation/ops/test_th_qq_schedule_recovery.py`, `automation/feishu/test_qq_mail_ingest.py`, `automation/ops/test_css_writer_schedule_watchdog.py`, `automation/css_mail/test_canonical_mail_reader.py`, `automation/css_mail/test_canonical_thread_recovery_contract.py`
-- 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [PR #1235](https://github.com/kimtk94/Codex/pull/1235) · [PR #1282](https://github.com/kimtk94/Codex/pull/1282) · [run 46863508610](https://github.com/kimtk94/Codex/actions/runs/46863508610) · [run 46867012522](https://github.com/kimtk94/Codex/actions/runs/46867012522) · [run 46869298179](https://github.com/kimtk94/Codex/actions/runs/46869298179) · [run 46851450611](https://github.com/kimtk94/Codex/actions/runs/46851450611) · [run 46856644398](https://github.com/kimtk94/Codex/actions/runs/46856644398)
+- 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [PR #1235](https://github.com/kimtk94/Codex/pull/1235) · [PR #1282](https://github.com/kimtk94/Codex/pull/1282) · [run 46863508610](https://github.com/kimtk94/Codex/actions/runs/46863508610) · [run 46867012522](https://github.com/kimtk94/Codex/actions/runs/46867012522) · [run 46869298179](https://github.com/kimtk94/Codex/actions/runs/46869298179) · [run 46851450611](https://github.com/kimtk94/Codex/actions/runs/46851450611) · [run 46856644398](https://github.com/kimtk94/Codex/actions/runs/46856644398) · [PR #1293](https://github.com/kimtk94/Codex/pull/1293) · [PR #1296](https://github.com/kimtk94/Codex/pull/1296) · [run 47035471596](https://github.com/kimtk94/Codex/actions/runs/47035471596) · [run 47035526838](https://github.com/kimtk94/Codex/actions/runs/47035526838)
 
 ## P0.2 Feishu Unified
 
 검색어 원본, 동기화, readback, lifecycle
+
+인계 12월 3일 QQ 최신성에서 중단. 수집 복구 후 47022904253 재시도 2에서 Lifecycle·Monthly 재조회 통과. 다음 정기 실행 확인.
 
 원본 5종의 일자·행 수, 4종의 독립 투영 대조, Payment·Lifecycle·Monthly의 실제 job과 마지막 재조회 결과를 확인한다. 복구 전용 job은 별도 실행 조건이 있다.
 
 - Workflow `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/latest_source_sync.py`, `automation/ops/css_feishu_post_sync_verify.py`, `automation/css_mail/project_lifecycle_refresh.py`, `automation/feishu/monthly_revenue_actual_sync.py`
 - 테스트 `automation/ops/test_css_feishu_post_sync_verify.py`, `automation/css_mail/test_project_lifecycle_chain.py`
-- 근거 [PR #1233](https://github.com/kimtk94/Codex/pull/1233) · [PR #1234](https://github.com/kimtk94/Codex/pull/1234) · [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813)
+- 근거 [PR #1233](https://github.com/kimtk94/Codex/pull/1233) · [PR #1234](https://github.com/kimtk94/Codex/pull/1234) · [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813) · [run 47022904253](https://github.com/kimtk94/Codex/actions/runs/47022904253)
 
 ## P0.3 Weekly Quote
 
 검색어 주간, 승인, 주차, G:H, Active Quote
 
-금~목 승인 주차·SFDC 견적 ID로 G를 집계한다. H는 승인된 견적 중 같은 주에 생성된 건수다. 집계 교정 전 두 writer와 Active O:Q를 확인한다. #1240의 기준 브랜치는 #1238이다. 12월 2일 G·H 교정 후 예약 감사에서 98주 중 근거가 있는 88주의 승인 합계가 일치했다. 최신 주차 검증에는 생성일을 독립 대조한다.
+인계 G·H 교정 후 88주 승인 일치. 소스 없는 10주와 최신 주차의 생성일 독립 대조.
+
+금~목 승인 주차·SFDC 견적 ID로 G를 집계한다. H는 승인된 견적 중 같은 주에 생성된 건수다. 집계 교정 전 두 writer와 Active O:Q를 확인한다. #1240에 #1238의 변경이 포함되어 병합됐고 #1238은 별도 병합 없이 종료됐다. 12월 2일 G·H 교정 후 예약 감사에서 98주 중 근거가 있는 88주의 승인 합계가 일치했다. 최신 주차 검증에는 생성일을 독립 대조한다.
 
 - Workflow `.github/workflows/unified-sales-followup.yml`, `.github/workflows/sfdc_api_free_followup.yml`, `.github/workflows/sfdc-quotation-email-import.yml`, `.github/workflows/quote-weekly-source-parity.yml`
 - 구현 `automation/sfdc/weekly_overview.py`, `automation/css_mail/unified_followup_sync.py`, `automation/css_mail/sfdc_quote_validation.py`, `automation/feishu/quote_weekly_source_parity.py`
@@ -43,71 +49,85 @@ TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS�
 
 검색어 입금, outstanding, prepayments, eTax, QC
 
+인계 12월 3일 Receipt 파생 큐 재조회 성공. 실제 입금 확정은 은행 증빙 대조 후 판단.
+
 Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Evidence 실행이 파생 큐 전체를 재조회한다. 재실행 전 원본 manifest와 QC, Invoice 키를 대조한다. 송금·수금 확정에는 독립 증빙이 필요하다.
 
 - Workflow `.github/workflows/feishu-sources-unified.yml`, `.github/workflows/payment-receipt-evidence-review.yml`, `.github/workflows/sales-payment-reconciliation.yml`
 - 구현 `automation/feishu/payment_reconciliation_qc.py`, `automation/feishu/payment_receipt_evidence_queue.py`
 - 테스트 `automation/feishu/test_payment_reconciliation_qc.py`, `automation/feishu/test_payment_receipt_evidence_queue.py`
-- 근거 [PR #1233](https://github.com/kimtk94/Codex/pull/1233) · [PR #1234](https://github.com/kimtk94/Codex/pull/1234) · [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813) · [run 46853075333](https://github.com/kimtk94/Codex/actions/runs/46853075333)
+- 근거 [PR #1233](https://github.com/kimtk94/Codex/pull/1233) · [PR #1234](https://github.com/kimtk94/Codex/pull/1234) · [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813) · [run 46853075333](https://github.com/kimtk94/Codex/actions/runs/46853075333) · [run 46981274943](https://github.com/kimtk94/Codex/actions/runs/46981274943)
 
 ## P1.5 Global Search · 식별자 연결
 
 검색어 AMEA, Opportunity, QID, H, X, SAM, Invoice, Statement, CMS, Account, Contact, canonical
 
-전체 검색과 프로젝트 검색의 원본 범위가 다르다. 검색 모드는 실제 인덱싱 대상인 QQ/CRM 두 Feishu Mail 테이블만 읽고, 별도 관계 감사 모드는 Identity/PO/SIF까지 읽는다. 유형별 식별자·posting 수와 누락 사유를 확인한다. 동일 문자열만으로 객체 유형 간 관계를 만들 수 없다. 11월 전체 감사 이후의 데이터는 다시 읽어야 한다.
+인계 12월 2일 23개 소스의 검색 멤버·posting 대조 성공. Receipt 9행은 CMS 공란 2·형식 검토 7. 원본 문서 대조 필요.
+
+전체 검색과 프로젝트 검색의 원본 범위가 다르다. 검색 모드는 실제 인덱싱 대상인 QQ/CRM 두 Feishu Mail 테이블만 읽고, 별도 관계 감사 모드는 Identity/PO/SIF까지 읽는다. 유형별 식별자·posting 수와 누락 사유를 확인한다. 동일 문자열만으로 객체 유형 간 관계를 만들 수 없다. 12월 2일 전체 검색 인덱스의 포함 행과 posting을 대조했다. 관계 커버리지와 사용자 권한은 별도 검증한다.
 
 - Workflow `.github/workflows/feishu-global-relationship-coverage.yml`
 - 구현 `automation/feishu/unified_reference_search.py`, `automation/feishu/global_relationship_coverage.py`, `automation/feishu/global_mail_relationship_coverage.py`, `automation/css_mail/canonical_mail_reader.py`, `automation/feishu/UNIFIED_REFERENCE_SEARCH.md`, `automation/feishu/GLOBAL_RELATIONSHIP_CONTRACT.md`
 - 테스트 `automation/feishu/test_unified_reference_search.py`, `automation/feishu/test_global_relationship_coverage.py`, `automation/feishu/test_global_mail_relationship_coverage.py`
-- 근거 [PR #1081](https://github.com/kimtk94/Codex/pull/1081) · [PR #1266](https://github.com/kimtk94/Codex/pull/1266) · [PR #1235](https://github.com/kimtk94/Codex/pull/1235) · [run 45604126517](https://github.com/kimtk94/Codex/actions/runs/45604126517)
+- 근거 [PR #1081](https://github.com/kimtk94/Codex/pull/1081) · [PR #1266](https://github.com/kimtk94/Codex/pull/1266) · [PR #1235](https://github.com/kimtk94/Codex/pull/1235) · [run 45604126517](https://github.com/kimtk94/Codex/actions/runs/45604126517) · [PR #1289](https://github.com/kimtk94/Codex/pull/1289) · [run 46864045234](https://github.com/kimtk94/Codex/actions/runs/46864045234)
 
 ## P1.6 운영 모니터링
 
 검색어 Workflow, console, health, 최신성, 마지막 성공
 
-Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 수동/Push 성공으로 정기 실행 누락을 가리지 않으며 신규 자동 dispatch는 허용하지 않는다.
+인계 23행 운영 화면 재조회 성공. QQ 두 행은 예약 상태를 표시하고 수동 복구 실적은 P0.1에서 확인.
+
+Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 수동/Push 성공으로 정기 실행 누락을 가리지 않으며 신규 자동 dispatch는 이 콘솔의 담당 범위 밖이다. TH의 별도 복구 작업은 P0.1에서 확인한다.
 
 - Workflow `.github/workflows/css-central-workflow-health.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-central-operations-console-tests.yml`
 - 구현 `automation/ops/publish_central_workflow_health.py`, `automation/ops/css_writer_schedule_watchdog.py`, `apps/css-sales-workspace/lib/automation-console.js`, `apps/css-sales-workspace/test/automation-console.test.js`
 - 테스트 `automation/ops/test_central_workflow_health.py`
-- 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [PR #1263](https://github.com/kimtk94/Codex/pull/1263) · [run 46855881910](https://github.com/kimtk94/Codex/actions/runs/46855881910)
+- 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [PR #1263](https://github.com/kimtk94/Codex/pull/1263) · [run 46855881910](https://github.com/kimtk94/Codex/actions/runs/46855881910) · [PR #1284](https://github.com/kimtk94/Codex/pull/1284) · [run 47038786920](https://github.com/kimtk94/Codex/actions/runs/47038786920)
 
 ## P1.7 Statement · Forecast
 
 검색어 발행 예정, Confirmation, 취소, VAT, 세금계산서
+
+인계 12월 3일 발행·예정·Forecast 읽기 전용 대조 완료. 금액 검토와 예정 건의 실제 발행 증빙 추적.
 
 확인서·발행 대기·실제 Invoice·취소를 구분해 같은 문서 키와 세액 기준을 대조한다. 경과일은 발행 증빙을 대신할 수 없다.
 
 - Workflow `.github/workflows/feishu-statement-issuance-forecast.yml`, `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/statement_issuance_forecast.py`, `automation/feishu/tax_invoice_forecast_reconcile.py`, `automation/css_mail/revenue_lifecycle_monthly.py`
 - 테스트 `automation/feishu/test_statement_issuance_forecast.py`, `automation/css_mail/test_revenue_lifecycle_monthly.py`
-- 근거 [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813)
+- 근거 [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813) · [run 46929002016](https://github.com/kimtk94/Codex/actions/runs/46929002016)
 
 ## P2.8 Revenue 분석 화면
 
 검색어 drilldown, 제외, 복원, 매출, 차트
 
-공식 Invoice 집계와 분석 멤버·사용자 제외·의견의 저장 위치를 먼저 비교한다. 기존 파일럿 검증일은 11월 25일이다. 새 수동 refresh-plan 모드는 현재 공식 월별 원본과 기존 리뷰 테이블을 대조하고 추가·갱신·보류 건수 및 Digest만 출력한다. 12월 2일 run 46867669510에서 90→105건 및 15건 추가 후보를 실제 검증했다. 별도 generation 후보와 2회 readback 계약은 동일 모듈에서 검증하며 실제 신규 테이블 생성이나 공개는 금지 상태다. 자동 쓰기/공개는 금지 상태이며 그래프 클릭, 제외·복원은 각각 새 증거가 필요하다.
+인계 90건 파일럿에서 현행 105건까지 후보 확인. 실제 그래프 클릭·제외·복원 및 기존 의견 보존 검증 필요.
+
+공식 Invoice 집계와 분석 멤버·사용자 제외·의견의 저장 위치를 먼저 비교한다. 기존 파일럿 검증일은 11월 25일이다. 새 수동 refresh-plan 모드는 현재 공식 월별 원본과 기존 리뷰 테이블을 대조하고 추가·갱신·보류 건수 및 Digest만 출력한다. 12월 2일 run 46867669510에서 90→105건 및 15건 추가 후보를 실제 검증했다. 별도 generation 후보와 2회 readback 계약을 오프라인에서 검증했다. 다음 단계는 실사용 화면의 그래프 클릭, 제외·복원 및 의견 보존 검증이다.
 
 - Workflow `.github/workflows/feishu-revenue-review-pilot.yml`, `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/native_revenue_review_pilot.py`, `automation/feishu/dashboard_drilldown_plan.py`, `automation/feishu/monthly_revenue_actual_sync.py`, `automation/feishu/CHART_DRILLDOWN.md`
 - 테스트 `automation/feishu/test_native_revenue_review_pilot.py`, `automation/feishu/test_dashboard_drilldown_plan.py`
-- 근거 [PR #1251](https://github.com/kimtk94/Codex/pull/1251) · [run 45607250860](https://github.com/kimtk94/Codex/actions/runs/45607250860)
+- 근거 [PR #1251](https://github.com/kimtk94/Codex/pull/1251) · [run 45607250860](https://github.com/kimtk94/Codex/actions/runs/45607250860) · [PR #1283](https://github.com/kimtk94/Codex/pull/1283) · [PR #1290](https://github.com/kimtk94/Codex/pull/1290) · [run 46867669510](https://github.com/kimtk94/Codex/actions/runs/46867669510)
 
 ## P2.9 Project Explorer
 
 검색어 프로젝트 관리, 검색, 보드, triage, permission
+
+인계 프로젝트 자료 상태를 실제 조회했고 권한 필터는 오프라인 검증. 일반 사용자로 검색·링크 열기 확인.
 
 Project Center와 Project Progress Board의 기존 화면·필드부터 확인한다. 일반 사용자 계정으로 검색 후 연결된 견적·메일·계약·샘플·결제의 도달 여부를 검증한다.
 
 - Workflow `.github/workflows/feishu-project-center.yml`, `.github/workflows/feishu-project-management-setup.yml`, `.github/workflows/feishu-global-relationship-coverage.yml`
 - 구현 `automation/feishu/native_project_center.py`, `automation/feishu/project_data_checks.py`, `automation/feishu/project_center_rules.py`, `automation/feishu/unified_reference_search.py`, `automation/feishu/project_explorer_scope.py`, `automation/feishu/PROJECT_CENTER.md`, `automation/feishu/PROJECT_DATA_CONTRACT.md`
 - 테스트 `automation/feishu/test_project_center.py`, `automation/feishu/test_project_data_checks.py`, `automation/feishu/test_project_explorer_scope.py`
-- 근거 [PR #1051](https://github.com/kimtk94/Codex/pull/1051) · [PR #1052](https://github.com/kimtk94/Codex/pull/1052) · [PR #1053](https://github.com/kimtk94/Codex/pull/1053) · [run 45539376078](https://github.com/kimtk94/Codex/actions/runs/45539376078)
+- 근거 [PR #1051](https://github.com/kimtk94/Codex/pull/1051) · [PR #1052](https://github.com/kimtk94/Codex/pull/1052) · [PR #1053](https://github.com/kimtk94/Codex/pull/1053) · [run 45539376078](https://github.com/kimtk94/Codex/actions/runs/45539376078) · [PR #1286](https://github.com/kimtk94/Codex/pull/1286) · [run 46928991593](https://github.com/kimtk94/Codex/actions/runs/46928991593)
 
 ## P2.10 Git · Writer 정리
 
 검색어 중복, PR, owner, concurrency, workflow inventory
+
+인계 중복 PR 3건 종료. 남은 후보는 파일 변경·활성 의존·운영 writer 소유권 대조.
 
 #1081과 파일 9개의 Git 객체가 동일했고 의존 중인 열린 PR은 0건이었다. #1076·#1079·#1080은 12월 3일 중복으로 닫았다. 현재 main의 구현 및 후속 변경과 비교한 후 중복을 정리한다. Writer마다 실행 이벤트·동시 실행 그룹·쓰기 대상을 확인한다.
 

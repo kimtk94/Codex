@@ -12,6 +12,13 @@ HEADING = re.compile(r"^## (P[012]\.\d+) (.+)$", re.MULTILINE)
 FILE = re.compile(r"`((?:\.github/workflows|automation|apps|docs)/[\w./-]+)`")
 
 
+def handoff(section):
+    lines = [line.removeprefix("인계 ").strip() for line in section.splitlines() if line.startswith("인계 ")]
+    if len(lines) != 1 or not lines[0]:
+        raise ValueError(f"Expected one handoff line in {section.splitlines()[0]}")
+    return lines[0]
+
+
 def load_topics():
     source = INDEX.read_text(encoding="utf-8")
     headings = list(HEADING.finditer(source))
@@ -31,10 +38,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("topic", nargs="?", help="Topic ID or a title/alias substring")
     parser.add_argument("--since", metavar="REV", help="Compare registered paths from REV to checkout HEAD")
-    parser.add_argument("--check", action="store_true", help="Check all registered paths")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Check all registered paths and handoff notes")
+    mode.add_argument("--brief", action="store_true", help="Print one verified checkpoint and next check per topic")
     args = parser.parse_args()
     topics = load_topics()
     if args.check:
+        for _, _, section, _ in topics.values():
+            handoff(section)
         paths = {p for _, _, _, files in topics.values() for p in files}
         missing = sorted(p for p in paths if not (ROOT / p).is_file())
         expected = {f"P{priority}.{number}" for priority, numbers in
@@ -49,6 +60,11 @@ def main():
     exact = next((key for key in topics if key.casefold() == query), None)
     if exact:
         selected = {exact: topics[exact]}
+    elif len(query) == 1:
+        exact_aliases = {key: entry for key, entry in selected.items()
+                         if query in {alias.strip().casefold() for alias in entry[1].removeprefix("검색어 ").split(",")}}
+        if exact_aliases:
+            selected = exact_aliases
     if not selected:
         parser.exit(2, "Unknown topic. Run without arguments to list topics.\n")
     base = None
@@ -60,7 +76,10 @@ def main():
             parser.exit(2, "Base commit unavailable in this checkout. Fetch the requested history.\n")
         base = result.stdout.strip()
     for key, (title, _, section, paths) in selected.items():
-        print(section if query else f"{key}  {title}")
+        if args.brief:
+            print(f"{key}  {title} | {handoff(section)}")
+        else:
+            print(section if query else f"{key}  {title}")
         if base:
             changes = subprocess.check_output(
                 ["git", "diff", "--no-renames", "--name-status", base, "HEAD", "--", *paths],
