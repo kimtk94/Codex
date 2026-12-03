@@ -12,7 +12,8 @@ from collections import Counter
 
 import lead_mail_description_sync as lead
 import lead_eligibility as age
-from sales_home_links import API, BASE, pages, request, require_success
+from sales_home_links import API, BASE, pages, request
+from base_readonly_probe import SafeFeishuHTTPError, safe_provider_code
 
 TABLE = lead.TABLE
 MAIL_CLASS = "메일 발송 증거 없음"
@@ -84,9 +85,30 @@ def check_parity(source, feishu):
                 raise RuntimeError("LEAD_SOURCE_SINK_VALUE_MISMATCH")
     return Counter((r["연락 구분"], r["Description 있음"]) for r in source.values())
 
+VIEW_OPERATIONS = {"GET_VIEW": "GET", "CREATE_VIEW": "POST", "PATCH_FILTER": "PATCH"}
+
+
+def view_call(operation, path, token, body=None):
+    """One existing request only; emit fixed operation and safe error metadata."""
+    if operation not in VIEW_OPERATIONS:
+        raise RuntimeError("LEAD_VIEW_OPERATION_INVALID")
+    try:
+        result = request(VIEW_OPERATIONS[operation], path, token=token,
+                         body=body, safe_http_errors=True)
+    except SafeFeishuHTTPError as exc:
+        print("LEAD_VIEW_API_FAILURE operation="+operation+" http="+exc.status+
+              " code="+exc.provider_code, file=sys.stderr, flush=True)
+        raise RuntimeError("LEAD_VIEW_API_REQUEST_FAILED") from None
+    if not isinstance(result, dict) or result.get("code") != 0:
+        code = safe_provider_code(result.get("code") if isinstance(result, dict) else None)
+        print("LEAD_VIEW_API_FAILURE operation="+operation+" http=NONE code="+code,
+              file=sys.stderr, flush=True)
+        raise RuntimeError("LEAD_VIEW_API_REQUEST_FAILED")
+    return result.get("data") or {}
+
+
 def get_one_view(root, token, view_id):
-    data = require_success(request("GET", root + "/views/" + view_id,
-                                   token=token), "GET_LEAD_VIEW")
+    data = view_call("GET_VIEW", root + "/views/" + view_id, token)
     view = data.get("view") or {}
     if view.get("view_id") != view_id:
         raise RuntimeError("LEAD_VIEW_READBACK_ID_MISMATCH")
@@ -140,8 +162,8 @@ def main(apply=False):
             print("LEAD_VIEW_MISSING_DRY_RUN=" + name, flush=True)
             continue
         if not view_id:
-            result = require_success(request("POST", root + "/views", token=token,
-                body={"view_name": name, "view_type": "grid"}), "CREATE_LEAD_VIEW")
+            result = view_call("CREATE_VIEW", root + "/views", token,
+                body={"view_name": name, "view_type": "grid"})
             new = result.get("view") or {}
             view_id = new.get("view_id") or result.get("view_id")
             if not view_id:
@@ -153,9 +175,8 @@ def main(apply=False):
             if not apply:
                 print("LEAD_VIEW_FILTER_NEEDS_UPDATE=" + name, flush=True)
                 continue
-            require_success(request("PATCH", root + "/views/" + view_id,
-                token=token, body={"property": {"filter_info": wanted}}),
-                "SET_LEAD_VIEW_FILTER")
+            view_call("PATCH_FILTER", root + "/views/" + view_id,
+                token, body={"property": {"filter_info": wanted}})
             view = get_one_view(root, token, view_id)
             if not filter_matches((view.get("property") or {}).get("filter_info"), wanted):
                 raise RuntimeError("LEAD_VIEW_FILTER_READBACK_MISMATCH")

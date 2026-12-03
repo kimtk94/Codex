@@ -112,6 +112,61 @@ jobs:
             echo 'LEAD_CHAIN_STAGE_VIEWS=SUCCESS'
           else
             echo '::error::LEAD_CHAIN_STAGE_VIEWS=FAIL'
+            grep -E '^LEAD_VIEW_API_FAILURE operation=(GET_VIEW|CREATE_VIEW|PATCH_FILTER) http=([1-5][0-9]{2}|NONE) code=(125[0-9]{4}|9999[0-9]{4}|UNKNOWN)
+          fi
+      - name: '5a. Read-only Feishu delta freshness and outstanding changes'
+        id: preview
+        run: |
+          if python automation/feishu/lead_action_delta_sync.py > lead-delta-preview.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_DELTA_PREVIEW=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_DELTA_PREVIEW=FAIL'
+            exit 1
+          fi
+      - name: '5b. Re-read all records and verify views after chain'
+        id: apply
+        run: |
+          if python automation/feishu/lead_action_delta_sync.py --apply > lead-delta-apply.log 2>&1; then
+            echo 'LEAD_CHAIN_STAGE_DELTA_APPLY=SUCCESS'
+          else
+            echo '::error::LEAD_CHAIN_STAGE_DELTA_APPLY=FAIL'
+            exit 1
+          fi
+      - name: '6. Verify complete source-to-view parity and export aggregate-only evidence'
+        id: proof
+        run: |
+          python automation/feishu/lead_outreach_pipeline_evidence.py --personal lead-personal.log --mirror lead-mirror.log --queue lead-queue.log --views lead-views.log --preview lead-delta-preview.log --apply lead-delta-apply.log --out lead-outreach-chain-evidence.json
+      - name: Keep privacy-safe proof for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: lead-outreach-chain-proof-${{ github.run_id }}
+          path: lead-outreach-chain-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Identify failed stage (no personal information)
+        if: always()
+        env:
+          PERSONAL: ${{ steps.personal.outcome }}
+          MIRROR: ${{ steps.mirror.outcome }}
+          QUEUE: ${{ steps.queue.outcome }}
+          VIEWS: ${{ steps.views.outcome }}
+          PREVIEW: ${{ steps.preview.outcome }}
+          APPLY: ${{ steps.apply.outcome }}
+          PROOF: ${{ steps.proof.outcome }}
+        run: |
+          echo '## Lead outreach pipeline stage status' >> "$GITHUB_STEP_SUMMARY"
+          echo "| Stage | Outcome |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| QQ personal outbound to Sheets | $PERSONAL |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Feishu mail evidence mirror | $MIRROR |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Rolling-year eligibility and priority | $QUEUE |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Four eligible-only views | $VIEWS |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Feishu delta preview | $PREVIEW |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Feishu delta readback | $APPLY |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Aggregate proof | $PROOF |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Read-only source evidence except the generated Lead My Sent Audit tab and automation-owned Feishu Lead fields/views. Customer emails and SFDC records are never written." >> "$GITHUB_STEP_SUMMARY"
+ lead-views.log || true
             exit 1
           fi
       - name: '5a. Read-only Feishu delta freshness and outstanding changes'
