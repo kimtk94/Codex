@@ -17,6 +17,16 @@ from project_data_checks import COVERAGE, CURRENT, CARRYOVER
 TABLE_ID = SOURCE_TABLE_IDS[TABLE]
 
 TITLE = "Novogene 프로젝트 관리 센터"
+LEGACY_PAYMENT_TITLES = {
+    "내 담당 결제 확인": "결제 관리 건수",
+    "내 담당 결제 상태": "결제 상태별 건수",
+    "내 담당 미수금 (M KRW)": "상태별 미수금 (M KRW)",
+    "내 담당 결제 위험 HIGH": "결제 위험 HIGH",
+    "내 담당 입금 검증 보관 기록": "입금 검증 보관 기록",
+    "내 담당 결제 이전 원본 보존": "결제 이전 원본 보존",
+    "내 담당 결제 기록 미분류": "결제 기록 미분류",
+}
+
 ACTIVE, PAYMENT, ARCHIVE = "PRODUCTION_ACTIVE", "PAYMENT_FOLLOWUP", "PAID_ARCHIVED"
 
 
@@ -63,6 +73,7 @@ def navigation_note():
     # Native clickable shortcuts must be verified separately in the UI.
     return (
         "# Project Management Center\n"
+        "결제 집계는 모든 Sales Base 열람자에게 같은 값을 표시합니다. 원본에서 담당이 확인된 행(MY_VERIFIED)이 대상입니다.\n"
         "**업무:** Project Progress Board의 01 오늘 확인 · 00 관리 작업대 · "
         "02 관리 칸반 · 03 확인 일정\n"
         "**위험:** 04 위험 검토 · PM Risk / PM Issue / PM Recommended Action\n"
@@ -77,27 +88,27 @@ def build_specs():
         count("보드상 진행 중", scope(ACTIVE), 0, 5),
         count("자동 위험 HIGH", scope(ACTIVE, cond("PM Risk", "HIGH")), 3, 5),
         count("원본 확인 UNKNOWN", scope(ACTIVE, cond("PM Risk", "UNKNOWN")), 6, 5),
-        count("내 담당 결제 확인", scope(PAYMENT), 9, 5),
+        count("결제 관리 건수", scope(PAYMENT), 9, 5),
         distribution("프로젝트 공정 분포", "Progress Phase", scope(ACTIVE), 0, 9),
         distribution("자동 위험 신호 분포", "PM Risk", scope(ACTIVE), 6, 9, "pie"),
         distribution("자동 이슈 유형", "PM Issue", scope(ACTIVE), 0, 16),
         distribution("진행 중 SIF 상태", "SIF State", scope(ACTIVE), 6, 16, "pie"),
-        distribution("내 담당 결제 상태", "Payment State", scope(PAYMENT), 0, 23, "pie"),
-        spec("내 담당 미수금 (M KRW)", "bar", {
+        distribution("결제 상태별 건수", "Payment State", scope(PAYMENT), 0, 23, "pie"),
+        spec("상태별 미수금 (M KRW)", "bar", {
             "table_name": TABLE, "filter": scope(PAYMENT),
             "series": [{"field_name": "Outstanding Balance M KRW", "rollup": "SUM"}],
             "group_by": [{"field_name": "Payment State", "mode": "integrated",
                           "sort": {"type": "value", "order": "desc"}}],
         }, 6, 23, 6, 7),
         count("위험 신호 미계산", scope(ACTIVE, cond("PM Risk", operator="isEmpty")), 0, 30),
-        count("내 담당 결제 위험 HIGH", scope(PAYMENT, cond("PM Risk", "HIGH")), 3, 30),
-        count("내 담당 입금 검증 보관 기록", scope(ARCHIVE, coverage=None), 6, 30),
+        count("결제 위험 HIGH", scope(PAYMENT, cond("PM Risk", "HIGH")), 3, 30),
+        count("입금 검증 보관 기록", scope(ARCHIVE, coverage=None), 6, 30),
         count("진행 기록 미분류", scope(ACTIVE, cond(COVERAGE, operator="isEmpty"), coverage=None), 9, 30),
         distribution("현재 입력 연결 검토", "PM Data Check", scope(ACTIVE), 0, 34, "pie"),
         distribution("현재 입력 상태 근거", "PM Status Check", scope(ACTIVE), 6, 34),
         count("진행 이전 원본 보존", scope(ACTIVE, coverage=CARRYOVER), 0, 41),
-        count("내 담당 결제 이전 원본 보존", scope(PAYMENT, coverage=CARRYOVER), 3, 41),
-        count("내 담당 결제 기록 미분류",
+        count("결제 이전 원본 보존", scope(PAYMENT, coverage=CARRYOVER), 3, 41),
+        count("결제 기록 미분류",
               scope(PAYMENT, cond(COVERAGE, operator="isEmpty"), coverage=None), 6, 41),
         spec("해석 및 범위", "text", {"text": (
             "진행·결제 지표는 마지막 동기화 입력에 포함된 행만 집계합니다. "
@@ -106,7 +117,7 @@ def build_specs():
             "HANDOFF_SIGNAL_ONLY는 결과 또는 정산 준비 신호이며 고객 전달 증명이 아닙니다. "
             "HIGH는 확인 이슈의 조치 우선순위이며 "
             "납기 초과 판정이 아닙니다. MONITOR도 정상 납기를 보장하지 않습니다. "
-            "UNKNOWN·미계산은 검토 대상입니다. 결제는 원천 내 담당 일치 건만 표시하며 "
+            "UNKNOWN·미계산은 검토 대상입니다. 결제는 원본 담당 확인 범위에서 집계하며 "
             "미확인 잔액은 0원 확정이 아닙니다. 오늘 확인과 일정은 사람이 입력한 확인일 기준입니다."
         )}, 0, 45, 12, 6),
     ]
@@ -174,6 +185,11 @@ def locate(runner):
     return found[0] if found else None
 
 
+def current_block_title(row):
+    title = row.get("name")
+    return LEGACY_PAYMENT_TITLES.get(title, title)
+
+
 def inspect(runner, ident, specs):
     data = runner("+dashboard-get", "--base-token", BASE, "--dashboard-id", ident)
     found = response_entity(data, "dashboard")
@@ -183,7 +199,7 @@ def inspect(runner, ident, specs):
     managed, missing, drift = {}, [], []
     for target in specs:
         name = target["name"]
-        matches = [i for i, r in rows.items() if r.get("name") == name]
+        matches = [i for i, r in rows.items() if current_block_title(r) == name]
         if len(matches) > 1:
             raise RuntimeError("PROJECT_CENTER_DUPLICATE_BLOCK")
         if not matches:
@@ -196,14 +212,14 @@ def inspect(runner, ident, specs):
         if len(blocks) != 1 or block_id(blocks[0]) != bid:
             raise RuntimeError("PROJECT_CENTER_BLOCK_ID_MISMATCH")
         block = blocks[0]
-        if block.get("name") != name or block.get("type") != target["type"]:
+        if block.get("name") != rows[bid].get("name") or block.get("type") != target["type"]:
             raise RuntimeError("PROJECT_CENTER_BLOCK_IDENTITY_CHANGED")
         current = block.get("data_config")
         if not isinstance(current, dict):
             raise RuntimeError("PROJECT_CENTER_CONFIG_UNREADABLE")
         if target["type"] != "text" and current.get("table_name") != TABLE:
             raise RuntimeError("PROJECT_CENTER_WRONG_SOURCE")
-        if config_patch(current, target["data_config"]):
+        if block.get("name") != name or config_patch(current, target["data_config"]):
             drift.append(name)
         managed[name] = bid
     return rows, managed, missing, drift
@@ -250,7 +266,7 @@ def reconcile(mode="plan", expected_id="", runner=cli):
             raise RuntimeError("PROJECT_CENTER_READBACK_FAILED")
         if any(current[bid].get("name") != name for name, bid in created_ids.items()):
             raise RuntimeError("PROJECT_CENTER_READBACK_FAILED")
-        if any(r.get("name") == target["name"] for r in current.values()):
+        if any(current_block_title(r) == target["name"] for r in current.values()):
             raise RuntimeError("PROJECT_CENTER_CONCURRENT_CREATE_REVIEW")
         args = ["+dashboard-block-create", "--base-token", BASE, "--dashboard-id", ident,
                 "--name", target["name"], "--type", target["type"],

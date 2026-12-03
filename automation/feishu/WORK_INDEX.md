@@ -128,14 +128,14 @@ Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확�
 
 검색어 프로젝트 관리, 검색, 보드, triage, permission
 
-인계 프로젝트 자료 상태를 실제 조회했고 권한 필터는 오프라인 검증. 일반 사용자로 검색·링크 열기 확인.
+인계 기존 Sales Base 열람자에게 결제 집계 공개 승인. 21개 블록의 설정과 일반 사용자 검색·링크 열기 검증.
 
 Project Center와 Project Progress Board의 기존 화면·필드부터 확인한다. 일반 사용자 계정으로 검색 후 연결된 견적·메일·계약·샘플·결제의 도달 여부를 검증한다.
 
 - Workflow `.github/workflows/feishu-project-center.yml`, `.github/workflows/feishu-project-management-setup.yml`, `.github/workflows/feishu-global-relationship-coverage.yml`
 - 구현 `automation/feishu/native_project_center.py`, `automation/feishu/project_data_checks.py`, `automation/feishu/project_center_rules.py`, `automation/feishu/unified_reference_search.py`, `automation/feishu/project_explorer_scope.py`, `automation/feishu/PROJECT_CENTER.md`, `automation/feishu/PROJECT_DATA_CONTRACT.md`
 - 테스트 `automation/feishu/test_project_center.py`, `automation/feishu/test_project_data_checks.py`, `automation/feishu/test_project_explorer_scope.py`
-- 근거 [PR #1051](https://github.com/kimtk94/Codex/pull/1051) · [PR #1052](https://github.com/kimtk94/Codex/pull/1052) · [PR #1053](https://github.com/kimtk94/Codex/pull/1053) · [run 45539376078](https://github.com/kimtk94/Codex/actions/runs/45539376078) · [PR #1286](https://github.com/kimtk94/Codex/pull/1286) · [run 46928991593](https://github.com/kimtk94/Codex/actions/runs/46928991593)
+- 근거 [PR #1051](https://github.com/kimtk94/Codex/pull/1051) · [PR #1052](https://github.com/kimtk94/Codex/pull/1052) · [PR #1053](https://github.com/kimtk94/Codex/pull/1053) · [run 45539376078](https://github.com/kimtk94/Codex/actions/runs/45539376078) · [PR #1286](https://github.com/kimtk94/Codex/pull/1286) · [run 46928991593](https://github.com/kimtk94/Codex/actions/runs/46928991593) · [생성 전 plan](https://github.com/kimtk94/Codex/actions/runs/47063884619)
 
 ## P2.10 Git · Writer 정리
 

@@ -114,6 +114,19 @@ class FakeCLI:
 
 
 class PageTests(unittest.TestCase):
+    def test_shared_payment_titles_and_legacy_block_preservation(self):
+        self.assertIn("모든 Sales Base 열람자", page.navigation_note())
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(row for row in cli.blocks.values() if row["name"] == "결제 관리 건수")
+        block["name"] = "내 담당 결제 확인"
+        plan = page.reconcile("plan", runner=cli)
+        self.assertEqual((plan["missing"], plan["drift"]), (0, 1))
+        writes = len(cli.writes)
+        with self.assertRaisesRegex(RuntimeError, "CONFIG_REVIEW"):
+            page.reconcile("apply", "blkNew", cli)
+        self.assertEqual(len(cli.writes), writes)
+
     def test_project_only_and_owner_scoped(self):
         for s in page.build_specs():
             if s["type"] == "text":
@@ -131,13 +144,13 @@ class PageTests(unittest.TestCase):
         specs = {s["name"]:s for s in page.build_specs()}
         def filters(name):
             return specs[name]["data_config"]["filter"]["conditions"]
-        for name in ("보드상 진행 중", "자동 위험 HIGH", "내 담당 결제 확인",
-                     "현재 입력 연결 검토", "현재 입력 상태 근거", "내 담당 미수금 (M KRW)"):
+        for name in ("보드상 진행 중", "자동 위험 HIGH", "결제 관리 건수",
+                     "현재 입력 연결 검토", "현재 입력 상태 근거", "상태별 미수금 (M KRW)"):
             self.assertIn(page.cond(page.COVERAGE, page.CURRENT), filters(name))
-        for name in ("진행 이전 원본 보존", "내 담당 결제 이전 원본 보존"):
+        for name in ("진행 이전 원본 보존", "결제 이전 원본 보존"):
             self.assertIn(page.cond(page.COVERAGE, page.CARRYOVER), filters(name))
         self.assertFalse(any(c["field_name"]==page.COVERAGE
-                             for c in filters("내 담당 입금 검증 보관 기록")))
+                             for c in filters("입금 검증 보관 기록")))
         self.assertIn(page.cond(page.COVERAGE, operator="isEmpty"), filters("진행 기록 미분류"))
 
     def test_text_guidance_uses_only_supported_markdown(self):
