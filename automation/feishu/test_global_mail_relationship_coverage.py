@@ -71,6 +71,19 @@ class FeishuReadScopeTests(unittest.TestCase):
 
 
 class MailTests(unittest.TestCase):
+    def test_compact_mail_lines_bounded_and_no_identifiers(self):
+        out=m.audit([canonical()],tables(),sources())
+        lines=m.mail_audit_lines(out)
+        self.assertEqual(len(lines),6)
+        self.assertTrue(all(len(line)<1024 for line in lines))
+        self.assertIn("mail_only=1",lines[0])
+        self.assertIn("total=1",lines[-1])
+        self.assertNotIn(P," ".join(lines))
+        self.assertNotIn(MID," ".join(lines))
+        out["mail_only_reference_audit"]["candidate_partition"]["UNKNOWN"]=1
+        with self.assertRaises(m.MailAuditError):
+            m.mail_audit_lines(out)
+
     def test_exact_tuple_crosswalk_not_message_id_merge(self):
         c=[canonical(),canonical(canonical_key="legacy:All Emails:2",source_table="All Emails",
                                 imap_folder="",uidvalidity="",imap_uid="")]

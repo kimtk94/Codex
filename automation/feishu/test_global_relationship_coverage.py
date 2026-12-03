@@ -243,6 +243,55 @@ class RegistryReferenceTests(unittest.TestCase):
            "CSS Tax Invoice Extract":[{"invoice_number":CMS,"project_id":P}]}
         return s,e
 
+    def test_blank_amea_exact_quote_candidates_only(self):
+        s, e = self.fixture()
+        s["Quote Portfolio"][0]["Approved AMEA ID"] = ""
+        before = copy.deepcopy((s,e))
+        out = g.blank_quote_amea_audit(s,e)
+        self.assertEqual(out["states"], {"TWO_SURFACES_SAME_LITERAL_CANDIDATE": 1})
+        self.assertFalse(out["approval_certified"])
+        self.assertEqual((s,e),before)
+        self.assertNotIn(P,json.dumps(out))
+        e["Payment & Tax Invoice"][0]["AMEA Project ID"] = Q
+        self.assertEqual(g.blank_quote_amea_audit(s,e)["states"],
+                         {"CONFLICTING_AMEA_REFERENCE_REVIEW": 1})
+        e["Payment & Tax Invoice"][0]["AMEA Project ID"] = ""
+        self.assertEqual(g.blank_quote_amea_audit(s,e)["states"],
+                         {"INCOMPLETE_OR_MALFORMED_REFERENCE_REVIEW": 1})
+
+    def test_blank_amea_no_reference_and_single_surface(self):
+        s,e = self.fixture()
+        s["Quote Portfolio"][0]["Approved AMEA ID"] = ""
+        e["Payment & Tax Invoice"] = []
+        self.assertEqual(g.blank_quote_amea_audit(s,e)["states"],
+                         {"ONE_SURFACE_LITERAL_CANDIDATE": 1})
+        s[g.REGISTRY_NAME] = []
+        self.assertEqual(g.blank_quote_amea_audit(s,e)["states"],
+                         {"NO_EXPLICIT_AMEA_REFERENCE": 1})
+
+    def test_blank_amea_conflicting_quote_identity_never_promoted(self):
+        s,e = self.fixture()
+        s["Quote Portfolio"][0]["Approved AMEA ID"] = ""
+        s["SFDC Quote Export"].append(dict(s["SFDC Quote Export"][0]))
+        self.assertEqual(g.blank_quote_amea_audit(s,e)["states"], {"QUOTE_IDENTITY_REVIEW":1})
+        s["SFDC Quote Export"].pop()
+        s["SFDC Quote Export"][0]["Opportunity ID"] = "OPP-OTHER"
+        self.assertEqual(g.blank_quote_amea_audit(s,e)["states"], {"QUOTE_IDENTITY_REVIEW":1})
+
+    def test_compact_project_lines_bounded_and_numeric(self):
+        s,e = self.fixture()
+        summary = g.coverage(s)
+        summary["project_reference_coverage"], _ = g.project_relationships(s)
+        summary["blank_quote_amea_audit"] = g.blank_quote_amea_audit(s,e)
+        lines = g.project_audit_lines(summary)
+        self.assertEqual(len(lines),6)
+        self.assertTrue(all(len(line)<1024 for line in lines))
+        self.assertIn("total=0",lines[-1])
+        self.assertNotIn(P," ".join(lines))
+        summary["blank_quote_amea_audit"]["states"]["UNKNOWN"] = 1
+        with self.assertRaises(g.CoverageError):
+            g.project_audit_lines(summary)
+
     def test_15_and_valid_18_normalize_exactly_and_case_preserved(self):
         q=g.quote18(QUOTE)
         self.assertEqual(len(q),18)

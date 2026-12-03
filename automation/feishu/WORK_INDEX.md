@@ -66,6 +66,8 @@ Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Eviden
 
 전체 검색과 프로젝트 검색의 원본 범위가 다르다. 검색 모드는 실제 인덱싱 대상인 QQ/CRM 두 Feishu Mail 테이블만 읽고, 별도 관계 감사 모드는 Identity/PO/SIF까지 읽는다. 유형별 식별자·posting 수와 누락 사유를 확인한다. 동일 문자열만으로 객체 유형 간 관계를 만들 수 없다. 12월 2일 전체 검색 인덱스의 포함 행과 posting을 대조했다. 관계 커버리지와 사용자 권한은 별도 검증한다.
 
+Read-only project audit 47041272281 (2026-12-03): 20 source specs, 919 observed AMEA, 405 CSS/SIF baseline, 605 multiple-source and 314 single-source. 259 blank Portfolio AMEA rows are not automatically errors. The new GLOBAL_BLANK_QUOTE_AMEA_V1 summary partitions them by exact unique Quote Object/QID/Opportunity agreement and explicit registry/payment AMEA references; all candidates remain unapproved. GLOBAL_PROJECT_COHORT_V1 and GLOBAL_MAIL_POPULATION_V1 / GLOBAL_MAIL_ONLY_V1 emit bounded aggregate counts before the detailed audit log. No original/customer/finance writes. Run project and mail scopes sequentially to avoid shared quota pressure. Reference observations do not certify approval, relationship, delivery or payment.
+
 - Workflow `.github/workflows/feishu-global-relationship-coverage.yml`
 - 구현 `automation/feishu/unified_reference_search.py`, `automation/feishu/global_relationship_coverage.py`, `automation/feishu/global_mail_relationship_coverage.py`, `automation/css_mail/canonical_mail_reader.py`, `automation/feishu/UNIFIED_REFERENCE_SEARCH.md`, `automation/feishu/GLOBAL_RELATIONSHIP_CONTRACT.md`
 - 테스트 `automation/feishu/test_unified_reference_search.py`, `automation/feishu/test_global_relationship_coverage.py`, `automation/feishu/test_global_mail_relationship_coverage.py`

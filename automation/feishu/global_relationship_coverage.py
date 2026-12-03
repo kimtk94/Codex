@@ -475,6 +475,95 @@ def quote18(raw):
     return object18(raw)
 
 
+def blank_quote_amea_audit(sources, evidence):
+    """Classify blank Portfolio AMEA rows; explicit references are candidates only."""
+    portfolio = sources["Quote Portfolio"]
+    exports = sources["SFDC Quote Export"]
+
+    def index(rows, field, normalize=lambda x: x):
+        result = defaultdict(list)
+        for row in rows:
+            key = normalize(value(row, field))
+            if key:
+                result[key].append(row)
+        return result
+
+    p_obj = index(portfolio, "Salesforce Quote ID (18)", quote18)
+    p_qid = index(portfolio, "Quote QID")
+    e_obj = index(exports, "Salesforce Record ID", quote18)
+    e_qid = index(exports, "AMEA Quotation ID")
+    registry = index(sources[REGISTRY_NAME], "sfdc_quote_id", quote18)
+    payment = index(evidence["Payment & Tax Invoice"], "SFDC Quote ID", quote18)
+    counts = Counter()
+    blank = 0
+    for row in portfolio:
+        if value(row, "Approved AMEA ID"):
+            continue
+        blank += 1
+        q = quote18(value(row, "Salesforce Quote ID (18)"))
+        qid = value(row, "Quote QID")
+        opp = value(row, "Opportunity ID")
+        if (not q or not re.fullmatch(FORMATS["QID"], qid)
+                or not re.fullmatch(FORMATS["OPP_REF"], opp)
+                or len(p_obj[q]) != 1 or len(p_qid[qid]) != 1
+                or len(e_obj[q]) != 1 or len(e_qid[qid]) != 1
+                or e_obj[q][0] is not e_qid[qid][0]
+                or value(e_obj[q][0], "Opportunity ID") != opp):
+            counts["QUOTE_IDENTITY_REVIEW"] += 1
+            continue
+        # Only explicit AMEA fields on the same exact quote object. Do not
+        # infer AMEA from Opportunity, display names, QID, or invoice number.
+        r_refs = {value(r, "amea_quote_id").upper() for r in registry[q]}
+        p_refs = {value(r, "AMEA Project ID").upper() for r in payment[q]}
+        refs = r_refs | p_refs
+        if not refs:
+            state = "NO_EXPLICIT_AMEA_REFERENCE"
+        elif any(not re.fullmatch(FORMATS["AMEA"], v) for v in refs):
+            state = "INCOMPLETE_OR_MALFORMED_REFERENCE_REVIEW"
+        elif len(refs) != 1:
+            state = "CONFLICTING_AMEA_REFERENCE_REVIEW"
+        elif r_refs and p_refs:
+            state = "TWO_SURFACES_SAME_LITERAL_CANDIDATE"
+        else:
+            state = "ONE_SURFACE_LITERAL_CANDIDATE"
+        counts[state] += 1
+    if sum(counts.values()) != blank:
+        raise CoverageError("BLANK_QUOTE_AMEA_PARTITION_MISMATCH")
+    return {"blank_portfolio_rows": blank, "states": dict(counts),
+            "approval_certified": False, "business_writes": 0}
+
+
+def project_audit_lines(summary):
+    """Small fixed-label numeric lines survive large-log truncation."""
+    fields = ("amea", "quote_qid", "h_contract", "sam", "sif",
+              "any_direct_x", "cms", "invoice_cms", "receipt_cms_reference",
+              "exact_current_lifecycle_literal", "multiple_source", "single_source")
+
+    def line(tag, values):
+        if any(type(v) is not int or v < 0 for _, v in values):
+            raise CoverageError("PROJECT_AUDIT_COUNT_INVALID")
+        return tag + " " + " ".join(f"{k}={v}" for k, v in values)
+
+    project = summary["project_reference_coverage"]
+    result = [line("GLOBAL_PROJECT_POPULATION_V1",
+                   [(k, summary[k]) for k in ("sources_checked", "core_amea_union",
+                      "css_sif_amea_baseline", "all_observed_amea_outside_css_sif")])]
+    for cohort in ("baseline", "core", "expanded", "outside_baseline"):
+        result.append(line("GLOBAL_PROJECT_COHORT_V1 cohort=" + cohort,
+                           [(k, project[cohort][k]) for k in fields]))
+    blank = summary["blank_quote_amea_audit"]
+    states = ("QUOTE_IDENTITY_REVIEW", "NO_EXPLICIT_AMEA_REFERENCE",
+              "INCOMPLETE_OR_MALFORMED_REFERENCE_REVIEW",
+              "CONFLICTING_AMEA_REFERENCE_REVIEW",
+              "TWO_SURFACES_SAME_LITERAL_CANDIDATE", "ONE_SURFACE_LITERAL_CANDIDATE")
+    counts = [(k, blank["states"].get(k, 0)) for k in states]
+    if set(blank["states"]) - set(states) or sum(v for _, v in counts) != blank["blank_portfolio_rows"]:
+        raise CoverageError("BLANK_QUOTE_AMEA_PARTITION_MISMATCH")
+    result.append(line("GLOBAL_BLANK_QUOTE_AMEA_V1",
+                       [("total", blank["blank_portfolio_rows"])] + counts + [("business_writes", 0)]))
+    return result
+
+
 def registry_reference_audit(sources,evidence):
     """Audit stored links without promoting them to canonical graph edges.
 
@@ -1221,6 +1310,7 @@ def main():
     evidence = {name:combined[name] for name in REGISTRY_EVIDENCE_SPECS}
     summary = coverage(sources)
     summary["registry_reference_audit"] = registry_reference_audit(sources,evidence)
+    summary["blank_quote_amea_audit"] = blank_quote_amea_audit(sources,evidence)
     summary["project_reference_coverage"], details = project_relationships(sources)
     summary["registry_expansion_audit"] = registry_expansion_audit(sources,evidence,details)
     summary["registry_nonquote_project_audit"] = registry_nonquote_project_audit(sources,details)
@@ -1229,6 +1319,8 @@ def main():
     summary["read_finished_kst"] = dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
     if args.private_project_report:
         private_project_report(args.private_project_report,summary,details)
+    for line in project_audit_lines(summary):
+        print(line, flush=True)
     print("GLOBAL_RELATIONSHIP_COVERAGE " + json.dumps(summary,sort_keys=True))
     print("GLOBAL_RELATIONSHIP_READ_COMPLETED business_writes=0 owner_filter_applied=0")
 
