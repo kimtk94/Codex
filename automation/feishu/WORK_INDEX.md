@@ -68,6 +68,8 @@ Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Eviden
 
 Read-only project audit 47041272281 (2026-12-03): 20 source specs, 919 observed AMEA, 405 CSS/SIF baseline, 605 multiple-source and 314 single-source. 259 blank Portfolio AMEA rows are not automatically errors. The new GLOBAL_BLANK_QUOTE_AMEA_V1 summary partitions them by exact unique Quote Object/QID/Opportunity agreement and explicit registry/payment AMEA references; all candidates remain unapproved. GLOBAL_PROJECT_COHORT_V1 and GLOBAL_MAIL_POPULATION_V1 / GLOBAL_MAIL_ONLY_V1 emit bounded aggregate counts before the detailed audit log. No original/customer/finance writes. Run project and mail scopes sequentially to avoid shared quota pressure. Reference observations do not certify approval, relationship, delivery or payment. The production check 47042198813 classified all 259 blank rows as identity review; this is not proof of missing approvals. Use GLOBAL_BLANK_QUOTE_IDENTITY_REASONS_V1 for overlapping reasons, GLOBAL_BLANK_QUOTE_IDENTITY_PRIMARY_V1 for mutually exclusive first reasons, and GLOBAL_BLANK_QUOTE_ACTIVITY_V1 for observed labels (not approval). Opportunity format accepts mixed case as in the existing registry audit; joins still require exact case-sensitive identity. Mail audit 47041412326: 2,295 unique AMEA observations, 797 common, 1,376 mail-only, 122 nonmail-only; no new verified relationships are inferred.
 
+Mail-only H/SAM review refines the previous 231 both-reference projects into six mutually exclusive same-row, separated-row, shared parent, ambiguous and multiple-literal states. Exact QQ tuple dedup is not independent evidence. GLOBAL_MAIL_H_SAM_REVIEW_V1 emits counts only; no H-to-SAM pairing, approval or project writes. Refresh with scope=mail.
+
 - Workflow `.github/workflows/feishu-global-relationship-coverage.yml`
 - 구현 `automation/feishu/unified_reference_search.py`, `automation/feishu/global_relationship_coverage.py`, `automation/feishu/global_mail_relationship_coverage.py`, `automation/css_mail/canonical_mail_reader.py`, `automation/feishu/UNIFIED_REFERENCE_SEARCH.md`, `automation/feishu/GLOBAL_RELATIONSHIP_CONTRACT.md`
 - 테스트 `automation/feishu/test_unified_reference_search.py`, `automation/feishu/test_global_relationship_coverage.py`, `automation/feishu/test_global_mail_relationship_coverage.py`
@@ -112,6 +114,8 @@ Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확�
 2026-12-03 ui-audit 47058142836: five chart blocks and eight in-memory selection scenarios passed. Private-stage create-only transaction tested separately; real destination adapter remains disabled pending ACL verification. staging-preflight reads existing advanced role inventory, never grants access or certifies new-table permissions.
 
 2026-12-03 preflight 47060308820: 105 members reverified; role inventory HTTP 400, permissions not attested. Metadata-first diagnosis distinguishes disabled/version/availability, with read-only v2 role lookup only for observed enabled v2. No ACL changes or publication.
+
+2026-12-03 metadata preflight 47060976249: 105 members, advanced permissions disabled on existing Base; no ACL changes. Live separate staging destination and independent access verification are still required.
 
 - Workflow `.github/workflows/feishu-revenue-review-pilot.yml`, `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/native_revenue_review_pilot.py`, `automation/feishu/dashboard_drilldown_plan.py`, `automation/feishu/monthly_revenue_actual_sync.py`, `automation/feishu/CHART_DRILLDOWN.md`

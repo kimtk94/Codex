@@ -74,10 +74,11 @@ class MailTests(unittest.TestCase):
     def test_compact_mail_lines_bounded_and_no_identifiers(self):
         out=m.audit([canonical()],tables(),sources())
         lines=m.mail_audit_lines(out)
-        self.assertEqual(len(lines),6)
+        self.assertEqual(len(lines),7)
         self.assertTrue(all(len(line)<1024 for line in lines))
         self.assertIn("mail_only=1",lines[0])
-        self.assertIn("total=1",lines[-1])
+        self.assertIn("total=1",lines[-2])
+        self.assertIn("total=0",lines[-1])
         self.assertNotIn(P," ".join(lines))
         self.assertNotIn(MID," ".join(lines))
         out["mail_only_reference_audit"]["candidate_partition"]["UNKNOWN"]=1
@@ -383,6 +384,59 @@ class MailOnlyReferenceTests(unittest.TestCase):
         self.assertEqual(out["invoice_number_cms_crosswalk"],"NOT_INFERRED")
         for value in (P,H,"209126000001",MID):
             self.assertNotIn(value,json.dumps(out))
+
+    def test_h_sam_single_row_candidate_and_duplicate_tuple_not_independent(self):
+        sam="SAM20260000001"
+        row=canonical(sam_numbers=sam)
+        t=tables()
+        t[m.QQ]=[{"Mail Key":KEY,"AMEA":P,"H Project":H,"Subject":sam,"Message ID":MID}]
+        out=self.result([row],t)["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"SINGLE_H_SAM_SAME_ROW_ONE_KEY":1})
+        self.assertEqual(out["evidence_flags"],{"HAS_SAME_ROW_COOBSERVATION":1,
+                                               "HAS_SINGLE_H_SINGLE_SAM_ROW":1})
+        self.assertFalse(out["relationship_certified"])
+        self.assertNotIn(P,json.dumps(out))
+        self.assertNotIn(sam,json.dumps(out))
+
+    def test_h_sam_separate_rows_never_form_pair_even_exact_tuple(self):
+        sam="SAM20260000001"
+        t=tables()
+        t[m.QQ]=[{"Mail Key":KEY,"AMEA":P,"Subject":sam,"Message ID":MID}]
+        out=self.result([canonical()],t)["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"H_SAM_SEPARATE_ROWS_ONLY":1})
+        self.assertEqual(out["evidence_flags"],{})
+        second=canonical(canonical_key="legacy:All Emails:2",source_table="All Emails",
+                         imap_folder="",uidvalidity="",imap_uid="",h_project_numbers="",sam_numbers=sam)
+        out=self.result([canonical(),second])["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"H_SAM_SEPARATE_ROWS_ONLY":1})
+
+    def test_h_sam_multiple_record_keys_not_independence(self):
+        sam="SAM20260000001"
+        row=canonical(sam_numbers=sam)
+        second=canonical(canonical_key="legacy:All Emails:2",source_table="All Emails",
+                         imap_folder="",uidvalidity="",imap_uid="",sam_numbers=sam)
+        out=self.result([row,second])["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"SINGLE_H_SAM_SAME_ROW_MULTIPLE_KEYS":1})
+        self.assertEqual(out["evidence_flags"]["MULTIPLE_SAME_ROW_KEYS_NOT_INDEPENDENCE_PROOF"],1)
+
+    def test_h_sam_shared_root_review_takes_precedence(self):
+        s=sources()
+        s["CSS Project Dashboard"]=[{"project_id":Q,"h_project_numbers":H+"-B01","sam_numbers":""}]
+        row=canonical(h_project_numbers=H+"-B02",sam_numbers="SAM20260000001")
+        out=self.result([row],source=s)["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"SHARED_H_SAM_OR_H_ROOT_REVIEW":1})
+
+    def test_h_sam_ambiguous_or_multiple_literals_held(self):
+        sam="SAM20260000001"
+        row=canonical(sam_numbers=sam)
+        multi=canonical(canonical_key="legacy:All Emails:2",source_table="All Emails",
+                        imap_folder="",uidvalidity="",imap_uid="",sam_numbers=sam,
+                        h_project_numbers=H+"-B02")
+        out=self.result([row,multi])["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"MULTIPLE_H_OR_SAM_LITERALS_REVIEW":1})
+        multi["amea_numbers"]=P+";"+Q
+        out=self.result([row,multi])["h_sam_candidate_review"]
+        self.assertEqual(out["states"],{"AMBIGUOUS_SOURCE_RECORD_REVIEW":1})
 
     def test_multi_amea_does_not_cross_join_h_sam_or_x(self):
         out=self.result([canonical(amea_numbers=P+";"+Q,
