@@ -20,6 +20,12 @@ HERE = Path(__file__).resolve().parent
 VERSION = "daily20-issuer-ca-primary-workflow-gate-v1"
 REFERENCE_COMPLETE = "ALPACA_ACTIONS_RETRIEVED_UNCERTIFIED"
 REFERENCE_PARTIAL = "ALPACA_ACTIONS_INCOMPLETE_OR_UNKNOWN_HOLD"
+# Enumerated terminal HOLD states emitted by corporate_actions_reference.collect.
+REFERENCE_UNAVAILABLE = frozenset({
+    "CREDENTIALS_ISOLATED_PR_HOLD", "CREDENTIALS_NOT_CONFIGURED_HOLD",
+    "PAGINATION_LOOP_HOLD", "PAGE_LIMIT_REACHED_HOLD",
+    "SOURCE_FETCH_OR_SCHEMA_HOLD",
+})
 
 
 def require(condition, code):
@@ -73,7 +79,7 @@ def validate(comparison, comparisons, forensic, queue, report, cases, manifest, 
     require(valid_day(comparison.get("session"))
             and forensic.get("session") == comparison["session"], "SESSION")
     reference = comparison.get("reference_status")
-    require(reference in (REFERENCE_COMPLETE, REFERENCE_PARTIAL)
+    require(reference in {REFERENCE_COMPLETE, REFERENCE_PARTIAL} | REFERENCE_UNAVAILABLE
             and forensic.get("reference_status") == reference
             and comparison.get("reference_complete_for_numeric_diagnostic")
             is (reference == REFERENCE_COMPLETE), "REFERENCE_STATUS")
@@ -100,6 +106,14 @@ def validate(comparison, comparisons, forensic, queue, report, cases, manifest, 
                 for key, row in pairs.items()), "COMPARISON_ROW")
     matches = sum(row["status"] in MATCH_STATUSES for row in pairs.values())
     exact_count(comparison, "candidate_numeric_agreement_events", matches)
+    # Offline/unavailable references cannot yield numeric comparison matches.
+    # Preserve all Yahoo-side rows as unavailable, never evidence of absence.
+    if reference in REFERENCE_UNAVAILABLE:
+        require(all(r["status"] == "NO_ALPACA_REFERENCE_HOLD"
+                    for r in symbols if r["symbol"] in observed)
+                and all(row["status"] == "SOURCE_UNAVAILABLE_HOLD"
+                        for row in pairs.values())
+                and matches == 0, "UNAVAILABLE_REFERENCE_CONTRADICTION")
     issues = {key: row for key, row in pairs.items() if row["status"] not in MATCH_STATUSES}
     review = indexed(queue, ("symbol", "ex_date", "kind"), allowed)
     require(set(review) == set(issues), "QUEUE_NOT_EXHAUSTIVE")

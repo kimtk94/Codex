@@ -9,7 +9,7 @@ from collections import Counter
 from daily20 import load_spec
 from issuer_ca_primary_evidence import run as primary_run
 from issuer_ca_primary_workflow_gate import (
-    HERE, REFERENCE_COMPLETE, REFERENCE_PARTIAL, REPAIR_DIAGNOSTIC, read_rows, validate,
+    HERE, REFERENCE_COMPLETE, REFERENCE_PARTIAL, REFERENCE_UNAVAILABLE, REPAIR_DIAGNOSTIC, read_rows, validate,
 )
 
 
@@ -117,6 +117,48 @@ class PrimaryGateTests(unittest.TestCase):
         d=self.fixture(coverage=0,cases=False)
         d["comparison"]["symbols"][0]["status"]="UNRECOGNIZED"
         with self.assertRaisesRegex(ValueError,"SYMBOL_STATUS"):
+            validate(**d)
+
+
+    def unavailable_fixture(self, status):
+        d=self.fixture()
+        d["comparison"]["reference_status"]=status
+        d["forensic"]["reference_status"]=status
+        for r in d["comparison"]["symbols"]:
+            r["status"]="NO_ALPACA_REFERENCE_HOLD"
+        for row in d["comparisons"]:
+            row["status"]="SOURCE_UNAVAILABLE_HOLD"
+        for row in d["queue"]:
+            row.update(comparison_status="SOURCE_UNAVAILABLE_HOLD", source_status=status,
+                       diagnostic_reason="CROSS_PROVIDER_EVIDENCE_INCOMPLETE_HOLD",
+                       vendor_policy_effect_observed="False")
+        d["forensic"].update(review_reason_counts={"CROSS_PROVIDER_EVIDENCE_INCOMPLETE_HOLD":3},
+            exception_comparison_status_counts={"SOURCE_UNAVAILABLE_HOLD":3},
+            yahoo_repair_suppression_observed=0)
+        with tempfile.TemporaryDirectory() as td:
+            d["report"]=primary_run(d["manifest"],d["queue"],td,offline=True)
+            d["cases"]=read_rows(Path(td)/"unresolved_review.csv")
+        return d
+
+    def test_known_unavailable_references_keep_all_rows_on_hold(self):
+        for status in sorted(REFERENCE_UNAVAILABLE):
+            with self.subTest(status=status):
+                r=validate(**self.unavailable_fixture(status))
+                self.assertEqual(r["evidence_state"],"INCOMPLETE_HOLD")
+                self.assertEqual(r["unresolved_cases_observed"],3)
+                self.assertTrue(r["unreviewed_source_scope_unknown"])
+                self.assertEqual(r["source_finality_verified"],0)
+
+    def test_unavailable_reference_cannot_report_numeric_matches(self):
+        d=self.unavailable_fixture("CREDENTIALS_ISOLATED_PR_HOLD")
+        d["comparisons"][0]["status"]="CROSS_PROVIDER_NUMERIC_MATCH_RESEARCH_ONLY"
+        d["comparison"]["candidate_numeric_agreement_events"]=1
+        with self.assertRaisesRegex(ValueError,"UNAVAILABLE_REFERENCE_CONTRADICTION"):
+            validate(**d)
+
+    def test_unknown_reference_status_still_rejected(self):
+        d=self.unavailable_fixture("UNRECOGNIZED_SOURCE_HOLD")
+        with self.assertRaisesRegex(ValueError,"REFERENCE_STATUS"):
             validate(**d)
 
 
