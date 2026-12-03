@@ -8,7 +8,22 @@ import urllib.parse
 import urllib.request
 
 ROOT = "https://open.feishu.cn"
-def request(method, path, token=None, body=None):
+def safe_provider_code(value):
+    # Only numeric provider error-code namespaces; never arbitrary error text.
+    if type(value) is int and (1250000 <= value <= 1259999 or
+                               99990000 <= value <= 99999999):
+        return str(value)
+    return "UNKNOWN"
+
+
+class SafeFeishuHTTPError(RuntimeError):
+    def __init__(self, status, code):
+        self.status = str(status) if type(status) is int and 100 <= status <= 599 else "NONE"
+        self.provider_code = safe_provider_code(code)
+        super().__init__("FEISHU_HTTP_ERROR")
+
+
+def request(method, path, token=None, body=None, *, safe_http_errors=False):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -18,6 +33,19 @@ def request(method, path, token=None, body=None):
         with urllib.request.urlopen(req, timeout=25) as r:
             return json.load(r)
     except urllib.error.HTTPError as exc:
+        if safe_http_errors:
+            code = None
+            try:
+                raw = exc.read(4097)
+                if len(raw) <= 4096:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        code = parsed.get("code")
+            except (ValueError, OSError, TypeError):
+                pass
+            finally:
+                exc.close()
+            raise SafeFeishuHTTPError(exc.code, code) from None
         raise RuntimeError(f"HTTP {exc.code} from {path.split('?')[0]}") from None
 
 def require(name):
