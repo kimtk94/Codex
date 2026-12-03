@@ -10,9 +10,11 @@
 
 CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다. General schedule 46865181123은 인증 이후 IMAP abort로 실패했다. 일반 sync는 IMAP 사전 인증, Base 인덱스 조회, 새 읽기 전용 IMAP 수집, 저장을 분리하여 연결 유휴 시간을 줄이며 단계별 집계 로그를 출력한다. 실제 재검증 필요; 백필 모드와 쓰기 재시도 정책은 유지한다. 12월 2일 감사에서 원본 Inventory 조회는 성공했으나 Canonical 비교의 안전 중단이 발생했다. #1282는 조회 속도 제한과 단계별 고정 진단을 보강하고 있으며 전환 및 원본 복구는 허용하지 않는다.
 
+TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS와 General을 각각 검사하고, 90분 이상 공백이 생기면 실행 중인 같은 워크플로와 관련 writer를 확인한 뒤 기존 main 워크플로만 요청한다. 같은 기준 실행에 대한 요청은 한 번이다. 최근 실행 실패나 응답 불명은 독립 확인이 필요하다. 점검 결과는 TH 사용자 LocalAppData의 `FeishuQQRecovery/state/latest.json`에 저장한다.
+
 - Workflow `.github/workflows/css-mail-readonly.yml`, `.github/workflows/qq-mail-feishu-sync.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-mail-migration-inventory.yml`
-- 구현 `automation/css_mail/incremental_sync.py`, `automation/feishu/qq_mail_ingest.py`, `automation/feishu/qq_mail_audit.py`, `automation/ops/css_writer_schedule_watchdog.py`, `automation/css_mail/mail_keyed_read.py`, `automation/css_mail/mail_migration_inventory.py`, `automation/css_mail/canonical_reader_live_audit.py`, `automation/css_mail/canonical_thread_recovery_contract.py`
-- 테스트 `automation/feishu/test_qq_mail_ingest.py`, `automation/ops/test_css_writer_schedule_watchdog.py`, `automation/css_mail/test_canonical_mail_reader.py`, `automation/css_mail/test_canonical_thread_recovery_contract.py`
+- 구현 `automation/ops/th_qq_schedule_recovery.py`, `automation/ops/install_th_qq_schedule_recovery.ps1`, `automation/css_mail/incremental_sync.py`, `automation/feishu/qq_mail_ingest.py`, `automation/feishu/qq_mail_audit.py`, `automation/ops/css_writer_schedule_watchdog.py`, `automation/css_mail/mail_keyed_read.py`, `automation/css_mail/mail_migration_inventory.py`, `automation/css_mail/canonical_reader_live_audit.py`, `automation/css_mail/canonical_thread_recovery_contract.py`
+- 테스트 `automation/ops/test_th_qq_schedule_recovery.py`, `automation/feishu/test_qq_mail_ingest.py`, `automation/ops/test_css_writer_schedule_watchdog.py`, `automation/css_mail/test_canonical_mail_reader.py`, `automation/css_mail/test_canonical_thread_recovery_contract.py`
 - 근거 [PR #1245](https://github.com/kimtk94/Codex/pull/1245) · [PR #1235](https://github.com/kimtk94/Codex/pull/1235) · [PR #1282](https://github.com/kimtk94/Codex/pull/1282) · [run 46863508610](https://github.com/kimtk94/Codex/actions/runs/46863508610) · [run 46867012522](https://github.com/kimtk94/Codex/actions/runs/46867012522) · [run 46869298179](https://github.com/kimtk94/Codex/actions/runs/46869298179) · [run 46851450611](https://github.com/kimtk94/Codex/actions/runs/46851450611) · [run 46856644398](https://github.com/kimtk94/Codex/actions/runs/46856644398)
 
 ## P0.2 Feishu Unified
@@ -30,12 +32,12 @@ CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다.
 
 검색어 주간, 승인, 주차, G:H, Active Quote
 
-금~목 승인 주차·SFDC 견적 ID로 G를 집계한다. H는 승인된 견적 중 같은 주에 생성된 건수다. 집계 교정 전 두 writer와 Active O:Q를 확인한다. #1240의 기준 브랜치는 #1238이다. G:H 수동 교정 후에도 두 writer의 실제 재실행이 필요하다.
+금~목 승인 주차·SFDC 견적 ID로 G를 집계한다. H는 승인된 견적 중 같은 주에 생성된 건수다. 집계 교정 전 두 writer와 Active O:Q를 확인한다. #1240의 기준 브랜치는 #1238이다. 12월 2일 G·H 교정 후 예약 감사에서 98주 중 근거가 있는 88주의 승인 합계가 일치했다. 최신 주차 검증에는 생성일을 독립 대조한다.
 
 - Workflow `.github/workflows/unified-sales-followup.yml`, `.github/workflows/sfdc_api_free_followup.yml`, `.github/workflows/sfdc-quotation-email-import.yml`, `.github/workflows/quote-weekly-source-parity.yml`
 - 구현 `automation/sfdc/weekly_overview.py`, `automation/css_mail/unified_followup_sync.py`, `automation/css_mail/sfdc_quote_validation.py`, `automation/feishu/quote_weekly_source_parity.py`
 - 테스트 `automation/feishu/test_quote_weekly_source_parity.py`
-- 근거 [PR #1238](https://github.com/kimtk94/Codex/pull/1238) · [PR #1240](https://github.com/kimtk94/Codex/pull/1240) · [run 46585309141](https://github.com/kimtk94/Codex/actions/runs/46585309141)
+- 근거 [PR #1238](https://github.com/kimtk94/Codex/pull/1238) · [PR #1240](https://github.com/kimtk94/Codex/pull/1240) · [run 46887689566](https://github.com/kimtk94/Codex/actions/runs/46887689566)
 
 ## P0.4 Payment · Receipt
 
@@ -107,7 +109,7 @@ Project Center와 Project Progress Board의 기존 화면·필드부터 확인�
 
 검색어 중복, PR, owner, concurrency, workflow inventory
 
-#1081의 통합 대상은 #1076·#1079·#1080이다. 현재 main의 구현 및 후속 변경과 비교한 후 중복을 정리한다. Writer마다 실행 이벤트·동시 실행 그룹·쓰기 대상을 확인한다.
+#1081과 파일 9개의 Git 객체가 동일했고 의존 중인 열린 PR은 0건이었다. #1076·#1079·#1080은 12월 3일 중복으로 닫았다. 현재 main의 구현 및 후속 변경과 비교한 후 중복을 정리한다. Writer마다 실행 이벤트·동시 실행 그룹·쓰기 대상을 확인한다.
 
 - Workflow `.github/workflows/audit-indirect-git-writes.yml`, `.github/workflows/unified-sales-followup.yml`, `.github/workflows/sfdc_api_free_followup.yml`
 - 구현 `automation/ops/audit_indirect_git_writes.py`, `docs/automation-architecture-20261026/WORKFLOW_DEPENDENCIES.md`
