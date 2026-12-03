@@ -20,6 +20,18 @@ def run(id=1,conclusion="success",updated="2026-10-29T23:00:00Z",
             "event":"schedule"}
 
 class PublisherTests(unittest.TestCase):
+    def test_each_main_qq_completion_triggers_health_publication(self):
+        from css_writer_schedule_watchdog import CSS_SOURCE, QQ_SYNC
+        workflows = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        publisher = (workflows / "css-central-workflow-health.yml").read_text(encoding="utf-8")
+        trigger = publisher.split("\n  workflow_run:\n", 1)[1].split("\npermissions:", 1)[0].splitlines()
+        self.assertIn("    branches: [main]", trigger)
+        self.assertIn("    types: [completed]", trigger)
+        for filename in (CSS_SOURCE, QQ_SYNC):
+            source = (workflows / filename).read_text(encoding="utf-8").splitlines()
+            name = next(line.removeprefix("name: ") for line in source if line.startswith("name: "))
+            self.assertEqual(trigger.count(f"      - '{name}'"), 1)
+
     def test_only_timestamped_aggregate_lines_enter_mail_evidence(self):
         stamp="2026-10-29T23:00:00.1234567Z "
         sync="FEISHU_MAIL_SYNC_PASS added=0 scanned=0"
