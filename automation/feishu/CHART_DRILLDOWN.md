@@ -197,3 +197,20 @@ The existing pilot remains frozen. Manual `refresh-plan` on main validates curre
 ## Isolated generation readback contract
 
 Authenticated refresh-preview run [46867669510](https://github.com/kimtk94/Codex/actions/runs/46867669510) on Dec 2 verified 105 current members (48 Oct, 57 Nov) against 90 existing members, 15 creates, 90 source-field refresh candidates, zero deletes/holds/exclusions or writes. These are observations of that run, not a reusable approval. `prepare_refresh_generation` derives an in-memory complete candidate with exact previous manual selection and reason per source key, defaulting only genuinely new members to selected. The generation digest binds all member fields, prior state, review digest and monthly count/gross/net totals. `verify_refresh_generation_readback` requires a freshly recomputed manifest matching the reviewed digest, a separate staging table ID, and two supplied exact normalized record reads with stable record IDs. Missing/extra members, stale manual changes, different amounts, duplicate IDs and partial writes hold. No raw payload is logged. No writer, credentialed staging-table creation, permission grant, atomic pointer switch, or UI exposure is implemented; readback success alone never authorizes publication. Keep the original frozen review intact pending explicit live deployment validation.
+
+
+## Read-only native configuration / point readiness audit
+
+Run 47054109550 (Dec 3) independently reproduced the 105-member refresh
+preview with 48 October and 57 November, zero held months, zero existing
+exclusions, 15 creates, 90 proposed updates and no writes. The manual
+`ui-audit` mode additionally verifies all five actual frozen chart blocks
+against the frozen member snapshot stamps and count. It computes private,
+in-memory expected single/multiple exclusion and restoration counts for
+each month of both the existing and proposed generations, checks exact
+gross/net/count arithmetic, preserves existing manual selection and reasons,
+and re-reads official and frozen records after configuration queries.
+Counts only are exposed; no member identifiers or monetary payloads.
+The audit is not a real click, edit, access-control attestation, staging
+writer or publication approval. Original official charts and frozen table
+stay unchanged. A mismatch or observed drift blocks readiness.

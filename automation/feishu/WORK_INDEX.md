@@ -107,6 +107,8 @@ Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확�
 
 공식 Invoice 집계와 분석 멤버·사용자 제외·의견의 저장 위치를 먼저 비교한다. 기존 파일럿 검증일은 11월 25일이다. 새 수동 refresh-plan 모드는 현재 공식 월별 원본과 기존 리뷰 테이블을 대조하고 추가·갱신·보류 건수 및 Digest만 출력한다. 12월 2일 run 46867669510에서 90→105건 및 15건 추가 후보를 실제 검증했다. 별도 generation 후보와 2회 readback 계약을 오프라인에서 검증했다. 다음 단계는 실사용 화면의 그래프 클릭, 제외·복원 및 의견 보존 검증이다.
 
+2026-12-03 read-only run 47054109550: 90 to 105 members (48+57), 15 creates, zero held months. ui-audit verifies five existing chart configs, rehearses single/multiple exclusions and restoration, and rereads official and frozen records. Browser clicks, permission attestation and publication remain separate.
+
 - Workflow `.github/workflows/feishu-revenue-review-pilot.yml`, `.github/workflows/feishu-sources-unified.yml`
 - 구현 `automation/feishu/native_revenue_review_pilot.py`, `automation/feishu/dashboard_drilldown_plan.py`, `automation/feishu/monthly_revenue_actual_sync.py`, `automation/feishu/CHART_DRILLDOWN.md`
 - 테스트 `automation/feishu/test_native_revenue_review_pilot.py`, `automation/feishu/test_dashboard_drilldown_plan.py`
