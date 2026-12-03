@@ -32,6 +32,53 @@ def header(sender="CSS <css@novogene-amea.com>",subject=None,reply=False):
 
 
 class MailOnlyTests(unittest.TestCase):
+    def test_failure_codes_exact_allowlist_only(self):
+        from mail_only_invoice_coverage_audit import safe_failure_code
+        cases = (
+            (ValueError("BACKFILL_AUDIT_STALE"), "BACKFILL_AUDIT_STALE"),
+            (ValueError("MAIL_ONLY_REVENUE_SOURCE_COVERAGE_GAP_7"), "MAIL_ONLY_REVENUE_SOURCE_COVERAGE_GAP"),
+            (ValueError("BACKFILL_AUDIT_STALE private@example.com"), "UNCLASSIFIED"),
+            (ValueError("209126999999"), "UNCLASSIFIED"),
+            (RuntimeError("BACKFILL_AUDIT_STALE"), "UNCLASSIFIED"),
+        )
+        for exc, expected in cases:
+            self.assertEqual(safe_failure_code(exc), expected)
+
+    def test_cli_records_stage_without_private_error_payload(self):
+        import contextlib, io, json, os, tempfile
+        from pathlib import Path
+        import mail_only_invoice_coverage_audit as audit
+        def fail(mark):
+            mark("LOAD_CANONICAL")
+            raise ValueError("private@example.com 209126999999")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "audit.json"
+            stderr = io.StringIO()
+            with mock.patch.dict(os.environ, {"INVOICE_AUDIT_SUMMARY_PATH": str(p)}), \
+                 mock.patch.object(audit, "main", side_effect=fail), \
+                 contextlib.redirect_stderr(stderr):
+                self.assertEqual(audit.run_cli(), 1)
+            report = json.loads(p.read_text())
+            self.assertEqual(report["status"], "BLOCK")
+            self.assertEqual(report["failure_stage"], "LOAD_CANONICAL")
+            self.assertEqual(report["failure_code"], "UNCLASSIFIED")
+            self.assertEqual(report["source_writes"], 0)
+            self.assertEqual(report["revenue_writes"], 0)
+            for private in ("private@example.com", "209126999999"):
+                self.assertNotIn(private, p.read_text()+stderr.getvalue())
+
+    def test_failure_report_rejects_untrusted_stage_and_reason(self):
+        import json, os, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "audit.json"
+            with mock.patch.dict(os.environ, {"INVOICE_AUDIT_SUMMARY_PATH": str(p)}):
+                write_private_safe_report({"status":"BLOCK", "failure_stage":"private@example.com",
+                                           "failure_code":"209126999999"})
+            report = json.loads(p.read_text())
+            self.assertNotIn("failure_stage", report)
+            self.assertNotIn("failure_code", report)
+
     def test_split_backfill_gap_from_already_in_extract(self):
         history=[
             backfill("209126000887",12012000),

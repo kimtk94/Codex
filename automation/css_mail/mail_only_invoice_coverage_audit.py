@@ -79,6 +79,42 @@ def classify_audit_failure(exc):
     return "BLOCK"
 
 
+FAILURE_CODES = frozenset({
+    "BACKFILL_AUDIT_SCHEMA_MISSING", "BACKFILL_AUDIT_YEAR_MISSING",
+    "BACKFILL_AUDIT_NOT_COMPLETE", "BACKFILL_AUDIT_TIMESTAMP_INVALID",
+    "BACKFILL_AUDIT_CLOCK_SKEW", "BACKFILL_AUDIT_STALE",
+    "QQ_BACKFILL_SCHEMA_MISSING", "INVOICE_EXTRACT_SCHEMA_MISSING",
+    "CANONICAL_INVOICE_SCHEMA_MISSING", "BAD_ORIGINAL_INVOICE_AMOUNT",
+    "EXTRACT_INVOICE_CONFLICT", "INVALID_CANONICAL_INVOICE_AMOUNT",
+    "CANONICAL_EXTRACT_INVOICE_AMOUNT_CONFLICT",
+    "BACKFILL_EXTRACT_AMOUNT_CONFLICT", "MISSING_MAIL_NOT_ORIGINAL_INBOX",
+    "MISSING_MAIL_UID_INVALID", "BACKFILL_DUPLICATE_SOURCE_CONFLICT",
+    "MAIL_MISSING_SCOPE_TOO_LARGE", "QQ_INVOICE_DUPLICATE_REQUIRES_REVIEW",
+    "EXTRACT_INVOICE_DUPLICATE_REQUIRES_REVIEW",
+    "INBOX_READ_ONLY_UNAVAILABLE", "DERIVED_PROOF_SCOPE_TOO_LARGE",
+    "MAIL_ONLY_MISSING_SOURCE_NOT_FULLY_CLASSIFIED",
+    "DERIVED_EXTRACT_ORIGINAL_REVIEW_REQUIRED",
+    "MAIL_ONLY_ORIGINAL_CONFIRMATION_INCOMPLETE",
+    "MAIL_ONLY_REVENUE_SOURCE_COVERAGE_GAP",
+})
+AUDIT_STAGES = frozenset({
+    "AUTH", "BACKFILL_FRESHNESS", "LOAD_QQ", "LOAD_EXTRACT", "LOAD_CANONICAL",
+    "IDENTIFY_MISSING", "VERIFY_MISSING_ORIGINAL", "SELECT_DERIVED",
+    "VERIFY_DERIVED_ORIGINAL", "AGGREGATE", "FINAL_POLICY",
+})
+
+
+def safe_failure_code(exc):
+    """Never publish arbitrary exception strings, even from ValueError."""
+    if isinstance(exc, ValueError):
+        reason = str(exc)
+        if reason in FAILURE_CODES:
+            return reason
+        if re.fullmatch(r"MAIL_ONLY_REVENUE_SOURCE_COVERAGE_GAP_[0-9]+", reason):
+            return "MAIL_ONLY_REVENUE_SOURCE_COVERAGE_GAP"
+    return "UNCLASSIFIED"
+
+
 def write_private_safe_report(summary):
     """Allowlisted aggregate-only result for short-lived CI artifact."""
     dest=os.environ.get("INVOICE_AUDIT_SUMMARY_PATH","").strip()
@@ -92,6 +128,11 @@ def write_private_safe_report(summary):
                       "extract_metadata_hold","extract_eligible","extract_verified",
                       "extract_excluded","extract_review","metadata_hold_reasons",
                       "source_writes","revenue_writes","error_type"}}
+    # Validate values as well as keys; never serialize arbitrary stage/reason strings.
+    if summary.get("failure_stage") in AUDIT_STAGES:
+        payload["failure_stage"] = summary["failure_stage"]
+    if summary.get("failure_code") in FAILURE_CODES | {"UNCLASSIFIED"}:
+        payload["failure_code"] = summary["failure_code"]
     Path(dest).write_text(json.dumps(payload,sort_keys=True,ensure_ascii=False)+"\n",
                           encoding="utf-8")
 
@@ -338,25 +379,34 @@ def audit_with_original_imap(missing,imap_factory=imaplib.IMAP4_SSL):
     return verified,blocked,excluded
 
 
-def main():
+def main(mark_stage=lambda stage: None):
+    mark_stage("AUTH")
     creds=service_account.Credentials.from_service_account_info(
         json.loads(os.environ["CKD_DRIVE_SA_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session=AuthorizedSession(creds)
+    mark_stage("BACKFILL_FRESHNESS")
     source_health=verify_backfill_freshness(load_rows(session,"QQ Backfill Audit",100))
+    mark_stage("LOAD_QQ")
     qq=load_rows(session,"QQ 2026 Invoice Backfill",4000)
+    mark_stage("LOAD_EXTRACT")
     extracted=load_rows(session,"CSS Tax Invoice Extract",1000)
+    mark_stage("LOAD_CANONICAL")
     canonical=load_rows(session,"CSS Tax Invoice List",2000)
+    mark_stage("IDENTIFY_MISSING")
     missing=identify_missing(qq,extracted,canonical=canonical,start_month="2026-01")
     print("MAIL_ONLY_MISSING_START source=QQ_2026_BACKFILL"+
           " absent_from=CSS_TAX_INVOICE_EXTRACT_AND_LIST"+
           " count="+str(len(missing))+
           " excluded=MANUAL_ERP_ETAX_FORECAST_PENDING",flush=True)
+    mark_stage("VERIFY_MISSING_ORIGINAL")
     verified,blocked,excluded=audit_with_original_imap(missing)
+    mark_stage("SELECT_DERIVED")
     eligible,meta_held,meta_reasons,extract_overlap=select_extracted_original_candidates(
         qq,extracted,canonical)
     if len(eligible)>MAX_CANDIDATES:
         raise ValueError("DERIVED_PROOF_SCOPE_TOO_LARGE")
+    mark_stage("VERIFY_DERIVED_ORIGINAL")
     original_derived,blocked_derived,excluded_derived=audit_with_original_imap(eligible)
     print("DERIVED_EXTRACT_ORIGINAL_EVIDENCE"+
           " overlapped="+str(extract_overlap)+
@@ -369,6 +419,7 @@ def main():
           " source_writes=0 revenue_writes=0",flush=True)
     # GitHub CI is not a customer data destination: no invoice numbers,
     # monetary values, customer identifiers or raw mailbox headers in logs.
+    mark_stage("AGGREGATE")
     by=Counter(detail["month"] for detail in verified.values())
     for month,count in sorted(by.items()):
         print("MAIL_ONLY_VERIFIED_MISSING_MONTH month="+month+
@@ -406,6 +457,7 @@ def main():
     print("MAIL_ONLY_AGGREGATE_STATUS="+status+" SOURCE="+source_health["status"],flush=True)
     # Independent original proof is necessary, but still never sufficient for
     # automatic promotion to canonical Invoice/Revenue/Payment.
+    mark_stage("FINAL_POLICY")
     if meta_held or blocked_derived or excluded_derived or original_derived:
         raise ValueError("DERIVED_EXTRACT_ORIGINAL_REVIEW_REQUIRED")
     if blocked:
@@ -421,9 +473,17 @@ def main():
           " manual_ERP_eTax_invoice_allowed=0",flush=True)
 
 
-if __name__=="__main__":
-    try:main()
+def run_cli():
+    stage = "AUTH"
+    def mark(value):
+        nonlocal stage
+        if value in AUDIT_STAGES:
+            stage = value
+    try:
+        main(mark)
+        return 0
     except Exception as exc:
+        code = safe_failure_code(exc)
         # If failure occurred before a complete report, record BLOCK without
         # publishing exception payloads from remote services or mail headers.
         dest=os.environ.get("INVOICE_AUDIT_SUMMARY_PATH","").strip()
@@ -432,8 +492,14 @@ if __name__=="__main__":
                 "status":classify_audit_failure(exc),
                 "audit_at_utc":dt.datetime.now(dt.timezone.utc).isoformat(),
                 "error_type":type(exc).__name__,
+                "failure_stage":stage,"failure_code":code,
                 "source_writes":0,"revenue_writes":0
             })
         print("MAIL_ONLY_AUDIT_NOT_COMPLETE="+type(exc).__name__,
               file=sys.stderr)
-        sys.exit(1)
+        print("MAIL_ONLY_FAILURE_STAGE="+stage+" CODE="+code, file=sys.stderr)
+        return 1
+
+
+if __name__=="__main__":
+    sys.exit(run_cli())
