@@ -381,7 +381,90 @@ def verify_refresh_generation_readback(fresh,approved_digest,staging_table,first
             "chart_membership":"NOT_TESTED","atomic_switch":"NOT_IMPLEMENTED"}
 
 
-def refresh_plan(source,backend):
+def rehearse_point_selection(members):
+    """In-memory expected counts for UI checks, never a UI interaction or edit."""
+    before=sha(members)
+    by={}
+    for row in members:
+        k=validate_review_member(row)
+        if k in by or type(row.get(EXCLUDE)) is not bool or not isinstance(row.get("제외 사유"),str):
+            fail("UI_REHEARSAL_MEMBER_OR_MANUAL_STATE")
+        by[k]=row
+    if not by:
+        fail("UI_REHEARSAL_NO_MEMBERS")
+    months=sorted({r["Month"] for r in members})
+    result={}
+    for month in months:
+        rows=[r for r in members if r["Month"]==month]
+        keys={r["Source Key"] for r in rows}
+        excluded={r["Source Key"] for r in rows if r[EXCLUDE]}
+        base=member_totals(rows,excluded)
+        available=sorted(keys-excluded)
+        selected=base["selected"]
+        if any(v["gross_unknown_count"] or v["net_unknown_count"] for v in base.values()):
+            fail("UI_REHEARSAL_UNKNOWN_AMOUNT")
+        # Use deterministic included keys only. Existing manual decisions
+        # remain unchanged; scenario membership is private and temporary.
+        trials={}
+        for n in (1,2):
+            if len(available)<n:
+                trials[str(n)]={"state":"NOT_ENOUGH_INCLUDED_MEMBERS"}
+                continue
+            added=set(available[:n])
+            changed=member_totals(rows,excluded|added)
+            delta=member_totals([by[k] for k in added])["original"]
+            expected={k:selected[k]-delta[k] for k in selected}
+            if (changed["original"]!=base["original"] or changed["selected"]!=expected
+                    or changed["excluded"]!={k:base["excluded"][k]+delta[k] for k in delta}):
+                fail("UI_REHEARSAL_TOTAL_MISMATCH")
+            # Full selection across months must subtract only the target keys.
+            global_excluded={r["Source Key"] for r in members if r[EXCLUDE]}
+            whole=member_totals(members,global_excluded)
+            trial=member_totals(members,global_excluded|added)
+            if (trial["original"]!=whole["original"]
+                    or trial["selected"]!={k:whole["selected"][k]-delta[k] for k in delta}):
+                fail("UI_REHEARSAL_CROSS_MONTH_DRIFT")
+            restored=member_totals(rows,(excluded|added)-added)
+            if restored!=base:
+                fail("UI_REHEARSAL_RESTORE_MISMATCH")
+            trials[str(n)]={"state":"EXPECTED_ARITHMETIC_VERIFIED",
+                            "selected_after":changed["selected"]["count"],
+                            "restored_selected":restored["selected"]["count"]}
+        result[month]={"original_count":base["original"]["count"],
+                       "excluded_count":base["excluded"]["count"],
+                       "selected_count":selected["count"],"trial_exclusions":trials}
+    if sha(members)!=before:
+        fail("UI_REHEARSAL_MUTATION")
+    return result
+
+
+def frozen_ui_audit(backend,page,existing,generation):
+    """Read chart configuration; prepare point expectations, not a UI attestation."""
+    stamps={}
+    for month,count in EXPECTED_COUNTS.items():
+        rows=[r for r in existing if r["Month"]==month]
+        month_stamps={r["Verified At KST"] for r in rows}
+        if len(rows)!=count or len(month_stamps)!=1:
+            fail("UI_FROZEN_MONTH_COUNT_OR_STAMP")
+        stamps[month]=next(iter(month_stamps))
+    if len(existing)!=EXPECTED_COUNT:
+        fail("UI_FROZEN_SCOPE")
+    if generation is None:
+        fail("UI_GENERATION_NOT_READY")
+    charts=specs(stamps)
+    backend.verify_page(page,charts)
+    return {"state":"NATIVE_CONFIG_READBACK_AND_EXPECTED_SELECTION_ONLY",
+            "frozen_chart_blocks":len(charts),"frozen_metric_charts":len(charts)-1,
+            "frozen_expected_points":(len(charts)-1)*len(MONTHS),
+            "candidate_expected_points":(len(charts)-1)*len(generation["month_totals"]),
+            "frozen_months":rehearse_point_selection(existing),
+            "candidate_months":rehearse_point_selection(generation["members"]),
+            "browser_click_membership":"NOT_TESTED",
+            "browser_edit_restore":"NOT_TESTED","tenant_permissions":"NOT_ATTESTED",
+            "publication_enabled":False,"review_writes":0,"source_writes":0}
+
+
+def refresh_plan(source,backend,*,audit_ui=False):
     """Read-only current-source projection preview against the existing pilot.
 
     A ready proposal is NOT permission to append, expose new charts, or
@@ -463,6 +546,15 @@ def refresh_plan(source,backend):
     # Bind a prospective separate generation to the verified exact source
     # and frozen user choices. Never export the private candidate rows.
     generation=prepare_refresh_generation(summary,ready,existing,required,digest) if ready and not held else None
+    ui={}
+    if audit_ui:
+        ui=frozen_ui_audit(backend,page,existing,generation)
+        # Re-read after the separate native configuration queries. This
+        # detects observed drift, but does not claim atomicity or lock users.
+        if (tables!=backend.tables() or pages!=backend.pages()
+                or records_digest(raw)!=records_digest(backend.records(table))
+                or records_digest(official_rows)!=records_digest(backend.records(OFFICIAL_ID))):
+            fail("UI_TARGET_OR_OFFICIAL_DRIFT")
     # Never output member IDs, reasons, amounts or write payloads.
     public_months={}
     for month in sorted(required|held):
@@ -482,7 +574,8 @@ def refresh_plan(source,backend):
             "target_table":table,"target_dashboard":page,
             "source_writes":0,"review_writes":0,"apply_allowed":False,
             "publication_enabled":False,"snapshot_atomic":False,
-            "ui_click_edit_restore":"NOT_TESTED"}
+            "ui_click_edit_restore":"NOT_TESTED",
+            **({"ui_readiness":ui} if audit_ui else {})}
 
 
 def reconcile(source,backend,mode="plan",expected_digest=""):
@@ -742,7 +835,7 @@ class NativeBackend:
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--mode",choices=("plan","refresh-plan","apply","resume-empty"),default="plan")
+    parser.add_argument("--mode",choices=("plan","refresh-plan","ui-audit","apply","resume-empty"),default="plan")
     parser.add_argument("--expected-digest",default="")
     args=parser.parse_args()
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
@@ -759,10 +852,10 @@ def main():
     token,root=auth()
     backend=NativeBackend(token,root,api,cli,allow_write=writing,
                           allow_empty_recovery=args.mode=="resume-empty")
-    if args.mode=="refresh-plan":
+    if args.mode in ("refresh-plan","ui-audit"):
         if args.expected_digest:
             fail("REFRESH_PREVIEW_DIGEST_NOT_ACCEPTED")
-        result=refresh_plan(source,backend)
+        result=refresh_plan(source,backend,audit_ui=args.mode=="ui-audit")
         print("REVENUE_REVIEW_REFRESH_PREVIEW "+canonical_json(result))
         if result["state"]!="REFRESH_PREVIEW_READY":
             fail("REFRESH_PREVIEW_HOLD")

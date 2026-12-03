@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Read-only frozen plan or current refresh preview; explicitly approved frozen create/recovery'
+        description: 'Read-only frozen plan, refresh preview or UI readiness audit; explicitly approved frozen create/recovery'
         required: true
         type: choice
         default: plan
-        options: [plan, refresh-plan, apply, resume-empty]
+        options: [plan, refresh-plan, ui-audit, apply, resume-empty]
       expected_digest:
         description: 'Exact approved review_digest from the plan; required for apply'
         required: false

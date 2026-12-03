@@ -90,6 +90,58 @@ class RefreshPreviewTests(unittest.TestCase):
         self.assertNotIn("209126000001",json.dumps(out))
         self.assertEqual(out["review_digest"],refresh_plan(self.s,self.b)["review_digest"])
 
+    def test_ui_audit_reads_frozen_config_and_rehearses_current_members_no_writes(self):
+        before=copy.deepcopy(self.b.rows)
+        out=refresh_plan(self.s,self.b,audit_ui=True)
+        ui=out["ui_readiness"]
+        self.assertEqual(ui["frozen_chart_blocks"],5)
+        self.assertEqual(ui["frozen_expected_points"],8)
+        self.assertEqual(ui["candidate_expected_points"],8)
+        self.assertEqual(ui["frozen_months"]["2026-11"]["original_count"],42)
+        nov=ui["candidate_months"]["2026-11"]
+        self.assertEqual(nov["original_count"],57)
+        self.assertEqual(nov["trial_exclusions"]["1"]["selected_after"],56)
+        self.assertEqual(nov["trial_exclusions"]["2"]["selected_after"],55)
+        self.assertEqual(nov["trial_exclusions"]["2"]["restored_selected"],57)
+        oct=ui["candidate_months"]["2026-10"]
+        self.assertEqual(oct["excluded_count"],1)
+        self.assertEqual(oct["trial_exclusions"]["2"]["restored_selected"],47)
+        self.assertEqual(ui["browser_click_membership"],"NOT_TESTED")
+        self.assertFalse(ui["publication_enabled"])
+        self.assertEqual(self.b.rows,before)
+        self.assertEqual(self.b.writes,[])
+        self.assertNotIn("private review note",json.dumps(out))
+        self.assertNotIn("209126000001",json.dumps(out))
+
+    def test_ui_audit_detects_chart_drift(self):
+        next(c for c in self.b.charts.values() if c["type"]=="line")["data_config"]["series"]=[]
+        with self.assertRaisesRegex(DrilldownError,"FAKE_CHART_DRIFT"):
+            refresh_plan(self.s,self.b,audit_ui=True)
+        self.assertFalse(self.b.writes)
+
+    def test_ui_audit_detects_manual_drift_after_chart_read(self):
+        old=self.b.verify_page
+        def drift(page,charts):
+            old(page,charts)
+            self.b.rows[RECOVERY_TABLE][0]["fields"]["제외 사유"]="edited during audit"
+        self.b.verify_page=drift
+        with self.assertRaisesRegex(DrilldownError,"UI_TARGET_OR_OFFICIAL_DRIFT"):
+            refresh_plan(self.s,self.b,audit_ui=True)
+        self.assertFalse(self.b.writes)
+
+    def test_ui_rehearsal_empty_and_all_excluded(self):
+        generation,_=self.generation_fixture()
+        row=copy.deepcopy(generation["members"][0])
+        row[EXCLUDE]=True
+        month=row["Month"]
+        out=rehearse_point_selection([row])[month]
+        self.assertEqual(out["selected_count"],0)
+        self.assertEqual(out["trial_exclusions"]["1"]["state"],"NOT_ENOUGH_INCLUDED_MEMBERS")
+        with self.assertRaisesRegex(DrilldownError,"UI_REHEARSAL_NO_MEMBERS"):
+            rehearse_point_selection([])
+        with self.assertRaisesRegex(DrilldownError,"UI_REHEARSAL_MEMBER_OR_MANUAL_STATE"):
+            rehearse_point_selection([row,row])
+
     def generation_fixture(self):
         summary,ready=plan(self.s)
         prior=[normalize(r) for r in self.b.records(RECOVERY_TABLE)]
