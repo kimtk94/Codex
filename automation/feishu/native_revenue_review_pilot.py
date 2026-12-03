@@ -464,7 +464,7 @@ def frozen_ui_audit(backend,page,existing,generation):
             "publication_enabled":False,"review_writes":0,"source_writes":0}
 
 
-def refresh_plan(source,backend,*,audit_ui=False):
+def _read_refresh_generation(source,backend,*,audit_ui=False):
     """Read-only current-source projection preview against the existing pilot.
 
     A ready proposal is NOT permission to append, expose new charts, or
@@ -562,7 +562,7 @@ def refresh_plan(source,backend,*,audit_ui=False):
         row["projection_ready"]=bool(row.pop("analysis_enabled",False) and month not in held)
         row["publication_enabled"]=False
         public_months[month]=row
-    return {**proposal,"months":public_months,"state":"REFRESH_PREVIEW_HOLD" if held or not ready
+    public={**proposal,"months":public_months,"state":"REFRESH_PREVIEW_HOLD" if held or not ready
             else "REFRESH_PREVIEW_READY","held_months":sorted(held),
             "existing_members":len(existing),
             "current_verified_members":sum(len(rows) for rows in ready.values()),
@@ -576,6 +576,132 @@ def refresh_plan(source,backend,*,audit_ui=False):
             "publication_enabled":False,"snapshot_atomic":False,
             "ui_click_edit_restore":"NOT_TESTED",
             **({"ui_readiness":ui} if audit_ui else {})}
+    return public,generation
+
+
+def refresh_plan(source,backend,*,audit_ui=False):
+    """Public aggregate only; never return private member payloads to CLI."""
+    return _read_refresh_generation(source,backend,audit_ui=audit_ui)[0]
+
+
+def private_stage_transaction(read_fresh, adapter, *, approved_digest,
+                              target_base, target_table):
+    """Create-only transaction for an already isolated, empty target.
+
+    This is an orchestration contract, not a public CLI or a native writer.
+    read_fresh must be a trusted authenticated source reader (not a cached or
+    caller-supplied manifest). The injected adapter must independently
+    establish target ACL and isolation via its assert_private_target method.
+    Its returned fingerprint binds the complete permission and schema state.
+    No live adapter is wired until that independent evidence is available.
+    No automatic retry, resume, rollback, ACL change or publication.
+    """
+    if (not isinstance(approved_digest,str) or not re.fullmatch(r"[0-9a-f]{64}",approved_digest)
+            or not isinstance(target_base,str) or not re.fullmatch(r"[A-Za-z0-9]{10,100}",target_base)
+            or target_base==BASE or not isinstance(target_table,str)
+            or not re.fullmatch(r"tbl[A-Za-z0-9]+",target_table)
+            or target_table in (OFFICIAL_ID,RECOVERY_TABLE)):
+        fail("STAGE_APPROVAL_OR_ISOLATION")
+    def current():
+        preview,gen=read_fresh()
+        if (preview["state"]!="REFRESH_PREVIEW_READY" or gen is None
+                or preview["generation_digest"]!=approved_digest
+                or gen.get("generation_digest")!=approved_digest
+                or gen.get("schema")!="REVIEW_GENERATION_V1"
+                or gen.get("official_table")!=OFFICIAL_ID
+                or gen.get("frozen_table")!=RECOVERY_TABLE
+                or sha({k:v for k,v in gen.items() if k!="generation_digest"})!=approved_digest):
+            fail("STAGE_APPROVED_GENERATION_DRIFT")
+        return gen
+    def permission():
+        proof=adapter.assert_private_target(target_base,target_table)
+        # A trusted provider is required. This is a change detector, not
+        # evidence inferred from a table name, user input or a bool flag.
+        if not isinstance(proof,str) or not re.fullmatch(r"[0-9a-f]{64}",proof):
+            fail("STAGE_PERMISSION_NOT_ATTESTED")
+        return proof
+    fresh=current()
+    members=fresh["members"]
+    expected={}
+    for row in members:
+        key=validate_review_member(row)
+        if (set(row)!=set(REVIEW_FIELDS) or key in expected
+                or type(row[EXCLUDE]) is not bool
+                or not isinstance(row["\uc81c\uc678 \uc0ac\uc720"],str)):
+            fail("STAGE_MEMBER_SCHEMA")
+        expected[key]=row
+    if not expected:
+        fail("STAGE_EMPTY_GENERATION")
+    proof=permission()
+    check_schema(adapter.fields(target_base,target_table))
+    if adapter.records(target_base,target_table)!=[]:
+        fail("STAGE_TARGET_NOT_EMPTY")
+    # Use the exact ordered member list. Verify each committed prefix,
+    # including row identity; stop without retry on unknown outcomes.
+    prefix={}
+    def read_prefix(want, prior):
+        observed=adapter.records(target_base,target_table)
+        if not isinstance(observed,list) or len(observed)!=len(want):
+            fail("STAGE_PREFIX_COUNT")
+        result={}
+        ids=set()
+        for raw in observed:
+            row=normalize(raw)
+            if row is None:
+                fail("STAGE_PREFIX_BLANK")
+            key=validate_review_member(row)
+            rid=row["record_id"]
+            if (key in result or key not in want or rid in ids
+                    or sha({k:row[k] for k in REVIEW_FIELDS})!=sha(want[key])
+                    or (key in prior and prior[key]!=rid)):
+                fail("STAGE_PREFIX_CONTENT_OR_ID")
+            result[key]=rid
+            ids.add(rid)
+        return result
+    batches=0
+    for start in range(0,len(members),25):
+        if permission()!=proof:
+            fail("STAGE_PERMISSION_DRIFT")
+        # Detect prior source/manual changes before every create. The
+        # provider must read fresh source data, not return a local cache.
+        current()
+        want={k:expected[k] for k in prefix}
+        if read_prefix(want,prefix)!=prefix:
+            fail("STAGE_PREFIX_DRIFT")
+        batch=members[start:start+25]
+        # No retry: a network error can mean a committed write.
+        adapter.create_members(target_base,target_table,batch)
+        want.update((r["Source Key"],r) for r in batch)
+        prefix=read_prefix(want,prefix)
+        batches+=1
+    if permission()!=proof:
+        fail("STAGE_PERMISSION_DRIFT")
+    first=adapter.records(target_base,target_table)
+    # Verify complete prefix and its row IDs before the second read.
+    if read_prefix(expected,prefix)!=prefix:
+        fail("STAGE_PREFIX_DRIFT")
+    fresh=current()
+    second=adapter.records(target_base,target_table)
+    if permission()!=proof:
+        fail("STAGE_PERMISSION_DRIFT")
+    checked=verify_refresh_generation_readback(fresh,approved_digest,target_table,first,second)
+    # The first read itself must still bind the observed prefix IDs.
+    if {normalize(r)["Source Key"]:r["record_id"] for r in first}!=prefix:
+        fail("STAGE_FINAL_ID_DRIFT")
+    return {**checked,"state":"PRIVATE_STAGE_READBACK_VERIFIED_NOT_PUBLISHED",
+            "review_writes":len(members),"create_batches":batches,
+            "permission_attestation":"TRUSTED_ADAPTER_REQUIRED_AND_STABLE",
+            "publication_enabled":False,"source_writes":0}
+
+
+def staging_permission_preflight(backend):
+    """Read-only role inventory; never equate role visibility with access proof."""
+    result=backend.role_inventory()
+    return {"state":"STAGING_PERMISSION_REVIEW_REQUIRED",
+            **result,"tenant_permissions":"NOT_ATTESTED",
+            "target_permissions_proven":False,"live_adapter_enabled":False,
+            "apply_allowed":False,"publication_enabled":False,"business_writes":0}
+
 
 
 def reconcile(source,backend,mode="plan",expected_digest=""):
@@ -708,6 +834,26 @@ class NativeBackend:
             seen.add(cursor)
         fail("PAGINATION_BOUND")
 
+    def role_inventory(self):
+        from qq_mail_ingest import SafeError
+        try:
+            roles=self.listing("/open-apis/base/v2/apps/"+BASE+"/roles")
+        except SafeError as exc:
+            reason=str(exc)
+            code=re.search(r"_(?:HTTP|CODE)_(\d+)$",reason)
+            return {"role_inventory_state":"UNAVAILABLE",
+                    "role_error_code":int(code[1]) if code else None}
+        except DrilldownError:
+            return {"role_inventory_state":"INCOMPLETE_OR_UNSUPPORTED"}
+        if any(not isinstance(r,dict) or not isinstance(r.get("table_roles"),list)
+               or any(not isinstance(t,dict) for t in r["table_roles"]) for r in roles):
+            return {"role_inventory_state":"INCOMPLETE_OR_UNSUPPORTED"}
+        return {"role_inventory_state":"OBSERVED_ONLY","custom_roles":len(roles),
+                "roles_with_frozen_table":sum(any(t.get("table_id")==RECOVERY_TABLE
+                    for t in r["table_roles"]) for r in roles),
+                "roles_with_official_table":sum(any(t.get("table_id")==OFFICIAL_ID
+                    for t in r["table_roles"]) for r in roles)}
+
     def tables(self):
         out={}
         for r in self.listing(ROOT+"/tables"):
@@ -835,7 +981,7 @@ class NativeBackend:
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--mode",choices=("plan","refresh-plan","ui-audit","apply","resume-empty"),default="plan")
+    parser.add_argument("--mode",choices=("plan","refresh-plan","ui-audit","staging-preflight","apply","resume-empty"),default="plan")
     parser.add_argument("--expected-digest",default="")
     args=parser.parse_args()
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
@@ -852,6 +998,18 @@ def main():
     token,root=auth()
     backend=NativeBackend(token,root,api,cli,allow_write=writing,
                           allow_empty_recovery=args.mode=="resume-empty")
+    if args.mode=="staging-preflight":
+        if args.expected_digest:
+            fail("STAGING_PREFLIGHT_DIGEST_NOT_ACCEPTED")
+        preview=refresh_plan(source,backend,audit_ui=True)
+        print("REVENUE_STAGING_PREFLIGHT "+canonical_json({
+            **staging_permission_preflight(backend),
+            "generation_members":preview["generation_members"],
+            "generation_digest":preview["generation_digest"],
+            "refresh_state":preview["state"]}))
+        if preview["state"]!="REFRESH_PREVIEW_READY":
+            fail("STAGING_PREFLIGHT_SOURCE_HOLD")
+        return
     if args.mode in ("refresh-plan","ui-audit"):
         if args.expected_digest:
             fail("REFRESH_PREVIEW_DIGEST_NOT_ACCEPTED")

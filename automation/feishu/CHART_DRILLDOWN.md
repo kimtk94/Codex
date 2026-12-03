@@ -214,3 +214,30 @@ Counts only are exposed; no member identifiers or monetary payloads.
 The audit is not a real click, edit, access-control attestation, staging
 writer or publication approval. Original official charts and frozen table
 stay unchanged. A mismatch or observed drift blocks readiness.
+
+
+## Private-stage create-only transaction contract
+
+Live ui-audit run 47058142836 (Dec 3) passed all five existing chart blocks
+and eight in-memory exclusion/restoration scenarios against the 90-member
+frozen and 105-member current snapshots. Browser clicks and tenant ACLs
+were not certified. The new private_stage_transaction orchestration is
+tested against a synthetic, separately bound, empty target. A trusted
+authenticated source reader must recompute the exact approved generation
+before every batch. A trusted destination adapter must independently
+attest private access and unchanged schema/ACL; a name, role list, user
+flag or successful service-account read is not proof. The source Base and
+official/frozen tables are forbidden destinations. Only create batches of
+up to 25 are accepted, with exact prefix checks and final independent
+readbacks. Unknown create outcomes stop without retry; partial data
+remain for review, never auto-delete or resume. No live write adapter,
+CLI apply path or chart switch is enabled.
+
+The main-only staging-preflight mode performs an aggregate GET inventory
+of the existing Base advanced roles using the Feishu documented role-list
+endpoint (base/v2/apps/:app_token/roles). Role observations do not certify
+membership, link sharing, inheritance or future target permissions; API
+denial or incomplete data stays a hold. No role names, member data or
+record payloads are logged. No permission or data writes occur. A real
+isolated destination and independently verified access are required
+before the create-only transaction can be wired to a production adapter.
