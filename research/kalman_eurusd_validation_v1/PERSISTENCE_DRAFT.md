@@ -1,0 +1,5 @@
+# Prospective validation persistence (draft, no schedule enabled)
+
+The first completed session is 2026-12-03 16:00 UTC. The frozen list of 20 validation dates is authoritative. No date replacement and no OOS access. The checkpoint is one date and one mode; the expected SHA256 must be supplied from a separately trusted receipt. Existing data is never overwritten. A partial publication or invalid archive is HOLD. The synthetic CI only simulates separate filesystem roots, not actual cloud storage.
+
+Proposed scheduled collector: after 17:00 UTC on planned weekdays, with a single concurrency group, select due dates from the frozen list, retrieve pinned per-date checkpoints from approved private storage, run the unchanged validation adapter, and persist new immutable versions even on partial failure. Re-read and verify each archive before acknowledging completion. Never place actual quote bytes in public GitHub artifacts, logs or commits. Private storage authorization, external receipt pinning, crash recovery, scheduler registration, and real provider collection remain blocked pending review. No strategy scoring or real orders.
