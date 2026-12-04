@@ -25,6 +25,7 @@ def sources():
                                 ["inbox:1","3","REVIEW_2D"]],
         "NBA Decision Checkboxes":[["Source","Record ID","완료 체크"]],
         "Lead Decision Ledger":[["Lead ID","Decision"]],
+        "NBA Action Pool":[target.FIELDS[3:12]],
         "Automation Health":[["Source","Updated","State","Details"],
                              ["Lead My Sent Audit","2026-10-29 22:59 KST","PASS_VERIFIED",
                               "leads=450 after=449 prior_only=0 never=1"]],
@@ -78,6 +79,37 @@ class LiveDryRunTests(unittest.TestCase):
             mockdate.today.return_value=date(2026,10,29)
             self.assertEqual(target.sync(api,dry_run=True),3)
         self.assertEqual(v.writes,[])
+
+    def test_dry_run_reports_missing_lead_without_writing(self):
+        vals=sources()
+        v=FakeValues(vals)
+        with patch.object(target,"date") as mockdate, patch("builtins.print") as log:
+            mockdate.today.return_value=date(2026,10,29)
+            self.assertEqual(target.sync(FakeAPI(v),dry_run=True),3)
+        lines=[str(c.args[0]) for c in log.call_args_list if c.args]
+        line=next(x for x in lines if x.startswith("NBA_LEAD_POOL_DRIFT="))
+        import json
+        data=json.loads(line.split("=",1)[1])
+        self.assertEqual(data["missing"],1)
+        self.assertEqual(data["state"],"DRIFT_REVIEW")
+        self.assertNotIn("Lead-1",line)
+        self.assertEqual(v.writes,[])
+
+    def test_pool_drift_distinguishes_status_duplicate_and_extra(self):
+        expected=[["","","","LEAD","private-a","","","","","","",
+                   "NO_PERSONAL_OUTBOUND_EVIDENCE"]]
+        def row(key,status):
+            return ["LEAD",key,"","","","","","",status]
+        observed=[target.FIELDS[3:12],
+                  row("private-a","SENT_BEFORE_LEAD_ONLY"),
+                  row("private-a","SENT_BEFORE_LEAD_ONLY"),
+                  row("private-b","NO_PERSONAL_OUTBOUND_EVIDENCE")]
+        data=target.lead_pool_drift(expected,observed)
+        self.assertEqual((data["missing"],data["extra"],data["mail_status_mismatch"],
+                          data["observed_duplicates"]),(0,1,1,1))
+        self.assertNotIn("private-",str(data))
+        self.assertEqual(target.lead_pool_drift(expected,[]),
+                         {"state":"POOL_SCHEMA_UNVERIFIED"})
 
     def test_overflow_refuses_write(self):
         v=FakeValues(sources())
