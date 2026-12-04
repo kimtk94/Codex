@@ -61,5 +61,23 @@ class RecoveryContract(unittest.TestCase):
         self.assertNotIn("conclusion == 'failure'", gate)
         self.assertNotIn("continue-on-error", AUDIT)
 
+    def test_preview_and_all_apply_paths_are_mutually_exclusive(self):
+        gate = AUDIT.split("    runs-on:", 1)[0]
+        self.assertIn("!(github.event_name == 'workflow_dispatch' && inputs.preview_views)", gate)
+        preview = TEXT.split("  preview-views:\n", 1)[1]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.preview_views == true", preview)
+        self.assertIn("APPLY_REQUESTED: ${{ inputs.apply_snapshot }}", preview)
+        self.assertIn("NBA_RECOVERY_REQUESTED: ${{ inputs.apply_nba_recovery }}", preview)
+        self.assertIn('run: test "$APPLY_REQUESTED" = false && test "$NBA_RECOVERY_REQUESTED" = false', preview)
+        self.assertLess(preview.index("Reject simultaneous apply request"), preview.index("actions/checkout"))
+        self.assertLess(preview.index("Reject simultaneous apply request"), preview.index("Preview derived views"))
+        self.assertNotIn("NBA_DRY_RUN: 'false'", preview)
+        self.assertNotIn("LEAD_PERSONAL_APPLY:", preview)
+
+    def test_pr_queue_is_isolated_but_live_queue_serialized(self):
+        self.assertIn("group: ${{ github.event_name == 'pull_request' && format('personal-lead-sent-qq-review-pr-{0}', github.event.pull_request.number) || 'personal-lead-sent-qq-review' }}", TEXT)
+        self.assertIn("cancel-in-progress: false", TEXT)
+        self.assertIn("if: github.event_name == 'pull_request'", TEXT.split("  offline-pr-test:",1)[1].split("  upstream-failure-review:",1)[0])
+
 if __name__ == "__main__":
     unittest.main()
