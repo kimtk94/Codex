@@ -54,3 +54,37 @@ export function sortMailTasks(rows, mode="PRIORITY_NEWEST") {
  });
 }
 
+// Read-only hints from the current, verified cached body. Do not interpret
+// quoted history, missing bodies or topic words alone as new requests.
+const REQUEST_CUE=/(?:\b(?:please|could you|would you|can you|kindly|request(?:ing)?|would like|need your)\b|\uBD80\uD0C1|\uC694\uCCAD|\uBB38\uC758|\uD655\uC778\uD574|\uC54C\uB824\uC8FC|\uAC00\uB2A5\uD55C\uC9C0|\uAC00\uB2A5\s*\uC5EC\uBD80|\uBCF4\uB0B4\uC8FC|\uC804\uB2EC\uD574)/i;
+const NEGATED=/(?:\b(?:no need|not required|do not|don't|cancel(?:led)?|already resolved)\b|\uD544\uC694\s*\uC5C6|\uC694\uCCAD\uD558\uC9C0|\uC694\uCCAD\s*\uCDE8\uC18C|\uC774\uBBF8\s*\uD574\uACB0)/i;
+const HISTORY=/^(?:[-_ ]*(?:original message|forwarded message|reply message|\uC6D0\uBCF8\s*\uBA54\uC77C|\uC804\uB2EC\s*\uBA54\uC77C)[-_ ]*|on .{1,350} wrote:|from:.*|sent:.*|\uBCF4\uB0B8\s*\uC0AC\uB78C\s*[:\uFF1A].*|\uBCF4\uB0B8\s*\uB0A0\uC9DC\s*[:\uFF1A].*|--\s*)$/i;
+const DEADLINE_WARNING=/(?:\bdata deletion\b|\bdeletion warning\b|\uC0AD\uC81C\s*\uC608\uC815)/i;
+export function mailTaskKey(row){
+ return JSON.stringify([safeString(row?.key),safeString(row?.uid)]);
+}
+export function analyzeMailBody(mail,result){
+ const out={state:"BODY_UNAVAILABLE",tasks:[],reviewOnly:true,scope:"VERIFIED_CACHE_PREFIX"};
+ if(!mail?.key||!mail?.uid||result?.key!==mail.key||result?.uid!==mail.uid||
+    result?.bodyIdentityVerified!==true||result?.bodyStatus!=="WEB_REVIEW_CACHE"||
+    typeof result.body!=="string"||!result.body.trim())return out;
+ const limit=12000;
+ const text=result.body.slice(0,limit).normalize("NFKC").replace(/\r\n?/g,"\n");
+ const tags=new Map();
+ for(const raw of text.split("\n")){
+   const line=raw.trim();
+   if(HISTORY.test(line))break;
+   if(!line||line.startsWith(">")||NEGATED.test(line))continue;
+   const warning=DEADLINE_WARNING.test(line);
+   if(!REQUEST_CUE.test(line)&&!warning)continue;
+   const matched=classifyMailTask({subject:line}).tags;
+   if(warning&&!matched.includes("DEADLINE"))matched.unshift("DEADLINE");
+   for(const type of matched.length?matched:["GENERAL"]){
+     if(!tags.has(type))tags.set(type,{type,evidence:line.slice(0,180),status:"REVIEW_REQUIRED"});
+   }
+ }
+ return {...out,state:tags.size?"BODY_REQUEST_CANDIDATES":"BODY_NO_EXPLICIT_REQUEST",
+         partial:result.bodyTruncated===true||result.body.length>limit,
+         tasks:[...tags.values()]};
+}
+
