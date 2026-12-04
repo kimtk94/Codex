@@ -53,6 +53,31 @@ class GapTests(unittest.TestCase):
         self.assertEqual(candidate["Project ID"],"")
         self.assertEqual(candidate["Relationship Status"],"UNMATCHED")
 
+    def test_triage_is_exclusive_for_overlapping_parent_and_body_hints(self):
+        idx, source=rows()
+        metrics=audit.summarize(audit.messages(source,idx,NOW),idx)
+        self.assertEqual(metrics["UNMATCHED_TRIAGE_PARENT_REVIEW"],1)
+        self.assertEqual(metrics["UNMATCHED_TRIAGE_NO_STRONG_HINT"],1)
+        self.assertNotIn("UNMATCHED_TRIAGE_BODY_ONE_PROJECT_REVIEW",metrics)
+        self.assertEqual(sum(v for k,v in metrics.items()
+                             if k.startswith("UNMATCHED_TRIAGE_")),metrics["STATE_UNMATCHED"])
+
+    def test_review_counts_use_fixed_labels_and_do_not_expose_evidence(self):
+        idx,source=rows()
+        src=audit.messages(source,idx,NOW)
+        mail,relation=src[1]
+        relation=dict(relation, **{"Relationship Status":"REVIEW",
+            "Mail Role":"private-role", "Contact Link":"LEAD_EMAIL_CANDIDATE",
+            "Project Link":"PROJECT_ID_UNMATCHED",
+            "Evidence":"CSS_WITHOUT_EXACT_PROJECT, private-evidence"})
+        metrics=audit.summarize([(mail,relation)],idx)
+        self.assertEqual(metrics["REVIEW_ROLE_OTHER"],1)
+        self.assertEqual(metrics["REVIEW_CONTACT_LEAD_EMAIL_CANDIDATE"],1)
+        self.assertEqual(metrics["REVIEW_PROJECT_PROJECT_ID_UNMATCHED"],1)
+        self.assertEqual(metrics["REVIEW_REASON_CSS_WITHOUT_EXACT_PROJECT"],1)
+        self.assertFalse(any("private" in k for k in metrics))
+        self.assertNotIn("STATE_LINKED",metrics)
+
     def test_duplicate_mail_key_fails(self):
         idx,rs=rows()
         with self.assertRaisesRegex(Exception,"AUDIT_BAD_OR_DUPLICATE_MAIL_KEY"):
