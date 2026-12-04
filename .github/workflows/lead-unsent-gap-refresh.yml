@@ -7,6 +7,10 @@ on:
         description: 'Refresh exact personal sent-mail evidence (never send mail or write SFDC)'
         type: boolean
         default: false
+      apply_nba_recovery:
+        description: 'Also recover NBA from independently verified current sources (requires apply_snapshot and main)'
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['SFDC Three Report Mail Digestion']
     types: [completed]
@@ -18,6 +22,7 @@ on:
       - 'automation/css/test_lead_my_sent_refresh.py'
       - 'automation/css/lead_report_stage_isolation.py'
       - 'automation/css/test_lead_report_stage_isolation.py'
+      - 'automation/css/test_lead_nba_recovery_workflow.py'
       - '.github/workflows/lead-unsent-gap-refresh.yml'
   push:
     branches: [main]
@@ -53,6 +58,8 @@ jobs:
         run: python -m unittest discover -s automation/css -p 'test_lead_my_sent_refresh.py' -v
       - name: Test isolated upstream stage classification
         run: python -m unittest discover -s automation/css -p 'test_lead_report_stage_isolation.py' -v
+      - name: Test independent NBA recovery workflow contract
+        run: python -m unittest discover -s automation/css -p 'test_lead_nba_recovery_workflow.py' -v
   upstream-failure-review:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main'
     permissions:
@@ -90,23 +97,35 @@ jobs:
         run: |
           python -m py_compile automation/css/lead_my_sent_refresh.py
           python -m unittest discover -s automation/css -p 'test_lead_my_sent_refresh.py' -v
+      - name: Validate explicit independent NBA recovery request
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true
+        env:
+          RECOVERY_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          RECOVERY_SNAPSHOT: ${{ inputs.apply_snapshot == true }}
+        run: |
+          python -c 'import os,sys; sys.exit(0 if os.environ.get("RECOVERY_MAIN") == "true" and os.environ.get("RECOVERY_SNAPSHOT") == "true" else "NBA_RECOVERY_REQUEST_HOLD")'
+      - name: Verify current SFDC report slot before independent recovery (read only)
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true
+        env:
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+        run: python automation/sfdc/source_freshness_guard.py
       - name: Refresh personal-only sent evidence (no CRM or email writes)
         # The source script rejects QQ source >72h old and SFDC Lead audit >72h old.
         # Scheduled fallback updates only Lead My Sent Audit and Automation Health.
         run: python automation/css/lead_my_sent_refresh.py
-      - name: Refresh verified QQ reply evidence after successful Report
-        if: github.event_name == 'workflow_run'
+      - name: Refresh verified QQ reply evidence after verified Report or explicit recovery
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true && inputs.apply_snapshot == true && github.ref == 'refs/heads/main') }}
         env:
           NBA_REPLY_DASHBOARD_WRITE: 'true'
         run: python automation/css/nba_mail_evidence_audit.py
       - name: Refresh NBA Pool from just-verified personal sent evidence
-        if: github.event_name == 'workflow_run'
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true && inputs.apply_snapshot == true && github.ref == 'refs/heads/main') }}
         env:
           NBA_DRY_RUN: 'false'
         run: |
           python automation/css/nba_refresh_pool.py
       - name: Append stable checkbox identities after NBA readback
-        if: github.event_name == 'workflow_run'
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true && inputs.apply_snapshot == true && github.ref == 'refs/heads/main') }}
         env:
           NBA_DRY_RUN: 'false'
         run: |
