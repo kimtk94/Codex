@@ -20,7 +20,7 @@ on:
         required: true
         default: project
         type: choice
-        options: [project, mail, search-index-project, search-index-all]
+        options: [project, mail, search-index-project, search-index-all, invoice-quote-preview]
 permissions:
   contents: read
 concurrency:
@@ -43,7 +43,7 @@ jobs:
       - run: python3 -m unittest discover -s automation/feishu -p test_project_explorer_scope.py -v
   coverage:
     needs: offline
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.scope == 'project' || inputs.scope == 'search-index-project') && needs.offline.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.scope == 'project' || inputs.scope == 'search-index-project' || inputs.scope == 'invoice-quote-preview') && needs.offline.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 20
@@ -59,6 +59,8 @@ jobs:
       - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - if: ${{ inputs.scope == 'project' }}
         run: python3 automation/feishu/global_relationship_coverage.py
+      - if: ${{ inputs.scope == 'invoice-quote-preview' }}
+        run: python3 automation/feishu/global_relationship_coverage.py --invoice-quote-preview
       - if: ${{ inputs.scope == 'search-index-project' }}
         run: python3 automation/feishu/unified_reference_search.py --scope project --verify-index
 

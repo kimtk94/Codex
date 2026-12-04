@@ -1361,11 +1361,153 @@ def read_sources(session,specs=SOURCES):
     return result
 
 
+# Separate opt-in scope; do not expand the existing project/mail audit inputs.
+INVOICE_QUOTE_PREVIEW_SPECS = {
+    name: ("UNIFIED", 5000, "INVOICE_QUOTE_PREVIEW", dict.fromkeys(fields, "REFERENCE"))
+    for name, fields in {
+        "CSS Tax Invoices": ("invoice_number", "project_id"),
+        "Quote Invoice Ledger": ("Invoice Number", "AMEA Project / Quote ID", "Salesforce Quote ID"),
+        "Payment & Tax Invoice": ("Invoice Number", "AMEA Project ID", "SFDC Quote ID"),
+        "Quote Portfolio": ("Approved AMEA ID", "Salesforce Quote ID (18)", "Quote QID", "Opportunity ID", "Active"),
+        "SFDC Quote Export": ("Salesforce Record ID", "AMEA Quotation ID", "Opportunity ID", "IsActive"),
+        "Quote Approval Dedup": ("AMEA Quotation ID", "SFDC Record ID", "Approved AND Active"),
+        "Quotation Invoice Match": ("invoice_number", "quotation_id", "matched_project_id"),
+        "SFDC Verified Relations": ("Quotation ID", "Opportunity ID"),
+        "SFDC Email Opportunities Raw": ("Opportunity ID",),
+        "SFDC 3Report Quote Bridge": ("Quotation ID", "Opportunity ID"),
+    }.items()
+}
+
+
+def invoice_quote_repair_preview(sources):
+    """Aggregate candidate plan only. No target rows, native active or payment certification."""
+    if set(sources) != set(INVOICE_QUOTE_PREVIEW_SPECS):
+        raise CoverageError("INVOICE_QUOTE_PREVIEW_SOURCE_SET")
+    for name, (_, _, _, schema) in INVOICE_QUOTE_PREVIEW_SPECS.items():
+        if any(not set(schema) <= row.keys() for row in sources[name]):
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_SCHEMA")
+    def index(name, field, normal=lambda x: x):
+        out = defaultdict(list)
+        for row in sources[name]:
+            key = normal(value(row, field))
+            if key:
+                out[key].append(row)
+        return out
+    def unique_docs(name, field):
+        out = index(name, field)
+        if len(out) != len(sources[name]) or any(len(v) != 1 for v in out.values()):
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_DOCUMENT_KEY")
+        return out
+    css = unique_docs("CSS Tax Invoices", "invoice_number")
+    ledger = unique_docs("Quote Invoice Ledger", "Invoice Number")
+    payment = unique_docs("Payment & Tax Invoice", "Invoice Number")
+    if not css:
+        raise CoverageError("INVOICE_QUOTE_PREVIEW_EMPTY_CSS")
+    portfolio = index("Quote Portfolio", "Approved AMEA ID")
+    p_obj = index("Quote Portfolio", "Salesforce Quote ID (18)", quote18)
+    p_qid = index("Quote Portfolio", "Quote QID")
+    e_obj = index("SFDC Quote Export", "Salesforce Record ID", quote18)
+    e_qid = index("SFDC Quote Export", "AMEA Quotation ID")
+    approval = index("Quote Approval Dedup", "AMEA Quotation ID")
+    invoice_match = index("Quotation Invoice Match", "invoice_number")
+    reports = index("SFDC Verified Relations", "Quotation ID")
+    opportunities = index("SFDC Email Opportunities Raw", "Opportunity ID")
+    bridges = index("SFDC 3Report Quote Bridge", "Quotation ID")
+    def active(row, field):
+        return value(row, field).upper() in {"ACTIVE", "TRUE", "YES", "1"}
+    def recognized_activity(row, field):
+        return value(row, field).upper() in {"ACTIVE", "TRUE", "YES", "1", "INACTIVE", "FALSE", "NO", "0"}
+    counts, report_counts = Counter(), Counter()
+    for inv, source in css.items():
+        project = value(source[0], "project_id")
+        l, pay = ledger.get(inv, []), payment.get(inv, [])
+        if bool(l) != bool(pay):
+            counts["DERIVED_SCOPE_DISAGREEMENT"] += 1
+            continue
+        if l:
+            row, pr = l[0], pay[0]
+            if value(row, "AMEA Project / Quote ID") != project or value(pr, "AMEA Project ID") != project:
+                counts["DOCUMENT_PARENT_REVIEW"] += 1
+                continue
+            existing, existing_pay = value(row, "Salesforce Quote ID"), value(pr, "SFDC Quote ID")
+            if existing or existing_pay:
+                if quote18(existing) and quote18(existing) == quote18(existing_pay):
+                    counts["EXISTING_OBJECT_REFERENCE"] += 1
+                else:
+                    counts["EXISTING_OBJECT_CONFLICT"] += 1
+                continue
+            match = invoice_match.get(inv, [])
+            if (len(match) != 1 or value(match[0], "quotation_id") != project
+                    or value(match[0], "matched_project_id") != project):
+                counts["INVOICE_MATCH_REFERENCE_REVIEW"] += 1
+                continue
+        elif invoice_match.get(inv):
+            counts["MISSING_DERIVED_WITH_MATCH_REVIEW"] += 1
+            continue
+        if not re.fullmatch(FORMATS["AMEA"], project):
+            counts["PROJECT_FORMAT_REVIEW"] += 1
+            continue
+        pp, aa = portfolio.get(project, []), approval.get(project, [])
+        if not pp or not aa:
+            counts["NO_EXPLICIT_APPROVAL_CANDIDATE"] += 1
+            continue
+        if (any(not recognized_activity(r, "Active") for r in pp)
+                or any(not recognized_activity(r, "Approved AND Active") for r in aa)):
+            counts["ACTIVITY_UNKNOWN_REVIEW"] += 1
+            continue
+        pp = [r for r in pp if active(r, "Active")]
+        aa = [r for r in aa if active(r, "Approved AND Active")]
+        if len(pp) != 1 or len(aa) != 1:
+            counts["ACTIVE_APPROVAL_AMBIGUOUS"] += 1
+            continue
+        q = quote18(value(pp[0], "Salesforce Quote ID (18)"))
+        qid, opp = value(pp[0], "Quote QID"), value(pp[0], "Opportunity ID")
+        if (not q or q != quote18(value(aa[0], "SFDC Record ID"))
+                or not re.fullmatch(FORMATS["QID"], qid)
+                or not re.fullmatch(FORMATS["OPP_REF"], opp.upper())
+                or len(p_obj[q]) != 1 or len(p_qid[qid]) != 1
+                or len(e_obj[q]) != 1 or len(e_qid[qid]) != 1
+                or e_obj[q][0] is not e_qid[qid][0]
+                or not active(e_obj[q][0], "IsActive")
+                or value(e_obj[q][0], "Opportunity ID") != opp):
+            counts["QUOTE_IDENTITY_REVIEW"] += 1
+            continue
+        br = bridges.get(qid, [])
+        if len(br) != 1 or value(br[0], "Opportunity ID") != opp:
+            counts["BRIDGE_REFERENCE_REVIEW"] += 1
+            continue
+        counts["BLANK_QUOTE_CANDIDATE" if l else "MISSING_DERIVED_CANDIDATE"] += 1
+        rr = reports.get(qid, [])
+        report_counts["REPORT_REFERENCE_EXACT" if len(rr) == 1
+                      and value(rr[0], "Opportunity ID") == opp
+                      and len(opportunities.get(opp, [])) == 1 else "REPORT_REFERENCE_REVIEW"] += 1
+    if sum(counts.values()) != len(css):
+        raise CoverageError("INVOICE_QUOTE_PREVIEW_PARTITION")
+    return {"css_documents": len(css), "ledger_documents": len(ledger),
+            "payment_documents": len(payment), "ledger_only": len(set(ledger)-set(css)),
+            "payment_only": len(set(payment)-set(css)), "states": dict(counts),
+            "candidate_report_states": dict(report_counts), "business_writes": 0,
+            "owner_verified": False, "native_active_verified": False,
+            "issuance_verified": False, "paid_verified": False,
+            "approval_required": True, "preview_only": True}
+
+
 def main():
     from sales_metrics_sync import sheets_session
     parser = argparse.ArgumentParser()
     parser.add_argument("--private-project-report", default="")
+    parser.add_argument("--invoice-quote-preview", action="store_true")
     args = parser.parse_args()
+    if args.invoice_quote_preview:
+        if args.private_project_report:
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_PRIVATE_REPORT_FORBIDDEN")
+        session = sheets_session()
+        first = read_sources(session, INVOICE_QUOTE_PREVIEW_SPECS)
+        second = read_sources(session, INVOICE_QUOTE_PREVIEW_SPECS)
+        if first != second:
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_SNAPSHOT_CHANGED")
+        print("INVOICE_QUOTE_REPAIR_PREVIEW " + json.dumps(invoice_quote_repair_preview(first), sort_keys=True))
+        return
     if args.private_project_report and os.environ.get("GITHUB_ACTIONS"):
         raise CoverageError("GLOBAL_PRIVATE_REPORT_FORBIDDEN_IN_CI")
     started = dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
