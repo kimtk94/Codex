@@ -20,6 +20,41 @@ class THRecoveryTest(unittest.TestCase):
             result = recovery.assess(recovery.QQ_SYNC, [record(age, 1)], NOW, lambda *_: "SYNC")
             self.assertEqual(result, (expected, 1))
 
+    def test_opt_in_css_gap_and_default_boundary(self):
+        gap = dt.timedelta(minutes=45)
+        for age, expected in [(44, "RECENT_RUN"), (45, "MISSED_TICKS"), (60, "MISSED_TICKS")]:
+            self.assertEqual(recovery.assess(recovery.CSS_SOURCE, [record(age, 1)], NOW,
+                                            lambda *_: "SYNC", gap=gap), (expected, 1))
+        self.assertEqual(recovery.assess(recovery.CSS_SOURCE, [record(45, 1)], NOW,
+                                        lambda *_: "SYNC"), ("RECENT_RUN", 1))
+
+    def test_recent_green_requires_actual_job_proof(self):
+        for workflow in recovery.COMPANIONS:
+            self.assertEqual(recovery.assess(workflow, [record(5, 1)], NOW,
+                                            lambda *_: "UNVERIFIED"), ("EVIDENCE_MISSING", 1))
+
+    def test_opt_in_cooldown_preserves_unique_anchor(self):
+        gap = dt.timedelta(minutes=45)
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE attempts (workflow TEXT, anchor INTEGER, at REAL, PRIMARY KEY(workflow,anchor))")
+            self.assertTrue(recovery.reserve(db, recovery.CSS_SOURCE, 1, NOW, gap=gap))
+            self.assertFalse(recovery.reserve(db, recovery.CSS_SOURCE, 2, NOW + dt.timedelta(minutes=44), gap=gap))
+            self.assertFalse(recovery.reserve(db, recovery.CSS_SOURCE, 1, NOW + gap, gap=gap))
+            self.assertTrue(recovery.reserve(db, recovery.CSS_SOURCE, 2, NOW + gap, gap=gap))
+
+    def test_body_sync_blocks_css_recovery(self):
+        calls = []
+        def recent(name):
+            calls.append(name)
+            return [record(1, 9, state="in_progress")] if name == "css-web-body-sync.yml" else []
+        with patch.object(recovery, "recent_runs", side_effect=recent), \
+             patch.object(recovery, "api", return_value={"total_count": 0, "workflow_runs": []}):
+            self.assertTrue(recovery.busy(recovery.CSS_SOURCE))
+            self.assertIn("css-web-body-sync.yml", calls)
+            calls.clear()
+            self.assertFalse(recovery.busy(recovery.QQ_SYNC))
+            self.assertNotIn("css-web-body-sync.yml", calls)
+
     def test_active_or_failed_blocks_replay(self):
         for r, state in [(record(100, 1, state="pending"), "ACTIVE_OR_UNKNOWN_RUN"),
                          (record(100, 1, conclusion="failure"), "PREVIOUS_RUN_NEEDS_REVIEW")]:
