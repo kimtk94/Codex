@@ -47,12 +47,12 @@ def finance(amea,raw,source="Outstanding",gross="1287000"):
     return r
 
 def fixture():
-    w=[WH,watch(A),watch(B),watch(C),watch(D)]
-    o=[OH,online(A,"H209SC26107211","X209SC26107211-Z01","X209SC26107211-Z01-F001"),
+    w=[WH.copy(),watch(A),watch(B),watch(C),watch(D)]
+    o=[OH.copy(),online(A,"H209SC26107211","X209SC26107211-Z01","X209SC26107211-Z01-F001"),
        online(B,"H209SC26095539","X209SC26095539-Z01")]
-    f=[FH,finance(A,"X209SC26107211"),finance(C,"X209SC26020509")]
-    e=[EH,finance(A,"X209SC26107211","eTax")]
-    m=[MH,["Online-Project","2026-10-31","","online","2","",""],
+    f=[FH.copy(),finance(A,"X209SC26107211"),finance(C,"X209SC26020509")]
+    e=[EH.copy(),finance(A,"X209SC26107211","eTax")]
+    m=[MH.copy(),["Online-Project","2026-10-31","","online","2","",""],
        ["Payment Outstanding","2026-10-26","","out","2","",""],
        ["eTax Invoice","2026-10-26","","tax","1","",""]]
     return w,o,f,e,m
@@ -108,7 +108,7 @@ class CrosswalkTests(unittest.TestCase):
     def test_outstanding_due_date_in_m_amount_in_n(self):
         w,o,f,e,m=fixture()
         for row in f:
-            row.insert(11,"Due Date" if row is f[0] else "2026-11-30")
+            row.insert(10,"TS" if row is f[0] else "synthetic")
         self.assertEqual(f[0][13],"Invoice Amount")
         rows,_=assess(w,o,f,e,m,NOW)
         self.assertEqual(rows[0][12],1287000)
