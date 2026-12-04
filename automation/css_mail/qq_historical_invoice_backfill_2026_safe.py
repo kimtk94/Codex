@@ -198,13 +198,47 @@ def candidate_sink_summary(candidates, extracted, revenue):
 
 
 def read_candidate_sinks(session):
-    from unified_followup_sync import DST,get
-    return (get(session,SHEET,"CSS Tax Invoice Extract","A1:L10001"),
-            get(session,DST,"Revenue Invoice Base","A1:R10001"),
-            get(session,SHEET,"CSS Tax Invoice List","A1:N10001"),
-            get(session,DST,"CSS Invoice Gap Review","A1:L10001"),
-            get(session,DST,"BI Revenue Lifecycle Monthly","A1:L1001"),
-            get(session,DST,"BI Revenue Net VAT Monthly","A1:I1001"))
+    """Read complete bounded grids, never guess a range or truncate silently."""
+    from unified_followup_sync import DST,get,req,base
+    specs=((SHEET,"CSS Tax Invoice Extract","L",12),
+           (DST,"Revenue Invoice Base","R",18),
+           (SHEET,"CSS Tax Invoice List","N",14),
+           (DST,"CSS Invoice Gap Review","L",12),
+           (DST,"BI Revenue Lifecycle Monthly","L",12),
+           (DST,"BI Revenue Net VAT Monthly","I",9))
+    books=tuple(dict.fromkeys(book for book,_,_,_ in specs))
+    def grids():
+        result={}
+        for book in books:
+            meta=req(session,"GET",base(book)+
+                     "?fields=spreadsheetId,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))")
+            if meta.get("spreadsheetId")!=book:
+                raise ValueError("CANDIDATE_SINK_BOOK_MISMATCH")
+            for _,tab,_,width in (s for s in specs if s[0]==book):
+                matches=[s.get("properties",{}) for s in meta.get("sheets",[])
+                         if s.get("properties",{}).get("title")==tab]
+                if len(matches)!=1:
+                    raise ValueError("CANDIDATE_SINK_TAB_MISSING_OR_DUPLICATE")
+                prop=matches[0]
+                grid=prop.get("gridProperties",{})
+                sid,n,w=prop.get("sheetId"),grid.get("rowCount"),grid.get("columnCount")
+                if (type(sid) is not int or type(n) is not int or type(w) is not int
+                        or not 1<=n<=10000 or w<width):
+                    raise ValueError("CANDIDATE_SINK_GRID_HOLD")
+                result[(book,tab)]=(sid,n,w)
+        return result
+    before=grids()
+    rows=[]
+    for book,tab,end,width in specs:
+        _,n,_=before[(book,tab)]
+        matrix=get(session,book,tab,"A1:"+end+str(n))
+        if (not isinstance(matrix,list) or len(matrix)>n or
+                any(not isinstance(row,list) or len(row)>width for row in matrix)):
+            raise ValueError("CANDIDATE_SINK_MATRIX_HOLD")
+        rows.append(matrix)
+    if before!=grids():
+        raise ValueError("CANDIDATE_SINK_GRID_CHANGED")
+    return tuple(rows)
 
 
 def candidate_monthly_summary(candidates, extracted, revenue, canonical, gaps, monthly, net):
