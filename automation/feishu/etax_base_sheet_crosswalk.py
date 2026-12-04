@@ -217,8 +217,44 @@ def main():
     print("FEISHU_ETAX_CROSSWALK="+json.dumps(stats,sort_keys=True))
     print("ORIGINAL_BASE_AND_DATED_SHEET_READ_ONLY;NO_PAYMENT_OR_ISSUANCE_CERTIFICATION")
 
+# Only locally defined, exact error codes are safe for public logs.
+SAFE_RUNTIME_FAILURES=frozenset({
+    "GITHUB_EVIDENCE_AUTH_MISSING",
+    "REPO_SCOPE_INVALID",
+    "FEISHU_AUTH_FAILED",
+    "BASE_ETAX_GENERIC_NOT_UNIQUE",
+    "BASE_RECORD_KEY_PROVENANCE_INVALID",
+    "BASE_NO_RECONCILABLE_ID_SCHEMA",
+    "BASE_AMOUNT_SCHEMA_UNVERIFIED",
+    "SHEETS_LIST_MISSING",
+    "DATED_SHEET_SELECTION_UNVERIFIED",
+    "DATED_SHEET_NOT_CURRENT_MONTH",
+    "DATED_SHEET_ROWS_MISSING",
+    "DATED_SHEET_KEY_AMOUNT_SCHEMA_MISSING",
+    "CROSSWALK_TOO_LARGE",
+    "FOREIGN_SHEET_HEADER",
+    "GOOGLE_SHEET_READBACK_FAILED",
+})
+SAFE_VALUE_FAILURES=frozenset({
+    "CLOCK_NEEDS_TIMEZONE","SNAPSHOT_MONTH_UNVERIFIED","SOURCE_EMPTY",
+    "AMBIGUOUS_COLUMN_CMS","AMBIGUOUS_COLUMN_ERP","AMBIGUOUS_COLUMN_AMOUNT",
+})
+
+def safe_failure_code(exc):
+    if type(exc) is RuntimeError and len(exc.args)==1:
+        code=exc.args[0]
+        if type(code) is str and code in SAFE_RUNTIME_FAILURES:
+            return code
+    if type(exc) is ValueError and len(exc.args)==1:
+        code=exc.args[0]
+        if type(code) is str and code in SAFE_VALUE_FAILURES:
+            return code
+    return "UNCLASSIFIED_FAILURE"
+
+
 if __name__=="__main__":
     try:main()
     except Exception as e:
         print("FEISHU_ETAX_CROSSWALK_FAILED="+type(e).__name__,file=sys.stderr)
+        print("FEISHU_ETAX_CROSSWALK_REASON="+safe_failure_code(e),file=sys.stderr)
         sys.exit(1)
