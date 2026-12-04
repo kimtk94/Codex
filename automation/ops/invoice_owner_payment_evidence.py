@@ -190,8 +190,46 @@ def main():
     print("CSS_OWNER_PAYMENT_REVIEW="+json.dumps(stats(result),sort_keys=True))
     print("READ_ONLY_SOURCE;GENERATED_SHEET_ONLY;OWNER_NOT_VERIFIED;PAID_NOT_VERIFIED")
 
+# Only exact, locally defined diagnostic codes may enter logs.
+SAFE_VALUE_FAILURES = frozenset({
+    "DUPLICATE_GAP_REVIEW",
+    "DUPLICATE_QQ_ID",
+    "FEISHU_AMEA_CONFLICT",
+    "FEISHU_CONTRACT_CONFLICT",
+    "FEISHU_GROSS_CONFLICT",
+    "FEISHU_SNAPSHOT_NOT_VALIDATED",
+    "FEISHU_SOURCE_DATE_MISSING",
+    "GAP_SOURCE_AMOUNT_DRIFT",
+    "INVALID_GROSS_AMOUNT",
+    "INVALID_REVIEW_INVOICE",
+    "ORIGINAL_PROJECT_ID_INVALID",
+    "QQ_INVOICE_NOT_FOUND",
+    "RECEIPT_DATE_MISSING",
+    "SOURCE_HEADER_UNEXPECTED",
+})
+SAFE_RUNTIME_FAILURES = frozenset({
+    "INCOMPLETE_SHEETS_READ",
+    "INVALID_GITHUB_RUN",
+    "NO_GAP_REVIEW_ROWS",
+    "NO_SHEETS_CREDENTIAL",
+    "OWNER_PAYMENT_REVIEW_READBACK_MISMATCH",
+    "REVIEW_SHEET_HEADER_CHANGED",
+    "REVIEW_TOO_LARGE",
+})
+
+def safe_failure_code(exc):
+    if len(exc.args) != 1 or type(exc.args[0]) is not str:
+        return "UNCLASSIFIED_FAILURE"
+    if type(exc) is ValueError and exc.args[0] in SAFE_VALUE_FAILURES:
+        return exc.args[0]
+    if type(exc) is RuntimeError and exc.args[0] in SAFE_RUNTIME_FAILURES:
+        return exc.args[0]
+    return "UNCLASSIFIED_FAILURE"
+
+
 if __name__=="__main__":
     try:main()
     except Exception as exc:
         print("CSS_OWNER_PAYMENT_REVIEW_FAILED="+type(exc).__name__,file=sys.stderr)
+        print("CSS_OWNER_PAYMENT_REVIEW_REASON="+safe_failure_code(exc),file=sys.stderr)
         sys.exit(1)

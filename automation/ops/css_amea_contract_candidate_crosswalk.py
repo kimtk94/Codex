@@ -221,8 +221,55 @@ def main():
     print("CSS_AMEA_CONTRACT_CANDIDATES="+json.dumps(summary,sort_keys=True))
     print("ORIGINAL_WATCH_UNCHANGED;NO_REVENUE_BOOKING;NO_ISSUANCE_OR_PAYMENT_CLAIM")
 
+# Only exact, locally defined diagnostic codes may enter logs.
+SAFE_VALUE_FAILURES = frozenset({
+    "FINANCE_AMOUNT_INVALID",
+    "FUTURE_SOURCE_DATE",
+    "NAIVE_TIME",
+    "NO_WATCH_PROJECTS",
+    "ONLINE_CONTRACT_OR_X_INVALID",
+    "ONLINE_SOURCE_DUPLICATE_RECORD",
+    "ONLINE_STAGE_CONFLICT",
+    "SCHEMA_DRIFT_ETAX",
+    "SCHEMA_DRIFT_MANIFEST",
+    "SCHEMA_DRIFT_ONLINE",
+    "SCHEMA_DRIFT_OUTSTANDING",
+    "SCHEMA_DRIFT_WATCH",
+    "SOURCE_MANIFEST_INVALID_Online-Project",
+    "SOURCE_MANIFEST_INVALID_Payment Outstanding",
+    "SOURCE_MANIFEST_INVALID_eTax Invoice",
+    "SOURCE_MANIFEST_MISSING_OR_DUPLICATE_Online-Project",
+    "SOURCE_MANIFEST_MISSING_OR_DUPLICATE_Payment Outstanding",
+    "SOURCE_MANIFEST_MISSING_OR_DUPLICATE_eTax Invoice",
+    "SOURCE_ROW_DRIFT_Online-Project",
+    "SOURCE_ROW_DRIFT_Payment Outstanding",
+    "SOURCE_ROW_DRIFT_eTax Invoice",
+    "SOURCE_X_FORMAT",
+    "SOURCE_X_SUFFIX_FORMAT",
+    "WATCH_AMEA_INVALID",
+    "WATCH_DUPLICATE_AMEA",
+    "WATCH_ISSUANCE_DECISION_CHANGED",
+})
+SAFE_RUNTIME_FAILURES = frozenset({
+    "CROSSWALK_READBACK_MISMATCH",
+    "REFUSE_FOREIGN_CROSSWALK_TAB",
+    "REVIEW_CAPACITY",
+    "UNTRUSTED_ACTION_CONTEXT",
+})
+
+def safe_failure_code(exc):
+    if len(exc.args) != 1 or type(exc.args[0]) is not str:
+        return "UNCLASSIFIED_FAILURE"
+    if type(exc) is ValueError and exc.args[0] in SAFE_VALUE_FAILURES:
+        return exc.args[0]
+    if type(exc) is RuntimeError and exc.args[0] in SAFE_RUNTIME_FAILURES:
+        return exc.args[0]
+    return "UNCLASSIFIED_FAILURE"
+
+
 if __name__=="__main__":
     try:main()
     except Exception as error:
         print("CSS_AMEA_CROSSWALK_FAILED="+type(error).__name__,file=sys.stderr)
+        print("CSS_AMEA_CROSSWALK_REASON="+safe_failure_code(error),file=sys.stderr)
         sys.exit(1)

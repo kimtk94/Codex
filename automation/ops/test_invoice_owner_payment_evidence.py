@@ -74,5 +74,34 @@ class InvoiceOwnerEvidenceTests(unittest.TestCase):
         rows=build(*args)
         self.assertEqual(rows[1][8],"NO_EXACT_RECEIPT_EVIDENCE")
 
+
+
+class SafeDiagnosticFailureTests(unittest.TestCase):
+    def test_exact_typed_codes(self):
+        from invoice_owner_payment_evidence import safe_failure_code, SAFE_VALUE_FAILURES, SAFE_RUNTIME_FAILURES
+        for code in SAFE_VALUE_FAILURES:
+            self.assertEqual(safe_failure_code(ValueError(code)), code)
+            self.assertEqual(safe_failure_code(RuntimeError(code)), "UNCLASSIFIED_FAILURE")
+        for code in SAFE_RUNTIME_FAILURES:
+            self.assertEqual(safe_failure_code(RuntimeError(code)), code)
+            self.assertEqual(safe_failure_code(ValueError(code)), "UNCLASSIFIED_FAILURE")
+        self.assertEqual(safe_failure_code(ValueError("DUPLICATE_GAP_REVIEW")), "DUPLICATE_GAP_REVIEW")
+        self.assertEqual(safe_failure_code(RuntimeError("INCOMPLETE_SHEETS_READ")), "INCOMPLETE_SHEETS_READ")
+
+    def test_private_or_untrusted_error_is_redacted(self):
+        from invoice_owner_payment_evidence import safe_failure_code
+        class ForeignError(ValueError):
+            pass
+        code = "DUPLICATE_GAP_REVIEW"
+        for exc in (ValueError(), ValueError(code, "private"),
+                    ValueError(code + " private@example.invalid"),
+                    ValueError("https://example.invalid/private"),
+                    ValueError({"private": "value"}), ForeignError(code),
+                    TypeError(code), ValueError("SOURCE_SCHEMA_PRIVATE"),
+                    ValueError("SOURCE_ROW_DRIFT_private@example.invalid")):
+            with self.subTest(error_type=type(exc).__name__):
+                self.assertEqual(safe_failure_code(exc), "UNCLASSIFIED_FAILURE")
+
+
 if __name__=="__main__":
     unittest.main()

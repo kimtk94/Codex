@@ -249,10 +249,56 @@ def main():
     print("CSS_EVIDENCE_EXCEPTIONS="+json.dumps(summary(rows),sort_keys=True))
     print("BUSINESS_GATES_NOT_AUTO_PROMOTED;GENERATED_REVIEW_ONLY;NO_REVENUE_ADDITION")
 
+# Only exact, locally defined diagnostic codes may enter logs.
+SAFE_VALUE_FAILURES = frozenset({
+    "ACCEPTANCE_HEADER_INVALID",
+    "CURRENT_NET_MONTH_MISSING",
+    "FEISHU_SOURCE_MISSING",
+    "GAP_KEYS_INVALID",
+    "GAP_OWNER_KEYS_DIFFER",
+    "INVALID_EVIDENCE_STATE",
+    "INVALID_MONEY_COUNT",
+    "LEGACY_AUDIT_FIELD_MISSING",
+    "NAIVE_NOW",
+    "OCTOBER_CANONICAL_MONTH_MISSING",
+    "RELEASE_GATE_MISSING",
+    "SFDC_REPORT_ACCEPTANCE_MISSING",
+    "SOURCE_SCHEMA_ACCEPT",
+    "SOURCE_SCHEMA_FEISHU",
+    "SOURCE_SCHEMA_GAP",
+    "SOURCE_SCHEMA_LEGACY",
+    "SOURCE_SCHEMA_MAIL",
+    "SOURCE_SCHEMA_NET",
+    "SOURCE_SCHEMA_OWNER",
+    "UNAPPROVED_INVOICE_REVENUE_CHANGE",
+    "UNAPPROVED_OWNER_PAYMENT_CHANGE",
+    "UNSUPPORTED_SHEETS_METHOD",
+})
+SAFE_RUNTIME_FAILURES = frozenset({
+    "EVIDENCE_CHECK_COVERAGE_DRIFT",
+    "EXCEPTION_SHEET_FOREIGN_HEADER",
+    "EXCEPTION_SHEET_READBACK_FAILED",
+    "INCOMPLETE_SOURCE_SNAPSHOT",
+    "NO_GOOGLE_SERVICE_ACCOUNT",
+    "SHEETS_HTTP_RETRIES_EXHAUSTED",
+    "UNTRUSTED_GITHUB_RUN",
+})
+
+def safe_failure_code(exc):
+    if len(exc.args) != 1 or type(exc.args[0]) is not str:
+        return "UNCLASSIFIED_FAILURE"
+    if type(exc) is ValueError and exc.args[0] in SAFE_VALUE_FAILURES:
+        return exc.args[0]
+    if type(exc) is RuntimeError and exc.args[0] in SAFE_RUNTIME_FAILURES:
+        return exc.args[0]
+    return "UNCLASSIFIED_FAILURE"
+
+
 if __name__=="__main__":
     try:main()
     except Exception as exc:
         code=getattr(getattr(exc,"response",None),"status_code",None)
         detail="_HTTP_"+str(code) if isinstance(code,int) else ""
         print("CSS_EVIDENCE_EXCEPTION_FAILED="+type(exc).__name__+detail,file=sys.stderr)
+        print("CSS_EVIDENCE_EXCEPTION_REASON="+safe_failure_code(exc),file=sys.stderr)
         sys.exit(1)

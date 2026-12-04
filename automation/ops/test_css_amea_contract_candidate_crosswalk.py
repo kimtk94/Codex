@@ -130,5 +130,34 @@ class CrosswalkTests(unittest.TestCase):
         self.assertEqual(rows[0][8],"FINANCE_AMEA_CANDIDATE")
         self.assertEqual(rows[0][4],"")
 
+
+
+class SafeDiagnosticFailureTests(unittest.TestCase):
+    def test_exact_typed_codes(self):
+        from css_amea_contract_candidate_crosswalk import safe_failure_code, SAFE_VALUE_FAILURES, SAFE_RUNTIME_FAILURES
+        for code in SAFE_VALUE_FAILURES:
+            self.assertEqual(safe_failure_code(ValueError(code)), code)
+            self.assertEqual(safe_failure_code(RuntimeError(code)), "UNCLASSIFIED_FAILURE")
+        for code in SAFE_RUNTIME_FAILURES:
+            self.assertEqual(safe_failure_code(RuntimeError(code)), code)
+            self.assertEqual(safe_failure_code(ValueError(code)), "UNCLASSIFIED_FAILURE")
+        self.assertEqual(safe_failure_code(ValueError("FINANCE_AMOUNT_INVALID")), "FINANCE_AMOUNT_INVALID")
+        self.assertEqual(safe_failure_code(RuntimeError("CROSSWALK_READBACK_MISMATCH")), "CROSSWALK_READBACK_MISMATCH")
+
+    def test_private_or_untrusted_error_is_redacted(self):
+        from css_amea_contract_candidate_crosswalk import safe_failure_code
+        class ForeignError(ValueError):
+            pass
+        code = "FINANCE_AMOUNT_INVALID"
+        for exc in (ValueError(), ValueError(code, "private"),
+                    ValueError(code + " private@example.invalid"),
+                    ValueError("https://example.invalid/private"),
+                    ValueError({"private": "value"}), ForeignError(code),
+                    TypeError(code), ValueError("SOURCE_SCHEMA_PRIVATE"),
+                    ValueError("SOURCE_ROW_DRIFT_private@example.invalid")):
+            with self.subTest(error_type=type(exc).__name__):
+                self.assertEqual(safe_failure_code(exc), "UNCLASSIFIED_FAILURE")
+
+
 if __name__=="__main__":
     unittest.main()
