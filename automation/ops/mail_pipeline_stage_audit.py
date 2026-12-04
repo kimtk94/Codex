@@ -115,6 +115,7 @@ def run_evidence(workflow, run, fetch=api):
     if not matches and run.get("status") in {"queued", "in_progress", "waiting", "pending", "requested"}:
         stages = dict.fromkeys(spec, "PENDING")
     return {"run_id": rid, "event": run["event"], "created_at": run["created_at"],
+            "updated_at": run.get("updated_at"),
             "run_status": run.get("status"), "run_conclusion": run.get("conclusion"),
             "stages": stages,
             "first_failed_stage": next((k for k, v in stages.items() if v == "FAILED"), None),
