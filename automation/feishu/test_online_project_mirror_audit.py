@@ -1,5 +1,6 @@
 import unittest
-from online_project_mirror_audit import compare
+from unittest import mock
+from online_project_mirror_audit import compare, read_records
 
 class OnlineMirrorTests(unittest.TestCase):
     def setUp(self):
@@ -33,3 +34,30 @@ class OnlineMirrorTests(unittest.TestCase):
             m = [self.manifest[0][:], self.manifest[1][:]]
             m[1][i] = v
             self.assertEqual(self.check(self.source,m)["state"],"ONLINE_MIRROR_HOLD")
+
+
+    def test_record_pagination_complete_and_get_only(self):
+        pages = [{"items": [{"record_id": "synthetic1"}], "has_more": True, "page_token": "a", "total": 2},
+                 {"items": [{"record_id": "synthetic2"}], "has_more": False, "total": 2}]
+        with mock.patch("online_project_mirror_audit.q.api", side_effect=pages) as api:
+            self.assertEqual(len(read_records("/synthetic", "unused")), 2)
+            self.assertEqual(api.call_args_list, [
+                mock.call("GET", "/synthetic?page_size=100", "unused", action="online_audit_records"),
+                mock.call("GET", "/synthetic?page_size=100&page_token=a", "unused", action="online_audit_records")])
+
+    def test_record_pagination_rejects_partial_or_cyclic_reads(self):
+        cases = [
+            ([{}], "PAGE_INVALID"),
+            ([{"items": [], "has_more": "false"}], "PAGE_INVALID"),
+            ([{"items": [], "has_more": True, "page_token": "a"}], "CONTINUATION_INVALID"),
+            ([{"items": [{}], "has_more": False, "total": 2}], "TOTAL_MISMATCH"),
+            ([{"items": [{}], "has_more": True, "page_token": "a", "total": 2},
+              {"items": [{}], "has_more": False, "total": 3}], "TOTAL_INVALID"),
+            ([{"items": [{}], "has_more": True, "page_token": "a"},
+              {"items": [{}], "has_more": True, "page_token": "a"}], "CONTINUATION_INVALID"),
+        ]
+        for pages, reason in cases:
+            with self.subTest(reason=reason), mock.patch("online_project_mirror_audit.q.api", side_effect=pages) as api:
+                with self.assertRaisesRegex(ValueError, "^ONLINE_SOURCE_" + reason + "$"):
+                    read_records("/synthetic", "unused")
+                self.assertEqual(api.call_count, len(pages))

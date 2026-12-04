@@ -19,6 +19,38 @@ MAX_ROWS = 10000
 MAX_COLS = 52
 
 
+def read_records(path, token):
+    """Bounded, fail-closed GET pagination for independent source proof."""
+    rows, seen, cursor, expected = [], set(), "", None
+    for _ in range(MAX_ROWS // 100 + 1):
+        query = urllib.parse.urlencode({"page_size": 100, **({"page_token": cursor} if cursor else {})})
+        page = q.api("GET", path + "?" + query, token, action="online_audit_records")
+        if (not isinstance(page, dict) or not isinstance(page.get("items"), list)
+                or type(page.get("has_more")) is not bool):
+            raise ValueError("ONLINE_SOURCE_PAGE_INVALID")
+        if "total" in page:
+            total = page["total"]
+            if (type(total) is not int or not 0 <= total <= MAX_ROWS
+                    or (expected is not None and expected != total)):
+                raise ValueError("ONLINE_SOURCE_TOTAL_INVALID")
+            expected = total
+        items = page["items"]
+        if len(items) > 100 or any(not isinstance(item, dict) for item in items):
+            raise ValueError("ONLINE_SOURCE_ITEMS_INVALID")
+        rows.extend(items)
+        if len(rows) > MAX_ROWS or (expected is not None and len(rows) > expected):
+            raise ValueError("ONLINE_SOURCE_BOUNDS")
+        if not page["has_more"]:
+            if expected is not None and len(rows) != expected:
+                raise ValueError("ONLINE_SOURCE_TOTAL_MISMATCH")
+            return rows
+        cursor = page.get("page_token")
+        if not items or not isinstance(cursor, str) or not cursor.strip() or cursor in seen:
+            raise ValueError("ONLINE_SOURCE_CONTINUATION_INVALID")
+        seen.add(cursor)
+    raise ValueError("ONLINE_SOURCE_PAGE_LIMIT")
+
+
 def index(grid, width):
     if not grid or len(grid) > MAX_ROWS + 1:
         raise ValueError("ONLINE_GRID_BOUNDS")
@@ -73,7 +105,7 @@ def main():
     tid = matches[0]["table_id"]
     path = root + "/tables/" + urllib.parse.quote(tid, safe="")
     fields = q.list_all(path + "/fields", token, "online_audit_fields")
-    records = q.list_all(path + "/records", token, "online_audit_records")
+    records = read_records(path + "/records", token)
     if len(records) > MAX_ROWS or len(fields) >= MAX_COLS:
         raise ValueError("ONLINE_SOURCE_BOUNDS")
     headers = ["Feishu Record ID"] + [f.get("field_name") for f in fields]
