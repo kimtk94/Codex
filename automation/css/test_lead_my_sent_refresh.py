@@ -96,12 +96,21 @@ class PersonalLeadTests(unittest.TestCase):
     def test_independent_backup_cannot_run_workflow_run_only_nba_steps(self):
         root=Path(__file__).resolve().parents[2]
         workflow=(root/".github"/"workflows"/"lead-unsent-gap-refresh.yml").read_text()
-        nba_steps=["Refresh verified QQ reply evidence after successful Report",
+        nba_steps=["Refresh verified QQ reply evidence after verified Report or explicit recovery",
                    "Refresh NBA Pool from just-verified personal sent evidence",
                    "Append stable checkbox identities after NBA readback"]
+        expected=("if: ${{ github.event_name == 'workflow_run' || "
+                  "(github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true "
+                  "&& inputs.apply_snapshot == true && github.ref == 'refs/heads/main') }}")
         for label in nba_steps:
-            body=workflow.split("      - name: "+label,1)[1].split("      - name:",1)[0]
-            self.assertIn("if: github.event_name == 'workflow_run'",body)
+            marker="      - name: "+label+"\n"
+            self.assertEqual(workflow.count(marker),1)
+            body=workflow.split(marker,1)[1].split("      - name:",1)[0]
+            conditions=[line.strip() for line in body.splitlines()
+                        if line.strip().startswith("if:")]
+            self.assertEqual(conditions,[expected])
+            self.assertNotIn("continue-on-error",body)
+        # No schedule, push or unapproved dispatch can reach these NBA writers.
 
     def test_converted_not_queued_for_first_contact(self):
         self.raw[1][4]="Qualified"
