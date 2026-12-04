@@ -1,7 +1,7 @@
 name: Kalman 194h XAU queue bounded recovery (research only)
 on:
   pull_request:
-    types: [opened]
+    types: [opened, synchronize]
     branches: [research/kalman-breakout-grid-tick-v1]
     paths: ['.github/workflows/kalman-194h-xau-queue-recovery-v1.yml']
 permissions:
@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   bounded:
-    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-194h-xau-queue-recovery-v1'
+    if: ${{ false }} # Permanently disabled: original acquisition outcome was not retained.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -171,3 +171,80 @@ jobs:
           if r["acquire"]["failure"] or not r["new_ready"]:
               raise SystemExit("warmup acquisition or readiness HOLD")
           PY
+
+  offline-regression:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-194h-xau-queue-recovery-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reproduce stale-summary defect and validate corrected accounting (synthetic only)
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, subprocess, tempfile, unittest
+          from pathlib import Path
+          from unittest.mock import patch
+          from backfill_runner import run as train, atomic_json
+          from test_warmup_runner import dense
+          from warmup_runner import run
+          from warmup_resume import validate_checkpoint
+          from checkpoint_lineage import quote_inventory
+          class Regression(unittest.TestCase):
+              def exercise(self, mode):
+                  with tempfile.TemporaryDirectory() as d:
+                      root=Path(d)
+                      t,b=root/"training",root/"bundle"
+                      train(t,1,downloader=dense)
+                      tq=quote_inventory(t)
+                      def initial(row,path):
+                          raise subprocess.CalledProcessError(1,["synthetic"],stderr="urllib.error.HTTPError: HTTP Error 503: Service Unavailable")
+                      first=run(t,b/"warmup-workspace",downloader=initial)
+                      atomic_json(b/"warmup-acquire.json",first)
+                      self.assertEqual(validate_checkpoint(t,b)["held"],1)
+                      calls=[]
+                      def recovery(row,path):
+                          calls.append((row["symbol"],row["hour_utc"]))
+                          if mode=="retry-failure" or (mode=="partial" and len(calls)==2):
+                              initial(row,path)
+                          dense(row,path)
+                      result=run(t,b/"warmup-workspace",downloader=recovery,retry_transient=True)
+                      self.assertEqual(result["transient_retry_attempts"],1)
+                      with self.assertRaisesRegex(ValueError,"checkpoint accounting mismatch|failure accounting mismatch"):
+                          validate_checkpoint(t,b)
+                      atomic_json(b/"warmup-acquire.json",result)
+                      atomic_json(root/"acquisition-observation.json",dict(attempted=calls,acquire=result,admission="UNVERIFIED",automatic_pin_promotion=False))
+                      new=validate_checkpoint(t,b)
+                      self.assertEqual(tq,quote_inventory(t))
+                      expected={"success":(2,0,1),"partial":(1,1,0),"retry-failure":(0,1,0)}[mode]
+                      self.assertEqual((new["warmup_pairs"],new["held"],new["readiness"]["READY_UNCERTIFIED"]),expected)
+                      self.assertEqual(len(calls),result["attempts"])
+                      self.assertEqual(json.loads((root/"acquisition-observation.json").read_text())["acquire"],result)
+                      if mode=="retry-failure":
+                          self.assertEqual(result["failure"]["transient_retries"],1)
+                      if mode!="success":
+                          self.assertIsNotNone(result["failure"])
+              def test_success(self): self.exercise("success")
+              def test_partial(self): self.exercise("partial")
+              def test_retry_failure(self): self.exercise("retry-failure")
+          with patch("socket.create_connection",side_effect=AssertionError("network prohibited")),patch("socket.socket.connect",side_effect=AssertionError("network prohibited")):
+              suite=unittest.defaultTestLoader.loadTestsFromTestCase(Regression)
+              r=unittest.TextTestRunner(verbosity=2).run(suite)
+          atomic_json(Path("offline-regression.json"),dict(tests=r.testsRun,failures=len(r.failures),errors=len(r.errors),passed=r.wasSuccessful(),synthetic_only=True,provider_access=False,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800"))
+          if not r.wasSuccessful(): raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-warmup-accounting-offline-regression
+          path: offline-regression.json
+          if-no-files-found: error
+          retention-days: 14
