@@ -11,7 +11,10 @@ import tempfile
 from css_writer_schedule_watchdog import ACTIVE, CSS_SOURCE, CSS_SOURCE_STEPS, FEISHU, QQ, QQ_SYNC, REPO, timestamp
 
 GAP = timedelta(minutes=90)
+CSS_GAP_CHOICES = (45, 60, 90)
 COMPANIONS = {CSS_SOURCE: FEISHU, QQ_SYNC: QQ}
+# Body sync shares the CSS ingestion lock and staging writer.
+ACTIVITY_GUARDS = {CSS_SOURCE: (FEISHU, "css-web-body-sync.yml"), QQ_SYNC: (QQ,)}
 
 
 def gh(*args):
@@ -95,7 +98,7 @@ def proof(workflow, run):
     return "SYNC"
 
 
-def assess(workflow, runs, now, verify=proof):
+def assess(workflow, runs, now, verify=proof, gap=GAP):
     if not any(r["event"] == "schedule" for r in runs):
         return "NO_SCHEDULE_HISTORY", None
     if any(r["status"] != "completed" for r in runs):
@@ -106,19 +109,17 @@ def assess(workflow, runs, now, verify=proof):
             return "INVALID_RUN_TIME", None
         if r["conclusion"] != "success":
             return "PREVIOUS_RUN_NEEDS_REVIEW", r["id"]
-        if now - end < GAP and (workflow == CSS_SOURCE or r["event"] == "schedule"):
-            return "RECENT_RUN", r["id"]
         status = verify(workflow, r)
         if status == "NO_SYNC":
             continue
         if status != "SYNC":
             return "EVIDENCE_MISSING", r["id"]
-        return ("MISSED_TICKS" if now - end >= GAP else "RECENT_RUN"), r["id"]
+        return ("MISSED_TICKS" if now - end >= gap else "RECENT_RUN"), r["id"]
     return "NO_VERIFIED_BASELINE", None
 
 
 def busy(workflow):
-    for name in (workflow, COMPANIONS[workflow]):
+    for name in (workflow, *ACTIVITY_GUARDS[workflow]):
         if any(r["status"] != "completed" and r["event"] != "pull_request" for r in recent_runs(name)):
             return True
         for state in sorted(ACTIVE):
@@ -131,28 +132,32 @@ def busy(workflow):
     return False
 
 
-def reserve(db, workflow, anchor, now):
+def reserve(db, workflow, anchor, now, gap=GAP):
     # Commit before dispatch. A timeout, process death or a second invocation
     # cannot resend the same generation. Only a new successful sync re-arms it.
     with db:
         db.execute("BEGIN IMMEDIATE")
         last = db.execute("SELECT max(at) FROM attempts WHERE workflow=?", (workflow,)).fetchone()[0]
-        if last is not None and now.timestamp() - last < GAP.total_seconds():
+        if last is not None and now.timestamp() - last < gap.total_seconds():
             return False
         result = db.execute("INSERT OR IGNORE INTO attempts VALUES (?,?,?)",
                             (workflow, anchor, now.timestamp()))
         return result.rowcount == 1
 
 
-def check(workflow, db, apply):
+def check(workflow, db, apply, gap=GAP):
     now = datetime.now(timezone.utc)
-    state, anchor = assess(workflow, history(workflow), now)
-    result = {"state": state, "anchor": anchor}
+    runs = history(workflow)
+    state, anchor = assess(workflow, runs, now, gap=gap)
+    end = next((timestamp(r["updated_at"]) for r in runs if r["id"] == anchor), None)
+    result = {"state": state, "anchor": anchor,
+              "gap_minutes": int(gap.total_seconds() / 60),
+              "anchor_age_minutes": round((now - end).total_seconds() / 60, 1) if end else None}
     if state != "MISSED_TICKS" or not apply:
         return result
-    if busy(workflow) or assess(workflow, history(workflow), datetime.now(timezone.utc)) != (state, anchor):
+    if busy(workflow) or assess(workflow, history(workflow), datetime.now(timezone.utc), gap=gap) != (state, anchor):
         return dict(result, state="RUN_ACTIVITY_CHANGED")
-    if not reserve(db, workflow, anchor, datetime.now(timezone.utc)):
+    if not reserve(db, workflow, anchor, datetime.now(timezone.utc), gap=gap):
         return dict(result, state="ALREADY_REQUESTED_OR_COOLDOWN")
     args = ["workflow", "run", workflow, "--repo", REPO, "--ref", "main"]
     if workflow == QQ_SYNC:
@@ -169,6 +174,8 @@ def check(workflow, db, apply):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--css-gap-minutes", type=int, choices=CSS_GAP_CHOICES, default=90,
+                        help="Opt-in CSS recovery threshold/cooldown; general QQ stays at 90 minutes")
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--gh-directory", type=Path, help="Installed gh directory for the Windows task")
     args = parser.parse_args()
@@ -180,7 +187,8 @@ def main():
         db.execute("CREATE TABLE IF NOT EXISTS attempts (workflow TEXT, anchor INTEGER, at REAL, PRIMARY KEY(workflow,anchor))")
         for workflow in COMPANIONS:
             try:
-                result = check(workflow, db, args.apply)
+                gap = timedelta(minutes=args.css_gap_minutes) if workflow == CSS_SOURCE else GAP
+                result = check(workflow, db, args.apply, gap=gap)
             except (KeyError, TypeError, ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
                 result = {"state": "CHECK_FAILED", "error_class": type(exc).__name__}
             report["workflows"][workflow] = result
