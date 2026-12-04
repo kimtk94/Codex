@@ -27,7 +27,9 @@ def load(token,root,tables):
     for name,view in zip(SRC,VIEWS):
         if name not in tables:raise SafeError("DASHBOARD_SOURCE_NOT_FOUND_"+name.replace(" ","_"))
         tid=tables[name];path=root+"/tables/"+urllib.parse.quote(tid,safe="")
-        records=list_all(path+"/records",token,"dashboard_source_read")
+        # Use only the fixed schema name, never the record or table ID, in errors.
+        stage="dashboard_source_read_"+name.replace(" ","_")
+        records=list_all(path+"/records",token,stage)
         source[name]=[r.get("fields") or {} for r in records]
         vid=list_views(token,path).get(view)
         links[name]=BASE_URL+"?table="+tid+("&view="+vid if vid else "")
