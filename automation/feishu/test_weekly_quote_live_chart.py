@@ -96,6 +96,34 @@ class LiveQuoteTests(unittest.TestCase):
         result=q.audit_rows(rows,kpis,True)
         self.assertEqual(result["amount_withheld_cases"],1)
 
+    def test_withheld_weekly_count_blocks_both_preflight_modes(self):
+        # The upstream weekly overview can withhold a count when evidence
+        # is missing. A nonstrict native chart preflight must not infer zero.
+        for strict in (False, True):
+            for missing in (True, False):
+                with self.subTest(strict=strict, missing=missing):
+                    rows,kpis=fixtures()
+                    if missing:
+                        del kpis[-1]["fields"]["Included Quote Count"]
+                    else:
+                        kpis[-1]["fields"]["Included Quote Count"]=None
+                    with self.assertRaisesRegex(
+                            SafeError,"LIVE_QUOTE_KPI_INCLUDED_COUNT_WITHHELD"):
+                        q.audit_rows(rows,kpis,strict)
+
+    def test_verified_zero_week_is_distinct_from_withheld_count(self):
+        rows,kpis=fixtures()
+        for row in rows:
+            if row["fields"]["Week Start"]==WEEKS[-1]:
+                row["fields"]["합산 제외"]=True
+        kpis[-1]["fields"]["Included Quote Count"]=0
+        kpis[-1]["fields"]["Calculated Quote Value K USD"]=0
+        for strict in (False, True):
+            with self.subTest(strict=strict):
+                result=q.audit_rows(rows,kpis,strict)
+                self.assertEqual(result["included_quote_count"],4)
+                self.assertEqual(result["source_writes"],0)
+
     def test_missing_numeric_counter_blocks_chart(self):
         rows,kpis=fixtures()
         del rows[0]["fields"][q.COUNT_FIELD]
