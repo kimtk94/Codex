@@ -215,6 +215,47 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(len(sheets.qq),1)
         self.assertTrue(any(x=="(BODYSTRUCTURE)" for _,x in mail.calls))
 
+    def test_candidate_sinks_bound_reads_to_actual_complete_grids(self):
+        import unified_followup_sync as sync
+        sizes=(1000,1800,337,500,100,2000)
+        tabs=("CSS Tax Invoice Extract","Revenue Invoice Base",
+              "CSS Tax Invoice List","CSS Invoice Gap Review",
+              "BI Revenue Lifecycle Monthly","BI Revenue Net VAT Monthly")
+        widths=(12,18,14,12,12,9)
+        books=(writer.SHEET,sync.DST,writer.SHEET,sync.DST,sync.DST,sync.DST)
+        def metadata(session,method,url):
+            self.assertEqual(method,"GET")
+            book=next(k for k in set(books) if url.startswith(sync.base(k)+"?"))
+            return {"spreadsheetId":book,"sheets":[{"properties":{
+                "title":tab,"sheetId":i,"gridProperties":{
+                    "rowCount":sizes[i],"columnCount":widths[i]}}}
+                for i,tab in enumerate(tabs) if books[i]==book]}
+        with mock.patch.object(sync,"req",side_effect=metadata) as req, \
+             mock.patch.object(sync,"get",return_value=[["header"]]) as get:
+            self.assertEqual(len(writer.read_candidate_sinks(None)),6)
+            self.assertEqual([c.args[3] for c in get.call_args_list],
+                             ["A1:L1000","A1:R1800","A1:N337","A1:L500","A1:L100","A1:I2000"])
+            self.assertEqual(req.call_count,2*len(set(books)))
+        for bad in ("book","missing","oversize","width","drift"):
+            with self.subTest(bad=bad):
+                calls={}
+                def broken(session,method,url):
+                    obj=metadata(session,method,url)
+                    book=obj["spreadsheetId"]
+                    calls[book]=calls.get(book,0)+1
+                    prop=obj["sheets"][0]["properties"]
+                    if bad=="book":obj["spreadsheetId"]="different"
+                    elif bad=="missing":obj["sheets"].pop(0)
+                    elif bad=="oversize":prop["gridProperties"]["rowCount"]=10001
+                    elif bad=="width":prop["gridProperties"]["columnCount"]=1
+                    elif bad=="drift" and calls[book]>1:prop["gridProperties"]["rowCount"]+=1
+                    return obj
+                with mock.patch.object(sync,"req",side_effect=broken), \
+                     mock.patch.object(sync,"get",return_value=[["header"]]) as get:
+                    with self.assertRaisesRegex(ValueError,"CANDIDATE_SINK_"):
+                        writer.read_candidate_sinks(None)
+                    if bad!="drift":get.assert_not_called()
+
     def test_candidate_membership_partitions_exact_ids_without_writes(self):
         from automation.css_mail.qq_preview_diagnostic import classify_preview
         mail=FakeMail({101:[attachment("209126000701")]})
