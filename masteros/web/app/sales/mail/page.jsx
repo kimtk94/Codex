@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
 import {leadOutboundGroup,leadOutboundSummary,leadGroupMatches} from "../../../lib/css-lead-outbound-groups.mjs";
+import {MAIL_TASK_LABELS,classifyMailTask,mailTaskCounts,sortMailTasks} from "../../../lib/css-mail-task-triage.mjs";
 import styles from "./page.module.css";
 
 const MAIL_ACTIONS=[
@@ -42,6 +43,8 @@ export default function LocalMailConsole(){
   const [notice,setNotice]=useState("");
   const [q,setQ]=useState("");
   const [priority,setPriority]=useState("ALL");
+  const [mailTaskFilter,setMailTaskFilter]=useState("ALL");
+  const [mailSort,setMailSort]=useState("PRIORITY_NEWEST");
   const [leadState,setLeadState]=useState("ALL");
   const [leadGroup,setLeadGroup]=useState("ALL");
   const [descriptionFilter,setDescriptionFilter]=useState("ALL");
@@ -117,14 +120,16 @@ export default function LocalMailConsole(){
   },[]);
   useEffect(()=>{refresh()},[refresh]);
 
+  const taskCounts=useMemo(()=>mailTaskCounts(data?.mail||[]),[data]);
   const messages=useMemo(()=>{
     const needle=q.trim().toLowerCase();
-    return (data?.mail||[]).filter(r=>
+    return sortMailTasks((data?.mail||[]).filter(r=>
       (priority==="ALL"||r.priority===priority)&&
+      (mailTaskFilter==="ALL"||classifyMailTask(r).type===mailTaskFilter)&&
       (roleFilter==="ALL"||r.role===roleFilter)&&
       (!needle||[r.sender,r.subject,r.to,r.cc,r.project,r.key].some(x=>String(x||"").toLowerCase().includes(needle)))
-    );
-  },[data,q,priority,roleFilter]);
+    ),mailSort);
+  },[data,q,priority,roleFilter,mailTaskFilter,mailSort]);
   const leadSummary=useMemo(()=>leadOutboundSummary(data?.leads||[]),[data]);
   const leads=useMemo(()=>{
     const needle=q.trim().toLowerCase();
@@ -312,11 +317,21 @@ export default function LocalMailConsole(){
           <option value="ALL">전체</option>
           {["P0","P1","P2","WATCH","OLD_REVIEW"].map(x=><option key={x} value={x}>{x}</option>)}
         </select></label>
+        <label>업무 후보<select value={mailTaskFilter} onChange={e=>{setMailTaskFilter(e.target.value);setMailPage(0)}}>
+          <option value="ALL">전체</option>
+          {Object.entries(MAIL_TASK_LABELS).map(([id,label])=><option key={id} value={id}>{label} ({taskCounts[id]||0})</option>)}
+        </select></label>
+        <label>정렬<select value={mailSort} onChange={e=>{setMailSort(e.target.value);setMailPage(0)}}>
+          <option value="PRIORITY_NEWEST">기존 우선순위 · 최신 수신</option>
+          <option value="NEWEST">최신 수신</option>
+          <option value="SOURCE_ORDER">원본 순서</option>
+        </select></label>
         <label>수신 유형<select value={roleFilter} onChange={e=>{setRoleFilter(e.target.value);setMailPage(0)}}>
           <option value="ALL">전체</option><option value="TO">내 To</option>
           <option value="CC_ONLY">내 CC만</option>
         </select></label>
       </div>
+      <p><small>자동 업무 후보는 제목 기반(SUBJECT_ONLY) 검토 보조 정보입니다. 회신·결제·계약 완료를 판정하거나 기존 제외 규칙을 변경하지 않습니다.</small></p>
       <div className={styles.tableWrap}><table><thead><tr>
         <th>우선</th><th>경과</th><th>수신일</th><th>발신자 / 제목</th><th>수신 위치</th><th>회신 증거</th><th>관리</th>
       </tr></thead><tbody>{shownMail.map(r=><tr key={r.key} tabIndex={0} role="button"
@@ -326,7 +341,7 @@ export default function LocalMailConsole(){
         onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectMail(r)}}}>
         <td><span className={styles.chip} data-priority={r.priority}>{r.priority}</span></td>
         <td>{r.days}일</td><td className={styles.nowrap}>{r.received}</td>
-        <td><b>{r.sender}</b><p className={styles.subject}>{r.subject}</p><small>{r.project||"프로젝트 미연결"}</small></td>
+        <td><b>{r.sender}</b><p className={styles.subject}>{r.subject}</p><small>{r.project||"프로젝트 미연결"}</small><small className={styles.block}>업무 후보: {MAIL_TASK_LABELS[classifyMailTask(r).type]}</small></td>
         <td><span className={styles.chip}>{r.role}</span><small className={styles.block}>To: {r.to||"—"} · Cc: {r.cc||"—"}</small></td>
         <td><small>{r.evidence}</small></td>
         <td><button type="button" onClick={e=>{e.stopPropagation();selectMail(r)}} disabled={busy}>본문 · 처리</button></td>
@@ -350,6 +365,7 @@ export default function LocalMailConsole(){
           <span>{selected.sender}</span>
           <small>To: {selected.to||"—"} · Cc: {selected.cc||"—"}</small>
           <small>수신 유형: {selected.role} · {selected.received}</small>
+          <small>제목 기반 업무 후보: {MAIL_TASK_LABELS[classifyMailTask(selected).type]}</small>
         </div>}
         {selected&&<div className={styles.viewerTools}>
           <button type="button" onClick={()=>navigateMail(-1)} disabled={!canPrevious||busy||!!confirming}>← 이전</button>
