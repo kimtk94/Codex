@@ -4,7 +4,8 @@ import datetime as dt
 from unittest.mock import Mock
 
 from full_mailbox_coverage_audit import (mailbox_coverage, select_readonly,
-    scoped_uid_counts, read_scoped_uids, audit_scopes)
+    scoped_uid_counts, read_scoped_uids, audit_scopes, search_intersection_counts,
+    header_observation, summarize_headers, unmatched_uids)
 
 
 class CoverageTests(unittest.TestCase):
@@ -121,6 +122,37 @@ class CoverageTests(unittest.TestCase):
                           "legacy_only_provisional":1,"unmatched_both":0})
         self.assertTrue(all(c.kwargs == {"readonly":True} for c in im.select.call_args_list))
         self.assertTrue(all(c.args[0]=="SEARCH" for c in im.uid.call_args_list))
+
+
+    def test_independent_search_detects_combined_extra_and_missing(self):
+        self.assertEqual(search_intersection_counts({b"1",b"3"}, {b"1",b"2"}, {b"1",b"2",b"3"}),
+            {"combined":2,"independent_intersection":2,"combined_only":1,
+             "intersection_only":1,"state":"SEARCH_CRITERIA_REVIEW"})
+
+    def test_header_read_is_bound_and_kst_scoped(self):
+        im = Mock()
+        im.uid.return_value = ("OK", [(b'1 (UID 7 INTERNALDATE "04-Dec-2026 01:00:00 +0000" BODY[HEADER.FIELDS (DATE SUBJECT)] {99}',
+            b"Date: Thu, 03 Dec 2026 16:00:00 +0000\r\nSubject: For Approval Quotation Alert\r\n\r\n"), b")"])
+        start,end=dt.date(2026,12,4),dt.date(2026,12,11)
+        self.assertEqual(header_observation(im,b"7",start,end),"SUBJECT_AND_BOTH_DATES_MATCH")
+        self.assertEqual(header_observation(im,b"8",start,end),"FETCH_IDENTITY_REVIEW")
+        self.assertIn("BODY.PEEK[HEADER.FIELDS",im.uid.call_args.args[2])
+        self.assertNotIn("BODY.PEEK[]",im.uid.call_args.args[2])
+
+    def test_header_scope_distinguishes_internaldate_and_header_date(self):
+        im=Mock()
+        im.uid.return_value=("OK",[(b'1 (UID 7 INTERNALDATE "04-Dec-2026 01:00:00 +0000"',
+            b"Date: Thu, 03 Dec 2026 01:00:00 +0000\r\nSubject: For Approval Quotation Alert\r\n\r\n"),b")"])
+        self.assertEqual(header_observation(im,b"7",dt.date(2026,12,4),dt.date(2026,12,11)),
+                         "SUBJECT_INTERNALDATE_ONLY")
+
+    def test_bounded_header_check_never_samples_as_complete(self):
+        im=Mock()
+        result=summarize_headers(im,{str(i).encode() for i in range(1,102)},dt.date(2026,12,4),dt.date(2026,12,11))
+        self.assertEqual(result["state"],"HEADER_LIMIT_HOLD")
+        self.assertEqual(result["checked"],0)
+        im.uid.assert_not_called()
+        self.assertEqual(unmatched_uids({b"1",b"2",b"3"},"INBOX","7",{"INBOX|7|1"},{"2"}),{b"3"})
 
 
 if __name__ == "__main__":
