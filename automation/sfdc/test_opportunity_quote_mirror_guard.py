@@ -13,6 +13,7 @@ class MirrorGuardTests(unittest.TestCase):
         self.tab = "CSS Tax Invoices"
         self.puts = []
         self.target = copy.deepcopy(self.old)
+        self.original_grid = m._mirror_grid
         self.grid_patch = patch.object(m, "_mirror_grid", return_value=self.grid)
         self.matrix_patch = patch.object(m, "_mirror_matrix", side_effect=self.read)
         self.call_patch = patch.object(m, "call", side_effect=self.write)
@@ -81,7 +82,7 @@ class MirrorGuardTests(unittest.TestCase):
         self.assertEqual(len(self.puts), 1)
 
     def test_grid_bounds(self):
-        with patch.object(m, "_mirror_grid", wraps=self.grid_patch.get_original()[0]), patch.object(m, "call", return_value={
+        with patch.object(m, "_mirror_grid", wraps=self.original_grid), patch.object(m, "call", return_value={
             "spreadsheetId": "source", "sheets": [{"properties": {"sheetId": 1, "title": "tab",
               "gridProperties": {"rowCount": 11, "columnCount": 5}}}]}):
             with self.assertRaisesRegex(RuntimeError, "GRID_OUT_OF_BOUNDS"):
