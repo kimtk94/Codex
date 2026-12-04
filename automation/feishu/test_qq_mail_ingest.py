@@ -12,6 +12,42 @@ import qq_mail_ingest as q
 
 
 class MailFeishuTests(unittest.TestCase):
+    def test_record_list_internal_error_retries_same_get_only(self):
+        def response(code, data=None):
+            return io.BytesIO(q.json.dumps({"code": code, "data": data}).encode())
+        payload = {"items": [], "has_more": False}
+        with mock.patch.object(q.urllib.request, "urlopen", side_effect=[
+                response(1255001), response(1255001), response(0, payload)]) as opened, \
+             mock.patch.object(q.time, "sleep") as sleep:
+            self.assertEqual(q.api("GET", "/records?page_token=synthetic",
+                                   action="record_list"), payload)
+            self.assertEqual(opened.call_count, 3)
+            self.assertTrue(all(c.args[0] is opened.call_args_list[0].args[0]
+                                for c in opened.call_args_list))
+            self.assertEqual(sleep.call_args_list, [mock.call(2), mock.call(4)])
+
+    def test_record_list_internal_error_exhaustion_fails_closed(self):
+        def failure(*args, **kwargs):
+            return io.BytesIO(b'{"code":1255001}')
+        with mock.patch.object(q.urllib.request, "urlopen", side_effect=failure) as opened, \
+             mock.patch.object(q.time, "sleep") as sleep:
+            with self.assertRaisesRegex(q.SafeError, "^record_list_CODE_1255001$"):
+                q.api("GET", "/records", action="record_list")
+            self.assertEqual(opened.call_count, 3)
+            self.assertEqual(sleep.call_args_list, [mock.call(2), mock.call(4)])
+
+    def test_internal_error_does_not_retry_other_actions_or_writes(self):
+        for method, action in (("POST", "record_list"), ("GET", "table_list"),
+                               ("POST", "record_create")):
+            with self.subTest(method=method, action=action), \
+                 mock.patch.object(q.urllib.request, "urlopen",
+                                   return_value=io.BytesIO(b'{"code":1255001}')) as opened, \
+                 mock.patch.object(q.time, "sleep") as sleep:
+                with self.assertRaisesRegex(q.SafeError, "^" + action + "_CODE_1255001$"):
+                    q.api(method, "/synthetic", action=action)
+                self.assertEqual(opened.call_count, 1)
+                sleep.assert_not_called()
+
     def test_key_is_stable_and_folder_uidvalidity_scoped(self):
         self.assertEqual(q.key("INBOX", "7", "42"), q.key("INBOX", "7", "42"))
         self.assertNotEqual(q.key("INBOX", "7", "42"), q.key("Sent", "7", "42"))
@@ -348,6 +384,25 @@ class MailFeishuTests(unittest.TestCase):
                 api.assert_not_called()
 
 
+
+
+    def test_strict_index_never_returns_partial_on_later_page_internal_error(self):
+        first = {"code": 0, "data": {"items": [{"record_id": "synthetic"}],
+                                     "has_more": True, "page_token": "next", "total": 2}}
+        def response(payload):
+            return io.BytesIO(q.json.dumps(payload).encode())
+        with mock.patch.object(q.urllib.request, "urlopen", side_effect=[
+                response(first), response({"code": 1255001}),
+                response({"code": 1255001}), response({"code": 1255001})]) as opened, \
+             mock.patch.object(q.time, "sleep") as sleep:
+            with self.assertRaisesRegex(q.SafeError, "^record_list_CODE_1255001$"):
+                q.list_all("/records", "synthetic", "record_list", strict=True)
+            self.assertEqual(opened.call_count, 4)
+            self.assertEqual(sleep.call_args_list, [mock.call(2), mock.call(4)])
+            requests = [call.args[0] for call in opened.call_args_list]
+            self.assertEqual([r.get_method() for r in requests], ["GET"] * 4)
+            self.assertTrue(all(r is requests[1] for r in requests[1:]))
+            self.assertNotEqual(requests[0].full_url, requests[1].full_url)
 
 if __name__ == "__main__":
     unittest.main()

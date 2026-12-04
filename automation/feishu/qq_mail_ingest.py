@@ -86,6 +86,11 @@ def api(method, path, token=None, data=None, action="feishu_api"):
             reason = action + "_CODE_" + str(obj.get("code", "UNKNOWN"))
             # Bitable also reports throttling in HTTP 200 response bodies.
             throttled = obj.get("code") == 1254290
+            # Observed Bitable record-list InternalError (1255001). Retry only
+            # this exact read, at most twice; persistent provider failures HOLD.
+            if (method.upper() == "GET" and action == "record_list"
+                    and obj.get("code") == 1255001 and attempt < 2):
+                throttled = True
         # Retry the same read, not an entire scan or a possibly committed write.
         if method.upper() != "GET" or not throttled or attempt == len(READ_THROTTLE_DELAYS):
             raise SafeError(reason) from None
