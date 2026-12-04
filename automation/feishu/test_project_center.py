@@ -114,6 +114,41 @@ class FakeCLI:
 
 
 class PageTests(unittest.TestCase):
+    def test_native_singletons_and_rendered_text_verify_without_writes(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        for block in cli.blocks.values():
+            config = block["data_config"]
+            for condition in config.get("filter", {}).get("conditions", []):
+                if condition["operator"] == "is":
+                    condition["value"] = [condition["value"]]
+            if block["name"] == "업무 안내":
+                config["text"] = config["text"].removeprefix("# ").replace("**", "").replace("\n", "")
+        before = len(cli.writes)
+        self.assertEqual(page.reconcile("verify", runner=cli)["drift"], 0)
+        payment = next(b for b in cli.blocks.values() if b["name"] == "결제 관리 건수")
+        owner = next(c for c in payment["data_config"]["filter"]["conditions"] if c["field_name"] == "Payment Owner Scope")
+        owner["value"].append("other private value")
+        result = page.reconcile("plan", runner=cli)
+        self.assertEqual(result["drift"], 1)
+        self.assertIn("filter", result["drift_details"]["결제 관리 건수"])
+        self.assertNotIn("other private value", json.dumps(result))
+        with self.assertRaisesRegex(RuntimeError, "CONFIG_REVIEW"):
+            page.reconcile("verify", runner=cli)
+        self.assertEqual(len(cli.writes), before)
+
+    def test_readback_never_discards_real_text_or_filter_changes(self):
+        specs = {s["name"]: s for s in page.build_specs()}
+        note = specs["업무 안내"]
+        modified = {"text": note["data_config"]["text"].replace("MY_VERIFIED", "ALL")}
+        self.assertEqual(page.readback_config(modified, note), modified)
+        payment = specs["결제 관리 건수"]
+        changed = copy.deepcopy(payment["data_config"])
+        condition = changed["filter"]["conditions"][0]
+        condition["value"] = [condition["value"]]
+        condition["operator"] = "isNot"
+        self.assertEqual(page.readback_config(changed, payment), changed)
+
     def test_shared_payment_titles_and_legacy_block_preservation(self):
         self.assertIn("모든 Sales Base 열람자", page.navigation_note())
         cli = FakeCLI()

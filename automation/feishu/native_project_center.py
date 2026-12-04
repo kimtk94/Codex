@@ -6,6 +6,7 @@ page requires its reviewed ID. Never modify existing blocks, views or records.
 """
 import argparse
 import os
+import re
 import sys
 
 from native_dashboard_cli import BASE, TABLE, cli, collect, validate_dashboard_layout
@@ -190,7 +191,35 @@ def current_block_title(row):
     return LEGACY_PAYMENT_TITLES.get(title, title)
 
 
-def inspect(runner, ident, specs):
+def readback_config(actual, target):
+    """Recognize native display encodings without changing chart membership."""
+    expected = target["data_config"]
+    if target["type"] == "text":
+        value = actual.get("text")
+        if not isinstance(value, str):
+            return actual
+        lines = []
+        for line in expected["text"].splitlines():
+            rendered = re.sub(r"^#{1,6} ", "", line)
+            rendered = re.sub(r"\*\*([^*]+)\*\*", r"\1", rendered)
+            lines.append("(?:" + re.escape(line) + "|" + re.escape(rendered) + ")")
+        if re.fullmatch(r"\s*".join(lines) + r"\s*", value):
+            return {**actual, "text": expected["text"]}
+        return actual
+    rule = actual.get("filter")
+    if not isinstance(rule, dict) or not isinstance(rule.get("conditions"), list):
+        return actual
+    # Only an exact singleton equivalent to the requested 'is' condition
+    # gets its expected encoding. Extra conditions and keys stay visible.
+    singleton = {
+        encoded({**c, "value": [c["value"]]}): c for c in expected["filter"]["conditions"]
+        if c.get("operator") == "is" and isinstance(c.get("value"), str)
+    }
+    conditions = [singleton.get(encoded(c), c) for c in rule["conditions"]]
+    return {**actual, "filter": {**rule, "conditions": conditions}}
+
+
+def inspect(runner, ident, specs, diagnostics=None):
     data = runner("+dashboard-get", "--base-token", BASE, "--dashboard-id", ident)
     found = response_entity(data, "dashboard")
     if dashboard_identity(found) != ident or found.get("name") != TITLE:
@@ -219,8 +248,13 @@ def inspect(runner, ident, specs):
             raise RuntimeError("PROJECT_CENTER_CONFIG_UNREADABLE")
         if target["type"] != "text" and current.get("table_name") != TABLE:
             raise RuntimeError("PROJECT_CENTER_WRONG_SOURCE")
-        if block.get("name") != name or config_patch(current, target["data_config"]):
+        changed = config_patch(readback_config(current, target), target["data_config"])
+        if block.get("name") != name or changed:
             drift.append(name)
+            if diagnostics is not None:
+                from native_revenue_review_pilot import canonical_json, chart_diagnostic
+                diagnostics[name] = chart_diagnostic(
+                    {key: current.get(key) for key in changed}, canonical_json(target["data_config"]))
         managed[name] = bid
     return rows, managed, missing, drift
 
@@ -245,9 +279,13 @@ def reconcile(mode="plan", expected_id="", runner=cli):
         if new_page.get("name") != TITLE or locate(runner) != ident:
             raise RuntimeError("PROJECT_CENTER_CREATE_READBACK_FAILED")
         created = True
-    rows, managed, missing, drift = inspect(runner, ident, specs)
+    diagnostics = {} if mode == "plan" else None
+    rows, managed, missing, drift = inspect(runner, ident, specs, diagnostics)
     if mode == "plan":
-        return {"dashboard": ident, "missing": len(missing), "drift": len(drift), "writes": 0}
+        result = {"dashboard": ident, "missing": len(missing), "drift": len(drift), "writes": 0}
+        if diagnostics:
+            result["drift_details"] = diagnostics
+        return result
     if mode == "verify":
         if missing or drift:
             raise RuntimeError("PROJECT_CENTER_CONFIG_REVIEW_REQUIRED")
