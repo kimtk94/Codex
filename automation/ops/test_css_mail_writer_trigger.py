@@ -16,7 +16,8 @@ class WriterTriggerPolicyTests(unittest.TestCase):
     def test_existing_schedule_and_manual_dispatch_preserved(self):
         self.assertEqual(self.doc["on"]["schedule"], [{"cron": "7,37 * * * *"}])
         self.assertIn("workflow_dispatch", self.doc["on"])
-        self.assertEqual(self.doc["concurrency"]["group"], "css-qq-mail-readonly")
+        self.assertEqual(self.doc["concurrency"]["group"],
+            "${{ github.event_name == 'pull_request' && format('css-qq-writer-policy-pr-{0}', github.event.pull_request.number) || 'css-qq-mail-readonly' }}")
         self.assertEqual(self.doc["concurrency"]["cancel-in-progress"], "false")
 
     def test_writer_requires_main_and_authorized_event(self):

@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: css-qq-mail-readonly
+  group: ${{ github.event_name == 'pull_request' && format('css-qq-writer-policy-pr-{0}', github.event.pull_request.number) || 'css-qq-mail-readonly' }}
   cancel-in-progress: false
 
 jobs:
