@@ -192,8 +192,10 @@ def weekly_calculations(source,now,included_sids=None):
             issues[week]["invalid_approval_identifier"]+=1
             continue
         prior=approvals[week].get(sid)
-        if prior and prior!=qid:
-            issues[week]["conflicting_sf_id_qid"]+=1
+        # None is a sticky conflict marker, not an unseen approval.
+        if sid in approvals[week] and prior!=qid:
+            if prior is not None:
+                issues[week]["conflicting_sf_id_qid"]+=1
             approvals[week][sid]=None
         else:
             approvals[week][sid]=qid
