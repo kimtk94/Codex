@@ -107,5 +107,47 @@ class QQIntakePlanTests(unittest.TestCase):
         self.assertEqual(api_calls, ["POST"])
 
 
+class MessageIdDiagnosticTests(unittest.TestCase):
+    def parse(self, value):
+        from email.parser import BytesParser
+        from email.policy import default
+        msg=BytesParser(policy=default).parsebytes(value,headersonly=True)
+        parsed=str(msg.get("Message-ID",""))
+        return parsed,sync.message_id_diagnostic(msg,parsed)
+
+    def test_valid_header_preserved(self):
+        value="A"*26+"B"*40+"@example.invalid"
+        parsed,state=self.parse(("Message-ID: <"+value+">\r\n\r\n").encode())
+        self.assertEqual(parsed,"<"+value+">")
+        self.assertEqual(state,"NO_OBSERVED_LOSS")
+
+    def test_space_and_fold_reproduce_26_character_prefix(self):
+        prefix="A"*26
+        tail="B"*40+"@example.invalid"
+        for separator in (" ","\r\n ","\r\n\t"):
+            with self.subTest(separator=repr(separator)):
+                parsed,state=self.parse(("Message-ID: <"+prefix+separator+tail+">\r\n\r\n").encode())
+                self.assertEqual(parsed.strip("<>"),prefix)
+                self.assertEqual(state,"PARSER_PREFIX_LOSS")
+
+    def test_absent_empty_duplicate_are_distinct(self):
+        for raw,expected in [
+            (b"Subject: synthetic\r\n\r\n","MISSING_HEADER"),
+            (b"Message-ID: \r\n\r\n","EMPTY_HEADER"),
+            (b"Message-ID: <a@example.invalid>\r\nMessage-ID: <b@example.invalid>\r\n\r\n","DUPLICATE_HEADER"),
+        ]:
+            self.assertEqual(self.parse(raw)[1],expected)
+
+    def test_length_cap_is_not_prefix_loss(self):
+        value="A"*310+"@example.invalid"
+        parsed,state=self.parse(("Message-ID: <"+value+">\r\n\r\n").encode())
+        self.assertGreater(len(parsed),300)
+        self.assertEqual(state,"LENGTH_CAP_REVIEW")
+
+    def test_unbracketed_defect_not_certified(self):
+        parsed,state=self.parse(b"Message-ID: a@example.invalid\r\n\r\n")
+        self.assertEqual(state,"PARSER_DEFECT_REVIEW")
+
+
 if __name__ == "__main__":
     unittest.main()
