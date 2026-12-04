@@ -50,6 +50,7 @@ class OfflineContracts(unittest.TestCase):
     def test_future_marks_do_not_change_ticket_hash_or_entry_amount(self):
         t=compile_tickets([self.event()],self.cal);d=stream_digest(t,self.cal)
         _,a,_=evaluate(t,self.cal,self.marks,"HALF_BULL",20,"STOCKS")
+        self.marks["AAPL"]=self.marks["AAPL"].copy()
         self.marks["AAPL"][4,1]=150
         _,b,_=evaluate(t,self.cal,self.marks,"HALF_BULL",20,"STOCKS")
         self.assertEqual(stream_digest(t,self.cal),d)
