@@ -36,7 +36,7 @@ TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS�
 
 검색어 주간, 승인, 주차, G:H, Active Quote
 
-인계 98주 중 근거 있는 88주 승인 643건 일치, 충돌 0. 나머지 10주는 보류. 생성일 감사 범위는 실행 모드 확인.
+인계 승인 88주 643건 일치. 상세 생성일 기준 H는 61주 일치·1주 차이·26주 불완전·10주 승인 근거 없음.
 
 금~목 승인 주차·SFDC 견적 ID로 G를 집계한다. H는 승인된 견적 중 같은 주에 생성된 건수다. 집계 교정 전 두 writer와 Active O:Q를 확인한다. #1240에 #1238의 변경이 포함되어 병합됐고 #1238은 별도 병합 없이 종료됐다. 12월 2일 G·H 교정 후 예약 감사에서 98주 중 근거가 있는 88주의 승인 합계가 일치했다. 최신 주차 검증에는 생성일을 독립 대조한다.
 
@@ -47,7 +47,7 @@ Weekly parity reads the allocated Weekly Overview and Quote Approval Dedup grids
 - Workflow `.github/workflows/unified-sales-followup.yml`, `.github/workflows/sfdc_api_free_followup.yml`, `.github/workflows/sfdc-quotation-email-import.yml`, `.github/workflows/quote-weekly-source-parity.yml`
 - 구현 `automation/sfdc/weekly_overview.py`, `automation/css_mail/unified_followup_sync.py`, `automation/css_mail/sfdc_quote_validation.py`, `automation/feishu/quote_weekly_source_parity.py`
 - 테스트 `automation/feishu/test_quote_weekly_source_parity.py`
-- 근거 [PR #1238](https://github.com/kimtk94/Codex/pull/1238) · [PR #1240](https://github.com/kimtk94/Codex/pull/1240) · [run 46887689566](https://github.com/kimtk94/Codex/actions/runs/46887689566) · [run 47061232733](https://github.com/kimtk94/Codex/actions/runs/47061232733) · [run 47160259684](https://github.com/kimtk94/Codex/actions/runs/47160259684)
+- 근거 [PR #1238](https://github.com/kimtk94/Codex/pull/1238) · [PR #1240](https://github.com/kimtk94/Codex/pull/1240) · [run 46887689566](https://github.com/kimtk94/Codex/actions/runs/46887689566) · [run 47061232733](https://github.com/kimtk94/Codex/actions/runs/47061232733) · [run 47160259684](https://github.com/kimtk94/Codex/actions/runs/47160259684) · [상세 생성일](https://github.com/kimtk94/Codex/actions/runs/47066214947)
 
 ## P0.4 Payment · Receipt
 
@@ -130,14 +130,14 @@ Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확�
 
 검색어 프로젝트 관리, 검색, 보드, triage, permission
 
-인계 승인된 공유 페이지에 21개 블록 생성. 12월 4일 plan은 누락 0·설정 차이 20. 수집 범위와 사용자 화면 재검증.
+인계 21개 중 20개 설정 일치. 남은 차이는 미수금 차트 정렬. TH 화면에서 결제 관리 101건·원본 확인 2건 확인.
 
 Project Center와 Project Progress Board의 기존 화면·필드부터 확인한다. 일반 사용자 계정으로 검색 후 연결된 견적·메일·계약·샘플·결제의 도달 여부를 검증한다.
 
 - Workflow `.github/workflows/feishu-project-center.yml`, `.github/workflows/feishu-project-management-setup.yml`, `.github/workflows/feishu-global-relationship-coverage.yml`
 - 구현 `automation/feishu/native_project_center.py`, `automation/feishu/project_data_checks.py`, `automation/feishu/project_center_rules.py`, `automation/feishu/unified_reference_search.py`, `automation/feishu/project_explorer_scope.py`, `automation/feishu/PROJECT_CENTER.md`, `automation/feishu/PROJECT_DATA_CONTRACT.md`
 - 테스트 `automation/feishu/test_project_center.py`, `automation/feishu/test_project_data_checks.py`, `automation/feishu/test_project_explorer_scope.py`
-- 근거 [PR #1051](https://github.com/kimtk94/Codex/pull/1051) · [PR #1052](https://github.com/kimtk94/Codex/pull/1052) · [PR #1053](https://github.com/kimtk94/Codex/pull/1053) · [run 45539376078](https://github.com/kimtk94/Codex/actions/runs/45539376078) · [PR #1286](https://github.com/kimtk94/Codex/pull/1286) · [run 46928991593](https://github.com/kimtk94/Codex/actions/runs/46928991593) · [생성 전 plan](https://github.com/kimtk94/Codex/actions/runs/47063884619) · [run 47065599988](https://github.com/kimtk94/Codex/actions/runs/47065599988) · [run 47266827227](https://github.com/kimtk94/Codex/actions/runs/47266827227)
+- 근거 [PR #1051](https://github.com/kimtk94/Codex/pull/1051) · [PR #1052](https://github.com/kimtk94/Codex/pull/1052) · [PR #1053](https://github.com/kimtk94/Codex/pull/1053) · [run 45539376078](https://github.com/kimtk94/Codex/actions/runs/45539376078) · [PR #1286](https://github.com/kimtk94/Codex/pull/1286) · [run 46928991593](https://github.com/kimtk94/Codex/actions/runs/46928991593) · [생성 전 plan](https://github.com/kimtk94/Codex/actions/runs/47063884619) · [run 47065599988](https://github.com/kimtk94/Codex/actions/runs/47065599988) · [run 47266827227](https://github.com/kimtk94/Codex/actions/runs/47266827227) · [정렬 검증](https://github.com/kimtk94/Codex/actions/runs/47267709170)
 
 ## P2.10 Git · Writer 정리
 
