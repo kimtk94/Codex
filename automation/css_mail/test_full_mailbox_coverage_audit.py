@@ -1,8 +1,10 @@
 """Synthetic only: no mailbox or Sheets credentials."""
 import unittest
+import datetime as dt
 from unittest.mock import Mock
 
-from full_mailbox_coverage_audit import mailbox_coverage, select_readonly
+from full_mailbox_coverage_audit import (mailbox_coverage, select_readonly,
+    scoped_uid_counts, read_scoped_uids, audit_scopes)
 
 
 class CoverageTests(unittest.TestCase):
@@ -78,6 +80,47 @@ class CoverageTests(unittest.TestCase):
             select_readonly(im, "INBOX", Mock(side_effect=RuntimeError(
                 "UIDVALIDITY_UNAVAILABLE")))
         im.uid.assert_not_called()
+
+
+    def test_scoped_counts_are_exclusive_and_epoch_bound(self):
+        counts = scoped_uid_counts({b"1", b"2", b"3"}, "INBOX", "7",
+                                   {"INBOX|7|1", "INBOX|8|2"}, {"1", "2"})
+        self.assertEqual(counts, {"imap_total": 3, "staging_exact": 1,
+                                  "legacy_only_provisional": 1, "unmatched_both": 1})
+        self.assertNotIn("INBOX|", str(counts))
+
+    def test_scope_rejects_changed_or_outside_full_set(self):
+        im = Mock()
+        im.uid.side_effect = [("OK", [b"1"]), ("OK", [b"2"])]
+        with self.assertRaisesRegex(RuntimeError, "SCOPED_UID_SET_CHANGED"):
+            read_scoped_uids(im, {b"1", b"2"}, ("SINCE", "01-Jan-2026"))
+        im.uid.side_effect = None
+        im.uid.return_value = ("OK", [b"3"])
+        with self.assertRaisesRegex(RuntimeError, "SCOPED_UID_NOT_IN_FULL_SET"):
+            read_scoped_uids(im, {b"1", b"2"}, ("SINCE", "01-Jan-2026"))
+
+    def test_scope_dates_friday_thursday_and_inbox_only(self):
+        scopes = audit_scopes(dt.date(2026,12,4), "INBOX")
+        self.assertEqual(scopes["internaldate_2026"],
+                         ("SINCE","01-Jan-2026","BEFORE","01-Jan-2027"))
+        self.assertEqual(scopes["current_week_approval_subject"][:4],
+                         ("SINCE","04-Dec-2026","BEFORE","11-Dec-2026"))
+        self.assertNotIn("current_week_approval_subject",
+                         audit_scopes(dt.date(2026,12,7), "SENT"))
+
+    def test_scoped_mailbox_observation_is_readonly(self):
+        im = Mock()
+        im.select.return_value = ("OK", [b"2"])
+        im.uid.side_effect = [("OK",[b"1 2"]),("OK",[b"1 2"]),
+                              ("OK",[b"2"]),("OK",[b"2"]),("OK",[b"1 2"])]
+        result = mailbox_coverage(im, "INBOX", "INBOX", {"INBOX|7|1"},
+                   Mock(return_value="7"), legacy_uids={"2"},
+                   scopes={"internaldate_2026": ("SINCE","01-Jan-2026")})
+        self.assertEqual(result["scopes"]["internaldate_2026"],
+                         {"imap_total":1,"staging_exact":0,
+                          "legacy_only_provisional":1,"unmatched_both":0})
+        self.assertTrue(all(c.kwargs == {"readonly":True} for c in im.select.call_args_list))
+        self.assertTrue(all(c.args[0]=="SEARCH" for c in im.uid.call_args_list))
 
 
 if __name__ == "__main__":
