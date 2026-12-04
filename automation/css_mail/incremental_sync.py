@@ -12,6 +12,8 @@ import json
 import os
 import re
 import sys
+import time
+import random
 import urllib.parse
 from email.parser import BytesParser
 from email.policy import default
@@ -27,8 +29,27 @@ COLS = ["ingest_key","message_id","imap_uid","folder","uidvalidity","received_at
         "fetched_at_utc","direction","in_reply_to","references"]
 KST = dt.timezone(dt.timedelta(hours=9))
 
-def api(s,method,url,**kw):
-    res=s.request(method,url,timeout=45,**kw)
+def api(s,method,url,*,request_timeout=45,**kw):
+    # Retry only idempotent GET on explicit quota rejection. Never retry
+    # POST/PUT/PATCH/DELETE or ambiguous transport failures here.
+    method=method.upper()
+    for attempt in range(4):
+        res=s.request(method,url,timeout=request_timeout,**kw)
+        if method != "GET" or res.status_code != 429 or attempt == 3:
+            break
+        retry_after = res.headers.get("Retry-After")
+        delay = 10 * (2 ** attempt) + random.uniform(0, 3)
+        if retry_after is not None:
+            # Unsupported or overly long Retry-After: fail closed rather
+            # than issue another request before the server permits it.
+            if not retry_after.isascii() or not retry_after.isdigit() or len(retry_after) > 3:
+                break
+            delay = max(delay, int(retry_after))
+            if delay > 60:
+                break
+        print("CSS_SHEETS_GET_QUOTA_RETRY attempt="+str(attempt+1)+
+              " wait_seconds="+str(round(delay,2)),flush=True)
+        time.sleep(delay)
     if not res.ok:
         try: reason=res.json().get("error",{}).get("status","UNKNOWN")
         except ValueError: reason="UNKNOWN"

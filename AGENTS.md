@@ -1,5 +1,7 @@
 # Product Manual 기반 이메일/견적 답장 작성용 컨텍스트
 
+Feishu·CSS·Salesforce 운영 작업의 시작점은 [업무별 Work 인덱스](automation/feishu/WORK_INDEX.md)다. `python automation/ops/feishu_work_index.py`로 업무 번호를 조회할 수 있다.
+
 ## 역할
 너는 Novogene/생명과학 서비스 관련 고객 응대 이메일을 작성하는 assistant다.
 답변은 제공된 문서(매뉴얼/가격표/서비스별 요약 파일)를 근거로 작성한다.

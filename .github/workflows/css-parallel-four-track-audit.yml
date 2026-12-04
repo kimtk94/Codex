@@ -2,6 +2,11 @@ name: CSS Parallel Four Track Audit
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'automation/ops/css_parallel_audit.py'
+      - 'automation/ops/test_css_parallel_audit.py'
+      - '.github/workflows/css-parallel-four-track-audit.yml'
   push:
     branches: [main]
     paths:
@@ -18,11 +23,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: css-four-track-audit
+  group: ${{ github.event_name == 'pull_request' && format('css-four-track-pr-{0}', github.event.pull_request.number) || 'css-four-track-audit' }}
   cancel-in-progress: false
 
 jobs:
+  offline-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'google-auth>=2.30,<3' 'requests>=2.31,<3'
+      - run: python -m unittest discover -s automation/ops -p 'test_css_parallel_audit.py' -v
   report-lead:
+    if: github.event_name != 'pull_request'
     name: A - SFDC Report + personal Lead parity
     environment: TaehoonServer
     runs-on: ubuntu-latest
@@ -47,6 +64,7 @@ jobs:
           if-no-files-found: ignore
 
   revenue:
+    if: github.event_name != 'pull_request'
     name: B - Tax Invoice + Statement Revenue parity
     environment: TaehoonServer
     runs-on: ubuntu-latest
@@ -71,6 +89,7 @@ jobs:
           if-no-files-found: ignore
 
   sfdc-desktop:
+    if: github.event_name != 'pull_request'
     name: C - Salesforce Desktop safety tests (NO SAVE)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -103,6 +122,7 @@ jobs:
           if-no-files-found: ignore
 
   web:
+    if: github.event_name != 'pull_request'
     name: D - CSS Web API + Lead UI safety tests
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -140,7 +160,7 @@ jobs:
 
   summary:
     name: All tracks - independent result summary
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     needs: [report-lead, revenue, sfdc-desktop, web]
     runs-on: ubuntu-latest
     steps:

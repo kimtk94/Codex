@@ -27,6 +27,54 @@ class ViewTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_view_http_error_is_bounded_and_redacted(self):
+        import contextlib, io, json, urllib.error
+        import base_readonly_probe as api
+        for operation, method in v.VIEW_OPERATIONS.items():
+            with self.subTest(operation=operation):
+                body=io.BytesIO(json.dumps({"code":1254001,"msg":"SYNTHETIC_PRIVATE_PAYLOAD"}).encode())
+                failure=urllib.error.HTTPError("https://example.invalid/private",400,"private",{},body)
+                stderr=io.StringIO()
+                with mock.patch.object(api.urllib.request,"urlopen",side_effect=failure) as opened, \
+                     contextlib.redirect_stderr(stderr):
+                    with self.assertRaisesRegex(RuntimeError,"^LEAD_VIEW_API_REQUEST_FAILED$"):
+                        v.view_call(operation,"/private-id","private-token")
+                self.assertEqual(opened.call_count,1)
+                self.assertEqual(opened.call_args.args[0].get_method(),method)
+                self.assertEqual(stderr.getvalue().strip(),
+                    "LEAD_VIEW_API_FAILURE operation="+operation+" http=400 code=1254001")
+                self.assertTrue(body.closed)
+
+    def test_view_error_unknown_code_does_not_leak_payload(self):
+        import contextlib, io, urllib.error
+        import base_readonly_probe as api
+        for payload in (b'{"code":"private"}',b'{"code":123456789}',b'bad json',b'x'*4097):
+            body=io.BytesIO(payload)
+            failure=urllib.error.HTTPError("https://example.invalid/private",400,"private",{},body)
+            stderr=io.StringIO()
+            with mock.patch.object(api.urllib.request,"urlopen",side_effect=failure) as opened, \
+                 contextlib.redirect_stderr(stderr):
+                with self.assertRaisesRegex(RuntimeError,"LEAD_VIEW_API_REQUEST_FAILED"):
+                    v.view_call("GET_VIEW","/private-id","private-token")
+            self.assertEqual(opened.call_count,1)
+            self.assertEqual(stderr.getvalue().strip(),
+                "LEAD_VIEW_API_FAILURE operation=GET_VIEW http=400 code=UNKNOWN")
+
+    def test_view_call_preserves_payload_and_api_failure_boundary(self):
+        import contextlib, io
+        desired={"property":{"filter_info":{"conjunction":"and"}}}
+        with mock.patch.object(v,"request",return_value={"code":0,"data":{"ok":True}}) as request:
+            self.assertEqual(v.view_call("PATCH_FILTER","/view","token",desired),{"ok":True})
+            request.assert_called_once_with("PATCH","/view",token="token",body=desired,safe_http_errors=True)
+        stderr=io.StringIO()
+        with mock.patch.object(v,"request",return_value={"code":1254001,"msg":"private"}) as request, \
+             contextlib.redirect_stderr(stderr):
+            with self.assertRaisesRegex(RuntimeError,"LEAD_VIEW_API_REQUEST_FAILED"):
+                v.view_call("PATCH_FILTER","/view","token",desired)
+            request.assert_called_once()
+        self.assertEqual(stderr.getvalue().strip(),
+            "LEAD_VIEW_API_FAILURE operation=PATCH_FILTER http=NONE code=1254001")
+
     def test_exact_four_email_evidence_views(self):
         self.assertEqual(len(v.VIEWS),4)
         self.assertEqual([x[2] for x in v.VIEWS],["있음","없음",None,None])

@@ -50,6 +50,14 @@ test('central run monitor now includes BI Mail Review Sync',()=>{
  const ops=fs.readFileSync(path.join(__dirname,'..','..','..','automation','ops',
    'publish_central_workflow_health.py'),'utf8');
  assert.ok(ops.includes('bi-mail-review-sync.yml'));
- const web=fs.readFileSync(path.join(__dirname,'..','lib','automation-console.js'),'utf8');
- assert.ok(web.includes('items.length===18'));
+ const {projectAutomationConsole,REQUIRED_WORKFLOWS}=require('../lib/automation-console');
+ assert.equal(REQUIRED_WORKFLOWS['BI Mail Review Sync'],'bi-mail-review-sync.yml');
+ const header=['Workflow','Domain','Run State','Last Run UTC','Age Hours','GitHub Run URL','Event','Checked KST','Verification Boundary','Workflow File'];
+ const rows=Object.entries(REQUIRED_WORKFLOWS).map(([name,file])=>[name,'Mail',name==='BI Mail Review Sync'?'FAILED':'PASS_EXECUTION_ONLY','','','','','','',file]);
+ const result=projectAutomationConsole([],[],[],[header,...rows]);
+ assert.equal(result.workflows.available,true);
+ assert.equal(result.workflows.items.find(x=>x.name==='BI Mail Review Sync').state,'FAILED');
+ assert.ok(result.issues.some(x=>x.includes('BI Mail Review Sync')&&x.includes('FAILED')));
+ const missing=projectAutomationConsole([],[],[],[header,...rows.filter(x=>x[0]!=='BI Mail Review Sync')]);
+ assert.equal(missing.workflows.available,false);
 });

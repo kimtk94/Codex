@@ -67,6 +67,24 @@ class LatestTests(unittest.TestCase):
                 publish(object(),source)
         self.assertNotIn(confidential,str(caught.exception))
 
+    def test_etax_raw_gate_rejects_array_before_projection(self):
+        from latest_source_sync import validate_etax_raw_header
+        from latest_four_schema_audit import ETAX_EXPECTED
+        header = ["Field "+str(i) for i in range(1,36)]
+        for pos, label in ETAX_EXPECTED.items():
+            header[pos-1] = label
+        grid = [["Title"], header, ["Synthetic"]]
+        validate_etax_raw_header(grid)
+        for pos, bad in ((28, [{"text":"private"}]), (31, "Unknown status")):
+            modified = list(header)
+            modified[pos-1] = bad
+            with self.subTest(position=pos):
+                with self.assertRaisesRegex(RuntimeError, "ETAX_RAW_HEADER_BLOCKED") as error:
+                    validate_etax_raw_header([["Title"], modified])
+                self.assertNotIn("private", str(error.exception))
+        with self.assertRaisesRegex(RuntimeError, "ETAX_RAW_HEADER_MISSING"):
+            validate_etax_raw_header([["Title"]])
+
     def test_title_rows_and_duplicate_headers(self):
         h,r,s=shape([['Company report'],['Project Number','Amount','Amount'],['X123456','10','20']])
         self.assertEqual(s,'HEADER_MATCHED');self.assertEqual(h,['Project Number','Amount','Amount [2]']);self.assertEqual(len(r),1)

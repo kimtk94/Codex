@@ -12,6 +12,22 @@ def parse_time(value):
     except (ValueError, TypeError):
         return None
 
+def publish_health(s, row):
+    """One existing heartbeat write; reconcile an ambiguous 409 by GET only."""
+    try:
+        put(s,DST,"Automation Health","A5",[row])
+    except RuntimeError as exc:
+        if str(exc)!="Sheets PUT HTTP=409 ABORTED":
+            raise
+        try:
+            observed=get(s,DST,"Automation Health","A5:D5")
+        except Exception:
+            raise RuntimeError("CSS_MAIL_HEALTH_409_READBACK_UNAVAILABLE") from None
+        if observed!=[row]:
+            raise RuntimeError("CSS_MAIL_HEALTH_409_READBACK_MISMATCH") from None
+        print("CSS_MAIL_HEALTH_409_EXACT_READBACK",flush=True)
+
+
 def main():
     s=css.authorize()
     rows=get(s,SRC,"CSS Git Ingest","F1:O100000")
@@ -36,7 +52,7 @@ def main():
           " age_hours="+(str(round(age,1)) if last_original else "unknown")+
           " stale_threshold_hours="+str(max_age))
     ensure(s,DST,"Automation Health")
-    put(s,DST,"Automation Health","A5",[["CSS Mail",stamp,status,desc]])
+    publish_health(s,["CSS Mail",stamp,status,desc])
     print("CSS_MAIL_HEALTH_"+status+" "+desc,flush=True)
     if status!="PASS":
         sys.exit(1)

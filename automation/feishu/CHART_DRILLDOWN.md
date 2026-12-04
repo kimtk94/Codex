@@ -187,3 +187,69 @@ Feishu monthly rows and target absence, and generate a fresh digest.
 No previous digest may be reused; a subsequent explicit apply must use
 that reviewed digest. All existing write, catalog, partial-target and
 manual-state protection remains in force. This is not recurring sync.
+
+
+## Current-member refresh preview (read-only)
+
+The existing pilot remains frozen. Manual `refresh-plan` on main validates current canonical month membership and exact official totals, reads the known review table and manual exclusions, and calculates additive creates/updates without a fixed count. It rejects changed or missing prior members, mismatched official totals, catalog/target drift and duplicate IDs. The output is aggregate counts plus a plan digest; no private record payloads. It does not authorize apply, append, updates, deletion, dashboard changes, or publication. The 90-to-105 and new-month cases are synthetic regression fixtures, not a fresh live finding. A separately reviewed publication barrier, exact manual-state transfer, permissions and tenant UI tests are still required before live charts are exposed.
+
+
+## Isolated generation readback contract
+
+Authenticated refresh-preview run [46867669510](https://github.com/kimtk94/Codex/actions/runs/46867669510) on Dec 2 verified 105 current members (48 Oct, 57 Nov) against 90 existing members, 15 creates, 90 source-field refresh candidates, zero deletes/holds/exclusions or writes. These are observations of that run, not a reusable approval. `prepare_refresh_generation` derives an in-memory complete candidate with exact previous manual selection and reason per source key, defaulting only genuinely new members to selected. The generation digest binds all member fields, prior state, review digest and monthly count/gross/net totals. `verify_refresh_generation_readback` requires a freshly recomputed manifest matching the reviewed digest, a separate staging table ID, and two supplied exact normalized record reads with stable record IDs. Missing/extra members, stale manual changes, different amounts, duplicate IDs and partial writes hold. No raw payload is logged. No writer, credentialed staging-table creation, permission grant, atomic pointer switch, or UI exposure is implemented; readback success alone never authorizes publication. Keep the original frozen review intact pending explicit live deployment validation.
+
+
+## Read-only native configuration / point readiness audit
+
+Run 47054109550 (Dec 3) independently reproduced the 105-member refresh
+preview with 48 October and 57 November, zero held months, zero existing
+exclusions, 15 creates, 90 proposed updates and no writes. The manual
+`ui-audit` mode additionally verifies all five actual frozen chart blocks
+against the frozen member snapshot stamps and count. It computes private,
+in-memory expected single/multiple exclusion and restoration counts for
+each month of both the existing and proposed generations, checks exact
+gross/net/count arithmetic, preserves existing manual selection and reasons,
+and re-reads official and frozen records after configuration queries.
+Counts only are exposed; no member identifiers or monetary payloads.
+The audit is not a real click, edit, access-control attestation, staging
+writer or publication approval. Original official charts and frozen table
+stay unchanged. A mismatch or observed drift blocks readiness.
+
+
+## Private-stage create-only transaction contract
+
+Live ui-audit run 47058142836 (Dec 3) passed all five existing chart blocks
+and eight in-memory exclusion/restoration scenarios against the 90-member
+frozen and 105-member current snapshots. Browser clicks and tenant ACLs
+were not certified. The new private_stage_transaction orchestration is
+tested against a synthetic, separately bound, empty target. A trusted
+authenticated source reader must recompute the exact approved generation
+before every batch. A trusted destination adapter must independently
+attest private access and unchanged schema/ACL; a name, role list, user
+flag or successful service-account read is not proof. The source Base and
+official/frozen tables are forbidden destinations. Only create batches of
+up to 25 are accepted, with exact prefix checks and final independent
+readbacks. Unknown create outcomes stop without retry; partial data
+remain for review, never auto-delete or resume. No live write adapter,
+CLI apply path or chart switch is enabled.
+
+The main-only staging-preflight mode performs an aggregate GET inventory
+of the existing Base advanced roles using the Feishu documented role-list
+endpoint (base/v2/apps/:app_token/roles). Role observations do not certify
+membership, link sharing, inheritance or future target permissions; API
+denial or incomplete data stays a hold. No role names, member data or
+record payloads are logged. No permission or data writes occur. A real
+isolated destination and independently verified access are required
+before the create-only transaction can be wired to a production adapter.
+
+
+### Permission diagnostic follow-up (2026-12-03)
+
+Run 47060308820 reconfirmed 105 current members and the same generation digest,
+but the role-list request returned HTTP 400. The result did not attest permissions.
+Read-only preflight now requests Base metadata first, checks the exact app token,
+and observes the advanced-permission switch and version. It queries the v2 role
+list with page size 10 only when v2 is explicitly enabled. Disabled, v1, missing,
+or malformed metadata are separate hold states. These observations never enable
+advanced permissions, modify sharing, authorize copying, or certify the separate
+destination. No production adapter is enabled.

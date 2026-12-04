@@ -105,6 +105,46 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(p.EvidenceError,"MANUAL_FLAGS"):
             p.validate(*sample,now=NOW)
 
+    def test_new_lead_does_not_require_nonexistent_prior_manual_state(self):
+        sample=example()
+        sample[1]=sample[1].replace('"existing": 1050', '"existing": 1049').replace(
+            '"create": 0', '"create": 1').replace(
+            'LEAD_MANUAL_SELECTION_PRESERVED=1050', 'LEAD_MANUAL_SELECTION_PRESERVED=1049')
+        self.assertEqual(p.validate(*sample,now=NOW)["lead_total"],1050)
+        sample[1]=sample[1].replace('PRESERVED=1049','PRESERVED=1048')
+        with self.assertRaisesRegex(p.EvidenceError,"MANUAL_FLAGS"):
+            p.validate(*sample,now=NOW)
+
+    def test_rejects_unreconciled_creation_count(self):
+        sample=example()
+        sample[1]=sample[1].replace('"create": 0','"create": 1')
+        with self.assertRaisesRegex(p.EvidenceError,"MIRROR_COUNT_MISMATCH"):
+            p.validate(*sample,now=NOW)
+
+    def test_chain_stage_commands_fail_closed_without_public_raw_logs(self):
+        import os
+        import re
+        import subprocess
+        import tempfile
+        workflow=(Path(__file__).resolve().parents[2] / ".github/workflows/lead-outreach-chain.yml").read_text()
+        commands=re.findall(r"        run: \|\n((?:          .*\n)+)",workflow)
+        stages=[block for block in commands if "LEAD_CHAIN_STAGE_" in block]
+        self.assertEqual(len(stages),6)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            fake=root/"python"
+            fake.write_text("#!/bin/sh\necho SYNTHETIC_PRIVATE_PAYLOAD\nexit 7\n")
+            fake.chmod(0o700)
+            env=dict(os.environ,PATH=str(root)+os.pathsep+os.environ["PATH"])
+            for stage in stages:
+                with self.subTest(stage=stage.splitlines()[0]):
+                    result=subprocess.run(["bash","-c",stage],cwd=root,env=env,
+                                          capture_output=True,text=True)
+                    self.assertNotEqual(result.returncode,0)
+                    self.assertIn("=FAIL",result.stdout)
+                    self.assertNotIn("SYNTHETIC_PRIVATE_PAYLOAD",result.stdout+result.stderr)
+                    self.assertNotIn("=SUCCESS",result.stdout)
+
     def test_rejects_expired_total_drift(self):
         sample=example();sample[2]=sample[2].replace(
             '"counts": {"eligible": 632, "expired": 418}',

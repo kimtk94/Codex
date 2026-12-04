@@ -105,6 +105,34 @@ class HistoricalMailTests(unittest.TestCase):
         self.assertEqual(len(rows),1)
         self.assertTrue(rows[0]["Received At"].startswith("2026-01-01"))
 
+    def test_zero_eligible_distinguishes_fetched_and_unverified_dates(self):
+        from email.message import EmailMessage
+        class FakeIMAP:
+            current = ""
+            def list(self):
+                return "OK", [b'() "/" "Sent Messages"']
+            def select(self, folder, readonly=False):
+                self.current = folder
+                return "OK", [b"3"]
+            def response(self, name):
+                return "OK", [b"10"]
+            def uid(self, cmd, *args):
+                if cmd == "SEARCH":
+                    return "OK", [b"1 2 3" if "INBOX" in self.current else b""]
+                msg = EmailMessage()
+                if args[0] == b"1":
+                    msg["Date"] = "Wed, 31 Dec 2025 01:00:00 +0900"
+                elif args[0] == b"2":
+                    msg["Date"] = "Thu, 01 Jan 2026 12:00:00 -0000"
+                msg.set_content("Test")
+                return "OK", [(b"header", msg.as_bytes())]
+        with mock.patch("builtins.print") as output:
+            self.assertEqual(q.collect_2026_total(FakeIMAP(), {}, 3000), [])
+        for metric in ("QQ_2026_FETCHED=3", "QQ_2026_CUTOFF_SKIPPED=3",
+                       "QQ_2026_DATE_UNVERIFIED=2", "QQ_2026_PRE_CUTOFF=1",
+                       "QQ_2026_SELECTED_VALID=0"):
+            output.assert_any_call(metric)
+
     def test_verified_backfill_ignores_logout_abort_only(self):
         row={"Mail Key":"a"*64,"Direction":"INBOUND",
              "Received At":"2026-03-11T12:00:00+09:00"}

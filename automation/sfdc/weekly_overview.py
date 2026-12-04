@@ -4,9 +4,12 @@ import collections
 import datetime as dt
 import json
 import re
+import urllib.parse
 from followup_stage1 import auth,call,SOURCE_ID,OUTPUT_ID
-from opportunity_quote_mirror import range_data,replace_tab
-from approved_active_quote import weekly_verified,RATE
+from opportunity_quote_mirror import range_data
+from approved_active_quote import RATE
+from weekly_quote_counts import (quote_counts,prepare_weekly_publish,verify_weekly_readback,
+    preserve_held_active_projection)
 
 TAB="SFDC Weekly Overview"
 HEAD=["week_start","week_end","weekly_basis","opportunity_created","opportunity_closed_target","opportunity_closed_won_target","quotation_approvals","approvals_created_in_week","approval_invoice_count","realized_invoice_amount_krw","active_quote_count","quote_active_unknown","source","data_quality","approved_active_count","approved_active_krw","approved_active_k_usd","approved_active_status","krw_per_usd"]
@@ -37,10 +40,14 @@ def main():
     css=range_data(sess,SOURCE_ID,"Quotation Weekly Summary",2000)
     audits=range_data(sess,OUTPUT_ID,"SFDC Quote Link Audit",40)
     approvals=range_data(sess,SOURCE_ID,"Quotation Approval List",2000)
+    auto_approvals=range_data(sess,SOURCE_ID,"Quotation Approval Auto",2000)
     invoices=range_data(sess,SOURCE_ID,"CSS Tax Invoice List",2000)
-    quotation_details=range_data(sess,OUTPUT_ID,"Quotation",2000)
     dedup=range_data(sess,OUTPUT_ID,"Quote Approval Dedup",2000)
-    approved_values,approved_state=weekly_verified(approvals,quotation_details)
+    # The legacy Quotation mirror is Opportunity-shaped; the existing Quote
+    # Export is USD-converted, not a verified native-KRW Quote snapshot.
+    # Do not certify Active amounts until the native source contract is reviewed.
+    # Prior O:Q are retained by exact week and marked HOLD, not verified.
+    approved_values,approved_state={},"ACTIVE_QUOTE_NATIVE_SOURCE_HOLD"
     if not op or not css:raise RuntimeError("Required weekly source missing")
     oh=op[0]; ch=css[0]
     if not {"week_start","week_end","quotation_count"}.issubset(set(ch)):
@@ -62,25 +69,7 @@ def main():
         all_week[begin]=row
     # Stable-ID quote approvals and issued invoices are authoritative for all
     # Fri–Thu weeks, including weeks absent from legacy CSS weekly summaries.
-    quote_by_week=collections.defaultdict(dict)
-    qcreated=collections.Counter()
-    if dedup and {"Approval KST","SFDC Record ID","Quotation Name"}.issubset(set(dedup[0])):
-        dh=dedup[0]
-        for entry in dedup[1:]:
-            date=parse_date(get(entry,index(dh,"Approval KST")))
-            rid=get(entry,index(dh,"SFDC Record ID"))
-            qname=get(entry,index(dh,"Quotation Name"))
-            identity=rid or qname
-            if not date or not identity:continue
-            wk=week_start(date)
-            quote_by_week[wk][identity]=entry
-        for wk, unique in quote_by_week.items():
-            for entry in unique.values():
-                qname=get(entry,index(dedup[0],"Quotation Name"))
-                match=re.search(r"QID[- ](20\d{2}-\d{2}-\d{2})",qname,re.I)
-                if match:
-                    made=parse_date(match.group(1))
-                    if made and week_start(made)==wk:qcreated[wk]+=1
+    quote_by_week=quote_counts(dedup, approvals, auto_approvals, parse_date)
     invoice_by_week=collections.defaultdict(dict)
     if invoices and {"issued_at","invoice_number","amount_krw"}.issubset(set(invoices[0])):
         ih=invoices[0]
@@ -102,7 +91,6 @@ def main():
             key=tuple(get(entry,index(header,k)) for k in key_cols)
             if all(key):found.setdefault(key,entry)
         return list(found.values())
-    approval_items=current_items(approvals,"approved_at_kst",["approved_at_kst","quotation_id"])
     invoice_items=current_items(invoices,"issued_at",["invoice_number"])
     def invoice_amount(x):
         m=re.search(r"-?\d+(?:\.\d+)?",str(x or "").replace(",",""))
@@ -112,20 +100,13 @@ def main():
         w=all_week.get(wk,[])
         value=lambda key:get(w,index(ch,key))
         is_current=wk==current and today<=wk+dt.timedelta(days=6)
-        acount=numeric(value("quotation_count")) if w else ""
-        created_count=numeric(value("created_in_week_count")) if w else ""
+        # An absent approval week is UNKNOWN, never an inferred zero or legacy total.
+        acount,created_count=quote_by_week.get(wk,("",""))
         icount=numeric(value("realized_invoice_count")) if w else ""
         iamount=value("realized_amount_krw") if w else ""
-        if is_current and approval_items is not None:
-            acount=len(approval_items)
-            created_count=sum(1 for x in approval_items if
-                (d:=parse_date(get(x,index(approvals[0],"quotation_created_date")))) is not None and current<=d<=today)
         if is_current and invoice_items is not None:
             icount=len(invoice_items)
             iamount=sum(invoice_amount(get(x,index(invoices[0],"amount_krw"))) for x in invoice_items)
-        if wk in quote_by_week:
-            acount=len(quote_by_week[wk])
-            created_count=qcreated[wk]
         if wk in invoice_by_week:
             icount=len(invoice_by_week[wk])
             iamount=sum(invoice_amount(get(x,index(invoices[0],"amount_krw"))) for x in invoice_by_week[wk].values())
@@ -142,9 +123,51 @@ def main():
     # Do not spread global Active status across weeks: Quote's date and status are not both known.
     root="https://sheets.googleapis.com/v4/spreadsheets/"+OUTPUT_ID
     meta=call(sess,"GET",root+"?fields=sheets.properties",stage="weekly_metadata")
-    if TAB not in {x["properties"]["title"] for x in meta["sheets"]}:
-        call(sess,"POST",root+":batchUpdate",json={"requests":[{"addSheet":{"properties":{"title":TAB,"hidden":True}}}]},stage="weekly_create")
-    replace_tab(sess,TAB,result)
+    grid=next((x["properties"].get("gridProperties",{}) for x in meta["sheets"]
+               if x["properties"]["title"]==TAB),None)
+    if grid is None:raise RuntimeError("WEEKLY_PUBLISH_TARGET_MISSING")
+    def target(span):
+        return root+"/values/"+urllib.parse.quote("'"+TAB+"'!"+span,safe="")
+    def read_target():
+        return call(sess,"GET",target("A:S")+"?valueRenderOption=UNFORMATTED_VALUE",
+                    stage="weekly_prepost_read").get("values",[])
+    # The write reorders the owned A:S rows by week. Refuse to detach any
+    # additional manual columns from their original row keys.
+    def column_name(n):
+        name=""
+        while n:
+            n,mod=divmod(n-1,26)
+            name=chr(65+mod)+name
+        return name
+    columns=grid.get("columnCount",0)
+    if type(columns) is not int or not 19<=columns<=100:
+        raise RuntimeError("WEEKLY_PUBLISH_COLUMN_SCOPE_HOLD")
+    def read_extra():
+        if columns==19:
+            return []
+        return call(sess,"GET",target("T:"+column_name(columns))+"?valueRenderOption=FORMULA",
+                    stage="weekly_extra_column_preflight").get("values",[])
+    def check_extra():
+        if any(cell not in ("",None) for r in read_extra() for cell in r):
+            raise RuntimeError("WEEKLY_PUBLISH_EXTRA_COLUMNS_HOLD")
+    check_extra()
+    old=read_target()
+    formulas=call(sess,"GET",target("A:S")+"?valueRenderOption=FORMULA",
+                  stage="weekly_formula_preflight").get("values",[])
+    result=preserve_held_active_projection(old,result,HEAD,formulas)
+    prepare_weekly_publish(old,result,HEAD,(grid.get("rowCount",0),grid.get("columnCount",0)),
+                           allow_held_active=True)
+    if read_target()!=old:
+        raise RuntimeError("WEEKLY_PUBLISH_TARGET_CHANGED")
+    check_extra()
+    # Never clear the tab. One scoped RAW PUT; followup_stage1.call never retries writes.
+    call(sess,"PUT",target("A1:S"+str(len(result)))+"?valueInputOption=RAW",
+         json={"majorDimension":"ROWS","values":result},stage="weekly_scoped_publish")
+    verify_weekly_readback(read_target(),result,len(HEAD))
+    print("WEEKLY_OVERVIEW_READBACK_PASS rows="+str(len(result)-1)
+          +" active_state="+approved_state
+          +" retained_active_cells="+str(sum(x not in ("",None) for r in result[1:] for x in r[14:17])),
+          flush=True)
     print(json.dumps({"weeks":len(result)-1,"opportunity_rows":len(op)-1,
         "quotation_active_unknown_global":audit.get("unknown_status","UNAVAILABLE"),
         "latest_week":str(keys[0]) if keys else None}))

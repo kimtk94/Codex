@@ -52,6 +52,26 @@ class SerialTests(unittest.TestCase):
             self.assertEqual(m.execute(3,fake_runner(responses,calls),lambda:0),2)
             self.assertEqual(len(calls),len(responses))
 
+    def test_failed_child_forwards_only_fixed_diagnostic_and_quota(self):
+        import contextlib
+        import io
+        stdout=("CSS_WEB_BODY_FAILURE phase=CACHE_READ reason=SHEETS_GET_HTTP_429\n"
+                "CSS_SHEETS_GET_QUOTA_RETRY attempt=1 wait_seconds=12.25\n"
+                "CSS_WEB_BODY_FAILURE phase=CACHE_READ reason=SECRET\n"
+                "CSS_WEB_BODY_FAILURE phase=CACHE_READ reason=UNCLASSIFIED private@example.invalid\n"
+                "CSS_SHEETS_GET_QUOTA_RETRY attempt=1 wait_seconds=12.25 secret\n"
+                "Traceback: private body\n")
+        calls=[]
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(m.execute(3,fake_runner([SimpleNamespace(returncode=1,stdout=stdout)],calls),lambda:0),2)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(out.getvalue().splitlines(),[
+            "CSS_WEB_BODY_FAILURE phase=CACHE_READ reason=SHEETS_GET_HTTP_429",
+            "CSS_SHEETS_GET_QUOTA_RETRY attempt=1 wait_seconds=12.25",
+            "CSS_WEB_SERIAL=FAILED_STOP cycle=1 exit=1",
+        ])
+
     def test_non_mime_fetch_errors_stop_and_mark_job_failed(self):
         calls=[]
         wrong=result(fetched=140,errors=20,types="EMPTY_BODY,FETCH_FAILED")

@@ -6,6 +6,9 @@ Does not change existing invoice, financial, forecast, customer, or decision row
 """
 import datetime as dt
 import re
+import time
+
+import requests
 
 from unified_followup_sync import DST, SRC, KST, get, put, ensure
 import incremental_sync as css
@@ -106,6 +109,31 @@ def build(monthly, net, historical, legacy, completeness, now, month=None):
     return result
 
 
+def verify_written(get_rows, generated, sleep=time.sleep):
+    """Retry only the post-write GET; never repeat a potentially committed write."""
+    for attempt in range(3):
+        try:
+            actual = get_rows()
+            break
+        except (TimeoutError, requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError):
+            if attempt == 2:
+                raise RuntimeError("AUTHORITY_READBACK_TRANSPORT_EXHAUSTED") from None
+            delay = (5, 15)[attempt]
+            print(f"REVENUE_AUTHORITY_READBACK_RETRY attempt={attempt+1} wait_seconds={delay}", flush=True)
+            sleep(delay)
+    if len(actual) != len(generated) or not actual or actual[0] != HEAD:
+        raise ValueError("AUTHORITY_READBACK_MISMATCH")
+    for expected, observed in zip(generated[1:], actual[1:]):
+        if len(expected) != len(HEAD) or len(observed) != len(HEAD):
+            raise ValueError("AUTHORITY_READBACK_ROW_MISMATCH")
+        # Count and KRW amount must match too, including explicit UNKNOWN.
+        if any(cell(observed, idx) != cell(expected, idx)
+               for idx in range(len(HEAD))):
+            raise ValueError("AUTHORITY_READBACK_ROW_MISMATCH")
+    return actual
+
+
 def main():
     api = css.authorize()
     monthly = get(api, DST, "BI Revenue Lifecycle Monthly", "A1:Q100")
@@ -129,13 +157,8 @@ def main():
         raise ValueError("REVENUE_AUTHORITY_ARCHIVE_UNBOUNDED")
     generated.extend(archived)
     put(api,DST,TAB,"A1",generated,"RAW")
-    actual = get(api,DST,TAB,"A1:J" + str(len(generated)))
-    if len(actual) != len(generated) or actual[0] != HEAD:
-        raise ValueError("AUTHORITY_READBACK_MISMATCH")
-    for expected, observed in zip(generated[1:], actual[1:]):
-        for idx in (0, 1, 2, 5, 6, 7, 8, 9):
-            if cell(observed, idx) != str(expected[idx]):
-                raise ValueError("AUTHORITY_READBACK_ROW_MISMATCH")
+    verify_written(lambda: get(api,DST,TAB,"A1:J" + str(len(generated))),
+                   generated)
     statuses = [r for r in generated[1:] if r[6] == "STALE_SOURCE_DO_NOT_USE"]
     print(f"REVENUE_AUTHORITY_CHECK month={month} canonical_count={generated[1][3]} "
           f"legacy_stale_source_count={len(statuses)} published=YES")

@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
 import {leadOutboundGroup,leadOutboundSummary,leadGroupMatches} from "../../../lib/css-lead-outbound-groups.mjs";
+import {MAIL_TASK_LABELS,classifyMailTask,mailTaskCounts,sortMailTasks,analyzeMailBody,mailTaskKey} from "../../../lib/css-mail-task-triage.mjs";
 import styles from "./page.module.css";
 
 const MAIL_ACTIONS=[
@@ -42,6 +43,8 @@ export default function LocalMailConsole(){
   const [notice,setNotice]=useState("");
   const [q,setQ]=useState("");
   const [priority,setPriority]=useState("ALL");
+  const [mailTaskFilter,setMailTaskFilter]=useState("ALL");
+  const [mailSort,setMailSort]=useState("PRIORITY_NEWEST");
   const [leadState,setLeadState]=useState("ALL");
   const [leadGroup,setLeadGroup]=useState("ALL");
   const [descriptionFilter,setDescriptionFilter]=useState("ALL");
@@ -56,6 +59,10 @@ export default function LocalMailConsole(){
   const [confirming,setConfirming]=useState(null);
   const [bodyInfo,setBodyInfo]=useState({status:"NOT_REQUESTED",text:""});
   const bodyCache=useRef(new Map());
+  const [bodyAnalyses,setBodyAnalyses]=useState({});
+  const [bodyBatchBusy,setBodyBatchBusy]=useState(false);
+  const [bodyBatchNote,setBodyBatchNote]=useState("");
+  const analysisEpoch=useRef(0);
   const dialogRef=useRef(null);
   const pageSize=40;
 
@@ -104,6 +111,9 @@ export default function LocalMailConsole(){
 
   const refresh=useCallback(async()=>{
     setLoading(true);setError("");
+    analysisEpoch.current++;
+    bodyCache.current.clear();
+    setBodyAnalyses({});setBodyBatchNote("");
     try{
       const r=await fetch("/api/css/mail-local",{
         cache:"no-store",credentials:"omit",
@@ -117,14 +127,16 @@ export default function LocalMailConsole(){
   },[]);
   useEffect(()=>{refresh()},[refresh]);
 
+  const taskCounts=useMemo(()=>mailTaskCounts(data?.mail||[]),[data]);
   const messages=useMemo(()=>{
     const needle=q.trim().toLowerCase();
-    return (data?.mail||[]).filter(r=>
+    return sortMailTasks((data?.mail||[]).filter(r=>
       (priority==="ALL"||r.priority===priority)&&
+      (mailTaskFilter==="ALL"||classifyMailTask(r).type===mailTaskFilter)&&
       (roleFilter==="ALL"||r.role===roleFilter)&&
       (!needle||[r.sender,r.subject,r.to,r.cc,r.project,r.key].some(x=>String(x||"").toLowerCase().includes(needle)))
-    );
-  },[data,q,priority,roleFilter]);
+    ),mailSort);
+  },[data,q,priority,roleFilter,mailTaskFilter,mailSort]);
   const leadSummary=useMemo(()=>leadOutboundSummary(data?.leads||[]),[data]);
   const leads=useMemo(()=>{
     const needle=q.trim().toLowerCase();
@@ -144,6 +156,35 @@ export default function LocalMailConsole(){
       next==="NO_PERSONAL_OUTBOUND_EVIDENCE"?"NO_EVIDENCE":"REVIEW");
   }
   const shownMail=messages.slice(mailPage*pageSize,(mailPage+1)*pageSize);
+  const bodySummary=useMemo(()=>{
+    const checked=(data?.mail||[]).map(row=>bodyAnalyses[mailTaskKey(row)]).filter(Boolean);
+    return {checked:checked.length,candidates:checked.filter(r=>r.state==="BODY_REQUEST_CANDIDATES").length,
+      unavailable:checked.filter(r=>r.state==="BODY_UNAVAILABLE").length};
+  },[data,bodyAnalyses]);
+  const pendingBodyBatch=shownMail.filter(r=>r.key&&r.uid&&!bodyAnalyses[mailTaskKey(r)]).slice(0,10);
+  const selectedBodyAnalysis=selected?bodyAnalyses[mailTaskKey(selected)]:null;
+  async function analyzeCurrentPage(){
+    if(busy||loading||bodyBatchBusy||!pendingBodyBatch.length)return;
+    const epoch=analysisEpoch.current;
+    const rows=pendingBodyBatch;
+    setBodyBatchBusy(true);setBodyBatchNote("");
+    try{
+      const response=await fetch("/api/css/mail-body-local",{
+        method:"POST",credentials:"omit",cache:"no-store",
+        headers:{"Content-Type":"application/json","X-CSS-Local-Mail":"1"},
+        body:JSON.stringify({mode:"body_candidates",items:rows.map(r=>({key:r.key,uid:r.uid}))})
+      });
+      const result=await response.json();
+      if(!response.ok||result.status!=="PASS"||!Array.isArray(result.items)||result.items.length!==rows.length)
+        throw Error(result.code||"BODY_BATCH_UNAVAILABLE");
+      if(epoch!==analysisEpoch.current)return;
+      const updates=Object.fromEntries(rows.map((r,i)=>[mailTaskKey(r),analyzeMailBody(r,result.items[i])]));
+      setBodyAnalyses(prev=>({...prev,...updates}));
+      setBodyBatchNote(rows.length+"건 본문 검토 시도 완료 · 원문 미확인 포함");
+    }catch(error){
+      if(epoch===analysisEpoch.current)setBodyBatchNote("본문 검토 실패: "+(error?.message||"BODY_BATCH_UNAVAILABLE"));
+    }finally{setBodyBatchBusy(false)}
+  }
   const shownLeads=leads.slice(leadPage*pageSize,(leadPage+1)*pageSize);
   const selectedIndex=selected?messages.findIndex(x=>x.key===selected.key):-1;
   const canPrevious=selectedIndex>0;
@@ -151,6 +192,7 @@ export default function LocalMailConsole(){
   const options=selected?emails(selected.to).filter(x=>!emails(selected.cc).includes(x)||selected.role==="CC_ONLY"):[];
   function selectMail(item){
     setSelected(item);
+    setBodyInfo({status:"LOADING",text:""});
     setConfirming(null);
     setError("");
     setAction("SKIP_MAIL");
@@ -167,9 +209,12 @@ export default function LocalMailConsole(){
       setBodyInfo({status:"NOT_REQUESTED",text:""});
       return;
     }
-    const cacheKey=selected.key+"|"+selected.uid;
+    const cacheKey=mailTaskKey(selected);
+    const epoch=analysisEpoch.current;
     if(bodyCache.current.has(cacheKey)){
-      setBodyInfo(bodyCache.current.get(cacheKey));
+      const info=bodyCache.current.get(cacheKey);
+      setBodyInfo(info);
+      setBodyAnalyses(prev=>({...prev,[cacheKey]:analyzeMailBody(selected,info)}));
       return;
     }
     const controller=new AbortController();
@@ -182,12 +227,17 @@ export default function LocalMailConsole(){
           headers:{"X-CSS-Local-Mail":"1"}
         });
         const result=await response.json();
-        if(!response.ok||result.status!=="PASS"||result.uid!==selected.uid)
+        if(!response.ok||result.status!=="PASS"||result.uid!==selected.uid||result.key!==selected.key)
           throw Error(result.code||"BODY_SOURCE_UNAVAILABLE");
-        const info={status:result.bodyStatus||"BODY_UNAVAILABLE",text:result.body||""};
-        bodyCache.current.set(cacheKey,info);
-        if(bodyCache.current.size>15)bodyCache.current.delete(bodyCache.current.keys().next().value);
-        if(!controller.signal.aborted)setBodyInfo(info);
+        const info={...result,status:result.bodyStatus||"BODY_UNAVAILABLE",text:result.body||""};
+        if(!controller.signal.aborted){
+          setBodyInfo(info);
+          if(epoch===analysisEpoch.current){
+            bodyCache.current.set(cacheKey,info);
+            if(bodyCache.current.size>15)bodyCache.current.delete(bodyCache.current.keys().next().value);
+            setBodyAnalyses(prev=>({...prev,[cacheKey]:analyzeMailBody(selected,result)}));
+          }
+        }
       }catch(error){
         if(!controller.signal.aborted)setBodyInfo({status:"ERROR",text:error.message||"BODY_SOURCE_UNAVAILABLE"});
       }
@@ -268,7 +318,7 @@ export default function LocalMailConsole(){
       <div className={styles.navigation}>
         <Link href="/sales/commands">업무 실행</Link>
         <Link href="/sales/projects">프로젝트</Link>
-        <button type="button" onClick={refresh} disabled={loading||busy}>{loading?"확인 중":"새로고침"}</button>
+        <button type="button" onClick={refresh} disabled={loading||busy||bodyBatchBusy}>{loading?"확인 중":"새로고침"}</button>
       </div>
     </header>
 
@@ -312,11 +362,27 @@ export default function LocalMailConsole(){
           <option value="ALL">전체</option>
           {["P0","P1","P2","WATCH","OLD_REVIEW"].map(x=><option key={x} value={x}>{x}</option>)}
         </select></label>
+        <label>업무 후보<select value={mailTaskFilter} onChange={e=>{setMailTaskFilter(e.target.value);setMailPage(0)}}>
+          <option value="ALL">전체</option>
+          {Object.entries(MAIL_TASK_LABELS).map(([id,label])=><option key={id} value={id}>{label} ({taskCounts[id]||0})</option>)}
+        </select></label>
+        <label>정렬<select value={mailSort} onChange={e=>{setMailSort(e.target.value);setMailPage(0)}}>
+          <option value="PRIORITY_NEWEST">기존 우선순위 · 최신 수신</option>
+          <option value="NEWEST">최신 수신</option>
+          <option value="SOURCE_ORDER">원본 순서</option>
+        </select></label>
         <label>수신 유형<select value={roleFilter} onChange={e=>{setRoleFilter(e.target.value);setMailPage(0)}}>
           <option value="ALL">전체</option><option value="TO">내 To</option>
           <option value="CC_ONLY">내 CC만</option>
         </select></label>
       </div>
+      <p><small>자동 업무 후보는 제목 기반(SUBJECT_ONLY) 검토 보조 정보입니다. 회신·결제·계약 완료를 판정하거나 기존 제외 규칙을 변경하지 않습니다.</small></p>
+      <div className={styles.viewerTools}>
+        <button type="button" onClick={analyzeCurrentPage}
+          disabled={busy||loading||bodyBatchBusy||!pendingBodyBatch.length}>{bodyBatchBusy?"본문 검토 중":"현재 목록 본문 검토 (최대 10건)"}</button>
+        <span>본문 검토 시도 {bodySummary.checked}/{data?.mailCount??0}건 · 요청 후보 메일 {bodySummary.candidates}건 · 원문 미확인 {bodySummary.unavailable}건</span>
+      </div>
+      {bodyBatchNote&&<p role="status"><small>{bodyBatchNote}</small></p>}
       <div className={styles.tableWrap}><table><thead><tr>
         <th>우선</th><th>경과</th><th>수신일</th><th>발신자 / 제목</th><th>수신 위치</th><th>회신 증거</th><th>관리</th>
       </tr></thead><tbody>{shownMail.map(r=><tr key={r.key} tabIndex={0} role="button"
@@ -326,7 +392,10 @@ export default function LocalMailConsole(){
         onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();selectMail(r)}}}>
         <td><span className={styles.chip} data-priority={r.priority}>{r.priority}</span></td>
         <td>{r.days}일</td><td className={styles.nowrap}>{r.received}</td>
-        <td><b>{r.sender}</b><p className={styles.subject}>{r.subject}</p><small>{r.project||"프로젝트 미연결"}</small></td>
+        <td><b>{r.sender}</b><p className={styles.subject}>{r.subject}</p><small>{r.project||"프로젝트 미연결"}</small><small className={styles.block}>업무 후보: {MAIL_TASK_LABELS[classifyMailTask(r).type]}</small>
+          {bodyAnalyses[mailTaskKey(r)]&&<small className={styles.block}>본문: {bodyAnalyses[mailTaskKey(r)].state==="BODY_REQUEST_CANDIDATES"
+            ?bodyAnalyses[mailTaskKey(r)].tasks.map(t=>MAIL_TASK_LABELS[t.type]).join(" · ")
+            :bodyAnalyses[mailTaskKey(r)].state==="BODY_UNAVAILABLE"?"원문 미확인":"명시 요청 단서 없음"}</small>}</td>
         <td><span className={styles.chip}>{r.role}</span><small className={styles.block}>To: {r.to||"—"} · Cc: {r.cc||"—"}</small></td>
         <td><small>{r.evidence}</small></td>
         <td><button type="button" onClick={e=>{e.stopPropagation();selectMail(r)}} disabled={busy}>본문 · 처리</button></td>
@@ -350,6 +419,7 @@ export default function LocalMailConsole(){
           <span>{selected.sender}</span>
           <small>To: {selected.to||"—"} · Cc: {selected.cc||"—"}</small>
           <small>수신 유형: {selected.role} · {selected.received}</small>
+          <small>제목 기반 업무 후보: {MAIL_TASK_LABELS[classifyMailTask(selected).type]}</small>
         </div>}
         {selected&&<div className={styles.viewerTools}>
           <button type="button" onClick={()=>navigateMail(-1)} disabled={!canPrevious||busy||!!confirming}>← 이전</button>
@@ -365,6 +435,13 @@ export default function LocalMailConsole(){
            bodyInfo.status==="ERROR"?<p className={styles.modalError}>본문 조회 실패: {bodyInfo.text}</p>:
            bodyInfo.text?<pre data-testid="mail-body-text" className={styles.bodyText}>{bodyInfo.text}</pre>:
            <p className={styles.bodyMessage}>저장된 텍스트 본문이 없습니다. 원본 첨부파일 또는 메일을 확인하세요.</p>}
+        </div>}
+        {selectedBodyAnalysis&&<div className={styles.mailSummary}>
+          <b>본문 요청 후보 · 검토 필요</b>
+          {selectedBodyAnalysis.state==="BODY_REQUEST_CANDIDATES"?
+            <ul>{selectedBodyAnalysis.tasks.map(t=><li key={t.type}><b>{MAIL_TASK_LABELS[t.type]}</b> · {t.evidence}</li>)}</ul>:
+            <small>{selectedBodyAnalysis.state==="BODY_UNAVAILABLE"?"검증된 텍스트 본문 미확인":"읽은 범위에서 명시 요청 단서 없음 · 원문 검토 필요"}</small>}
+          <small>인용된 이전 메일 제외 · 최대 12,000자 규칙 기반 검토 · 실제 업무 완료 또는 담당자 확정 아님</small>
         </div>}
         {error&&<p role="alert" className={styles.modalError}>{error}</p>}
         {confirming?<div className={styles.modalContents}>
