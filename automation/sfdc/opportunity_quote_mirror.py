@@ -54,6 +54,113 @@ def replace_tab(session, tab, values):
         call(session,"PUT",base+encoded+"?valueInputOption=RAW",
              json={"majorDimension":"ROWS","values":values},stage="mirror_write:"+tab)
 
+# Only these two finance-linked projections are in this reviewed scope.
+# Other existing mirror tabs and their writer ownership remain unchanged.
+GUARDED_TABS = frozenset({"Quotation Invoice Match", "CSS Tax Invoices"})
+
+
+def _column_name(number):
+    result = ""
+    while number:
+        number, remainder = divmod(number - 1, 26)
+        result = chr(65 + remainder) + result
+    return result
+
+
+def _mirror_grid(session, book, tab, limit):
+    root = "https://sheets.googleapis.com/v4/spreadsheets/" + book
+    data = call(session, "GET", root + "?fields=spreadsheetId,sheets(properties(sheetId,title,gridProperties))",
+                stage="guarded_mirror_metadata:" + tab)
+    if data.get("spreadsheetId") != book:
+        raise RuntimeError("GUARDED_MIRROR_BOOK_MISMATCH")
+    matches = [s.get("properties", {}) for s in data.get("sheets", [])
+               if s.get("properties", {}).get("title") == tab]
+    if len(matches) != 1:
+        raise RuntimeError("GUARDED_MIRROR_TAB_MISSING_OR_AMBIGUOUS")
+    prop = matches[0]
+    grid = prop.get("gridProperties", {})
+    n, w, sid = grid.get("rowCount"), grid.get("columnCount"), prop.get("sheetId")
+    if (type(n) is not int or type(w) is not int or type(sid) is not int
+            or not 1 <= n <= limit or not 1 <= w <= 52):
+        raise RuntimeError("GUARDED_MIRROR_GRID_OUT_OF_BOUNDS")
+    return sid, n, w
+
+
+def _mirror_matrix(session, book, tab, grid, mode):
+    _, n, w = grid
+    address = "'%s'!A1:%s%d" % (tab.replace("'", "''"), _column_name(w), n)
+    url = ("https://sheets.googleapis.com/v4/spreadsheets/" + book + "/values/"
+           + urllib.parse.quote(address, safe="") + "?valueRenderOption=" + mode)
+    response = call(session, "GET", url, stage="guarded_mirror_read:" + tab)
+    rows = response.get("values", [])
+    if (not isinstance(rows, list) or len(rows) > n
+            or any(not isinstance(r, list) or len(r) > w for r in rows)):
+        raise RuntimeError("GUARDED_MIRROR_MATRIX_INVALID")
+    if _mirror_grid(session, book, tab, n) != grid:
+        raise RuntimeError("GUARDED_MIRROR_GRID_CHANGED")
+    return rows
+
+
+def _rect(rows, width):
+    if any(len(row) > width for row in rows):
+        raise RuntimeError("GUARDED_MIRROR_WIDTH_SHRINK")
+    return [list(row) + [""] * (width - len(row)) for row in rows]
+
+
+def _same_matrix(left, right):
+    # JSON equality keeps booleans and numbers distinct.
+    return json.dumps(left, ensure_ascii=False, separators=(",", ":")) == json.dumps(
+        right, ensure_ascii=False, separators=(",", ":"))
+
+
+def guarded_source_rows(session, book, tab, limit):
+    grid = _mirror_grid(session, book, tab, limit)
+    rows = _mirror_matrix(session, book, tab, grid, "FORMATTED_VALUE")
+    if len(rows) < 2 or not rows[0] or not any(any(v != "" for v in r) for r in rows[1:]):
+        raise RuntimeError("GUARDED_MIRROR_SOURCE_EMPTY")
+    # No change to the legacy source rendering contract; use displayed values.
+    if not all(isinstance(v, str) for row in rows for v in row):
+        raise RuntimeError("GUARDED_MIRROR_SOURCE_NOT_TEXT")
+    return grid, rows
+
+
+def guarded_replace_tab(session, tab, source_book, source_tab, limit, source_grid, rows):
+    if tab not in GUARDED_TABS:
+        raise RuntimeError("GUARDED_MIRROR_SCOPE")
+    target_grid = _mirror_grid(session, OUTPUT_ID, tab, limit)
+    old = _mirror_matrix(session, OUTPUT_ID, tab, target_grid, "UNFORMATTED_VALUE")
+    formulas = _mirror_matrix(session, OUTPUT_ID, tab, target_grid, "FORMULA")
+    if any(isinstance(v, str) and v.startswith("=") for r in formulas for v in r):
+        raise RuntimeError("GUARDED_MIRROR_FORMULA_REVIEW")
+    width = max(map(len, rows))
+    if old and (old[0] != rows[0] or len(old) > len(rows)):
+        raise RuntimeError("GUARDED_MIRROR_HEADER_OR_ROW_SHRINK")
+    desired = _rect(rows, width)
+    previous = _rect(old, width)
+    if len(rows) > target_grid[1] or width > target_grid[2]:
+        raise RuntimeError("GUARDED_MIRROR_TARGET_CAPACITY")
+    # Fresh pre-write observations; not a cross-sheet transaction or CAS.
+    current_grid, current_rows = guarded_source_rows(session, source_book, source_tab, limit)
+    if current_grid != source_grid or not _same_matrix(current_rows, rows):
+        raise RuntimeError("GUARDED_MIRROR_SOURCE_CHANGED")
+    before = _mirror_matrix(session, OUTPUT_ID, tab, target_grid, "UNFORMATTED_VALUE")
+    before_formulas = _mirror_matrix(session, OUTPUT_ID, tab, target_grid, "FORMULA")
+    if not _same_matrix(before, old) or not _same_matrix(before_formulas, formulas):
+        raise RuntimeError("GUARDED_MIRROR_TARGET_CHANGED")
+    if _same_matrix(previous, desired):
+        return "UNCHANGED"
+    address = "'%s'!A1:%s%d" % (tab.replace("'", "''"), _column_name(width), len(rows))
+    url = ("https://sheets.googleapis.com/v4/spreadsheets/" + OUTPUT_ID + "/values/"
+           + urllib.parse.quote(address, safe="") + "?valueInputOption=RAW")
+    # One scoped PUT only. Shared call() does not replay non-GET operations.
+    call(session, "PUT", url, json={"majorDimension": "ROWS", "values": desired},
+         stage="guarded_mirror_put:" + tab)
+    observed = _mirror_matrix(session, OUTPUT_ID, tab, target_grid, "UNFORMATTED_VALUE")
+    if not _same_matrix(_rect(observed, width), desired):
+        raise RuntimeError("GUARDED_MIRROR_READBACK_MISMATCH")
+    return "READBACK_MATCH"
+
+
 def main():
     session=auth()
     ensure_tabs(session)
@@ -68,9 +175,14 @@ def main():
     readiness=[["object","records","stable_id","modified_timestamp","required_field_check","missing_fields","promotion_status","source"]]
     for tab,source_id,source_tab,maxrows in JOBS:
         try:
-            rows=range_data(session,source_id,source_tab,maxrows)
+            if tab in GUARDED_TABS:
+                source_grid,rows=guarded_source_rows(session,source_id,source_tab,maxrows)
+            else:
+                rows=range_data(session,source_id,source_tab,maxrows)
         except RuntimeError as exc:
             # A missing SFDC_Auto share must never erase the last successful snapshot.
+            if tab in GUARDED_TABS:
+                raise RuntimeError("GUARDED_MIRROR_SOURCE_HOLD") from None
             summary[tab]={"status":"blocked","error":str(exc)}
             continue
         # Empty reads do not destroy last good data.
@@ -91,7 +203,11 @@ def main():
                               "NO" if "Last Modified Date" in missing else "YES",
                               "PASS" if not missing else "FAIL",", ".join(missing),
                               "HOLD - report export not verified","SFDC_Auto snapshot"])
-        replace_tab(session,tab,rows)
+        if tab in GUARDED_TABS:
+            guarded_status=guarded_replace_tab(session,tab,source_id,source_tab,maxrows,source_grid,rows)
+            print("GUARDED_MIRROR_"+guarded_status+" tab="+tab,flush=True)
+        else:
+            replace_tab(session,tab,rows)
         summary[tab]={"status":"ok","records":max(0,len(rows)-1),"snapshot_changed":changed}
     # Keep the raw opportunity mirror hidden; the enriched visible Opportunity is
     # published only by active_quote_links.py after reconciliation.
