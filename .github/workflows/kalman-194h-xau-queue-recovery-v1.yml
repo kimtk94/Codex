@@ -1,0 +1,160 @@
+name: Kalman 194h XAU queue bounded recovery (research only)
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-194h-xau-queue-recovery-v1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bounded:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-194h-xau-queue-recovery-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash {0}
+    concurrency:
+      group: kalman-194h-xau-queue-recovery-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact candidate archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os,sys,subprocess
+          for aid,dest,digest in [(15548187642,"source-training","883ce92c9bdc54563bef8fd4d72237faa715fbe6d8022bd31d319acf2df7d528"),(15591639310,"source-warmup","d7fa422f279b53e8435997ef67ab200363c641c8779aa67420207e3edc0d2ecc"),(15594775062,"source-lineage","45a6713f3d41d72d27f5ad5bd4843ea03b740d37395e9bc261b9cee191d35677")]:
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",os.environ["GITHUB_REPOSITORY"],str(aid),"sha256:"+digest,dest],check=True)
+          PY
+      - name: Validate original queue and execute bounded research fetch
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from backfill_runner import atomic_json, fetch
+          from backfill_resume import validate_restore
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_runner import run, warmup_retry_count
+          from warmup_readiness import report
+          from checkpoint_lineage import quote_inventory, compare_inventory, training_holds, warmup_holds
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          t,w=Path("source-training"),Path("source-warmup")
+          expected=[("XAUUSD","2024-08-20T00"),("XAUUSD","2024-06-19T08")]
+          key="|".join(expected[0])
+          inv=validate_restore(t)
+          strict=audit(t)
+          old=validate_checkpoint(t,w)
+          lineage=json.loads(Path("source-lineage/warmup-lineage.json").read_text())
+          require(inv==dict(reusable_uncertified=194,prior_hold=19,pending=147),"training inventory mismatch")
+          require((strict["strict_eligible"],strict["strict_hold"])==(192,2),"strict inventory mismatch")
+          require(lineage["training_artifact"]==15548187642 and lineage["new"]==old and lineage["automatic_pin_promotion"] is False and lineage["validation_oos_access"] is False,"lineage mismatch")
+          require((old["warmup_pairs"],old["held"],old["readiness"]["READY_UNCERTIFIED"])==(68,14,32),"checkpoint mismatch")
+          before=report(t,w/"warmup-workspace/cache")
+          admission={(r["symbol"],r["hour_utc"]):r for r in strict["rows"]}
+          holds=warmup_holds(w)
+          prior=holds.get(key)
+          require(warmup_retry_count(prior,expected[0])==0 and prior["failure"]["http_status"]==503,"XAU retry not eligible")
+          require("|".join(expected[1]) not in holds,"second target already held")
+          ready_dates={}
+          viable=[]
+          affected=set()
+          for row in before["rows"]:
+              k=(row["symbol"],row["hour_utc"])
+              if row["status"]=="READY_UNCERTIFIED" and admission.get(k,{}).get("eligible"):
+                  day=k[1][:10]
+                  ready_dates[day]=ready_dates.get(day,0)+1
+              if row.get("target_present") and row["status"]=="HOLD_MISSING" and admission.get(k,{}).get("eligible"):
+                  m=[(k[0],h) for h in row["missing_warmup_hours"]]
+                  held=[x for x in m if "|".join(x) in holds]
+                  retry=None
+                  if held:
+                      if len(held)==1 and warmup_retry_count(holds["|".join(held[0])],held[0]) is not None:
+                          retry=held[0]
+                      else:
+                          continue
+                  viable.append((m,retry,k[1][:10]))
+                  if set(m)<=set(expected): affected.add(k)
+          queue=[]
+          selected_retry=None
+          for m,retry,day in sorted(viable,key=lambda v:(len(v[0])>2,ready_dates.get(v[2],0),len(v[0]),v[1] is None,v[2])):
+              if retry is not None:
+                  if selected_retry is not None and retry!=selected_retry: continue
+                  if len(queue)+len([k for k in m if k not in queue])>2: continue
+                  selected_retry=retry
+                  m=[retry]+[k for k in m if k!=retry]
+              for k in m:
+                  if k not in queue: queue.append(k)
+          preflight=dict(next_queue=queue[:2],selected_retry=selected_retry,prior_hold=prior,affected=sorted(affected),authorized=queue[:2]==expected and selected_retry==expected[0],checkpoint=old)
+          atomic_json(Path("preflight.json"),preflight)
+          print("XAU_QUEUE_PREFLIGHT "+json.dumps(preflight,allow_nan=False),flush=True)
+          require(preflight["authorized"] and affected,"original queue differs or no eligible target")
+          tq,th=quote_inventory(t),training_holds(t)
+          wq=quote_inventory(w)
+          require(len(tq)==388 and len(th)==19 and len(wq)==136 and len(holds)==14,"inventory mismatch")
+          shutil.copytree(w,"warmup-candidate")
+          calls=[]
+          def guarded(row,path):
+              k=(row["symbol"],row["hour_utc"])
+              require(len(calls)<2 and k==expected[len(calls)],"unexpected fetch target")
+              calls.append(k)
+              return fetch(row,path)
+          result=run(t,"warmup-candidate/warmup-workspace",limit=2,downloader=guarded,retry_transient=True)
+          new=validate_checkpoint(t,"warmup-candidate")
+          after=report(t,Path("warmup-candidate/warmup-workspace/cache"))
+          newholds=warmup_holds("warmup-candidate")
+          quotes=compare_inventory(wq,quote_inventory("warmup-candidate"))
+          oldready={(r["symbol"],r["hour_utc"]) for r in before["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          newready={(r["symbol"],r["hour_utc"]) for r in after["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          require(calls==expected[:len(calls)] and 1<=len(calls)==result["attempts"]<=2 and result["transient_retry_attempts"]==1,"bounded fetch mismatch")
+          require(quotes==dict(preserved=136,added=2*result["acquired"]) and new["warmup_pairs"]==68+result["acquired"],"quote inventory mismatch")
+          require(all(newholds.get(k)==v for k,v in holds.items() if k!=key) and set(newholds)-set(holds)<={"|".join(expected[1])},"unrelated HOLD changed")
+          if key in newholds:
+              require(result["acquired"]==0 and newholds[key]==result["failure"] and newholds[key]["transient_retries"]==1,"retry failure lineage")
+          else:
+              require(result["acquired"]>=1,"HOLD removed without acquired quote")
+          require(tq==quote_inventory(t) and th==training_holds(t),"training changed")
+          require(oldready<=newready and newready-oldready<=affected,"unexpected readiness change")
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15548187642,warmup_artifact=15591639310,lineage_artifact=15594775062,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",old=old,new=new,prior_hold=prior,current_hold=newholds.get(key),quotes=quotes,new_ready=sorted(newready-oldready),attempted=calls,acquire=result,automatic_pin_promotion=False,validation_oos_access=False)
+          atomic_json(Path("warmup-lineage.json"),record)
+          print("XAU_QUEUE_RESULT "+json.dumps(record,allow_nan=False),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-194h-xau-queue-preflight
+          path: preflight.json
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kalman-194h-xau-queue-candidate
+          path: warmup-candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kalman-194h-xau-queue-lineage
+          path: warmup-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve acquisition or continuity failure
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open("warmup-lineage.json"))
+          if r["acquire"]["failure"] or not r["new_ready"]:
+              raise SystemExit("warmup acquisition or readiness HOLD")
+          PY
