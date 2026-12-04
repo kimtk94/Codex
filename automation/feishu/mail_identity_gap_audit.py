@@ -92,10 +92,47 @@ def fixed(value, allowed):
     return value if value in allowed else "OTHER"
 
 
+def aware(value):
+    try:
+        stamp=dt.datetime.fromisoformat(str(value or "").replace("Z","+00:00"))
+        return stamp if stamp.tzinfo is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def external_participants(mail):
+    addresses=email_set(mail.get("From"))|email_set(mail.get("To"))|email_set(mail.get("CC"))
+    return {a for a in addresses if "@" in a and a.rsplit("@",1)[-1] not in
+            {"novogene.com","novogene-amea.com","novogene.cn"}}
+
+
+def parent_cross_evidence(child, parent_mail, parent_relation, idx):
+    """Exclusive review-only result. A reply pointer alone is not identity."""
+    t, p = aware(child.get("Received At")), aware(parent_mail.get("Received At"))
+    if t is None or p is None or t<=p:
+        return "TIME_UNVERIFIED"
+    if not external_participants(child)&external_participants(parent_mail):
+        return "EXTERNAL_PARTICIPANT_UNVERIFIED"
+    body=(child.get("Body Excerpt") or "").upper()
+    tokens=set(PROJECT_RE.findall(body))|set(H_RE.findall(body))
+    if not tokens:
+        return "BODY_PROJECT_ABSENT"
+    target=str(parent_relation.get("Project ID") or "").strip().upper()
+    if not target:
+        return "PARENT_PROJECT_UNVERIFIED"
+    for ident in tokens:
+        refs=idx["projects"].get(ident,[]) if ident.startswith("AMEA") else idx["h_ids"].get(ident,[])
+        candidates={str(x.get("project_id") or "").strip().upper() for x in refs}
+        if candidates!={target}:
+            return "BODY_PROJECT_CONFLICT_OR_UNKNOWN"
+    return "THREE_CHECKS_REVIEW_ONLY"
+
+
 def summarize(src, idx):
     counter = collections.Counter()
     linked_by_message_id = collections.defaultdict(list)
     identity = {}
+    mail_by_key = {}
     domain_accounts = collections.defaultdict(set)
     for address, contacts in idx["contacts"].items():
         domain = address.rsplit("@",1)[-1] if "@" in address else ""
@@ -106,6 +143,7 @@ def summarize(src, idx):
     for mail, relation in src:
         key = mail["Mail Key"]
         identity[key] = relation
+        mail_by_key[key] = mail
         mid = mail.get("Message ID", "").strip().lower()
         if mid:
             linked_by_message_id[mid].append(key)
@@ -130,6 +168,19 @@ def summarize(src, idx):
                 counter["REVIEW_REASON_"+reason]+=1
             if not reasons:
                 counter["REVIEW_REASON_NO_EXPLICIT_EVIDENCE_CODE"]+=1
+            if relation.get("Project Link")=="PROJECT_ID_EXACT":
+                counter["REVIEW_EXACT_PROJECT_TOTAL"]+=1
+                counter["REVIEW_EXACT_PROJECT_CONTACT_"+fixed(relation.get("Contact Link"), CONTACT_LINKS)]+=1
+                # Exclusive precedence for workload triage, not cause exclusivity.
+                priority=next((x for x in (
+                    "CONTACT_PROJECT_ACCOUNT_CONFLICT",
+                    "CONFLICTING_CONVERTED_LEAD_IDS",
+                    "QUOTE_PORTFOLIO_EXPORT_REFERENCE_REVIEW",
+                    "MULTIPLE_QUOTE_OPPORTUNITY_CANDIDATES") if x in reasons),
+                    "CONTACT_CANDIDATE_REVIEW" if relation.get("Contact Link") in
+                    ("LEAD_EMAIL_CANDIDATE","MULTIPLE_CONTACT_CANDIDATES")
+                    else "OTHER_REVIEW")
+                counter["REVIEW_EXACT_PROJECT_TRIAGE_"+priority]+=1
         if state!="UNMATCHED":
             continue
         one_body=False
@@ -177,6 +228,9 @@ def summarize(src, idx):
         parent=unique_linked_parent(mail.get("In Reply To"),linked_by_message_id,identity)
         if parent:
             counter["UNMATCHED_EXACT_PARENT_PROJECT_CANDIDATE"]+=1
+            parent_key=linked_by_message_id[mail["In Reply To"].strip().lower()][0]
+            result=parent_cross_evidence(mail,mail_by_key[parent_key],parent,idx)
+            counter["UNMATCHED_PARENT_CROSS_"+result]+=1
         # Unique domain account coverage is diagnostic only; generic/department
         # emails and domain synonyms are not customer identity proof.
         domains={a.rsplit("@",1)[-1] for a in primary_correspondents if "@" in a}
