@@ -259,6 +259,31 @@ def mail_data_evidence(filename, runs, now, job_fetch, marker_fetch):
     return "DATA_READBACK_UNVERIFIED"
 
 
+def prior_monitor_evidence(runs, latest_id, job_fetch):
+    """Bounded diagnostic of earlier scheduled/dispatch or failed event runs.
+
+    Do not claim the latest actual monitor across all event runs. Successful
+    workflow_run events may be tests-only; avoid an unbounded Jobs API sweep.
+    """
+    candidates=[r for r in runs if r.get("head_branch")=="main"
+                and type(r.get("id")) is int and r["id"]>0
+                and r["id"]!=latest_id and r.get("status")=="completed"
+                and (r.get("event") in ("schedule","workflow_dispatch")
+                     or (r.get("event")=="workflow_run"
+                         and r.get("conclusion") in ("failure","timed_out")))]
+    candidates.sort(key=lambda r:r.get("created_at") or "",reverse=True)
+    for r in candidates[:3]:
+        try:
+            proof=watchdog_monitor_job_result(job_fetch(r["id"]))
+        except (requests.RequestException,RuntimeError,ValueError):
+            return "PRIOR_MONITOR_EVIDENCE_UNAVAILABLE"
+        if proof in ("MONITOR_EXECUTED","MONITOR_FAILED"):
+            return "PRIOR_MONITOR_RUN_ID="+str(r["id"])+"; "+proof+"; BOUNDED_DIAGNOSTIC_ONLY"
+        if proof!="MONITOR_SKIPPED":
+            return "PRIOR_MONITOR_EVIDENCE_UNVERIFIED"
+    return "NO_PRIOR_MONITOR_PROOF_IN_BOUNDED_SEARCH"
+
+
 def make_rows(fetch, now, job_fetch=None, marker_fetch=None):
     rows=[]
     seen=set()
@@ -290,6 +315,8 @@ def make_rows(fetch, now, job_fetch=None, marker_fetch=None):
         if filename=="feishu-sources-unified.yml" and run is not None:
             if job_fetch is None:
                 detail=boundary+"; MATERIALIZATION_JOB_SCOPE_UNVERIFIED"
+                if state in ("PASS_EXECUTION_ONLY","STALE"):
+                    state="UNVERIFIED_WRITER_SCOPE"
             else:
                 try:
                     proof=feishu_writer_job_result(job_fetch(run["id"]))
@@ -304,6 +331,8 @@ def make_rows(fetch, now, job_fetch=None, marker_fetch=None):
         if filename=="css-recurring-sources-watchdog.yml" and run is not None:
             if job_fetch is None:
                 detail=boundary+"; MONITOR_JOB_SCOPE_UNVERIFIED"
+                if state in ("PASS_EXECUTION_ONLY","STALE"):
+                    state="UNVERIFIED_MONITOR_SCOPE"
             else:
                 try:
                     proof=watchdog_monitor_job_result(job_fetch(run["id"]))
@@ -313,6 +342,7 @@ def make_rows(fetch, now, job_fetch=None, marker_fetch=None):
                 if state in ("PASS_EXECUTION_ONLY","STALE"):
                     if proof=="MONITOR_SKIPPED":
                         state="NO_MONITOR"
+                        detail+="; "+prior_monitor_evidence(runs,run["id"],job_fetch)
                     elif proof!="MONITOR_EXECUTED":
                         state="UNVERIFIED_MONITOR_SCOPE"
         if filename in (QQ_SYNC,CSS_SOURCE):
