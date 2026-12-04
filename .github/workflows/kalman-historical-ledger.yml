@@ -1,0 +1,33 @@
+name: Kalman historical archive attempt ledger
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths:
+      - '.github/workflows/kalman-historical-ledger.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  historical-ledger:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-historical-ledger-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit pinned historical training archive metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/kalman-historical-ledger.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-historical-ledger-report
+          path: historical-ledger-report.json
+          if-no-files-found: error
+          retention-days: 14
