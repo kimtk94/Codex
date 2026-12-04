@@ -199,7 +199,7 @@ class PublisherTests(unittest.TestCase):
         for label in ("Feishu Unified Writer","Feishu Recovery Watchdog",
                       "CSS Original/Mirror Audit","QQ 2026 Historical Backfill"):
             self.assertIn(label, [r[0] for r in rows[1:]])
-        self.assertTrue(all(row[2]=="PASS_EXECUTION_ONLY" for row in rows[1:] if row[0] not in ("QQ General Mail Sync","QQ Mail Source")))
+        self.assertTrue(all(row[2]=="PASS_EXECUTION_ONLY" for row in rows[1:] if row[0] not in ("QQ General Mail Sync","QQ Mail Source","Feishu Unified Writer","Feishu Recovery Watchdog")))
         self.assertEqual(next(row for row in rows if row[0]=="QQ General Mail Sync")[2],"UNVERIFIED_WRITER_SCOPE")
         self.assertEqual(next(row for row in rows if row[0]=="QQ Mail Source")[2],"UNVERIFIED_WRITER_SCOPE")
         policy=next(row for row in rows if row[0]=="CSS Release Policy")
@@ -212,6 +212,29 @@ class PublisherTests(unittest.TestCase):
         watchdog=next(r for r in rows if r[0]=="Feishu Recovery Watchdog")
         self.assertEqual(watchdog[2],"NO_MONITOR")
         self.assertIn("MONITOR_SKIPPED",watchdog[8])
+
+    def test_skipped_watchdog_keeps_prior_failed_monitor_visible(self):
+        latest=dict(run(id=123),event="workflow_run")
+        prior=dict(run(id=122,conclusion="failure",
+                       updated="2026-10-29T22:00:00Z"),
+                   created_at="2026-10-29T21:59:00Z",event="workflow_run")
+        def fetch(filename):
+            return [latest,prior] if filename=="css-recurring-sources-watchdog.yml" else [latest]
+        def jobs(rid):
+            return [{"name":"monitor","status":"completed",
+                     "conclusion":"skipped" if rid==123 else "failure"}]
+        row=next(r for r in make_rows(fetch,NOW,job_fetch=jobs)
+                 if r[0]=="Feishu Recovery Watchdog")
+        self.assertEqual(row[2],"NO_MONITOR")
+        self.assertIn("PRIOR_MONITOR_RUN_ID=122; MONITOR_FAILED",row[8])
+        self.assertIn("BOUNDED_DIAGNOSTIC_ONLY",row[8])
+
+    def test_missing_job_fetch_cannot_certify_writer_or_monitor(self):
+        rows=make_rows(lambda filename:[run(id=123)],NOW)
+        self.assertEqual(next(r for r in rows if r[0]=="Feishu Recovery Watchdog")[2],
+                         "UNVERIFIED_MONITOR_SCOPE")
+        self.assertEqual(next(r for r in rows if r[0]=="Feishu Unified Writer")[2],
+                         "UNVERIFIED_WRITER_SCOPE")
 
     def test_watchdog_actual_monitor_job_success_only_certifies_execution(self):
         jobs=[{"name":"tests","status":"completed","conclusion":"success"},
