@@ -114,7 +114,9 @@ function drawAutomation(){
  const workflows=a.workflows||{},workflowLabel={
    PASS_EXECUTION_ONLY:'실행 통과',FAILED:'실패',STALE:'갱신 지연',
    IN_PROGRESS:'실행 중',NOT_RUN:'실행 기록 없음',
-   CANCELLED:'취소',SKIPPED:'건너뜀',UNVERIFIED:'미확인',BLOCKED:'차단'
+   CANCELLED:'취소',SKIPPED:'건너뜀',UNVERIFIED:'미확인',BLOCKED:'차단',
+   NO_APPLY:'Writer 미실행',NO_MONITOR:'Monitor 미실행',
+   UNVERIFIED_WRITER_SCOPE:'Writer 범위 미검증',UNVERIFIED_MONITOR_SCOPE:'Monitor 범위 미검증'
  };
  put('workflowRows',workflows.available?workflows.items.map(r=>[
    r.name+' · '+r.domain,

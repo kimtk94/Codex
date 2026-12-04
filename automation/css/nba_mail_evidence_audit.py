@@ -77,6 +77,22 @@ def exact_header_reply_links(rows):
     }
 
 
+def aggregate_reply_evidence(evidence):
+    """Explicit count-only projection; private linkage remains in memory."""
+    return {key: evidence[key] for key in (
+        "outgoing_ids", "strict_reply_links", "duplicate_incoming_rows",
+        "review_required")}
+
+
+def aggregate_triage_join(linked_uids, matched):
+    linked, found = set(linked_uids), set(matched)
+    return {
+        "unique_linked_uids": len(linked),
+        "triage_matched_uids": len(linked & found),
+        "triage_missing_uid_count": len(linked - found),
+    }
+
+
 def followup_after_verified_reply(rows, linked_message_ids):
     """Read-only correspondent/time check; not a completed-thread decision."""
     from datetime import datetime
@@ -171,7 +187,7 @@ def update_followup_dashboard(api, rows, evidence, triage):
             values = item["values"][0]
             actual = by_uid.get(values[0].lower(), [])
             if len(actual) < 9 or actual[:9] != values:
-                raise ValueError("NBA reply dashboard write verification failed: " + values[0])
+                raise ValueError("NBA reply dashboard write verification failed")
     print("NBA_REPLY_DASHBOARD_UPDATED", len(dedup), "READBACK_VERIFIED=true MANUAL_DECISIONS_UNCHANGED=true")
 
 
@@ -188,18 +204,12 @@ def main():
                          for key in evidence["linked_incoming_keys"]
                          if key.upper().startswith("INBOX|")})
     matched = [uid for uid in linked_uids if uid in triage_by_uid]
-    print("NBA_EXACT_HEADER_REPLY_AUDIT", evidence)
+    print("NBA_EXACT_HEADER_REPLY_AUDIT", aggregate_reply_evidence(evidence))
     print("NBA_REPLY_FOLLOWUP_AUDIT", followup_after_verified_reply(stage, evidence["linked_message_ids"]))
     import os
     if os.getenv("NBA_REPLY_DASHBOARD_WRITE", "false").lower() == "true":
         update_followup_dashboard(auth(), stage, evidence, triage_by_uid)
-    print("NBA_REPLY_TRIAGE_JOIN", {
-        "unique_linked_uids": len(linked_uids),
-        "triage_matched_uids": len(matched),
-        "triage_missing_uids": sorted(set(linked_uids) - set(matched)),
-        "matched_queue_states": {uid: str(triage_by_uid[uid].get("Effective Queue") or "")
-                                 for uid in matched},
-    })
+    print("NBA_REPLY_TRIAGE_JOIN", aggregate_triage_join(linked_uids, matched))
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ def evaluate(value, context, expression=False):
     """Interpret the actual checked-in expressions; reject unsupported syntax.
 
     This deliberately small offline interpreter handles constants, context
-    lookups, comparisons, short-circuit booleans, format() and cancelled(), the constructs
+    lookups, comparisons, short-circuit booleans and format(), the constructs
     used by these concurrency policies and their existing job gates.
     """
     value = value.strip()
@@ -265,11 +265,6 @@ class WorkflowPRConcurrencyTests(unittest.TestCase):
         ctx = context("A workflow", "PULL_REQUEST", 17)
         self.assertEqual(evaluate("${{ github.event_name == 'pull_request' && format('{0}-{1}', github.workflow, github.event.pull_request.number) || 'production' }}", ctx), "A workflow-17")
         self.assertEqual(evaluate("${{ false && format(null) || 'production' }}", ctx), "production")
-        self.assertFalse(evaluate("${{ cancelled() }}", ctx))
-        ctx["_cancelled"] = True
-        self.assertTrue(evaluate("${{ cancelled() }}", ctx))
-        with self.assertRaises(AssertionError):
-            evaluate("${{ cancelled() }}", {})
         with self.assertRaises(AssertionError):
             evaluate("${{ unsupported() }}", ctx)
 

@@ -12,6 +12,11 @@ def val(row,index):
 def find(header,key):
     try: return header.index(key)
     except ValueError: return None
+def verified_active_display(row):
+    """Held source numbers are retained in Weekly Overview, not certified KPIs."""
+    values=[row.get(k,"") for k in
+            ("approved_active_count","approved_active_krw","approved_active_k_usd")]
+    return values if row.get("approved_active_status")=="VERIFIED" else ["","",""]
 def main():
     session=auth()
     opp=range_data(session,OUTPUT_ID,"Opportunity",2000)
@@ -57,7 +62,7 @@ def main():
             wr["opportunity_closed_target"],wr["opportunity_closed_won_target"],
             wr["quotation_approvals"],wr["approvals_created_in_week"],
             wr["approval_invoice_count"],wr["realized_invoice_amount_krw"],
-            wr["approved_active_count"],wr["approved_active_krw"],wr["approved_active_k_usd"],wr["approved_active_status"]])
+            *verified_active_display(wr),wr["approved_active_status"]])
     for k,n in sorted(stage.items()):rows.append(["OPPORTUNITY_STAGE",k,n,"Opportunity mirror",now,""])
     for k,n in sorted(qstage.items()):rows.append(["QUOTATION_STAGE (unverified)",k,n,"Quotation mirror",now,"Not Active Quote count"])
     root="https://sheets.googleapis.com/v4/spreadsheets/"+OUTPUT_ID

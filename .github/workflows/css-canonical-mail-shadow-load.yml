@@ -4,7 +4,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: canonical-mail-shadow-load
+  group: css-qq-mail-readonly
   cancel-in-progress: false
 jobs:
   migrate:

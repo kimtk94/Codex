@@ -8,6 +8,10 @@ import datetime as dt
 from decimal import Decimal, InvalidOperation
 import re
 import urllib.parse
+if __package__:
+    from .qq_invoice_parity_audit import readonly_get
+else:
+    from qq_invoice_parity_audit import readonly_get
 
 SHEET_INGEST = "CSS Git Ingest"
 INGEST_FIELDS = ("ingest_key", "message_id", "imap_uid", "folder",
@@ -91,13 +95,12 @@ def source_relevant_keys(qq_rows, css_rows, extract_rows):
 
 
 def load_ingest_subset(session, spreadsheet_id, keys, bound=18000):
-    """At most 2 readonly Sheets API GETs, not a 260k-cell ledger download."""
+    """Two logical readonly GETs, each with bounded transient retry."""
     if not keys:
         return {}
     prefix = "https://sheets.googleapis.com/v4/spreadsheets/" + spreadsheet_id
     addr = urllib.parse.quote("'CSS Git Ingest'!A1:A" + str(bound), safe="")
-    index_response = session.get(prefix + "/values/" + addr, timeout=70)
-    index_response.raise_for_status()
+    index_response = readonly_get(session, prefix + "/values/" + addr, phase="INGEST_INDEX")
     entries = index_response.json().get("values", [])
     targets = {}
     for i, vals in enumerate(entries):
@@ -114,9 +117,8 @@ def load_ingest_subset(session, spreadsheet_id, keys, bound=18000):
     # relevant rows; this does not fetch mail bodies or PDF attachments.
     ordered = sorted(targets.items(), key=lambda item: item[1])
     ranges = [("'CSS Git Ingest'!A%d:R%d" % (row, row)) for _, row in ordered]
-    resp = session.get(prefix + "/values:batchGet",
-                       params=[("ranges", v) for v in ranges], timeout=70)
-    resp.raise_for_status()
+    resp = readonly_get(session, prefix + "/values:batchGet", phase="INGEST_BATCH",
+                        params=[("ranges", v) for v in ranges])
     values = resp.json().get("valueRanges", [])
     if len(values) != len(ordered):
         raise ValueError("INGEST_BATCH_INCOMPLETE")

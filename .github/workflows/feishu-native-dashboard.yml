@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'automation/feishu/native_dashboard_cli.py'
+      - 'automation/feishu/monthly_revenue_cancellation_dashboard.py'
+      - 'automation/feishu/test_monthly_revenue_cancellation_dashboard.py'
       - 'automation/feishu/weekly_quote_live_chart.py'
       - 'automation/feishu/test_weekly_quote_live_chart.py'
       - 'automation/feishu/test_native_quote_combo.py'
@@ -23,7 +25,7 @@ on:
       - 'automation/feishu/quote_chart_label_sync.py'
       - '.github/workflows/feishu-native-dashboard.yml'
   workflow_run:
-    workflows: ['Feishu Sales SIF Invoice Weekly KPI', 'Feishu Canonical Monthly Revenue Actual']
+    workflows: ['Feishu Sales SIF Invoice Weekly KPI', 'Feishu Canonical Monthly Revenue Actual', 'CSS Verified Net Revenue VAT Audit']
     types: [completed]
     branches: [main]
   schedule:
@@ -52,7 +54,8 @@ jobs:
           python-version: '3.11'
       - name: Validate native dashboard scripts
         run: |
-          python3 -m py_compile automation/feishu/native_dashboard_cli.py
+          python3 -m py_compile automation/feishu/native_dashboard_cli.py automation/feishu/monthly_revenue_cancellation_dashboard.py
+          python3 -m unittest discover -s automation/feishu -p 'test_monthly_revenue_cancellation_dashboard.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_native_quote_combo.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_native_cli_rate_limit.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_live_chart.py' -v
@@ -68,7 +71,7 @@ jobs:
           PY
   native:
     needs: offline
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || github.event.workflow_run.name != 'CSS Verified Net Revenue VAT Audit') }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 14
@@ -97,3 +100,39 @@ jobs:
         run: python3 automation/feishu/quote_chart_label_sync.py
       - name: Create Feishu-hosted native dashboard (source tables unchanged)
         run: python3 automation/feishu/native_dashboard_cli.py
+
+  cancellation_dashboard:
+    needs: offline
+    if: ${{ needs.offline.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'CSS Verified Net Revenue VAT Audit' && github.event.workflow_run.conclusion == 'success')) }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 12
+    concurrency:
+      group: sales-issued-monthly-publish
+      cancel-in-progress: false
+    env:
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+      FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      FEISHU_DASHBOARD_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'apply' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing Feishu CLI and read-only Sheets client
+        run: |
+          npm install --global '@larksuite/cli@1.0.98'
+          python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Configure ephemeral dashboard identity
+        run: |
+          printf '%s' "$FEISHU_APP_SECRET" | lark-cli profile add --name css-sales-cancel-dashboard --app-id "$FEISHU_APP_ID" --brand feishu --app-secret-stdin
+          lark-cli profile use css-sales-cancel-dashboard
+      - name: Verify separate management source and native chart readback
+        run: python3 automation/feishu/monthly_revenue_cancellation_dashboard.py

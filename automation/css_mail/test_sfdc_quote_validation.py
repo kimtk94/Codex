@@ -25,4 +25,21 @@ class QuoteExportTests(unittest.TestCase):
     def test_duplicate_ids_do_not_become_valid(self):
         rows=["a0PTK00000zPiZ1","a0PTK00000zPiZ1"]
         self.assertNotEqual(len(rows),len(set(rows)))
+    def test_checksum_normalization_and_object_scope(self):
+        stem="a0PAb00000XyZ12"
+        expected=stem+"MAF"
+        self.assertEqual(q.canonical_quote_id(stem),expected)
+        self.assertEqual(q.canonical_quote_id(expected),expected)
+        self.assertIsNone(q.canonical_quote_id(stem+"AAA"))
+        self.assertIsNone(q.canonical_quote_id("001Ab00000XyZ12"))
+        self.assertIsNone(q.canonical_quote_id(""))
+        self.assertNotEqual(q.canonical_quote_id("a0Pab00000XyZ12"),expected)
+        self.assertEqual(len({q.canonical_quote_id(stem),q.canonical_quote_id(expected)}),1)
+    def test_css_active_validation_cannot_write_weekly_overview(self):
+        import ast
+        source=pathlib.Path(q.__file__).read_text(encoding="utf-8")
+        calls=[n for n in ast.walk(ast.parse(source)) if isinstance(n,ast.Call)]
+        self.assertFalse(any(isinstance(n.func,ast.Name) and n.func.id=="put"
+            and any(isinstance(a,ast.Constant) and a.value=="SFDC Weekly Overview" for a in n.args)
+            for n in calls))
 if __name__=="__main__":unittest.main()

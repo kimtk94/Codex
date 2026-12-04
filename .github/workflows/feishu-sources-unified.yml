@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - 'automation/feishu/latest_source_sync.py'
+      - 'automation/feishu/receipt_archive_storage.py'
+      - 'automation/feishu/receipt_recovery_writer.py'
+      - 'automation/feishu/flat_source_recovery.py'
+      - 'automation/feishu/latest_four_mirror_parity.py'
+      - 'automation/feishu/test_latest_four_mirror_parity.py'
       - 'automation/ops/css_feishu_post_sync_verify.py'
       - 'automation/ops/test_css_feishu_post_sync_verify.py'
       - 'automation/ops/css_authenticated_original_probes.py'
@@ -30,6 +35,25 @@ on:
         description: 'Write verified Feishu sources, Payment, Online and Monthly'
         type: boolean
         default: false
+      receipt_archive_only:
+        description: 'Create and verify private Receipt archive only; apply must be false'
+        type: boolean
+        default: false
+      receipt_recovery_mode:
+        description: 'Receipt-only recovery: off, preview, or explicit apply'
+        type: choice
+        options: ['off', preview, apply]
+        default: 'off'
+      flat_source:
+        description: 'Independent flat source'
+        type: choice
+        options: ['off', prepayment, outstanding]
+        default: 'off'
+      flat_mode:
+        description: 'Independent flat source operation'
+        type: choice
+        options: ['off', archive, preview, apply]
+        default: 'off'
   schedule:
     - cron: '25 0,3,6,9,12,15,18,21 * * *' # 09:25,12:25,15:25,18:25,21:25,00:25,03:25,06:25 KST
 permissions:
@@ -57,6 +81,7 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_project_progress_board.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_status_sync.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_latest_source_sync.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_latest_four_mirror_parity.py' -v
           python3 -m unittest discover -s automation/ops -p 'test_css_feishu_post_sync_verify.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_tax_invoice_forecast_reconcile.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_monthly_revenue_canonical.py' -v
@@ -66,11 +91,82 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_native_payment_dashboard.py' -v
           python3 -m unittest discover -s automation/css_mail -p 'test_project_lifecycle_chain.py' -v
           python3 -m py_compile automation/feishu/sales_metrics_sync.py automation/feishu/online_project_tat_forecast.py automation/feishu/native_payment_dashboard_cli.py
+  receipt-archive:
+    needs: tests
+    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.receipt_archive_only == true && inputs.apply == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source == 'off' && inputs.flat_mode == 'off' }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    env:
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      CKD_DRIVE_SA_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      SFDC_UNIFIED_SHEET_ID: 1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Create-once private Receipt archive and verify readback only
+        run: python3 automation/feishu/receipt_archive_storage.py
+  receipt-recovery:
+    needs: tests
+    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.receipt_archive_only == false && inputs.apply == false && (inputs.receipt_recovery_mode == 'preview' || inputs.receipt_recovery_mode == 'apply') && inputs.flat_source == 'off' && inputs.flat_mode == 'off' }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    env:
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      CKD_DRIVE_SA_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      SFDC_UNIFIED_SHEET_ID: 1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Receipt-only guarded recovery
+        env:
+          RECOVERY_MODE: ${{ inputs.receipt_recovery_mode }}
+        run: python3 automation/feishu/receipt_recovery_writer.py "$RECOVERY_MODE"
+  flat-recovery:
+    needs: tests
+    if: ${{ needs.tests.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.apply == false && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source != 'off' && inputs.flat_mode != 'off' }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    env:
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      CKD_DRIVE_SA_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      SFDC_UNIFIED_SHEET_ID: 1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Scoped flat source recovery
+        env:
+          FLAT_SOURCE: ${{ inputs.flat_source }}
+          FLAT_MODE: ${{ inputs.flat_mode }}
+        run: python3 automation/feishu/flat_source_recovery.py "$FLAT_SOURCE" "$FLAT_MODE"
   # Stage source files once; Payment and Monthly run as independent jobs
   # after ingest, so a lifecycle HOLD cannot suppress Payment updates.
   ingest:
     needs: tests
-    if: ${{ needs.tests.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply == true)) }}
+    if: ${{ needs.tests.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply == true && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source == 'off' && inputs.flat_mode == 'off')) }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 20
@@ -136,6 +232,9 @@ jobs:
       - name: Install source client
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Reconcile Payment outstanding and receipt evidence
+        # This job already runs only on authorized main operational events.
+        env:
+          PAYMENT_QC_PREVIEW: 'false'
         run: python3 automation/feishu/payment_reconciliation_qc.py
       - name: Update only Payment and project SIF operational boards
         run: python3 automation/feishu/sales_metrics_sync.py
@@ -157,6 +256,9 @@ jobs:
     # The authoritative VAT parity compares the just-materialized lifecycle.
     # Do not race the independent lifecycle writer (2026-11 parity drift).
     needs: [ingest, lifecycle]
+    concurrency:
+      group: sales-issued-monthly-publish
+      cancel-in-progress: false
     if: ${{ needs.ingest.result == 'success' && needs.lifecycle.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
@@ -191,6 +293,9 @@ jobs:
 
   lifecycle:
     needs: ingest
+    concurrency:
+      group: sales-issued-monthly-publish
+      cancel-in-progress: false
     if: ${{ needs.ingest.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer

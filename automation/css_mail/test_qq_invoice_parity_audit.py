@@ -2,9 +2,59 @@
 """Offline, synthetic-only regression tests for read-only Invoice parity triage."""
 import json
 import unittest
+from unittest import mock
 
 from automation.css_mail import qq_invoice_parity_audit as audit
 
+
+class ReadonlyRetryTests(unittest.TestCase):
+    def response(self,code,headers=None):
+        result=mock.Mock(status_code=code,headers=headers or {})
+        if code>=400:
+            result.raise_for_status.side_effect=RuntimeError("private HTTP response")
+        return result
+
+    def test_transient_retries_get_only_then_success(self):
+        session=mock.Mock()
+        ok=self.response(200)
+        session.get.side_effect=[self.response(429,{"Retry-After":"3"}),self.response(503),ok]
+        with mock.patch.object(audit.time,"sleep") as sleep, mock.patch("builtins.print") as log:
+            result=audit.readonly_get(session,"private-url",phase="INGEST_BATCH",params=[("ranges","private")])
+        self.assertIs(result,ok)
+        self.assertEqual(session.get.call_count,3)
+        self.assertEqual(sleep.call_args_list,[mock.call(60),mock.call(2)])
+        self.assertNotIn("private",str(log.call_args_list))
+        session.post.assert_not_called()
+        session.put.assert_not_called()
+
+    def test_permanent_errors_and_long_retry_after_stop(self):
+        for code,headers in ((403,{}),(404,{}),(409,{}),(429,{"Retry-After":"91"}),(503,{"Retry-After":"Wed, 01 Jan 2027 00:00:00 GMT"})):
+            with self.subTest(code=code,headers=headers):
+                session=mock.Mock()
+                session.get.return_value=self.response(code,headers)
+                with mock.patch.object(audit.time,"sleep") as sleep:
+                    with self.assertRaisesRegex(RuntimeError,"private HTTP response"):
+                        audit.readonly_get(session,"private-url")
+                session.get.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_quota_retry_after_respected_within_budget(self):
+        session=mock.Mock()
+        session.get.side_effect=[self.response(429,{"Retry-After":"75"}),self.response(200)]
+        with mock.patch.object(audit.time,"sleep") as sleep:
+            audit.readonly_get(session,"private-url")
+        sleep.assert_called_once_with(75)
+        self.assertEqual(session.get.call_count,2)
+        session.post.assert_not_called()
+
+    def test_retry_exhaustion_preserves_failure(self):
+        session=mock.Mock()
+        session.get.return_value=self.response(429)
+        with mock.patch.object(audit.time,"sleep") as sleep:
+            with self.assertRaises(RuntimeError):
+                audit.readonly_get(session,"private-url")
+        self.assertEqual(session.get.call_count,3)
+        self.assertEqual(sleep.call_args_list,[mock.call(60),mock.call(65)])
 
 class InvoiceGapTriageTests(unittest.TestCase):
     def setUp(self):
@@ -119,6 +169,68 @@ class InvoiceGapTriageTests(unittest.TestCase):
         self.assertEqual(result["extract_crosscheck"]["amount_matches"],1)
         self.assertEqual(result["extract_crosscheck"]["identity_fields_conflicting"],{"imap_uid":1})
         self.assertEqual(result["extract_crosscheck"]["all_four_lineage_fields_matching"],0)
+
+
+    def test_union_scope_separates_missing_from_blank_month(self):
+        qq = [self.qq("1111111111", "2026-10"),
+              self.qq("2222222222", ""),
+              self.qq("5555555555", "2026-11"),
+              self.qq("6666666666", "2025-12")]
+        css = [self.css("1111111111", "2026-10"),
+               self.css("3333333333", "2026-10")]
+        ext = self.extracted("2222222222")
+        ext["received_at"] = "2026-10-31T16:00:00Z"
+        d = audit.union_scope_diagnostic(qq, css, [ext])
+        self.assertEqual(d["css_union_qualified"], 3)
+        self.assertEqual(d["qq_all_unique_ids"], 4)
+        self.assertEqual(d["shared_qualified"], 1)
+        self.assertEqual(d["css_absent_from_qq"], 1)
+        self.assertEqual(d["qq_month_unqualified"], 1)
+        self.assertEqual(d["by_month"]["qq_month_unqualified"], {"2026-11": 1})
+        self.assertEqual(d["qq_only_qualified"], 1)
+        self.assertEqual(d["qq_nonqualifying_absent_from_css_union"], 1)
+        self.assertEqual(d["status"], "HOLD")
+        self.assertFalse(d["official_issue_date_proved"])
+        self.assertEqual(d["business_writes"], 0)
+        self.assertNotIn("2222222222", json.dumps(d))
+
+    def test_union_scope_does_not_override_legacy_month_or_conflicts(self):
+        qq = [self.qq("1111111111", "2026-11")]
+        css = [self.css("1111111111", "2026-10")]
+        ext = self.extracted("1111111111", 1100)
+        ext["received_at"] = "2026-11-02T00:00:00+09:00"
+        d = audit.union_scope_diagnostic(qq, css, [ext])
+        self.assertEqual(d["shared_month_conflicts"], 1)
+        self.assertEqual(d["css_extract_amount_conflicts"], 1)
+        self.assertEqual(d["css_extract_month_conflicts"], 1)
+        self.assertEqual(d["status"], "HOLD")
+
+    def test_union_scope_invalid_month_duplicate_and_unverified_extract_hold(self):
+        qq = [self.qq("1111111111", "2026-13"),
+              self.qq("2222222222", "2026-10"),
+              self.qq("2222222222", "2026-10"),
+              self.qq("3333333333", "2026-10")]
+        css = [self.css("1111111111", "2026-10"),
+               self.css("2222222222", "2026-10")]
+        ext = self.extracted("3333333333")
+        ext["received_at"] = "2026-10-01T00:00:00"
+        d = audit.union_scope_diagnostic(qq, css, [ext])
+        self.assertEqual(d["ambiguous_duplicate_ids"], 1)
+        self.assertEqual(d["qq_month_unqualified"], 1)
+        self.assertEqual(d["css_absent_from_qq"], 0)
+        self.assertEqual(d["extract_unverified_rows"], 1)
+        self.assertEqual(d["qq_only_css_unqualified"], 1)
+        self.assertEqual(d["qq_only_absent_from_all_css"], 0)
+        self.assertEqual(d["status"], "HOLD")
+
+    def test_shared_month_drift_fails_even_when_legacy_counts_match(self):
+        result, failed = audit.summarize(
+            [self.qq("1111111111", "2026-11")],
+            [self.css("1111111111", "2026-10")], [])
+        self.assertEqual(result["missing_in_css"], 0)
+        self.assertEqual(result["union_scope_diagnostic"]["shared_month_conflicts"], 1)
+        self.assertTrue(failed)
+
 
 
 if __name__ == "__main__":

@@ -94,6 +94,82 @@ class MailFeishuTests(unittest.TestCase):
             smoke.assert_not_called()
             write.assert_not_called()
 
+    def test_normal_sync_closes_imap_before_index_and_record_writes(self):
+        from contextlib import contextmanager
+        active=[]
+        events=[]
+        session=mock.Mock()
+        session.login.return_value=("OK",[])
+        @contextmanager
+        def connect(*args,**kwargs):
+            self.assertFalse(active)
+            active.append(True)
+            events.append("open")
+            try:
+                yield session
+            finally:
+                active.clear()
+                events.append("closed")
+        def ensure(*args):
+            self.assertFalse(active)
+            events.append("ensure")
+            return "/table"
+        def existing(*args):
+            self.assertFalse(active)
+            events.append("index")
+            return {"known":"recKnown"}
+        def collect(*args):
+            self.assertTrue(active)
+            events.append("collect")
+            self.assertEqual(args[1],{"known":"recKnown"})
+            return [{"Mail Key":"known"},{"Mail Key":"new"}]
+        def write(*args):
+            self.assertFalse(active)
+            events.append("write")
+            self.assertEqual(args[2],{"Mail Key":"new"})
+            return "recNew"
+        with mock.patch.object(q.imaplib,"IMAP4_SSL",side_effect=connect), \
+             mock.patch.object(q,"folders",return_value=(("INBOX","INBOUND"),)), \
+             mock.patch.object(q,"ensure_table",side_effect=ensure), \
+             mock.patch.object(q,"existing",side_effect=existing), \
+             mock.patch.object(q,"collect_from_imap",side_effect=collect), \
+             mock.patch.object(q,"write_record",side_effect=write) as w:
+            q.sync_normal("synthetic","synthetic","token","/base")
+        self.assertEqual(events,["open","closed","ensure","index","open","collect","closed","write"])
+        w.assert_called_once()
+
+    def test_normal_sync_collect_abort_never_writes_partial_mail(self):
+        with mock.patch.object(q.imaplib,"IMAP4_SSL") as server, \
+             mock.patch.object(q,"folders",return_value=()), \
+             mock.patch.object(q,"ensure_table",return_value="/table"), \
+             mock.patch.object(q,"existing",return_value={}), \
+             mock.patch.object(q,"collect_from_imap",side_effect=q.imaplib.IMAP4.abort("private server error")), \
+             mock.patch.object(q,"write_record") as w:
+            server.return_value.__enter__.return_value.login.return_value=("OK",[])
+            with self.assertRaisesRegex(q.SafeError,"^QQ_NORMAL_IMAP_ABORT_READ_ONLY_COLLECT$"):
+                q.sync_normal("synthetic","synthetic","token","/base")
+            self.assertEqual(server.call_count,2)
+            w.assert_not_called()
+
+    def test_normal_sync_ambiguous_write_not_retried(self):
+        with mock.patch.object(q.imaplib,"IMAP4_SSL") as server, \
+             mock.patch.object(q,"folders",return_value=()), \
+             mock.patch.object(q,"ensure_table",return_value="/table"), \
+             mock.patch.object(q,"existing",return_value={}), \
+             mock.patch.object(q,"collect_from_imap",return_value=[{"Mail Key":"one"},{"Mail Key":"two"}]), \
+             mock.patch.object(q,"write_record",side_effect=q.SafeError("WRITE_UNVERIFIED")) as w:
+            server.return_value.__enter__.return_value.login.return_value=("OK",[])
+            with self.assertRaisesRegex(q.SafeError,"^WRITE_UNVERIFIED$"):
+                q.sync_normal("synthetic","synthetic","token","/base")
+            self.assertEqual(server.call_count,2)
+            w.assert_called_once()
+
+    def test_html_sanitizes_script(self):
+        m = email.message.EmailMessage()
+        m.set_content('<p>Hello</p><script>secret</script>', subtype="html")
+        self.assertEqual(q.extract_body(m), "Hello")
+
+
     def test_timeout_phase_is_safe_and_never_retries_writes(self):
         for failing_phase, expected, expected_writes in (
             ("existing", "FEISHU_INDEX", 0),
@@ -118,11 +194,6 @@ class MailFeishuTests(unittest.TestCase):
                 self.assertEqual(str(error.exception), "QQ_MAIL_TIMEOUT_" + expected)
                 self.assertEqual(write.call_count, expected_writes)
 
-    def test_html_sanitizes_script(self):
-        m = email.message.EmailMessage()
-        m.set_content('<p>Hello</p><script>secret</script>', subtype="html")
-        self.assertEqual(q.extract_body(m), "Hello")
-
 
     def test_key_audit_searches_two_folders_readonly(self):
         im = mock.Mock()
@@ -135,6 +206,7 @@ class MailFeishuTests(unittest.TestCase):
                                  frozenset({("INBOX", "7"), ("Sent", "8")})))
         self.assertEqual(im.select.call_args_list, [mock.call('"INBOX"', readonly=True), mock.call('"Sent"', readonly=True)])
         self.assertTrue(all(call.args == ("SEARCH", None, "SINCE", "31-Dec-2025") for call in im.uid.call_args_list))
+
 
     def test_empty_folder_epoch_change_is_visible(self):
         im = mock.Mock()
@@ -149,6 +221,7 @@ class MailFeishuTests(unittest.TestCase):
         self.assertEqual(first[0], second[0])
         self.assertNotEqual(first, second)
 
+
     def test_key_audit_rejects_invalid_epoch_or_duplicate_uid(self):
         for epoch, uids in [(b"0", b"1"), (b"4294967296", b"1"), (b"7", b"1 1")]:
             im = mock.Mock()
@@ -158,6 +231,7 @@ class MailFeishuTests(unittest.TestCase):
             with mock.patch.object(q, "folders", return_value=(("INBOX", "INBOUND"), ("Sent", "OUTBOUND"))):
                 with self.assertRaises(q.SafeError):
                     q.candidate_key_snapshot(im)
+
 
     def test_strict_pagination_rejects_incomplete_or_cyclic_pages(self):
         def page(items, more, token=None, total=None):
@@ -185,6 +259,7 @@ class MailFeishuTests(unittest.TestCase):
                 self.assertEqual(api.call_count, len(pages))
                 self.assertTrue(all(call.args[0] == "GET" for call in api.call_args_list))
 
+
     def test_strict_pagination_reads_complete_pages_and_preserves_legacy(self):
         pages = [{"items": [1], "has_more": True, "page_token": "a", "total": 2},
                  {"items": [2], "has_more": False, "total": 2}]
@@ -194,6 +269,7 @@ class MailFeishuTests(unittest.TestCase):
             self.assertIn("page_token=a", api.call_args_list[1].args[1])
         with mock.patch.object(q, "api", return_value={}):
             self.assertEqual(q.list_all("/records", "token", "read"), [])
+
 
     def test_strict_candidate_sink_rejects_all_invalid_rows(self):
         x, y = [q.key("INBOX", "7", str(i)) for i in (1, 2)]
@@ -217,6 +293,7 @@ class MailFeishuTests(unittest.TestCase):
                     q.strict_candidate_sink_index("token", "/table")
                 self.assertEqual(str(error.exception), "QQ_KEY_AUDIT_" + reason)
 
+
     def test_strict_candidate_sink_retains_all_valid_rows_and_writer_unchanged(self):
         x = q.key("INBOX", "7", "1")
         records = [{"record_id": "rec1", "fields": {"Mail Key": [{"text": x}]}},
@@ -229,11 +306,13 @@ class MailFeishuTests(unittest.TestCase):
             with self.assertRaisesRegex(q.SafeError, "BLANK_SINK_KEY"):
                 q.strict_candidate_sink_index("token", "/table")
 
+
     def test_candidate_comparison_is_aggregate_and_excludes_smoke(self):
         x, y, z = [q.key("INBOX", "7", str(i)) for i in range(1, 4)]
         self.assertEqual(q.compare_candidate_keys({x, y}, {x, z, q.SMOKE_KEY}),
                          {"source_candidates": 2, "sink_keys": 2, "matched": 1,
                           "candidate_only": 1, "sink_only": 1})
+
 
     def test_key_audit_mode_never_calls_writer_and_refuses_source_drift(self):
         x, y = q.key("INBOX", "7", "1"), q.key("INBOX", "7", "2")
@@ -267,6 +346,7 @@ class MailFeishuTests(unittest.TestCase):
                 ensure.assert_not_called()
                 write.assert_not_called()
                 api.assert_not_called()
+
 
 
 if __name__ == "__main__":

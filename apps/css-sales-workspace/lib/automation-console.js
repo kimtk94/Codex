@@ -4,6 +4,35 @@
 // acceptance, a CRM write, a customer email send or an authenticated E2E test.
 const RUN_URL=/^https:\/\/github\.com\/kimtk94\/Codex\/actions\/runs\/[0-9]+$/;
 
+// Required producer identities are checked against the Python publisher in CI.
+const REQUIRED_WORKFLOWS=Object.freeze({
+  "QQ Mail Source": "css-mail-readonly.yml",
+  "SFDC 3-Report Ingest": "sfdc-three-report-email-digestion.yml",
+  "Lead Personal Audit": "lead-unsent-gap-refresh.yml",
+  "NBA Pipeline": "nba-verified-pool-pipeline.yml",
+  "Email Decision Sync": "sfdc-email-decisions-sync.yml",
+  "BI Mail Review Sync": "bi-mail-review-sync.yml",
+  "Revenue / Parallel QA": "parallel-sales-verification.yml",
+  "Verified Net Revenue VAT": "css-revenue-net-vat.yml",
+  "Feishu Schema Audit": "feishu-latest-four-schema.yml",
+  "Feishu Payment/eTax Base Proof": "feishu-payment-audit.yml",
+  "Feishu Project Sync": "feishu-project-sync.yml",
+  "Feishu Unified Writer": "feishu-sources-unified.yml",
+  "Feishu Recovery Watchdog": "css-recurring-sources-watchdog.yml",
+  "CSS Original/Mirror Audit": "css-live-freshness-evidence.yml",
+  "QQ 2026 Historical Backfill": "qq-mail-2026-backfill.yml",
+  "Web Body Sync": "css-web-body-sync.yml",
+  "CSS API Source Contract": "css-source-backed-api-contract.yml",
+  "Web Console CI": "css-central-operations-console-tests.yml",
+  "CSS P0 Parallel": "css-p0-parallel-verification.yml",
+  "CSS Release Policy": "css-vercel-build-scope-guard.yml",
+  "Operational Acceptance": "css-operational-acceptance.yml",
+  "Payment Reconciliation": "sales-payment-reconciliation.yml"
+});
+// Additive row proposed by #1245; optional until its publisher is reviewed.
+const OPTIONAL_WORKFLOWS=Object.freeze({'QQ General Mail Sync':'qq-mail-feishu-sync.yml'});
+const WORKFLOW_STATES=new Set(['PASS_EXECUTION_ONLY','FAILED','STALE','IN_PROGRESS','NOT_RUN','CANCELLED','SKIPPED','UNVERIFIED','BLOCKED','NO_APPLY','NO_MONITOR','UNVERIFIED_WRITER_SCOPE','UNVERIFIED_MONITOR_SCOPE']);
+
 function compact(row, i){return String(row?.[i]??'').trim();}
 function projectAutomationConsole(progressRows, trackRows, healthRows, workflowRows){
   const result={
@@ -62,13 +91,15 @@ function projectAutomationConsole(progressRows, trackRows, healthRows, workflowR
     result.issues.push('PARALLEL_TRACK_STATUS_UNAVAILABLE');
   }
   if(workflowRows?.[0]?.[0]==='Workflow' && compact(workflowRows[0],2)==='Run State'){
-    const states=new Set(['PASS_EXECUTION_ONLY','FAILED','STALE','IN_PROGRESS',
-                          'NOT_RUN','CANCELLED','SKIPPED','UNVERIFIED','BLOCKED']);
     const seen=new Set(),items=[];
     for(const row of workflowRows.slice(1)){
       const name=compact(row,0),state=compact(row,2);
       if(!name)continue;
-      if(seen.has(name)||!states.has(state))throw Error('WORKFLOW_RUN_SCHEMA_INVALID');
+      const filename=compact(row,9);
+      const expected=Object.hasOwn(REQUIRED_WORKFLOWS,name)?REQUIRED_WORKFLOWS[name]:
+        Object.hasOwn(OPTIONAL_WORKFLOWS,name)?OPTIONAL_WORKFLOWS[name]:null;
+      if(seen.has(name)||!WORKFLOW_STATES.has(state)||!expected||filename!==expected)
+        throw Error('WORKFLOW_RUN_SCHEMA_INVALID');
       seen.add(name);
       const raw=compact(row,5);
       items.push({
@@ -78,7 +109,8 @@ function projectAutomationConsole(progressRows, trackRows, healthRows, workflowR
       });
       if(state!=='PASS_EXECUTION_ONLY')result.issues.push('GITHUB_WORKFLOW: '+name+' — '+state);
     }
-    if(items.length===18)result.workflows={available:true,items};
+    if(Object.keys(REQUIRED_WORKFLOWS).every(name=>seen.has(name)))
+      result.workflows={available:true,items};
     else result.issues.push('GITHUB_WORKFLOW_HEALTH_INCOMPLETE');
   }else{
     result.issues.push('GITHUB_WORKFLOW_HEALTH_UNAVAILABLE');
@@ -96,4 +128,4 @@ function projectAutomationConsole(progressRows, trackRows, healthRows, workflowR
     result.issues.push('PARALLEL_TRACKS_NOT_ALL_SUCCESSFUL');
   return result;
 }
-module.exports={projectAutomationConsole,RUN_URL};
+module.exports={projectAutomationConsole,RUN_URL,REQUIRED_WORKFLOWS,OPTIONAL_WORKFLOWS};

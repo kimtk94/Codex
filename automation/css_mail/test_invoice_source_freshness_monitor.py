@@ -76,6 +76,23 @@ class InvoiceFreshnessTests(unittest.TestCase):
         x=[extracted("209126000001")]
         r=monitor.summarize(q,c,x,audit(time="2026-11-20T00:00:00+00:00"),now=NOW)
         self.assertEqual(r["status"],"STALE")
+        self.assertEqual(r["backfill_scan_age_hours"],60.0)
+        self.assertEqual(r["backfill_scan_sla_hours"],36)
+        self.assertEqual(r["backfill_scan_freshness"],"STALE")
+        self.assertEqual(r["backfill_scan_evidence"],"PERSISTED_SCAN_COMPLETE_AUDIT")
+        self.assertEqual(r["verified_at"],NOW.isoformat())
+
+    def test_scan_sla_boundary_not_refreshed_by_recent_extract(self):
+        scan = (NOW - dt.timedelta(hours=36)).isoformat()
+        rows = ([qq("209126000001")], [css("209126000001")],
+                [extracted("209126000001", NEW)])
+        fresh = monitor.summarize(*rows, audit(time=scan), now=NOW)
+        stale = monitor.summarize(*rows, audit(time=scan), now=NOW + dt.timedelta(seconds=1))
+        self.assertEqual(fresh["backfill_scan_freshness"], "FRESH")
+        self.assertEqual(stale["backfill_scan_freshness"], "STALE")
+        self.assertEqual(stale["status"], "STALE")
+        self.assertEqual(fresh["backfill_scan_at"], stale["backfill_scan_at"])
+        self.assertEqual(fresh["latest_extract_at"], stale["latest_extract_at"])
 
     def test_invalid_scan_or_header_fail_closed(self):
         with self.assertRaisesRegex(ValueError,"BACKFILL_SCAN_INCOMPLETE"):

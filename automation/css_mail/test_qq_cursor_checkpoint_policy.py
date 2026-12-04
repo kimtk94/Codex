@@ -41,6 +41,17 @@ class CheckpointPolicyTests(unittest.TestCase):
         })
         self.assertEqual(r["checkpoint_safe"],100)
 
+    def test_legacy_uid_identity_unverified_blocks_later_success(self):
+        r = conservative_cursor(100,[101,103,108],{
+            101:"ORIGINAL_ISSUED_PROOF_PERSISTED",
+            103:"LEGACY_UID_HINT_IDENTITY_UNVERIFIED",
+            108:"ORIGINAL_ISSUED_PROOF_PERSISTED",
+        })
+        self.assertEqual(r["checkpoint_safe"],101)
+        self.assertEqual(r["unresolved_count"],1)
+        self.assertTrue(r["blocked"])
+        self.assertEqual(r["cursor_writes"],0)
+
     def test_incomplete_outcome_map_is_blocked(self):
         with self.assertRaisesRegex(ValueError,"OUTCOME_COVERAGE_INCOMPLETE"):
             conservative_cursor(100,[101,102],{101:"FETCH_FAILED"})

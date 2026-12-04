@@ -464,6 +464,7 @@ def collect_2026_total(im, indexed, max_total):
     print("QQ_2026_BATCH_BUDGET="+str(max_total)+" allocated="+str(sum(quotas)))
     incoming = []
     skipped = 0
+    date_unverified = 0
     from mail_classification_2026 import since_2026
     for (folder, direction, uv, missed), quota in zip(folder_scans, quotas):
         selected = select_uids(missed, quota)
@@ -489,13 +490,78 @@ def collect_2026_total(im, indexed, max_total):
             row = decode_mail(payload, folder, direction, uv, uid.decode("ascii"))
             if not since_2026(row.get("Received At")):
                 skipped += 1
+                # Diagnostic only: retain the existing eligibility rule.
+                # An unavailable or timezone-naive Date is not proof of pre-2026 mail.
+                try:
+                    date = dt.datetime.fromisoformat(str(row.get("Received At") or "").replace("Z", "+00:00"))
+                    if date.tzinfo is None:
+                        date_unverified += 1
+                except (ValueError, TypeError):
+                    date_unverified += 1
                 continue
             incoming.append(row)
     if len(incoming) > max_total:
         raise SafeError("QQ_2026_BATCH_OVER_BUDGET")
+    print("QQ_2026_FETCHED="+str(skipped+len(incoming)))
     print("QQ_2026_CUTOFF_SKIPPED="+str(skipped))
+    print("QQ_2026_DATE_UNVERIFIED="+str(date_unverified))
+    print("QQ_2026_PRE_CUTOFF="+str(skipped-date_unverified))
     print("QQ_2026_SELECTED_VALID="+str(len(incoming)))
     return incoming
+
+
+def sync_normal(mail_user,mail_pass,token,base):
+    """Keep the normal scheduled IMAP session separate from slow Base I/O.
+
+    Authenticate/list first before any Base setup. Index the existing table
+    with no mailbox connection open. Collect in a fresh read-only session and
+    close it before any mail record writes. No automatic retry of writes or
+    incomplete fetches; a later ordinary sync reindexes exact Mail Keys.
+    """
+    stage="probe"
+    try:
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=40) as im:
+            if im.login(mail_user,mail_pass)[0]!="OK":
+                raise SafeError("QQ_LOGIN_FAILED")
+            folders(im)
+        print("QQ_MAIL_AUTH_PASS",flush=True)
+        print("FEISHU_AUTH_PASS",flush=True)
+        stage="base_index"
+        started=time.monotonic()
+        table_path=ensure_table(token,base)
+        indexed=existing(token,table_path)
+        print("QQ_NORMAL_STAGE_COMPLETE stage=base_index keys="+str(len(indexed))+
+              " seconds="+str(round(time.monotonic()-started,3)),flush=True)
+        days=min(max(1,int(os.environ.get("FEISHU_MAIL_SCAN_DAYS","30"))),60)
+        cap=min(max(1,int(os.environ.get("FEISHU_MAIL_BATCH_PER_FOLDER","45"))),100)
+        stage="read_only_collect"
+        started=time.monotonic()
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=40) as im:
+            if im.login(mail_user,mail_pass)[0]!="OK":
+                raise SafeError("QQ_LOGIN_FAILED")
+            new_rows=collect_from_imap(im,indexed,cap,days)
+        print("QQ_NORMAL_STAGE_COMPLETE stage=read_only_collect rows="+str(len(new_rows))+
+              " seconds="+str(round(time.monotonic()-started,3)),flush=True)
+    except TimeoutError:
+        phases = {"probe": "IMAP_CONNECT", "base_index": "FEISHU_INDEX",
+                  "read_only_collect": "IMAP_COLLECT"}
+        raise SafeError("QQ_MAIL_TIMEOUT_" + phases[stage]) from None
+    except imaplib.IMAP4.abort:
+        # No record writes have started. Do not claim partial collection
+        # succeeded or retry against a changed UIDVALIDITY/session.
+        raise SafeError("QQ_NORMAL_IMAP_ABORT_"+stage.upper()) from None
+    added=0
+    for row in new_rows:
+        mail_key=row["Mail Key"]
+        if mail_key in indexed:
+            continue
+        try:
+            indexed[mail_key]=write_record(token,table_path,row)
+        except TimeoutError:
+            raise SafeError("QQ_MAIL_TIMEOUT_FEISHU_WRITE") from None
+        added+=1
+    print("FEISHU_MAIL_SYNC_PASS added="+str(added)+" scanned="+str(len(new_rows)),flush=True)
+    print("OTHER_FEISHU_TABLE_WRITES=0 EXTERNAL_MAIL_SENDS=0",flush=True)
 
 
 def candidate_key_snapshot(im):
@@ -569,6 +635,28 @@ def compare_candidate_keys(source, sink):
             "sink_only": len(sink - source)}
 
 
+def audit_candidate_keys(mail_user, mail_pass, token, base, table_id):
+    """Compare two read-only source/sink snapshots without holding IMAP open during Base I/O."""
+    if not table_id:
+        raise SafeError("QQ_KEY_AUDIT_TABLE_MISSING")
+    def snapshot():
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=40) as im:
+            if im.login(mail_user, mail_pass)[0] != "OK":
+                raise SafeError("QQ_LOGIN_FAILED")
+            return candidate_key_snapshot(im)
+    path = base + "/tables/" + urllib.parse.quote(table_id, safe="")
+    source = snapshot()
+    sink = strict_candidate_sink_index(token, path)
+    if source != snapshot():
+        raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")
+    if sink != strict_candidate_sink_index(token, path):
+        raise SafeError("QQ_KEY_AUDIT_SINK_CHANGED")
+    print("QQ_KEY_AUDIT_SNAPSHOT=REPEATED_NON_ATOMIC")
+    for label, count in compare_candidate_keys(source[0], sink).items():
+        print("QQ_KEY_AUDIT_" + label.upper() + "=" + str(count))
+    print("QQ_KEY_AUDIT_SCOPE=INTERNALDATE_CANDIDATES_ONLY date_header_coverage=0 writes=0")
+
+
 def run(mode):
     if mode not in ("probe", "smoke", "sync", "backfill2026", "key-audit"):
         raise SafeError("INVALID_MODE")
@@ -577,57 +665,32 @@ def run(mode):
     mail_pass = required("CSS_QQ_MAIL_AUTH_CODE")
     token, base = auth()
     table_id = find_table(token, base)
+    if mode == "key-audit":
+        return audit_candidate_keys(mail_user, mail_pass, token, base, table_id)
+    if mode=="sync":
+        return sync_normal(mail_user,mail_pass,token,base)
     ingestion_verified = False
-    phase = "IMAP_CONNECT"
     try:
         with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=40) as im:
-            phase = "IMAP_LOGIN"
             if im.login(mail_user, mail_pass)[0] != "OK":
                 raise SafeError("QQ_LOGIN_FAILED")
-            phase = "IMAP_FOLDERS"
             folders(im)
             print("QQ_MAIL_AUTH_PASS")
             print("FEISHU_AUTH_PASS")
             if mode == "probe":
                 print("STAGING_TABLE_EXISTS=" + str(bool(table_id)))
                 print("PROBE_PASS_WRITES_0")
-                phase = "IMAP_LOGOUT"
                 return
-            if mode == "key-audit":
-                if not table_id:
-                    raise SafeError("QQ_KEY_AUDIT_TABLE_MISSING")
-                phase = "IMAP_COLLECT"
-                source = candidate_key_snapshot(im)
-                phase = "FEISHU_INDEX"
-                table_path = base + "/tables/" + urllib.parse.quote(table_id, safe="")
-                sink = strict_candidate_sink_index(token, table_path)
-                phase = "IMAP_COLLECT"
-                if source != candidate_key_snapshot(im):
-                    raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")
-                phase = "FEISHU_INDEX"
-                if sink != strict_candidate_sink_index(token, table_path):
-                    raise SafeError("QQ_KEY_AUDIT_SINK_CHANGED")
-                print("QQ_KEY_AUDIT_SNAPSHOT=REPEATED_NON_ATOMIC")
-                for label, count in compare_candidate_keys(source[0], sink).items():
-                    print("QQ_KEY_AUDIT_" + label.upper() + "=" + str(count))
-                print("QQ_KEY_AUDIT_SCOPE=INTERNALDATE_CANDIDATES_ONLY date_header_coverage=0 writes=0")
-                phase = "IMAP_LOGOUT"
-                return
-            phase = "FEISHU_TABLE"
             table_path = ensure_table(token, base)
-            phase = "FEISHU_INDEX"
             indexed = existing(token, table_path)
             # Smoke writes are deliberately reserved for explicit smoke mode.
             # Scheduled ingestion must not mutate the synthetic test row each run.
             if mode == "smoke":
-                phase = "FEISHU_SMOKE"
                 smoke(token, table_path, indexed)
                 print("SMOKE_ONLY_CUSTOMER_RECORD_WRITES_0")
-                phase = "IMAP_LOGOUT"
                 return
             backfill = mode == "backfill2026"
             days = min(max(1, int(os.environ.get("FEISHU_MAIL_SCAN_DAYS", "30"))), 60)
-            phase = "IMAP_COLLECT"
             if backfill:
                 # One invocation, at most 3,000 messages TOTAL, allocated across
                 # Inbox/Sent by pending counts (not 3,000 per folder).
@@ -637,7 +700,6 @@ def run(mode):
                 cap = min(max(1,int(os.environ.get("FEISHU_MAIL_BATCH_PER_FOLDER", "45"))),100)
                 new_rows = collect_from_imap(im,indexed,cap,days)
             added = 0
-            phase = "FEISHU_WRITE"
             if backfill:
                 # Feishu batch API reduces thousands of individual API writes.
                 for offset in range(0, len(new_rows), 25):
@@ -666,13 +728,12 @@ def run(mode):
                         continue
                     indexed[mail_key] = write_record(token, table_path, row)
                     added += 1
+            # Legacy scanned metric counts eligible rows, not IMAP FETCH calls.
             print("FEISHU_MAIL_SYNC_PASS added=" + str(added) + " scanned=" + str(len(new_rows)))
+            if backfill:
+                print("QQ_2026_SCANNED_SEMANTICS=ELIGIBLE_ROWS_NOT_FETCHED")
             print("OTHER_FEISHU_TABLE_WRITES=0 EXTERNAL_MAIL_SENDS=0")
             ingestion_verified = True
-            phase = "IMAP_LOGOUT"
-    except TimeoutError:
-        # Fixed phase labels only; a write timeout is not safe to retry blindly.
-        raise SafeError("QQ_MAIL_TIMEOUT_" + phase) from None
     except imaplib.IMAP4.abort:
         # QQ may close the IMAP socket before LOGOUT after a long 3000-mail read.
         # Never mask a fetch/parse/write failure; only tolerate logout aborts

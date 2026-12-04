@@ -44,6 +44,7 @@ TABLE_FIELDS = {
          "Downstream Source","Downstream Mail Key"),
     SIF: ("Project ID","SIF Source","SIF Mail Key"),
 }
+SEARCH_INDEX_FIELDS = {QQ: TABLE_FIELDS[QQ], CRM: TABLE_FIELDS[CRM]}
 REFERENCE_FIELDS = {"AMEA":"amea_numbers","H":"h_project_numbers","SAM":"sam_numbers","CMS":"invoice_numbers"}
 SUBJECT_KINDS = ("AMEA","H","X_PROJECT","SAM","QID")
 SOURCE_CODES = {"All Emails":"LEGACY","CSS Git Ingest":"STAGING"}
@@ -314,6 +315,16 @@ def unmatched_project_reference_metrics(canonical, qq, identities, tuple_keys, p
     return {axis:dict(counts) for axis,counts in out.items()}
 
 
+H_SAM_REVIEW_STATES = (
+    "SHARED_H_SAM_OR_H_ROOT_REVIEW",
+    "AMBIGUOUS_SOURCE_RECORD_REVIEW",
+    "MULTIPLE_H_OR_SAM_LITERALS_REVIEW",
+    "SINGLE_H_SAM_SAME_ROW_MULTIPLE_KEYS",
+    "SINGLE_H_SAM_SAME_ROW_ONE_KEY",
+    "H_SAM_SEPARATE_ROWS_ONLY",
+)
+
+
 def mail_only_reference_audit(canonical,qq,crm,tuple_keys,projects,observed_amea):
     """Partition all mail-only AMEA by literal, same-record evidence.
 
@@ -412,7 +423,8 @@ def mail_only_reference_audit(canonical,qq,crm,tuple_keys,projects,observed_amea
                         add_parent(kind,ident,pid)
         for pid in ids & expected:
             m=members.setdefault(pid,{"rows":0,"keys":set(),"clean_keys":set(),
-                "sources":set(),"refs":defaultdict(set),"flags":set(),"latest":None})
+                "sources":set(),"refs":defaultdict(set),"flags":set(),"latest":None,
+                "h_sam_same_row_keys":set(),"h_sam_single_row_keys":set()})
             m["rows"]+=1
             m["keys"].add(identity)
             m["sources"].add(source)
@@ -429,6 +441,13 @@ def mail_only_reference_audit(canonical,qq,crm,tuple_keys,projects,observed_amea
                 m["clean_keys"].add(identity)
                 for kind,refs in clean.items():
                     m["refs"][kind].update(refs)
+                # Row-level co-observation only. Do not combine H from
+                # one representation with SAM from another, even if both
+                # share an exact IMAP tuple or Message-ID.
+                if clean.get("H") and clean.get("SAM"):
+                    m["h_sam_same_row_keys"].add(identity)
+                    if (len(clean["H"])==len(clean["SAM"])==1 and not review):
+                        m["h_sam_single_row_keys"].add(identity)
             if day is not None:
                 m["latest"]=max(m["latest"] or day,day)
 
@@ -441,6 +460,8 @@ def mail_only_reference_audit(canonical,qq,crm,tuple_keys,projects,observed_amea
     reference_counts=Counter()
     latest_year=Counter()
     distinct=defaultdict(set)
+    h_sam_partition=Counter()
+    h_sam_flags=Counter()
     for pid,m in members.items():
         refs=m["refs"]
         if refs.get("X_PROJECT"):
@@ -469,6 +490,35 @@ def mail_only_reference_audit(canonical,qq,crm,tuple_keys,projects,observed_amea
             flags["OTHER_AMEA_H_ROOT_REVIEW"]+=1
         if refs.get("H") and refs.get("SAM"):
             flags["HAS_BOTH_H_AND_SAM_NO_PAIR_INFERRED"]+=1
+            h_refs,sam_refs=refs["H"],refs["SAM"]
+            shared=any(typed_parents.get((kind,ident),set())-{pid}
+                       for kind in ("H","SAM") for ident in refs[kind])
+            shared_root=any(typed_parents.get(("H_ROOT",re.sub(r"-B\d+$","",h)),set())-{pid}
+                            for h in h_refs)
+            ambiguous=bool(m["flags"] & {
+                "MULTIPLE_AMEA_ROW_REVIEW","AMEA_FORMAT_REVIEW",
+                "EXACT_TUPLE_AMEA_DIFFERENCE_REVIEW","RELATED_FIELD_REVIEW"})
+            same_rows=m["h_sam_same_row_keys"]
+            single_rows=m["h_sam_single_row_keys"]
+            if same_rows:
+                h_sam_flags["HAS_SAME_ROW_COOBSERVATION"]+=1
+            if single_rows:
+                h_sam_flags["HAS_SINGLE_H_SINGLE_SAM_ROW"]+=1
+            if len(same_rows)>1:
+                h_sam_flags["MULTIPLE_SAME_ROW_KEYS_NOT_INDEPENDENCE_PROOF"]+=1
+            if shared or shared_root:
+                hs_state="SHARED_H_SAM_OR_H_ROOT_REVIEW"
+            elif ambiguous:
+                hs_state="AMBIGUOUS_SOURCE_RECORD_REVIEW"
+            elif len(h_refs)!=1 or len(sam_refs)!=1:
+                hs_state="MULTIPLE_H_OR_SAM_LITERALS_REVIEW"
+            elif len(single_rows)>1:
+                hs_state="SINGLE_H_SAM_SAME_ROW_MULTIPLE_KEYS"
+            elif single_rows:
+                hs_state="SINGLE_H_SAM_SAME_ROW_ONE_KEY"
+            else:
+                hs_state="H_SAM_SEPARATE_ROWS_ONLY"
+            h_sam_partition[hs_state]+=1
         source_counts.update(m["sources"])
         surface_counts[str(len(m["sources"]))]+=1
         for kind,vals in refs.items():
@@ -478,7 +528,13 @@ def mail_only_reference_audit(canonical,qq,crm,tuple_keys,projects,observed_amea
         latest_year[str(m["latest"].year) if m["latest"] else "UNKNOWN"]+=1
     if sum(partition.values())!=len(expected):
         raise MailAuditError("MAIL_ONLY_PARTITION_MISMATCH")
+    both=flags["HAS_BOTH_H_AND_SAM_NO_PAIR_INFERRED"]
+    if sum(h_sam_partition.values())!=both or both>len(expected):
+        raise MailAuditError("MAIL_H_SAM_PARTITION_MISMATCH")
     return {"mail_only_amea":len(expected),"candidate_partition":dict(partition),
+            "h_sam_candidate_review":{"total":both,"states":dict(h_sam_partition),
+                                      "evidence_flags":dict(h_sam_flags),
+                                      "relationship_certified":False,"business_writes":0},
             "source_population":dict(source_counts),"source_surfaces_per_amea":dict(surface_counts),
             "amea_with_typed_coobservations":dict(reference_counts),
             "distinct_typed_coobserved_references":{k:len(v) for k,v in distinct.items()},
@@ -778,7 +834,18 @@ def read_canonical(session,book):
     return result
 
 
-def read_feishu():
+def feishu_read_fields(scope):
+    # Only the relationship audit consumes identity/PO/SIF state. The
+    # exact reference index deliberately never turns them into edges.
+    if scope=="relationship-audit":
+        return TABLE_FIELDS
+    if scope=="search-index":
+        return SEARCH_INDEX_FIELDS
+    raise MailAuditError("MAIL_READ_SCOPE_INVALID")
+
+
+def read_feishu(*,scope="relationship-audit"):
+    fields_by_table=feishu_read_fields(scope)
     from qq_mail_ingest import auth, api, plain_field
     from project_health_check import strict_pages
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
@@ -790,7 +857,7 @@ def read_feishu():
         return api(method,path,token,**kwargs)
     catalog=strict_pages(get_only,token,root+"/tables","mail_audit_catalog")
     result={}
-    for name,fields in TABLE_FIELDS.items():
+    for name,fields in fields_by_table.items():
         hits=[r for r in catalog if r.get("name")==name]
         if len(hits)!=1 or not re.fullmatch(r"tbl[A-Za-z0-9]+",str(hits[0].get("table_id",""))):
             raise MailAuditError("MAIL_TABLE_MISSING_OR_AMBIGUOUS")
@@ -818,6 +885,60 @@ def read_feishu():
             if any(row.values()):
                 output.append(row)
         result[name]=output
+        print("MAIL_FEISHU_TABLE_READ_COMPLETE scope="+scope+" table="+name+
+              " rows="+str(len(output)),flush=True)
+    return result
+
+
+def mail_audit_lines(summary):
+    """Bounded aggregate output; no record identifiers or raw field values."""
+    def line(tag, values):
+        if any(type(v) is not int or v < 0 for _, v in values):
+            raise MailAuditError("MAIL_AUDIT_COUNT_INVALID")
+        return tag + " " + " ".join(f"{k}={v}" for k, v in values)
+
+    population = summary["project_reference_population"]
+    keys = ("nonmail", "mail", "intersection", "mail_only", "nonmail_only", "union")
+    result = [line("GLOBAL_MAIL_POPULATION_V1", [(k, population[k]) for k in keys])]
+    for name in ("canonical", "qq", "crm"):
+        src = summary[name]
+        fields = ("ANY_IDENTIFIER_REFERENCE", "ANY_AMEA", "ANY_H", "ANY_X_PROJECT",
+                  "ANY_QID", "ANY_SAM", "CONTACT_EMAIL_REFERENCE", "LEAD_EMAIL_REFERENCE")
+        result.append(line("GLOBAL_MAIL_SOURCE_V1 source=" + name,
+                           [("rows", src["rows"]), ("duplicate_message_id_groups", src["duplicate_message_id_groups"])]
+                           + [(k, src["reference_rows"].get(k, 0)) for k in fields]))
+    cross = summary["qq_canonical_crosswalk"]
+    fields = ("EXACT_IMAP_TUPLE_KEY", "EXACT_KEY_MESSAGE_ID_MATCH",
+              "EXACT_KEY_MESSAGE_ID_CONFLICT", "EXACT_KEY_MESSAGE_ID_UNAVAILABLE",
+              "MESSAGE_ID_ONE_CANDIDATE_ONLY", "MESSAGE_ID_MULTIPLE_CANDIDATES_ONLY",
+              "NO_CANONICAL_KEY_OR_MESSAGE_ID_OBSERVED")
+    result.append(line("GLOBAL_MAIL_CROSSWALK_V1",
+                       [(k, cross.get(k, 0)) for k in fields]
+                       + [("canonical_tuple_keys_not_in_qq", summary["canonical_tuple_keys_not_in_qq"])]))
+    only = summary["mail_only_reference_audit"]
+    states = ("EXACT_X_LITERAL_COOBSERVATION", "H_OR_SAM_LITERAL_COOBSERVATION",
+              "QID_LITERAL_COOBSERVATION", "INVOICE_NUMBER_REFERENCE_ONLY",
+              "SINGLE_AMEA_NO_OTHER_CLEAN_REFERENCE", "AMBIGUOUS_OR_FORMAT_REVIEW_ONLY")
+    counts = [(k, only["candidate_partition"].get(k, 0)) for k in states]
+    if (set(only["candidate_partition"]) - set(states)
+            or sum(v for _, v in counts) != only["mail_only_amea"]
+            or only["mail_only_amea"] != population["mail_only"]):
+        raise MailAuditError("MAIL_ONLY_PARTITION_MISMATCH")
+    result.append(line("GLOBAL_MAIL_ONLY_V1", [("total", only["mail_only_amea"])] + counts + [("business_writes", 0)]))
+    hs=only["h_sam_candidate_review"]
+    hs_counts=[(k,hs["states"].get(k,0)) for k in H_SAM_REVIEW_STATES]
+    flag_keys=("HAS_SAME_ROW_COOBSERVATION","HAS_SINGLE_H_SINGLE_SAM_ROW",
+               "MULTIPLE_SAME_ROW_KEYS_NOT_INDEPENDENCE_PROOF")
+    hs_flags=[(k,hs["evidence_flags"].get(k,0)) for k in flag_keys]
+    if (set(hs["states"])-set(H_SAM_REVIEW_STATES)
+            or set(hs["evidence_flags"])-set(flag_keys)
+            or sum(v for _,v in hs_counts)!=hs["total"]
+            or hs["total"]!=only["review_and_evidence_flags"].get("HAS_BOTH_H_AND_SAM_NO_PAIR_INFERRED",0)
+            or not 0<=hs["total"]<=only["mail_only_amea"]
+            or any(not 0<=v<=hs["total"] for _,v in hs_flags)
+            or hs["relationship_certified"] is not False or hs["business_writes"]!=0):
+        raise MailAuditError("MAIL_H_SAM_PARTITION_MISMATCH")
+    result.append(line("GLOBAL_MAIL_H_SAM_REVIEW_V1",[("total",hs["total"])]+hs_counts+hs_flags+[("business_writes",0)]))
     return result
 
 
@@ -834,6 +955,8 @@ def main():
     summary=audit(canonical,tables,sources)
     summary["read_started_kst"]=started
     summary["read_finished_kst"]=dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
+    for line in mail_audit_lines(summary):
+        print(line, flush=True)
     print("GLOBAL_MAIL_RELATIONSHIP_COVERAGE "+json.dumps(summary,sort_keys=True))
     print("GLOBAL_MAIL_RELATIONSHIP_READ_COMPLETED business_writes=0 owner_filter_applied=0")
 
