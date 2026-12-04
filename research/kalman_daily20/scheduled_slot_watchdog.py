@@ -273,8 +273,48 @@ def collect_schedule_runs(token, target_date):
     return results
 
 
+class AuditWindowNotDue(ValueError):
+    """Expected watchdog timing rejection; never a successful heartbeat."""
+
+
+def check_audit_window(now):
+    ensure(now.tzinfo is not None and now.utcoffset() is not None,
+           "AUDIT_CLOCK_WITHOUT_TIMEZONE")
+    utc = now.astimezone(timezone.utc)
+    ensure(utc.date() >= FIRST_ELIGIBLE_AUDIT_DAY,
+           "NOT_FIRST_ELIGIBLE_AUDIT_DATE")
+    ensure(utc.weekday() in (1, 2, 3, 4, 5),
+           "AUDIT_NOT_TUESDAY_TO_SATURDAY")
+    if utc.time().replace(tzinfo=None) < AUDIT_AFTER_UTC:
+        raise AuditWindowNotDue("SLOT_WATCHDOG_AUDIT_BEFORE_TWO_SLOTS_DUE")
+    return utc.date()
+
+
+def failure_report(now, exc):
+    # Only the typed timing error is given a specific reason.
+    # Never echo arbitrary API/OS exception messages or credentials.
+    early = isinstance(exc, AuditWindowNotDue)
+    utc = (now.astimezone(timezone.utc)
+           if now.tzinfo is not None and now.utcoffset() is not None else None)
+    return {
+        "version": VERSION, "status": "FAIL",
+        "target_utc_date": utc.date().isoformat() if utc else None,
+        "observed_at_utc": utc.isoformat() if utc else None,
+        "audit_after_utc": AUDIT_AFTER_UTC.isoformat(),
+        "audit_window_status": "NOT_DUE" if early else "UNKNOWN",
+        "research_only": True, "live_execution": False,
+        "strategy_promoted": False, "production_writes": False,
+        "scientific_approval": "HOLD",
+        "problem_codes": (["WATCHDOG_AUDIT_NOT_DUE",
+                           "SLOT_WATCHDOG_AUDIT_BEFORE_TWO_SLOTS_DUE"] if early else
+                          ["WATCHDOG_INPUT_OR_NETWORK_UNAVAILABLE", type(exc).__name__]),
+    }
+
+
 def create_report(*, now, token):
-    target = now.astimezone(timezone.utc).date()
+    # Reject early invocation before any calendar or GitHub evidence request.
+    # evaluate() independently retains its original strict time/seal guards.
+    target = check_audit_window(now)
     expected, due = audit_calendar(now)
     entries = collect_schedule_runs(token, target)
     report = evaluate(target, expected_session=expected,
@@ -318,15 +358,7 @@ def main():
             TypeError) as exc:
         # A transient API or calendar failure should never produce a green
         # heartbeat. Avoid echoing URL tokens or remote response bodies.
-        report = {
-            "version": VERSION, "status": "FAIL",
-            "target_utc_date": now.date().isoformat(),
-            "research_only": True, "live_execution": False,
-            "strategy_promoted": False, "production_writes": False,
-            "scientific_approval": "HOLD",
-            "problem_codes": ["WATCHDOG_INPUT_OR_NETWORK_UNAVAILABLE",
-                              type(exc).__name__],
-        }
+        report = failure_report(now, exc)
     outfile.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     md = summary(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
