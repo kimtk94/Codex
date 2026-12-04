@@ -5,7 +5,8 @@ from unittest.mock import Mock
 
 from full_mailbox_coverage_audit import (mailbox_coverage, select_readonly,
     scoped_uid_counts, read_scoped_uids, audit_scopes, search_intersection_counts,
-    header_observation, summarize_headers, unmatched_uids)
+    header_observation, summarize_headers, unmatched_uids, control_keys,
+    historical_control_uids, approval_local_audit)
 
 
 class CoverageTests(unittest.TestCase):
@@ -153,6 +154,28 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(result["checked"],0)
         im.uid.assert_not_called()
         self.assertEqual(unmatched_uids({b"1",b"2",b"3"},"INBOX","7",{"INBOX|7|1"},{"2"}),{b"3"})
+
+
+    def test_controls_are_bound_to_exact_staging_keys(self):
+        keys=[["ingest_key"],["INBOX|7|1"],["INBOX|7|2"],["INBOX|8|3"]]
+        subjects=[["subject"],["For Approval Quotation Alert"],["ordinary"],["For Approval Quotation Alert"]]
+        expected={r[0] for r in keys[1:]}
+        positive=control_keys(keys,subjects,expected)
+        self.assertEqual(historical_control_uids({b"1",b"2",b"3"},"INBOX","7",positive,set()),{b"1"})
+        with self.assertRaisesRegex(RuntimeError,"CONTROL_SOURCE_KEYS_CHANGED"):
+            control_keys(keys,subjects,{"INBOX|7|1"})
+
+    def test_local_filter_uses_full_date_set_not_server_subject(self):
+        from unittest.mock import patch
+        im=Mock()
+        local={"candidates":2,"checked":2,"state":"OBSERVED","counts":{"SUBJECT_NOT_MATCHED":1,"SUBJECT_AND_BOTH_DATES_MATCH":1}}
+        control={"candidates":1,"checked":1,"state":"OBSERVED","counts":{"SUBJECT_OUTSIDE_WEEK":1}}
+        with patch("full_mailbox_coverage_audit.summarize_headers",side_effect=[local,control]) as summary:
+            result=approval_local_audit(im,{b"1",b"2"},{b"1"},{b"1",b"3"},{b"1",b"2"},dt.date(2026,12,4),dt.date(2026,12,11),{b"3"})
+        self.assertEqual(summary.call_args_list[0].args[1],{b"1",b"2"})
+        self.assertEqual(result["negative_control_hits_in_window"],2)
+        self.assertEqual(result["historical_positive_matched"],1)
+        self.assertEqual(result["approval_events_certified"],0)
 
 
 if __name__ == "__main__":

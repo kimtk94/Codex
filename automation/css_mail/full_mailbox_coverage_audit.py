@@ -139,7 +139,42 @@ def unmatched_uids(uids, folder, epoch, keys, legacy_uids):
             and u.decode("ascii") not in legacy_uids}
 
 
-def mailbox_coverage(im, folder, role, keys, epoch_reader=selected_epoch, *, legacy_uids=None, scopes=None, today=None):
+
+def control_keys(key_rows, subject_rows, expected_keys):
+    """Exact staging keys only; no subject or identifier leaves memory."""
+    if not key_rows or key_rows[0] != ["ingest_key"] or not subject_rows or subject_rows[0] != ["subject"]:
+        raise RuntimeError("CONTROL_SOURCE_SCHEMA")
+    if len(subject_rows) > len(key_rows):
+        raise RuntimeError("CONTROL_SOURCE_ROW_MISMATCH")
+    keys = [str(r[0]) for r in key_rows[1:] if r and r[0]]
+    if len(keys) != len(set(keys)) or set(keys) != expected_keys:
+        raise RuntimeError("CONTROL_SOURCE_KEYS_CHANGED")
+    return {str(r[0]) for i,r in enumerate(key_rows[1:],1)
+            if r and r[0] and i < len(subject_rows) and subject_rows[i]
+            and APPROVAL_SUBJECT.search(str(subject_rows[i][0]))}
+
+
+def historical_control_uids(uids, folder, epoch, positive_keys, dates):
+    candidates = {u for u in uids-dates
+                  if folder+"|"+epoch+"|"+u.decode("ascii") in positive_keys}
+    # Deliberately bounded control; not a historical coverage estimate.
+    return set(sorted(candidates, key=lambda u:int(u), reverse=True)[:3])
+
+
+def approval_local_audit(im, dates, combined, subjects, negative, start, end, controls):
+    local = summarize_headers(im, dates, start, end)
+    positive = summarize_headers(im, controls, start, end)
+    matched = sum(v for k,v in positive["counts"].items() if k.startswith("SUBJECT_") and k != "SUBJECT_NOT_MATCHED")
+    return {"date_window_total":len(dates), "server_subject_hits_in_window":len(dates & subjects),
+            "server_combined_hits":len(combined), "negative_control_hits_in_window":len(dates & negative),
+            "negative_control_hits_all":len(negative),
+            "local_date_window_headers":local, "historical_positive_control":positive,
+            "historical_positive_matched":matched,
+            "historical_control_server_hits":len(controls & subjects),
+            "approval_events_certified":0}
+
+
+def mailbox_coverage(im, folder, role, keys, epoch_reader=selected_epoch, *, legacy_uids=None, scopes=None, today=None, positive_keys=None):
     epoch, count = select_readonly(im, folder, epoch_reader)
     status, rows = im.uid("SEARCH", None, "ALL")
     uids = validated_uid_search(status, rows)
@@ -176,7 +211,13 @@ def mailbox_coverage(im, folder, role, keys, epoch_reader=selected_epoch, *, leg
                 subjects = read_scoped_uids(im, uids, ("SUBJECT", '"For Approval Quotation Alert"'))
                 result["approval_search_crosscheck"] = search_intersection_counts(combined, dates, subjects)
                 candidates = combined | (dates & subjects)
-                result["approval_candidate_headers"] = summarize_headers(im, candidates, start, end)
+                if positive_keys is None:
+                    result["approval_candidate_headers"] = summarize_headers(im, candidates, start, end)
+                else:
+                    negative = read_scoped_uids(im, uids, ("SUBJECT", '"QQAUDITCONTROLNOEXPECTEDMATCH9F54D7C2"'))
+                    controls = historical_control_uids(uids, folder, epoch, positive_keys, dates)
+                    result["approval_local_filter_audit"] = approval_local_audit(
+                        im, dates, combined, subjects, negative, start, end, controls)
                 # Keep these categories mutually exclusive and avoid fetching the same header twice
                 # in the unmatched cohort unless it is required by its separate count.
                 result["unmatched_approval_candidate_headers"] = summarize_headers(im, missing_uids & candidates, start, end)
@@ -199,6 +240,12 @@ def audit():
     if not raw or raw[0] != [src.COLS[0]]:
         raise RuntimeError("STAGING_SCHEMA_MISMATCH")
     keys = {str(r[0]) for r in raw[1:] if r and r[0]}
+    ranges = [f"'{src.TAB}'!A:A", f"'{src.TAB}'!J:J"]
+    query = urllib.parse.urlencode([("ranges",r) for r in ranges])
+    batch = src.api(s, "GET", src.endpoint("/values:batchGet")+"?"+query).get("valueRanges", [])
+    if len(batch) != 2:
+        raise RuntimeError("CONTROL_SOURCE_RANGE_MISMATCH")
+    positive_keys = control_keys(batch[0].get("values",[]), batch[1].get("values",[]), keys)
     legacy = read_legacy_keys(s)
     today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
     with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=45) as im:
@@ -213,7 +260,7 @@ def audit():
         if len(inbox) != 1 or len(sent) != 1 or inbox[0] == sent[0]:
             raise RuntimeError("MAILBOX_SCOPE_AMBIGUOUS")
         results = [mailbox_coverage(im, folder, role, keys,
-                   legacy_uids=legacy.get(role, set()), scopes=audit_scopes(today, role), today=today)
+                   legacy_uids=legacy.get(role, set()), scopes=audit_scopes(today, role), today=today, positive_keys=positive_keys)
                    for role, folder in (("INBOX", inbox[0]), ("SENT", sent[0]))]
     print("QQ_FULL_MAILBOX_UID_COVERAGE " + json.dumps({
         "folders": results,
