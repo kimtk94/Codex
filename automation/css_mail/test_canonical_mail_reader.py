@@ -277,8 +277,12 @@ class ThreadMonitorTests(unittest.TestCase):
                "css-mail-migration-inventory.yml")
         texts=[(workflows/name).read_text(encoding="utf-8") for name in names]
         groups=[re.search(r"^  group: (.+)$",text,re.M).group(1) for text in texts]
-        self.assertEqual(groups[0],groups[1])
-        self.assertNotEqual(groups[0],groups[2])
+        # PR policy checks use a separate group; scheduled/manual production
+        # still shares the canonical writer lock exactly.
+        self.assertEqual(groups[0], "${{ github.event_name == 'pull_request' && format('css-qq-writer-policy-pr-{0}', github.event.pull_request.number) || 'css-qq-mail-readonly' }}")
+        self.assertEqual(groups[1], "css-qq-mail-readonly")
+        self.assertNotEqual(groups[1], groups[2])
+        self.assertNotEqual(groups[0], groups[2])
         self.assertTrue(all("cancel-in-progress: false" in text for text in texts))
         self.assertIn("schedule:",texts[2])
         self.assertIn("workflow_dispatch:",texts[2])
