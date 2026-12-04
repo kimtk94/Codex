@@ -103,7 +103,7 @@ def classify(invoice, qq, out, etax, receipts, sources):
         sources["Payment Outstanding"],sources["eTax Invoice"],sources["Payment Receipt"],
         "NOT_VERIFIED","NOT_VERIFIED","DO_NOT_AUTO_ADD","",""]
 
-def build(gaps,originals,out,etax,receipts,manifest):
+def build(gaps,originals,out,etax,receipts,manifest,*,quarantine_invalid_project=False):
     reviews=table(gaps,["Invoice Number","Issue Month","Gross KRW (VAT incl)"])
     qq=table(originals,["invoice_number","issued_month","amount_krw",
                         "amea_project_id","h_project_id"])
@@ -127,7 +127,18 @@ def build(gaps,originals,out,etax,receipts,manifest):
         no=value(item,"Invoice Number")
         if no in seen:raise ValueError("DUPLICATE_GAP_REVIEW")
         seen.add(no)
-        outrows.append(classify(item,original_map,om,tm,rm,dates))
+        try:
+            outrows.append(classify(item,original_map,om,tm,rm,dates))
+        except ValueError as exc:
+            if not quarantine_invalid_project or safe_failure_code(exc)!="ORIGINAL_PROJECT_ID_INVALID":
+                raise
+            # Exact invoice key and gross already checked by classify. Preserve
+            # the key and explicit HOLD; do not infer project/receipt/owner.
+            outrows.append([no,value(item,"Issue Month"),money(value(item,"Gross KRW (VAT incl)")),
+                "","","NOT_CHECKED","PROJECT_ID_INVALID_HOLD","NOT_CHECKED",
+                "NOT_CHECKED",0,"NOT_CHECKED",dates["Payment Outstanding"],
+                dates["eTax Invoice"],dates["Payment Receipt"],
+                "NOT_VERIFIED","NOT_VERIFIED","DO_NOT_AUTO_ADD","",""])
     return outrows
 
 def stats(rows):
@@ -136,14 +147,15 @@ def stats(rows):
        "gross_vat_inclusive":sum(r[2] for r in rows),
        "owner_certified":0,"paid_certified":0,"revenue_auto_booked":0}
 
-def main():
+def main(*,diagnose_only=False):
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     raw=os.environ.get("CKD_DRIVE_SA_JSON","")
     if not raw:raise RuntimeError("NO_SHEETS_CREDENTIAL")
     session=AuthorizedSession(service_account.Credentials.from_service_account_info(
-        json.loads(raw),scopes=["https://www.googleapis.com/auth/spreadsheets"]))
+        json.loads(raw),scopes=["https://www.googleapis.com/auth/spreadsheets"+(".readonly" if diagnose_only else "")]))
     def api(method,url,**kwargs):
+        if diagnose_only and method!="GET":raise RuntimeError("DIAGNOSTIC_WRITE_REFUSED")
         r=session.request(method,url,timeout=60,**kwargs)
         r.raise_for_status()
         return r.json() if r.content else {}
@@ -160,8 +172,15 @@ def main():
        "'Feishu Latest eTax'!A1:AI200",
        "'Feishu Latest Receipts'!A1:Q700",
        "'Feishu Source Manifest'!A1:G15"])
-    result=build(gaps,original,outstanding,etax,receipts,manifest)
+    result=build(gaps,original,outstanding,etax,receipts,manifest,quarantine_invalid_project=diagnose_only)
     if not result:raise RuntimeError("NO_GAP_REVIEW_ROWS")
+    if diagnose_only:
+        held=sum(r[6]=="PROJECT_ID_INVALID_HOLD" for r in result)
+        print("CSS_OWNER_PAYMENT_DIAGNOSTIC="+json.dumps({
+            "review_count":len(result),"project_id_hold":held,
+            "other_candidate_rows":len(result)-held,"source_writes":0,
+            "owner_certified":0,"paid_certified":0},sort_keys=True))
+        return
     run=os.environ.get("GITHUB_RUN_ID","")
     if not run.isdigit() or os.environ.get("GITHUB_REPOSITORY")!="kimtk94/Codex":
         raise RuntimeError("INVALID_GITHUB_RUN")
@@ -208,6 +227,8 @@ SAFE_VALUE_FAILURES = frozenset({
     "SOURCE_HEADER_UNEXPECTED",
 })
 SAFE_RUNTIME_FAILURES = frozenset({
+    "DIAGNOSTIC_WRITE_REFUSED",
+    "INVALID_DIAGNOSTIC_ARGUMENTS",
     "INCOMPLETE_SHEETS_READ",
     "INVALID_GITHUB_RUN",
     "NO_GAP_REVIEW_ROWS",
@@ -228,7 +249,10 @@ def safe_failure_code(exc):
 
 
 if __name__=="__main__":
-    try:main()
+    try:
+        if sys.argv[1:] not in ([],["--diagnose-only"]):
+            raise RuntimeError("INVALID_DIAGNOSTIC_ARGUMENTS")
+        main(diagnose_only=sys.argv[1:]==["--diagnose-only"])
     except Exception as exc:
         print("CSS_OWNER_PAYMENT_REVIEW_FAILED="+type(exc).__name__,file=sys.stderr)
         print("CSS_OWNER_PAYMENT_REVIEW_REASON="+safe_failure_code(exc),file=sys.stderr)

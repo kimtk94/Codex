@@ -56,6 +56,48 @@ class InvoiceOwnerEvidenceTests(unittest.TestCase):
         self.assertEqual(rows[1][8],"AMOUNT_CONFLICT_REVIEW")
         self.assertEqual(rows[1][15],"NOT_VERIFIED")
 
+    def test_project_id_quarantine_preserves_key_without_attribution(self):
+        args=list(fixture())
+        args[1][2][4]=""
+        with self.assertRaisesRegex(ValueError,"ORIGINAL_PROJECT_ID_INVALID"):
+            build(*args)
+        rows=build(*args,quarantine_invalid_project=True)
+        self.assertEqual(len(rows),3)
+        held=rows[1]
+        self.assertEqual(len(held),len(HEAD))
+        self.assertEqual(held[0],args[0][2][0])
+        self.assertEqual(held[3:5],["",""])
+        self.assertEqual(held[6],"PROJECT_ID_INVALID_HOLD")
+        self.assertEqual(held[8:11],["NOT_CHECKED",0,"NOT_CHECKED"])
+        self.assertEqual(held[14:17],["NOT_VERIFIED","NOT_VERIFIED","DO_NOT_AUTO_ADD"])
+        self.assertEqual(stats(rows)["paid_certified"],0)
+
+    def test_diagnostic_main_reads_only_with_readonly_scope(self):
+        from invoice_owner_payment_evidence import main
+        from unittest.mock import patch,Mock
+        import contextlib,io,os
+        gaps,qq,out,tax,receipts,manifest=fixture()
+        qq[2][4]=""
+        session=Mock()
+        response=Mock(content=b"x")
+        response.json.side_effect=[{"valueRanges":[{"values":qq}]},
+            {"valueRanges":[{"values":r} for r in (gaps,out,tax,receipts,manifest)]}]
+        session.request.return_value=response
+        with patch.dict(os.environ,{"CKD_DRIVE_SA_JSON":"{}"}), patch(
+            "google.oauth2.service_account.Credentials.from_service_account_info") as auth, patch(
+            "google.auth.transport.requests.AuthorizedSession",return_value=session), contextlib.redirect_stdout(io.StringIO()) as output:
+            main(diagnose_only=True)
+        self.assertEqual(auth.call_args.kwargs["scopes"],["https://www.googleapis.com/auth/spreadsheets.readonly"])
+        self.assertEqual([c.args[0] for c in session.request.call_args_list],["GET","GET"])
+        self.assertIn('"project_id_hold": 1',output.getvalue())
+        self.assertNotIn(gaps[2][0],output.getvalue())
+
+    def test_quarantine_does_not_bypass_finance_conflict(self):
+        args=list(fixture())
+        args[2][1][3]="999"
+        with self.assertRaisesRegex(ValueError,"FEISHU_GROSS_CONFLICT"):
+            build(*args,quarantine_invalid_project=True)
+
     def test_unvalidated_snapshot_fails_closed(self):
         args=list(fixture())
         args[5][1][3]="MISMATCH"

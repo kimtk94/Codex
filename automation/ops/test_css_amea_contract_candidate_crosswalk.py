@@ -105,6 +105,43 @@ class CrosswalkTests(unittest.TestCase):
         self.assertEqual(by[D][8],"X_REFERENCES_MULTIPLE_AMEAS")
         self.assertEqual(by[A][16],"QUARANTINE_NO_CONTRACT_ATTRIBUTION")
 
+    def test_outstanding_due_date_in_m_amount_in_n(self):
+        w,o,f,e,m=fixture()
+        for row in f:
+            row.insert(11,"Due Date" if row is f[0] else "2026-11-30")
+        self.assertEqual(f[0][13],"Invoice Amount")
+        rows,_=assess(w,o,f,e,m,NOW)
+        self.assertEqual(rows[0][12],1287000)
+
+    def test_diagnostic_main_reads_only_with_readonly_scope(self):
+        from css_amea_contract_candidate_crosswalk import main
+        from unittest.mock import patch,Mock
+        import contextlib,io,os
+        session=Mock()
+        response=Mock(content=b"x")
+        response.json.side_effect=[{"values":r} for r in fixture()]
+        session.request.return_value=response
+        with patch.dict(os.environ,{"CKD_DRIVE_SA_JSON":"{}","GITHUB_RUN_ID":"1","GITHUB_REPOSITORY":"kimtk94/Codex"}), patch(
+            "google.oauth2.service_account.Credentials.from_service_account_info") as auth, patch(
+            "google.auth.transport.requests.AuthorizedSession",return_value=session), contextlib.redirect_stdout(io.StringIO()) as output:
+            main(diagnose_only=True)
+        self.assertEqual(auth.call_args.kwargs["scopes"],["https://www.googleapis.com/auth/spreadsheets.readonly"])
+        self.assertEqual([c.args[0] for c in session.request.call_args_list],["GET"]*5)
+        self.assertIn('"watch_projects": 4',output.getvalue())
+        self.assertNotIn(A,output.getvalue())
+
+    def test_duplicate_or_missing_finance_header_fails_closed(self):
+        for duplicate in (True,False):
+            w,o,f,e,m=fixture()
+            if duplicate:f[0].append("Invoice Amount")
+            else:f[0][12]="Unknown"
+            with self.assertRaisesRegex(ValueError,"SCHEMA_DRIFT_OUTSTANDING"):
+                assess(w,o,f,e,m,NOW)
+        w,o,f,e,m=fixture()
+        e[0].append("Amount")
+        with self.assertRaisesRegex(ValueError,"SCHEMA_DRIFT_ETAX"):
+            assess(w,o,f,e,m,NOW)
+
     def test_manifests_are_count_guarded(self):
         w,o,f,e,m=fixture()
         m[1][4]="5"

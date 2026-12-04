@@ -44,13 +44,23 @@ def head(rows,pairs,reason):
     if not rows or any(cell(rows[0],i)!=name for i,name in pairs):
         raise ValueError("SCHEMA_DRIFT_"+reason)
 
+def finance_columns(rows, amount_header, reason):
+    # Exact, unique labels only; never infer a financial column by position.
+    header=rows[0] if rows else []
+    cols=[]
+    for name in ("Project Number","Quotation Number",amount_header):
+        matches=[i for i,value in enumerate(header) if value==name]
+        if len(matches)!=1:raise ValueError("SCHEMA_DRIFT_"+reason)
+        cols.append(matches[0])
+    return tuple(cols)
+
 def assess(watch,online,outstanding,etax,manifest,now):
     if now.tzinfo is None:raise ValueError("NAIVE_TIME")
     head(watch,[(0,"AMEA Project ID"),(4,"Quote KRW"),(10,"Review Status"),(13,"X Sub-project")],"WATCH")
     head(online,[(0,"Feishu Record ID"),(1,"Contract Number"),(2,"Sub-Project Number"),
                  (6,"Staging Number"),(17,"Contract Name")],"ONLINE")
-    head(outstanding,[(5,"Project Number"),(7,"Quotation Number"),(12,"Invoice Amount")],"OUTSTANDING")
-    head(etax,[(9,"Project Number"),(10,"Quotation Number"),(15,"Amount")],"ETAX")
+    out_cols=finance_columns(outstanding,"Invoice Amount","OUTSTANDING")
+    tax_cols=finance_columns(etax,"Amount","ETAX")
     head(manifest,[(0,"Source"),(1,"Source Date"),(4,"Rows")],"MANIFEST")
     source_rows={
         "Online-Project":online,
@@ -86,8 +96,8 @@ def assess(watch,online,outstanding,etax,manifest,now):
         by_online[amea].append((h,x,z,cell(r,0),xb))
     by_finance=collections.defaultdict(list)
     for source,rows,xcol,acol,gcol in (
-        ("Outstanding",outstanding,5,7,12),
-        ("eTax",etax,9,10,15)):
+        ("Outstanding",outstanding,*out_cols),
+        ("eTax",etax,*tax_cols)):
         for r in rows[1:]:
             amea=cell(r,acol)
             if not AMEA.fullmatch(amea):continue
@@ -178,7 +188,7 @@ def assess(watch,online,outstanding,etax,manifest,now):
                 "source_dates":{s:d.isoformat() for s,d in days.items()},
                 "original_source_writes":0,"revenue_writes":0,"issued_or_paid_certified":0}
 
-def main():
+def main(*,diagnose_only=False):
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     run=os.getenv("GITHUB_RUN_ID","")
@@ -186,9 +196,10 @@ def main():
     if not token or not run.isdigit() or os.getenv("GITHUB_REPOSITORY")!="kimtk94/Codex":
         raise RuntimeError("UNTRUSTED_ACTION_CONTEXT")
     session=AuthorizedSession(service_account.Credentials.from_service_account_info(
-        json.loads(token),scopes=["https://www.googleapis.com/auth/spreadsheets"]))
+        json.loads(token),scopes=["https://www.googleapis.com/auth/spreadsheets"+(".readonly" if diagnose_only else "")]))
     root="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK
     def req(method,url,**kwargs):
+        if diagnose_only and method!="GET":raise RuntimeError("DIAGNOSTIC_WRITE_REFUSED")
         response=session.request(method,url,timeout=60,**kwargs)
         response.raise_for_status()
         return response.json() if response.content else {}
@@ -197,11 +208,16 @@ def main():
     rows,summary=assess(
         read("Unissued Invoice Watch","A1:O500"),
         read("Feishu Latest Online","A1:Z250"),
-        read("Feishu Latest Outstanding","A1:N500"),
+        read("Feishu Latest Outstanding","A1:Q500"),
         read("Feishu Latest eTax","A1:Z250"),
         read("Feishu Source Manifest","A1:G20"),
         dt.datetime.now(KST))
     if len(rows)>300:raise RuntimeError("REVIEW_CAPACITY")
+    if diagnose_only:
+        print("CSS_AMEA_CROSSWALK_DIAGNOSTIC="+json.dumps({
+            "watch_projects":len(rows),"state_counts":summary["state_counts"],
+            "source_writes":0,"revenue_writes":0},sort_keys=True))
+        return
     meta=req("GET",root,params={"fields":"sheets.properties(title,sheetId)"})
     if not any(r.get("properties",{}).get("title")==TAB for r in meta.get("sheets",[])):
         req("POST",root+":batchUpdate",json={"requests":[{"addSheet":{"properties":{
@@ -251,6 +267,8 @@ SAFE_VALUE_FAILURES = frozenset({
     "WATCH_ISSUANCE_DECISION_CHANGED",
 })
 SAFE_RUNTIME_FAILURES = frozenset({
+    "DIAGNOSTIC_WRITE_REFUSED",
+    "INVALID_DIAGNOSTIC_ARGUMENTS",
     "CROSSWALK_READBACK_MISMATCH",
     "REFUSE_FOREIGN_CROSSWALK_TAB",
     "REVIEW_CAPACITY",
@@ -268,7 +286,10 @@ def safe_failure_code(exc):
 
 
 if __name__=="__main__":
-    try:main()
+    try:
+        if sys.argv[1:] not in ([],["--diagnose-only"]):
+            raise RuntimeError("INVALID_DIAGNOSTIC_ARGUMENTS")
+        main(diagnose_only=sys.argv[1:]==["--diagnose-only"])
     except Exception as error:
         print("CSS_AMEA_CROSSWALK_FAILED="+type(error).__name__,file=sys.stderr)
         print("CSS_AMEA_CROSSWALK_REASON="+safe_failure_code(error),file=sys.stderr)
