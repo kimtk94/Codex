@@ -73,10 +73,36 @@ def unique_linked_parent(parent_id, by_message_id, relationships):
     return record
 
 
+# Only fixed, code-defined labels can reach public aggregate logs.
+ROLES = {"OUTBOUND", "DATE_OR_DIRECTION_REVIEW", "CSS_AUTOMATED_NOTICE",
+         "SYSTEM_REPORT", "INTERNAL_MAIL", "EXTERNAL_INBOUND_CANDIDATE",
+         "SENDER_MISSING"}
+CONTACT_LINKS = {"MULTIPLE_CONTACT_CANDIDATES", "EMAIL_EXACT_CONTACT",
+                 "LEAD_EMAIL_CANDIDATE", "NOT_MATCHED"}
+PROJECT_LINKS = {"MULTIPLE_PROJECTS_REVIEW", "PROJECT_ID_CONFLICT_REVIEW",
+                 "PROJECT_ID_EXACT", "PROJECT_ID_UNMATCHED", "NO_PROJECT_ID"}
+REVIEW_EVIDENCE = {"CONFLICTING_CONVERTED_LEAD_IDS",
+                   "CONTACT_PROJECT_ACCOUNT_CONFLICT",
+                   "QUOTE_PORTFOLIO_EXPORT_REFERENCE_REVIEW",
+                   "MULTIPLE_QUOTE_OPPORTUNITY_CANDIDATES",
+                   "CSS_WITHOUT_EXACT_PROJECT"}
+
+
+def fixed(value, allowed):
+    return value if value in allowed else "OTHER"
+
+
 def summarize(src, idx):
     counter = collections.Counter()
     linked_by_message_id = collections.defaultdict(list)
     identity = {}
+    domain_accounts = collections.defaultdict(set)
+    for address, contacts in idx["contacts"].items():
+        domain = address.rsplit("@",1)[-1] if "@" in address else ""
+        if domain and domain not in PERSONAL_DOMAINS:
+            for contact in contacts:
+                if contact.get("account"):
+                    domain_accounts[domain].add(contact["account"])
     for mail, relation in src:
         key = mail["Mail Key"]
         identity[key] = relation
@@ -94,8 +120,19 @@ def summarize(src, idx):
         counter["STATE_"+state]+=1
         counter["DIRECTION_"+direction]+=1
         counter["CATEGORY_"+category]+=1
+        if state in ("REVIEW", "UNMATCHED"):
+            counter[state+"_ROLE_"+fixed(relation.get("Mail Role"), ROLES)]+=1
+        if state=="REVIEW":
+            counter["REVIEW_CONTACT_"+fixed(relation.get("Contact Link"), CONTACT_LINKS)]+=1
+            counter["REVIEW_PROJECT_"+fixed(relation.get("Project Link"), PROJECT_LINKS)]+=1
+            reasons=set(str(relation.get("Evidence") or "").split(", ")) & REVIEW_EVIDENCE
+            for reason in reasons:
+                counter["REVIEW_REASON_"+reason]+=1
+            if not reasons:
+                counter["REVIEW_REASON_NO_EXPLICIT_EVIDENCE_CODE"]+=1
         if state!="UNMATCHED":
             continue
+        one_body=False
         counter["UNMATCHED_CATEGORY_"+category]+=1
         counter["UNMATCHED_DIRECTION_"+direction]+=1
         if css:
@@ -133,6 +170,7 @@ def summarize(src, idx):
                     possible.add(candidate.get("project_id"))
             if len(possible)==1:
                 counter["UNMATCHED_BODY_ONLY_ONE_PROJECT_CANDIDATE"]+=1
+                one_body=True
             elif len(possible)>1:
                 counter["UNMATCHED_BODY_ONLY_MULTIPLE_PROJECTS"]+=1
         # A parent match is a review candidate, never an inferred identity.
@@ -141,17 +179,15 @@ def summarize(src, idx):
             counter["UNMATCHED_EXACT_PARENT_PROJECT_CANDIDATE"]+=1
         # Unique domain account coverage is diagnostic only; generic/department
         # emails and domain synonyms are not customer identity proof.
-        domain_accounts=collections.defaultdict(set)
-        for address, contacts in idx["contacts"].items():
-            domain=address.rsplit("@",1)[-1] if "@" in address else ""
-            if domain and domain not in PERSONAL_DOMAINS:
-                for contact in contacts:
-                    if contact.get("account"):
-                        domain_accounts[domain].add(contact["account"])
         domains={a.rsplit("@",1)[-1] for a in primary_correspondents if "@" in a}
         candidates={tuple(domain_accounts[d]) for d in domains if len(domain_accounts[d])==1}
         if len(candidates)==1:
             counter["UNMATCHED_UNIQUE_DOMAIN_ACCOUNT_CANDIDATE"]+=1
+        # Exclusive, conservative queues: strongest observed review hint first.
+        # Never promote a parent/body/domain candidate to a linked identity.
+        tier = ("PARENT_REVIEW" if parent else "BODY_ONE_PROJECT_REVIEW" if one_body
+                else "DOMAIN_ONLY_REVIEW" if len(candidates)==1 else "NO_STRONG_HINT")
+        counter["UNMATCHED_TRIAGE_"+tier]+=1
     return dict(sorted(counter.items()))
 
 
