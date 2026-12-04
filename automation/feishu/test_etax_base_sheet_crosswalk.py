@@ -2,7 +2,7 @@
 import datetime as dt
 import unittest
 from zoneinfo import ZoneInfo
-from etax_base_sheet_crosswalk import crosswalk,column_map,flatten,invoice_id,money
+from etax_base_sheet_crosswalk import crosswalk,column_map,flatten,invoice_id,money,safe_failure_code
 
 NOW=dt.datetime(2026,10,31,16,30,tzinfo=ZoneInfo("Asia/Seoul"))
 DATE=dt.date(2026,10,26)
@@ -67,5 +67,27 @@ class CrosswalkTests(unittest.TestCase):
         self.assertEqual(invoice_id("Customer Name"),"")
         with self.assertRaisesRegex(ValueError,"AMBIGUOUS_COLUMN_CMS"):
             column_map(["CMS Invoice Num","CMS Invoice Number","Amount"])
+
+    def test_allowlisted_failure_reason_is_exact_and_typed(self):
+        self.assertEqual(safe_failure_code(RuntimeError("DATED_SHEET_NOT_CURRENT_MONTH")),
+                         "DATED_SHEET_NOT_CURRENT_MONTH")
+        self.assertEqual(safe_failure_code(ValueError("SNAPSHOT_MONTH_UNVERIFIED")),
+                         "SNAPSHOT_MONTH_UNVERIFIED")
+        self.assertEqual(safe_failure_code(RuntimeError("GOOGLE_SHEET_READBACK_FAILED")),
+                         "GOOGLE_SHEET_READBACK_FAILED")
+        self.assertEqual(safe_failure_code(ValueError("DATED_SHEET_NOT_CURRENT_MONTH")),
+                         "UNCLASSIFIED_FAILURE")
+
+    def test_untrusted_failure_text_is_not_logged(self):
+        class ForeignError(RuntimeError):
+            pass
+        for exc in (RuntimeError("private@example.invalid"),
+                    RuntimeError("DATED_SHEET_NOT_CURRENT_MONTH private@example.invalid"),
+                    RuntimeError("DATED_SHEET_NOT_CURRENT_MONTH", "private"),
+                    RuntimeError({"private":"value"}), RuntimeError(),
+                    ForeignError("DATED_SHEET_NOT_CURRENT_MONTH"),
+                    ValueError("https://example.invalid/private")):
+            with self.subTest(error_type=type(exc).__name__):
+                self.assertEqual(safe_failure_code(exc),"UNCLASSIFIED_FAILURE")
 
 if __name__=="__main__":unittest.main()
