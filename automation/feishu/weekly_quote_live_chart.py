@@ -6,6 +6,7 @@ Base without waiting for GitHub Actions to recompute the weekly KPI table.
 No source, checkbox or financial data is modified by this module.
 """
 import collections
+import datetime as dt
 from decimal import Decimal, InvalidOperation
 import re
 
@@ -62,7 +63,7 @@ def matches_live(row):
     return all(plain(row.get(field))==desired for field,desired in INCLUDED_FILTERS) and not checkbox(
         row.get(CHECKBOX_FIELD))
 
-def audit_rows(review_records,kpi_records,enforce_kpi_parity=True):
+def audit_rows(review_records,kpi_records,enforce_kpi_parity=True,now=None):
     keys=set()
     weeks=collections.defaultdict(lambda:{"count":0,"usd":Decimal(0),"no_amount":0})
     window_weeks=set()
@@ -102,9 +103,29 @@ def audit_rows(review_records,kpi_records,enforce_kpi_parity=True):
         raise SafeError("LIVE_QUOTE_EXPECT_FIVE_WEEKS")
     if not window_weeks.issubset(summaries):
         raise SafeError("LIVE_QUOTE_REVIEW_WINDOW_NOT_IN_KPI")
+    # Distinguish a specifically evidenced open-week gap from an arbitrary
+    # missing KPI. Neither case permits chart mutation or zero imputation.
+    kst=dt.timezone(dt.timedelta(hours=9))
+    clock=now if now is not None else dt.datetime.now(kst)
+    if clock.tzinfo is None:
+        raise SafeError("LIVE_QUOTE_CLOCK_UNVERIFIED")
+    today=clock.astimezone(kst).date()
+    current=today-dt.timedelta(days=(today.weekday()-4)%7)
+    expected_weeks={(current-dt.timedelta(weeks=n)).isoformat() for n in range(5)}
+    open_week_gap=False
     for week,f in summaries.items():
         value=dec(f.get("Included Quote Count"))
         if value is None:
+            if (set(summaries)==expected_weeks and week==current.isoformat()
+                    and week not in window_weeks
+                    and plain(f.get("Week Status"))=="FRI_THU_IN_PROGRESS"
+                    and plain(f.get("Active Coverage Status"))=="NO_VALUE_APPROVAL_SOURCE"
+                    and plain(f.get("Quote Calculation Source"))=="WITHHELD_WEEKLY_APPROVAL_COUNT_MISSING"
+                    and all(dec(f.get(k)) is None for k in (
+                        "Approved Quote Count","Excluded Quote Count",
+                        "Calculated Quote Value K USD"))):
+                open_week_gap=True
+                continue
             raise SafeError("LIVE_QUOTE_KPI_INCLUDED_COUNT_WITHHELD")
         observed=weeks[week]["count"]
         if enforce_kpi_parity and value!=Decimal(observed):
@@ -117,6 +138,9 @@ def audit_rows(review_records,kpi_records,enforce_kpi_parity=True):
         # Source row K USD is rounded at 4 decimal places per Quote.
         if enforce_kpi_parity and known is not None and abs(known-weeks[week]["usd"])>Decimal("0.01"):
             raise SafeError("LIVE_QUOTE_AMOUNT_PARITY_FAILED")
+    if open_week_gap:
+        # Keep the operation failed closed, even after all other checks pass.
+        raise SafeError("LIVE_QUOTE_OPEN_WEEK_APPROVAL_SOURCE_HOLD")
     return {
         "total_quote_rows":len(review_records),
         "chart_window_quote_rows":sum(
