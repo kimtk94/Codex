@@ -24,13 +24,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'plan/verify/health read only; apply creates missing components; repair-sort sets a missing outstanding chart sort'
+        description: 'plan/verify/health/view-order read only; apply creates missing components; repair-sort sets a missing outstanding chart sort'
         required: true
         default: plan
         type: choice
-        options: [plan, verify, apply, health, repair-sort]
+        options: [plan, verify, apply, health, repair-sort, view-order]
       expected_dashboard_id:
-        description: 'Reviewed page ID from plan (required for repair-sort or apply to an existing page)'
+        description: 'Reviewed page ID from plan (required for view-order, repair-sort or apply to an existing page)'
         required: false
         type: string
 permissions:
