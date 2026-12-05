@@ -52,6 +52,30 @@ def main():
         assert str(e)=="RECEIPT_SOURCE_HEADER_CHANGED"
     print("PAYMENT_RECONCILIATION_OFFLINE_TESTS_PASS")
 
+class InvoiceScopeCoverageTests(unittest.TestCase):
+    def test_missing_extra_duplicate_and_blank_ids_are_aggregate_only(self):
+        css = [["month", "date", "invoice_number"],
+               ["m", "d", "synthetic-A"], ["m", "d", "synthetic-B"],
+               ["m", "d", "synthetic-B"], ["m", "d", ""]]
+        target = [["Invoice Number"], ["synthetic-A"], ["synthetic-C"]]
+        result = qc.invoice_scope_coverage(css, target)
+        self.assertEqual(result["state"], "SCOPE_REVIEW")
+        self.assertEqual((result["matched"], result["css_only"], result["derived_only"]), (1, 1, 1))
+        self.assertEqual((result["css_duplicate_rows"], result["css_blank_ids"]), (1, 1))
+        self.assertNotIn("synthetic", str(result))
+        self.assertFalse(result["paid_verified"])
+
+    def test_exact_scope_only_and_no_prefix_or_punctuation_inference(self):
+        css = [["month", "date", "invoice_number"], ["m", "d", " A-1 "]]
+        self.assertEqual(qc.invoice_scope_coverage(css, [["Invoice Number"], ["A-1"]])["state"],
+                         "EXACT_SCOPE_MATCH_ONLY")
+        self.assertEqual(qc.invoice_scope_coverage(css, [["Invoice Number"], ["A1"]])["state"],
+                         "SCOPE_REVIEW")
+        self.assertEqual(qc.invoice_scope_coverage(css[:1], [["Invoice Number"]])["state"], "SCOPE_REVIEW")
+        with self.assertRaisesRegex(RuntimeError, "QC_INVOICE_SCOPE_HEADER_CHANGED"):
+            qc.invoice_scope_coverage(css, [["wrong header"]])
+
+
 class PublishSafetyTests(unittest.TestCase):
     def setUp(self):
         self.session = Mock()

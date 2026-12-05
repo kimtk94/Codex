@@ -25,6 +25,35 @@ KST = dt.timezone(dt.timedelta(hours=9))
 def norm(value):
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
 
+def invoice_scope_coverage(css, derived):
+    """Report exact trimmed ID set coverage; not authority or paid evidence."""
+    def collect(rows, index, header):
+        if not rows or len(rows[0]) <= index or rows[0][index] != header:
+            raise RuntimeError("QC_INVOICE_SCOPE_HEADER_CHANGED")
+        values = []
+        blank = 0
+        for row in rows[1:]:
+            if not any(str(v if v is not None else "").strip() for v in row):
+                continue
+            key = str(row[index] if len(row) > index and row[index] is not None else "").strip()
+            if key:
+                values.append(key)
+            else:
+                blank += 1
+        return set(values), len(values) - len(set(values)), blank
+    source, source_dup, source_blank = collect(css, 2, "invoice_number")
+    target, target_dup, target_blank = collect(derived, 0, "Invoice Number")
+    missing, extra = len(source - target), len(target - source)
+    clean = bool(source and target) and not any((missing, extra, source_dup, target_dup,
+                                                source_blank, target_blank))
+    return {"state": "EXACT_SCOPE_MATCH_ONLY" if clean else "SCOPE_REVIEW",
+            "css_ids": len(source), "derived_ids": len(target),
+            "matched": len(source & target), "css_only": missing, "derived_only": extra,
+            "css_duplicate_rows": source_dup, "derived_duplicate_rows": target_dup,
+            "css_blank_ids": source_blank, "derived_blank_ids": target_blank,
+            "paid_verified": False, "financial_authority_verified": False}
+
+
 def mapping(rows):
     """Require explicit pair and VERIFIED status; never strip project prefixes."""
     pairs = {}
@@ -266,6 +295,7 @@ def main():
     css = value_range(session, "CSS Tax Invoices", "A1:N2000")
     if not css or css[0][:6] != ["invoice_month", "issued_at", "invoice_number", "amount_krw", "project_id", "h_project_number"]:
         raise RuntimeError("CSS_INVOICE_HEADER_CHANGED")
+    print("PAYMENT_INVOICE_SCOPE_COVERAGE " + json.dumps(invoice_scope_coverage(css, invoices), sort_keys=True), flush=True)
     invoice_set = {norm(r[0]) for r in invoices[1:] if r and r[0]}
     candidates = {}
     collisions = set()
