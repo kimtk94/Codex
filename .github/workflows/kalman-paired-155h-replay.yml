@@ -1,0 +1,85 @@
+name: Kalman 155h original paired replay (research only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-paired-155h-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-paired-155h-replay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: kalman-paired-155h-replay
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original synthetic tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Verify frozen inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15488587444 sha256:54fbcbec8db710bef9e05000d27a061071e1cff1b4b90d50b1e846a5b5cb7d57 training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15489882566 sha256:10a5e97a809b030eee7f26872dc781c4e1565b95be7f80c1b9ce402f3e8fa099 warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15489212895 sha256:f80a4f25e39b5f4a3fe820154fb8b326d25121542b5da5f11c9b4f379c41de1f proof
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15464990851 sha256:1eb46283a8c648372dfa63a11fbe588eb3ae06c07fcefab5fb72a78eb9649891 prior
+      - name: Original paired evaluation and archived path parity
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from kalman_direction_paired import evaluate, aggregate, canonical
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report, read_pair, timestamp
+          from warmup_plan import build_warmup_plan
+          from training_eligibility import audit, strict_quality
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+          t,w=Path("training"),Path("warmup")
+          cache=w/"warmup-workspace"/"cache"
+          p=json.loads(Path("proof/rebind-proof.json").read_text())
+          require(p["training_artifact"]==15488587444 and p["automatic_pin_promotion"] is False,"proof HOLD")
+          strict=audit(t)
+          wc=validate_checkpoint(t,w)
+          require(wc==p["new_warmup"] and (strict["strict_eligible"],strict["strict_hold"],wc["warmup_pairs"],wc["held"])==(154,1,51,9),"inventory HOLD")
+          old=json.loads(Path("prior/kalman-direction-paired.json").read_text())
+          expected={(r["symbol"],r["hour_utc"]):r["result"] for r in old["rows"]}
+          require(old["status"]=="EXPLORATORY_ONLY" and len(expected)==18,"prior HOLD")
+          plans={(r["symbol"],r["hour_utc"]):r for r in build_warmup_plan()["blocks"]}
+          ready=report(t,cache)
+          rows=[]; parity=[]
+          for row in ready["rows"]:
+              if row["status"]!="READY_UNCERTIFIED":
+                  continue
+              key=(row["symbol"],row["hour_utc"])
+              b=plans[key]
+              hours=[*b["warmup_hours_utc"],b["hour_utc"]]
+              parts=[read_pair(cache,dict(b,hour_utc=h)) for h in hours[:2]]+[read_pair(t/"train",b)]
+              require(all(strict_quality(v,timestamp(h))["eligible"] for v,h in zip(parts,hours)),"strict block HOLD")
+              result=evaluate(parts,b["hour_utc"])
+              if key in expected:
+                  require(canonical(result)==canonical(expected[key]),"archived original path parity HOLD: "+str(key))
+                  parity.append(dict(symbol=key[0],hour_utc=key[1],scenario_count=len(result["scenarios"]),exact=True))
+              rows.append(dict(symbol=key[0],hour_utc=key[1],result=result))
+          require(len(rows)==24 and len(parity)==18 and sum(len(r["result"]["scenarios"]) for r in rows)==96,"complete replay HOLD")
+          out=dict(status="EXPLORATORY_ONLY",source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",training_artifact=15488587444,warmup_artifact=15489882566,proof_artifact=15489212895,prior_artifact=15464990851,parity=parity,rows=rows,summary=aggregate(rows),by_symbol={s:aggregate([r for r in rows if r["symbol"]==s]) for s in sorted({r["symbol"] for r in rows})},note="Original evaluate function, unchanged settings; no provider acquisition, OOS, promotion or trading.")
+          Path("paired-replay-155h.json").write_text(json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("ORIGINAL_PAIRED_155H "+json.dumps(dict(blocks=len(rows),prior_exact=len(parity),summary=out["summary"]),allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-original-paired-155h-replay
+          path: paired-replay-155h.json
+          if-no-files-found: error
+          retention-days: 14
