@@ -155,13 +155,25 @@ def main():
                 no_uidvalidity_folders+=1
                 print("QQ_BACKFILL_WARNING UIDVALIDITY unavailable; cursor disabled for folder="+str(folders),flush=True)
             old_cursor=cursors.get((year,folder))
-            checkpoint=int(old_cursor[3]) if old_cursor and old_cursor[2]==uidvalidity else 0
+            checkpoint=int(old_cursor[3]) if uidvalidity and old_cursor and old_cursor[2]==uidvalidity else 0
             start=f"01-Jan-{year}";end=f"01-Jan-{year+1}"
             # Broad subject search to find invoice notifications independent of sender.
             found=set()
+            search_complete=True
             for phrase in ('Invoice Issued','TAX INVOICE'):
                 status,found_rows=im.uid("SEARCH",None,"SINCE",start,"BEFORE",end,"SUBJECT",'"'+phrase+'"')
-                if status=="OK":found.update((found_rows[0] or b"").split())
+                if (status!="OK" or not isinstance(found_rows,(list,tuple))
+                        or len(found_rows)!=1 or not isinstance(found_rows[0],bytes)):
+                    search_complete=False
+                    break
+                found.update(found_rows[0].split())
+                if any(not u.isdigit() or int(u)<=0 for u in found):
+                    search_complete=False
+                    break
+            if not search_complete:
+                unfinished=True
+                print("QQ_BACKFILL_WARNING SEARCH_UNVERIFIED folder="+str(folders),flush=True)
+                continue
             matches+=len(found)
             print("QQ_BACKFILL_FOLDER folder_count="+str(folders)+" candidates="+str(len(found)),flush=True)
             eligible=[u for u in sorted(found,key=lambda x:int(x)) if int(u)>checkpoint]
@@ -169,17 +181,29 @@ def main():
             # For folders with candidates, retain failure until identity/cursor safety is resolved.
             if not uidvalidity and eligible:
                 unfinished=True
+                # An empty saved epoch is never authority for the current scope.
+                # Do not consume the scan budget or propose any cursor in this folder.
+                continue
             prior_skipped+=len(found)-len(eligible)
             if scanned>=limit and eligible:unfinished=True
             for uid in eligible:
                 if scanned>=limit:
                     unfinished=True
                     break
-                if uidvalidity:last_by_folder[folder]=(uidvalidity,int(uid))
-                if (folder,uid.decode()) in known_uids:continue
+                # Legacy UID hints lack current epoch/identity proof. Keep the
+                # unresolved candidate retryable rather than advancing past it.
+                if (folder,uid.decode()) in known_uids:
+                    unfinished=True
+                    print("QQ_BACKFILL_WARNING LEGACY_UID_HINT_UNVERIFIED",flush=True)
+                    break
                 scanned+=1
                 status,parts=im.uid("FETCH",uid,"(BODYSTRUCTURE)")
-                if status!="OK":continue
+                if status!="OK" or not parts:
+                    unfinished=True
+                    print("QQ_BACKFILL_WARNING FETCH_UNVERIFIED",flush=True)
+                    break
+                uid_resolved=False
+                uid_unresolved=False
                 blocks=imap_bodystructure_chunks(parts)
                 for block in blocks:
                     for filename in bodystructure_filenames(block):
@@ -202,10 +226,12 @@ def main():
                                 if "AMEA" not in filename.upper():reject_reasons["MISSING_AMEA"]+=1
                                 if "KRW" not in filename.upper():reject_reasons["MISSING_KRW"]+=1
                                 if not re.search(r"H[0-9]{5,}",filename,re.I):reject_reasons["MISSING_H"]+=1
+                                uid_unresolved=True
                                 continue
                         inv,hnum,po,amea,amount,state=parsed
                         if state not in ("FILENAME_PARSED","SUBJECT_CORROBORATED_FILENAME"):
                             reject_reasons[state]+=1
+                            uid_unresolved=True
                             continue
                         filename_parsed+=1
                         issued=filename # attachment lacks issue date; use IMAP INTERNALDATE month below
@@ -219,9 +245,18 @@ def main():
                         row=[inv,month,str(amount),amea,hnum,po,folder,uid.decode(),filename,state,dt.datetime.now(dt.timezone.utc).isoformat()]
                         previous=by_invoice.get(inv)
                         if previous and previous[2]!=str(amount):
-                            print("QQ_BACKFILL_CONFLICT invoice_hash_suffix="+inv[-4:],flush=True)
+                            print("QQ_BACKFILL_CONFLICT amount_mismatch",flush=True)
+                            uid_unresolved=True
                             continue
                         if not previous:by_invoice[inv]=row;fetched+=1
+                        uid_resolved=True
+                if not uid_resolved or uid_unresolved:
+                    unfinished=True
+                    print("QQ_BACKFILL_WARNING CANDIDATE_UNRESOLVED",flush=True)
+                    break
+                # Contiguous resolved prefix only. Evidence PUT still precedes
+                # persistence of this proposed cursor below.
+                if uidvalidity:last_by_folder[folder]=(uidvalidity,int(uid))
                 if scanned>=limit:break
         im.logout()
     print("QQ_BACKFILL_PARSER_DIAGNOSTIC "+json.dumps(dict(sorted(reject_reasons.items())),sort_keys=True)+" fallback_verified="+str(fallback_matched),flush=True)
