@@ -6,6 +6,7 @@ page requires its reviewed ID. Repair-sort can set only the missing sort on
 the reviewed outstanding chart. Source records and views are never written.
 """
 import argparse
+import math
 import os
 import re
 import sys
@@ -20,7 +21,7 @@ TABLE_ID = SOURCE_TABLE_IDS[TABLE]
 
 TITLE = "Novogene 프로젝트 관리 센터"
 OUTSTANDING_CHART = "상태별 미수금 (M KRW)"
-MODES = ("plan", "verify", "apply", "repair-sort")
+MODES = ("plan", "verify", "apply", "repair-sort", "view-order")
 LEGACY_PAYMENT_TITLES = {
     "내 담당 결제 확인": "결제 관리 건수",
     "내 담당 결제 상태": "결제 상태별 건수",
@@ -267,10 +268,41 @@ def inspect(runner, ident, specs, diagnostics=None):
     return rows, managed, missing, drift
 
 
+def observed_order(response):
+    """Summarize the native chart result in server order; only emit counts and status."""
+    data = response.get("data") if isinstance(response, dict) else None
+    if not isinstance(data, dict):
+        raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+    dims, measures, rows = (data.get(k) for k in ("dimensions", "measures", "main_data"))
+    if not (isinstance(dims, list) and isinstance(measures, list) and len(dims) == len(measures) == 1
+            and isinstance(dims[0], dict) and isinstance(measures[0], dict) and isinstance(rows, list)
+            and dims[0].get("field_name") == "Payment State"
+            and measures[0].get("field_name") == "Outstanding Balance M KRW"
+            and measures[0].get("aggregation") == "sum"):
+        raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+    dim, metric = dims[0].get("alias"), measures[0].get("alias")
+    if not (isinstance(dim, str) and dim and isinstance(metric, str) and metric and dim != metric):
+        raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+    values, groups = [], set()
+    for row in rows:
+        if not (isinstance(row, dict) and isinstance(row.get(dim), dict)
+                and "value" in row[dim] and isinstance(row.get(metric), dict)):
+            raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+        group, value = encoded(row[dim]["value"]), row[metric].get("value")
+        if group in groups or type(value) not in (float, int) or not math.isfinite(value):
+            raise RuntimeError("PROJECT_CENTER_CHART_RESULT_AMBIGUOUS")
+        groups.add(group)
+        values.append(value)
+    order = "INSUFFICIENT_VARIATION"
+    if len(set(values)) > 1:
+        order = "DESCENDING" if all(a >= b for a, b in zip(values, values[1:])) else "NOT_DESCENDING"
+    return {"groups": len(groups), "observed_order": order}
+
+
 def reconcile(mode="plan", expected_id="", runner=cli):
     if mode not in MODES:
         raise RuntimeError("PROJECT_CENTER_BAD_MODE")
-    if mode == "repair-sort" and not expected_id:
+    if mode in {"repair-sort", "view-order"} and not expected_id:
         raise RuntimeError("PROJECT_CENTER_REVIEW_EXISTING_ID_FIRST")
     specs = build_specs()
     verify_source_schema(runner, [s for s in specs if s["type"] != "text"])
@@ -296,19 +328,23 @@ def reconcile(mode="plan", expected_id="", runner=cli):
         if diagnostics:
             result["drift_details"] = diagnostics
         return result
-    if mode == "repair-sort":
+    if mode in {"repair-sort", "view-order"}:
         if missing or (drift and drift != [OUTSTANDING_CHART]):
             raise RuntimeError("PROJECT_CENTER_CONFIG_REVIEW_REQUIRED")
-        if not drift:
-            return {"dashboard": ident, "missing": 0, "drift": 0, "writes": 0}
         target = next(s for s in specs if s["name"] == OUTSTANDING_CHART)
         bid = managed[OUTSTANDING_CHART]
         current = read_managed_config(runner, ident, bid, OUTSTANDING_CHART, target)
         patch = config_patch(readback_config(current, target), target["data_config"])
         group = target["data_config"]["group_by"][0]
         without_sort = [{key: value for key, value in group.items() if key != "sort"}]
-        if set(patch) != {"group_by"} or current.get("group_by") != without_sort:
+        if patch and (set(patch) != {"group_by"} or current.get("group_by") != without_sort):
             raise RuntimeError("PROJECT_CENTER_SORT_REPAIR_PRECONDITION")
+        if mode == "view-order":
+            data = runner("+dashboard-block-get-data", "--base-token", BASE, "--block-id", bid)
+            return {"dashboard": ident, "missing": 0, "drift": len(drift), "writes": 0,
+                    "outstanding_chart": observed_order(data)}
+        if not patch:
+            return {"dashboard": ident, "missing": 0, "drift": 0, "writes": 0}
         runner("+dashboard-block-update", "--base-token", BASE, "--dashboard-id", ident,
                "--block-id", bid, "--data-config", encoded(patch))
         after, final_managed, final_missing, final_drift = inspect(runner, ident, specs)

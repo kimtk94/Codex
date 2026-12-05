@@ -117,6 +117,47 @@ class FakeCLI:
 
 
 class PageTests(unittest.TestCase):
+    def test_observed_order_uses_server_sequence_and_distinguishes_ties(self):
+        def response(values):
+            return {"data": {"dimensions": [{"field_name": "Payment State", "alias": "d"}],
+                             "measures": [{"field_name": "Outstanding Balance M KRW",
+                                           "aggregation": "sum", "alias": "m"}],
+                             "main_data": [{"d": {"value": str(i)}, "m": {"value": n}}
+                                           for i, n in enumerate(values)]}}
+        for values, expected in [([8, 8, 2], "DESCENDING"), ([2, 8], "NOT_DESCENDING"),
+                                 ([], "INSUFFICIENT_VARIATION"), ([1, 1], "INSUFFICIENT_VARIATION")]:
+            self.assertEqual(page.observed_order(response(values)),
+                             {"groups": len(values), "observed_order": expected})
+        for value in (None, True, float("nan"), "2"):
+            with self.assertRaisesRegex(RuntimeError, "AMBIGUOUS"):
+                page.observed_order(response([value]))
+        bad = response([8, 2])
+        bad["data"]["main_data"][1]["d"] = {"value": "0"}
+        with self.assertRaisesRegex(RuntimeError, "AMBIGUOUS"):
+            page.observed_order(bad)
+
+    def test_view_order_preserves_metadata_drift_and_never_writes(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        del block["data_config"]["group_by"][0]["sort"]
+        def read(*args):
+            if args[0] == "+dashboard-block-get-data":
+                self.assertEqual(args, ("+dashboard-block-get-data", "--base-token", page.BASE,
+                                        "--block-id", block["block_id"]))
+                return {"data": {"dimensions": [{"field_name": "Payment State", "alias": "d"}],
+                                 "measures": [{"aggregation": "sum", "alias": "m",
+                                               "field_name": "Outstanding Balance M KRW"}],
+                                 "main_data": []}}
+            return cli(*args)
+        before = len(cli.writes)
+        result = page.reconcile("view-order", "blkNew", read)
+        self.assertEqual((result["drift"], result["writes"]), (1, 0))
+        block["data_config"]["filter"]["conditions"].pop()
+        with self.assertRaisesRegex(RuntimeError, "PRECONDITION"):
+            page.reconcile("view-order", "blkNew", read)
+        self.assertEqual(len(cli.writes), before)
+
     def test_repair_sets_only_absent_outstanding_sort_and_verify_is_read_only(self):
         cli = FakeCLI()
         page.reconcile("apply", runner=cli)
