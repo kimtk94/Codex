@@ -110,6 +110,24 @@ class BodyTests(unittest.TestCase):
                         source.index("mark('CACHE_READ')",start))
         self.assertLess(source.index("mark('CACHE_READ')",start),
                         source.index("mark('IMAP_CONNECT')",start))
+        calls=[]
+        def api(_session,method,endpoint,**kwargs):
+            calls.append((method,unquote(endpoint)))
+            self.assertEqual(method,"GET")
+            if "'Unanswered Emails'!A1:V1300" in unquote(endpoint):
+                return {"values":[[""]*8+["Thread UID"]]}
+            if "'CSS Git Ingest'!A1:R100000" in unquote(endpoint):
+                raise RuntimeError("Sheets GET HTTP=429 RESOURCE_EXHAUSTED")
+            self.fail("Unexpected request after ingest quota rejection")
+        phases=[]
+        with patch.object(stub,"authorize",return_value=object(),create=True), \
+             patch.object(stub,"api",side_effect=api,create=True), \
+             patch.object(mod.imaplib,"IMAP4_SSL") as imap:
+            with self.assertRaisesRegex(RuntimeError,"HTTP=429"):
+                mod.sync(phases.append)
+            imap.assert_not_called()
+        self.assertEqual(phases,["AUTHORIZE","QUEUE_READ","INGEST_READ"])
+        self.assertEqual(len(calls),2)
 
     def test_capacity_preflight_preserves_physical_extent(self):
         mod.validate_prewrite_capacity([[]]*9999,[[]])
@@ -423,10 +441,13 @@ class BodyTests(unittest.TestCase):
         expected=["'CSS Mail Inbox Raw'!A1:A4",
                   "'CSS Mail Inbox Raw'!J1:J4",
                   "'CSS Mail Inbox Raw'!V1:V4"]
+        batches=[]
         for method, endpoint in operations:
             if '/values:batchGet?' in endpoint:
                 self.assertEqual(method,'GET')
-                self.assertEqual(parse_qs(urlsplit(endpoint).query)["ranges"],expected)
+                batches.append(parse_qs(urlsplit(endpoint).query)["ranges"])
+        snapshot=["'CSS Mail Inbox Raw'!A1:X2","'CSS Mail Inbox Raw'!A:A"]
+        self.assertEqual(batches,[snapshot,snapshot,expected,expected])
 
     def test_progress_audit_distinguishes_mime_no_text_pending_and_source_backlog(self):
         records=[["uid"],["inbox:41012"],["inbox:41013"],["inbox:41014"]]
