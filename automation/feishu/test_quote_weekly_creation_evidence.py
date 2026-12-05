@@ -102,6 +102,56 @@ class CreationTests(unittest.TestCase):
         d[0][1][7]=""
         self.assertEqual(summarize(d)["week_states"]["H_SOURCE_MISSING"],1)
 
+    def test_approval_date_diagnostics_do_not_relax_parser(self):
+        for raw,state in (("","APPROVAL_DATE_EMPTY"),
+                          ("11/28/2026","APPROVAL_DATE_NON_ISO_FORMAT"),
+                          ("2026-11-28 10:00","APPROVAL_DATE_ISO_DATETIME_VARIANT"),
+                          ("2026-02-30","APPROVAL_DATE_INVALID"),
+                          ("2026-11-26","APPROVAL_DATE_OUTSIDE_WEEK")):
+            with self.subTest(raw=raw):
+                d=fixture();d[1][1][0]=raw
+                out=summarize(d)
+                self.assertEqual(out["approval_states"]["APPROVAL_DATE_REVIEW"],1)
+                self.assertEqual(out["approval_date_reasons"][state],1)
+                self.assertEqual(out["approval_date_primary_reasons"][state],1)
+                self.assertEqual(sum(out["approval_date_primary_reasons"].values()),1)
+                self.assertEqual(out["week_states"]["DETAIL_COVERAGE_INCOMPLETE"],1)
+                self.assertNotIn(ID1,json.dumps(out))
+
+    def test_date_reasons_overlap_but_primary_counts_once(self):
+        d=fixture()
+        d[1][1][0]=""
+        row=copy.deepcopy(d[1][1]);row[0]="2026-11-26"
+        d[1].append(row)
+        out=summarize(d)
+        self.assertEqual(out["approval_date_reasons"]["APPROVAL_DATE_EMPTY"],1)
+        self.assertEqual(out["approval_date_reasons"]["APPROVAL_DATE_OUTSIDE_WEEK"],1)
+        self.assertEqual(sum(out["approval_date_reasons"].values()),2)
+        self.assertEqual(sum(out["approval_date_primary_reasons"].values()),1)
+        self.assertEqual(out["approval_states"]["APPROVAL_DATE_REVIEW"],1)
+
+    def test_explicit_approval_qid_column_conflict_holds(self):
+        d=fixture();d[1][1][1]=Q2
+        self.assertEqual(summarize(d)["approval_states"]["APPROVAL_QID_CONFLICT"],1)
+        d=fixture();d[1][1][1]="AMEA2026000001"
+        self.assertEqual(summarize(d)["approval_states"]["SAME_WEEK_REPORT_DATE"],1)
+
+    def test_mismatch_details_are_aggregate_and_bounded_to_complete_week(self):
+        d=fixture();d[0][1][7]="2"
+        out=summarize(d)
+        self.assertEqual(out["complete_mismatch_weeks"],[{
+            "week_start":"2026-11-27","week_end":"2026-12-03",
+            "approved_members":2,"report_same_week":1,"source_h":2,
+            "delta_report_minus_h":-1}])
+        self.assertNotIn(ID1,json.dumps(out))
+        self.assertNotIn(Q1,json.dumps(out))
+        d[0][1][7]="private-invalid-cell"
+        out=summarize(d)
+        self.assertIsNone(out["complete_mismatch_weeks"][0]["source_h"])
+        self.assertNotIn("private-invalid-cell",json.dumps(out))
+        d[2].pop()
+        self.assertEqual(summarize(d)["complete_mismatch_weeks"],[])
+
     def test_receipt_digest_must_match(self):
         d=fixture();d[2][1][1]="11/26/2026"
         with self.assertRaisesRegex(c.ReportSourceError,"HASH_MISMATCH"):
