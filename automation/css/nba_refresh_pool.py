@@ -6,6 +6,8 @@ Stops safely before writing if candidate count exceeds pool grid capacity.
 """
 import os
 import json
+import time
+from googleapiclient.errors import HttpError
 from datetime import date, datetime, timedelta, timezone
 from googleapiclient.discovery import build
 from nba_google_auth import auth
@@ -21,8 +23,18 @@ FIELDS = ["Rank", "Priority", "Score", "Source", "Record ID", "Institution",
 
 
 def fetch(api, book, tab, bound):
-    result = api.values().get(spreadsheetId=book, range=f"'{tab}'!A1:{bound}",
-                              valueRenderOption="FORMATTED_VALUE").execute()
+    # Retry only idempotent reads and only transient HTTP statuses.
+    for attempt in range(3):
+        try:
+            result = api.values().get(spreadsheetId=book, range=f"'{tab}'!A1:{bound}",
+                                      valueRenderOption="FORMATTED_VALUE").execute()
+            break
+        except HttpError as exc:
+            status = int(exc.resp.status)
+            if status not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise RuntimeError(f"NBA_SOURCE_READ_FAILED status={status} attempts={attempt+1}") from None
+            print(f"NBA_SOURCE_READ_RETRY status={status} attempt={attempt+1}", flush=True)
+            time.sleep(2 ** attempt)
     matrix = result.get("values", [])
     if not matrix:
         raise ValueError(f"Source tab empty: {tab}")
@@ -95,19 +107,51 @@ def full_lead_id_parity(leads, sf):
     }
 
 
+def lead_pool_drift(expected, observed):
+    """Compare current generated Lead membership and evidence, aggregate only."""
+    if not observed or observed[0][:9] != FIELDS[3:12]:
+        return {"state":"POOL_SCHEMA_UNVERIFIED"}
+    valid = {"NO_PERSONAL_OUTBOUND_EVIDENCE", "SENT_BEFORE_LEAD_ONLY"}
+    def collect(rows, source_col, id_col, status_col):
+        result = {}
+        invalid = duplicates = 0
+        for row in rows:
+            def cell(i):
+                return str(row[i] or "").strip().upper() if len(row)>i else ""
+            if cell(source_col) != "LEAD":
+                continue
+            ident, status = cell(id_col), cell(status_col)
+            if not ident or status not in valid:
+                invalid += 1
+                continue
+            if ident in result:
+                duplicates += 1
+                continue
+            result[ident] = status
+        return result, invalid, duplicates
+    wanted, ei, ed = collect(expected, 3, 4, 11)
+    actual, ai, ad = collect(observed[1:], 0, 1, 8)
+    missing = wanted.keys() - actual.keys()
+    extra = actual.keys() - wanted.keys()
+    mismatch = sum(wanted[k] != actual[k] for k in wanted.keys() & actual.keys())
+    equal = not any((missing, extra, mismatch, ei, ed, ai, ad))
+    return {"state":"MATCH_OBSERVED" if equal else "DRIFT_REVIEW",
+            "expected_lead_ids":len(wanted),"observed_lead_ids":len(actual),
+            "missing":len(missing),"extra":len(extra),"mail_status_mismatch":mismatch,
+            "expected_invalid":ei,"expected_duplicates":ed,
+            "observed_invalid":ai,"observed_duplicates":ad}
+
+
 def sync(api, dry_run=True):
     today = date.today()
     metadata = api.get(
         spreadsheetId=BOOK,
         fields="sheets(properties(title,gridProperties(rowCount)))",
     ).execute()
-    css = fetch(api, BOOK, "BI Followup Unified",
-                "W" + str(source_rows(metadata, "BI Followup Unified")))
     leads = fetch(api, BOOK, "Lead My Sent Audit",
                   "T" + str(source_rows(metadata, "Lead My Sent Audit")))
     sf = fetch(api, BOOK, "SFDC Email Leads Raw",
                "W" + str(source_rows(metadata, "SFDC Email Leads Raw")))
-    mail = fetch(api, MAIL_BOOK, "BI Unanswered Triage", "U1200")
     # Fail closed if the personal audit is stale or does not cover the latest
     # report: avoid publishing false "never contacted" first-email tasks.
     parity = full_lead_id_parity(leads, sf)
@@ -130,6 +174,9 @@ def sync(api, dry_run=True):
         raise ValueError("Personal QQ freshness timestamp malformed") from exc
     if last_qq.tzinfo is None or abs((datetime.now(timezone.utc)-last_qq).total_seconds())>72*3600:
         raise ValueError("Personal QQ outbound audit stale")
+    css = fetch(api, BOOK, "BI Followup Unified",
+                "W" + str(source_rows(metadata, "BI Followup Unified")))
+    mail = fetch(api, MAIL_BOOK, "BI Unanswered Triage", "U1200")
     rows = build_candidates(css, leads, mail, today)
     # Protect durable decisions: NEVER requeue a checked or explicitly
     # excluded record on the next pool refresh.
@@ -165,6 +212,15 @@ def sync(api, dry_run=True):
         raise ValueError(f"Unsafe candidate count={len(rows)} exceeds pool capacity={grid}")
     if dry_run:
         print(f"NBA_POOL_DRY_RUN={len(rows)} GRID={grid}")
+        try:
+            observed = api.values().get(spreadsheetId=BOOK,
+                range=f"'NBA Action Pool'!D1:L{grid}",
+                valueRenderOption="FORMATTED_VALUE").execute().get("values", [])
+            drift = lead_pool_drift(rows, observed)
+        except Exception:
+            # Diagnostic-only read: do not log arbitrary API payload or IDs.
+            drift = {"state":"POOL_READ_UNAVAILABLE"}
+        print("NBA_LEAD_POOL_DRIFT="+json.dumps(drift,sort_keys=True),flush=True)
         return len(rows)
     # One values batch update: never clear the active pool before its replacement is ready.
     # Blank stale A:N tail in the same request; leave O:P and checkbox ledger untouched.

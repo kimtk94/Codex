@@ -36,6 +36,18 @@ def amount(v):
     if not re.fullmatch(r"-?\d+(?:\.\d+)?",cleaned):return None
     val=float(cleaned)
     return val if val>=0 else None
+def canonical_quote_id(value):
+    """Validate the case-sensitive Quotation record ID and its optional checksum."""
+    rid=str(value or "").strip()
+    if not re.fullmatch(r"a0P[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?",rid):
+        return None
+    stem=rid[:15]
+    alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
+    suffix="".join(alphabet[sum(1<<j for j,ch in enumerate(stem[i:i+5])
+                                if "A"<=ch<="Z")] for i in (0,5,10))
+    canonical=stem+suffix
+    return canonical if len(rid)==15 or rid==canonical else None
+
 def main():
     s=css.authorize()
     rows=get(s,DST,"SFDC Quote Export","A1:O5000")
@@ -53,7 +65,8 @@ def main():
     for row in rows[1:]:
         row=row+[""]*max(0,len(rows[0])-len(row))
         rid=str(row[fields["salesforce record id"]]).strip()
-        if re.fullmatch(r"a0P[A-Za-z0-9]{12,15}",rid):by_id[rid[:15]].append(row)
+        key=canonical_quote_id(rid)
+        if key is not None:by_id[key].append(row)
     approvals=get(s,DST,"Quote Approval Dedup","A1:K2000")
     if not approvals:raise RuntimeError("APPROVED_QUOTE_LIST_NOT_FOUND")
     output=[["Quote Status","Currency","Amount Native","Approved AND Active","Verified Amount KRW","Verified Amount kUSD"]]
@@ -61,7 +74,7 @@ def main():
     matched=0;ambiguous=0
     for r in approvals[1:]:
         rid=r[3] if len(r)>3 else ""
-        matches=by_id.get(str(rid)[:15],[])
+        matches=by_id.get(canonical_quote_id(rid),[])
         values=["UNKNOWN","","","UNVERIFIED","",""]
         if len(matches)>1:ambiguous+=1
         elif len(matches)==1:
@@ -89,7 +102,7 @@ def main():
     master=[["Account ID","Account Name","Contact ID","Contact Name","Opportunity ID","Opportunity Name","Quote Record ID","AMEA Quotation ID","Quote Approval","Quote Active","Quote Amount","Currency","Relation Verification","Last Updated KST"]]
     for idx,r in enumerate(approvals[1:],1):
         rid=r[3] if len(r)>3 else ""
-        matches=by_id.get(rid,[])
+        matches=by_id.get(canonical_quote_id(rid),[])
         rec=["","","","","","","", "", "APPROVED","UNVERIFIED","","","QUOTE_ID_VERIFIED_RELATION_UNVERIFIED",r[0] if r else ""]
         rec[6]=rid
         rec[7]=r[1] if len(r)>1 else ""
@@ -128,14 +141,8 @@ def main():
     put(s,DST,"Weekly Performance","A1",week_rows,"RAW")
     ensure(s,DST,"SFDC Import QC")
     put(s,DST,"SFDC Import QC","A3",[["SFDC Quote","SFDC Quote Export",timestamp,len(rows)-1,len(by_id),sum(len(v)-1 for v in by_id.values()),sum(not (r[fields["salesforce record id"]] if len(r)>fields["salesforce record id"] else "") for r in rows[1:]),"","PARTIAL" if matched<len(approvals)-1 else "PASS","Approved matched="+str(matched)+" ambiguous="+str(ambiguous)]],"RAW")
-    weekly=get(s,DST,"SFDC Weekly Overview","A1:P1000")
-    put(s,DST,"SFDC Weekly Overview","Q1",[["approved_active_kusd"]])
-    for idx,r in enumerate(weekly[1:],2):
-        if len(r)<2:continue
-        period=str(r[0])+" ~ "+str(r[1])
-        item=summary.get(period)
-        if item:
-            put(s,DST,"SFDC Weekly Overview","O"+str(idx),[[item["count"],round(item["krw"],2),round(item["kusd"],4)]])
+    # Weekly Overview has one writer (weekly_overview.py). Do not update its
+    # header or O:Q projection from this legacy partial Quote validation.
     put(s,DST,"Automation Health","A3",[["SFDC Quote",timestamp,"VALIDATED_PARTIAL","matched="+str(matched)+" ambiguous="+str(ambiguous)+" source_rows="+str(len(rows)-1)]])
     print("SFDC_ACTIVE_VALIDATION_PASS matched="+str(matched)+" ambiguous="+str(ambiguous))
 if __name__=="__main__":main()

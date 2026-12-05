@@ -35,6 +35,22 @@ class TestAcceptance(unittest.TestCase):
         self.assertEqual(s["Online projects"],"PASS")
         self.assertEqual(s["Paid invoice evidence"],"BLOCK")
         self.assertEqual(s["Production acceptance"],"BLOCK")
+    def test_finance_block_is_counted_in_final_acceptance(self):
+        for verified,expected_finance,expected_total in (
+                ("UNKNOWN",1,3),("0",0,2)):
+            with self.subTest(verified=verified):
+                d=data()
+                d["payment"][2][1]=verified
+                rows=build(d,NOW)[1:]
+                decision=next(r for r in rows if r[1]=="Production acceptance")
+                counts=dict(part.split("=") for part in decision[5].split(";"))
+                self.assertEqual(counts,{"release_and_data_blockers":"2",
+                    "finance_blockers":str(expected_finance),
+                    "total_blockers":str(expected_total)})
+                self.assertEqual(decision[2],"BLOCK")
+                self.assertEqual(int(counts["total_blockers"]),
+                    sum(r[2]=="BLOCK" for r in rows if r[0]!="Decision"))
+
     def test_revenue_cannot_masquerade_as_net(self):
         d=data();d["net"][1][1]="123"
         self.assertEqual(states(d)["Gross/net invoice parity"],"BLOCK")

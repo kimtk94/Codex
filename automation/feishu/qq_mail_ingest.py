@@ -485,6 +485,53 @@ def collect_2026_total(im, indexed, max_total):
     return incoming
 
 
+def sync_normal(mail_user,mail_pass,token,base):
+    """Keep the normal scheduled IMAP session separate from slow Base I/O.
+
+    Authenticate/list first before any Base setup. Index the existing table
+    with no mailbox connection open. Collect in a fresh read-only session and
+    close it before any mail record writes. No automatic retry of writes or
+    incomplete fetches; a later ordinary sync reindexes exact Mail Keys.
+    """
+    stage="probe"
+    try:
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=40) as im:
+            if im.login(mail_user,mail_pass)[0]!="OK":
+                raise SafeError("QQ_LOGIN_FAILED")
+            folders(im)
+        print("QQ_MAIL_AUTH_PASS",flush=True)
+        print("FEISHU_AUTH_PASS",flush=True)
+        stage="base_index"
+        started=time.monotonic()
+        table_path=ensure_table(token,base)
+        indexed=existing(token,table_path)
+        print("QQ_NORMAL_STAGE_COMPLETE stage=base_index keys="+str(len(indexed))+
+              " seconds="+str(round(time.monotonic()-started,3)),flush=True)
+        days=min(max(1,int(os.environ.get("FEISHU_MAIL_SCAN_DAYS","30"))),60)
+        cap=min(max(1,int(os.environ.get("FEISHU_MAIL_BATCH_PER_FOLDER","45"))),100)
+        stage="read_only_collect"
+        started=time.monotonic()
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=40) as im:
+            if im.login(mail_user,mail_pass)[0]!="OK":
+                raise SafeError("QQ_LOGIN_FAILED")
+            new_rows=collect_from_imap(im,indexed,cap,days)
+        print("QQ_NORMAL_STAGE_COMPLETE stage=read_only_collect rows="+str(len(new_rows))+
+              " seconds="+str(round(time.monotonic()-started,3)),flush=True)
+    except imaplib.IMAP4.abort:
+        # No record writes have started. Do not claim partial collection
+        # succeeded or retry against a changed UIDVALIDITY/session.
+        raise SafeError("QQ_NORMAL_IMAP_ABORT_"+stage.upper()) from None
+    added=0
+    for row in new_rows:
+        mail_key=row["Mail Key"]
+        if mail_key in indexed:
+            continue
+        indexed[mail_key]=write_record(token,table_path,row)
+        added+=1
+    print("FEISHU_MAIL_SYNC_PASS added="+str(added)+" scanned="+str(len(new_rows)),flush=True)
+    print("OTHER_FEISHU_TABLE_WRITES=0 EXTERNAL_MAIL_SENDS=0",flush=True)
+
+
 def run(mode):
     if mode not in ("probe", "smoke", "sync", "backfill2026"):
         raise SafeError("INVALID_MODE")
@@ -493,6 +540,8 @@ def run(mode):
     mail_pass = required("CSS_QQ_MAIL_AUTH_CODE")
     token, base = auth()
     table_id = find_table(token, base)
+    if mode=="sync":
+        return sync_normal(mail_user,mail_pass,token,base)
     ingestion_verified = False
     try:
         with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=40) as im:

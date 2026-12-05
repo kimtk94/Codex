@@ -21,6 +21,7 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("python3 automation/feishu/project_status_sync.py",f)
         self.assertIn("python3 automation/feishu/online_project_tat_forecast.py",f)
         self.assertIn("python3 automation/feishu/payment_reconciliation_qc.py",f)
+        self.assertIn("PAYMENT_QC_PREVIEW: 'false'",f)
         self.assertIn("python3 automation/feishu/monthly_revenue_actual_sync.py",f)
         self.assertNotIn("three_report_email_ingest.py",f)
         self.assertNotIn("source_freshness_guard.py",f)

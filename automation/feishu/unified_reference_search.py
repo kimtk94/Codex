@@ -214,7 +214,7 @@ def mail_fields(row,canonical):
 
 
 def add_mail(index,canonical_rows,tables):
-    if set(tables)!=set(m.TABLE_FIELDS):
+    if set(tables)!=set(m.SEARCH_INDEX_FIELDS):
         raise SearchError("SEARCH_MAIL_SOURCE_SET_INCOMPLETE")
     seen=set()
     derived=set()
@@ -312,7 +312,7 @@ def index_parity(index,sources,canonical_rows=None,tables=None):
                     review.add(col)
             check(name,ordinal,fields,g.PAIRS.get(name,()),review=review)
     if tables is not None:
-        if set(tables)!=set(m.TABLE_FIELDS):
+        if set(tables)!=set(m.SEARCH_INDEX_FIELDS):
             raise SearchError("SEARCH_PARITY_MAIL_SOURCE_SET")
         received["Canonical Mail Ledger"]=0
         canonical_keys=set()
@@ -398,7 +398,7 @@ def read_index_inputs(scope):
     canonical_rows=tables=None
     if scope=="all":
         canonical_rows=m.read_canonical(session,CSS_SHEET)
-        tables=m.read_feishu()
+        tables=m.read_feishu(scope="search-index")
     index=ReferenceIndex()
     add_nonmail(index,sources)
     if tables is not None:

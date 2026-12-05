@@ -71,7 +71,7 @@ class FakeCLI:
 
     @property
     def writes(self):
-        return [call for call in self.calls if call[0].endswith("-create")]
+        return [call for call in self.calls if call[0].endswith(("-create", "-update"))]
 
     def __call__(self, *args):
         self.calls.append(args)
@@ -103,6 +103,9 @@ class FakeCLI:
             return {"items": [copy.deepcopy(x) for x in self.blocks.values()], "has_more": False}
         if op == "+dashboard-block-get":
             return {"block": copy.deepcopy(self.blocks[vals["--block-id"]])}
+        if op == "+dashboard-block-update":
+            self.blocks[vals["--block-id"]]["data_config"].update(json.loads(vals["--data-config"]))
+            return {"updated": True}
         if op == "+dashboard-block-create":
             bid = "cht" + str(len(self.blocks))
             if not self.ignore_create:
@@ -114,6 +117,106 @@ class FakeCLI:
 
 
 class PageTests(unittest.TestCase):
+    def test_repair_sets_only_absent_outstanding_sort_and_verify_is_read_only(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        original = copy.deepcopy(cli.blocks)
+        del block["data_config"]["group_by"][0]["sort"]
+        before = len(cli.writes)
+        self.assertEqual(page.reconcile("repair-sort", "blkNew", cli)["writes"], 1)
+        self.assertEqual(cli.blocks, original)
+        self.assertEqual(cli.writes[-1][-4:-1], ("--block-id", block["block_id"], "--data-config"))
+        self.assertEqual(list(json.loads(cli.writes[-1][-1])), ["group_by"])
+        self.assertEqual(page.reconcile("repair-sort", "blkNew", cli)["writes"], 0)
+        self.assertEqual(page.reconcile("verify", "blkNew", cli)["drift"], 0)
+        self.assertEqual(len(cli.writes), before + 1)
+
+    def test_repair_refuses_wrong_page_other_drift_and_edited_scope_or_sort(self):
+        cli = FakeCLI()
+        for expected in ("", "blkNew"):
+            with self.assertRaises(RuntimeError):
+                page.reconcile("repair-sort", expected, cli)
+        self.assertFalse(cli.writes)
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        cfg = block["data_config"]
+        before = len(cli.writes)
+        cfg["group_by"][0]["sort"]["order"] = "asc"
+        with self.assertRaisesRegex(RuntimeError, "SORT_REPAIR_PRECONDITION"):
+            page.reconcile("repair-sort", "blkNew", cli)
+        del cfg["group_by"][0]["sort"]
+        cfg["filter"]["conditions"].pop()
+        with self.assertRaisesRegex(RuntimeError, "SORT_REPAIR_PRECONDITION"):
+            page.reconcile("repair-sort", "blkNew", cli)
+        cli.blocks.pop("cht0")
+        with self.assertRaisesRegex(RuntimeError, "CONFIG_REVIEW"):
+            page.reconcile("repair-sort", "blkNew", cli)
+        self.assertEqual(len(cli.writes), before)
+
+    def test_repair_detects_unpersisted_sort_after_one_request(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        del block["data_config"]["group_by"][0]["sort"]
+        attempts = []
+        def no_update(*args):
+            if args[0] == "+dashboard-block-update":
+                attempts.append(args)
+                return {"updated": True}
+            return cli(*args)
+        with self.assertRaisesRegex(RuntimeError, "SORT_WRITE_SENT_READBACK_FAILED"):
+            page.reconcile("repair-sort", "blkNew", no_update)
+        self.assertEqual(len(attempts), 1)
+
+    def test_native_singletons_and_rendered_text_verify_without_writes(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        for block in cli.blocks.values():
+            config = block["data_config"]
+            for condition in config.get("filter", {}).get("conditions", []):
+                if condition["operator"] == "is":
+                    condition["value"] = [condition["value"]]
+            if block["name"] == "업무 안내":
+                config["text"] = config["text"].removeprefix("# ").replace("**", "").replace("\n", "")
+        before = len(cli.writes)
+        self.assertEqual(page.reconcile("verify", runner=cli)["drift"], 0)
+        payment = next(b for b in cli.blocks.values() if b["name"] == "결제 관리 건수")
+        owner = next(c for c in payment["data_config"]["filter"]["conditions"] if c["field_name"] == "Payment Owner Scope")
+        owner["value"].append("other private value")
+        result = page.reconcile("plan", runner=cli)
+        self.assertEqual(result["drift"], 1)
+        self.assertIn("filter", result["drift_details"]["결제 관리 건수"])
+        self.assertNotIn("other private value", json.dumps(result))
+        with self.assertRaisesRegex(RuntimeError, "CONFIG_REVIEW"):
+            page.reconcile("verify", runner=cli)
+        self.assertEqual(len(cli.writes), before)
+
+    def test_readback_never_discards_real_text_or_filter_changes(self):
+        specs = {s["name"]: s for s in page.build_specs()}
+        note = specs["업무 안내"]
+        modified = {"text": note["data_config"]["text"].replace("MY_VERIFIED", "ALL")}
+        self.assertEqual(page.readback_config(modified, note), modified)
+        payment = specs["결제 관리 건수"]
+        changed = copy.deepcopy(payment["data_config"])
+        condition = changed["filter"]["conditions"][0]
+        condition["value"] = [condition["value"]]
+        condition["operator"] = "isNot"
+        self.assertEqual(page.readback_config(changed, payment), changed)
+
+    def test_shared_payment_titles_and_legacy_block_preservation(self):
+        self.assertIn("모든 Sales Base 열람자", page.navigation_note())
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(row for row in cli.blocks.values() if row["name"] == "결제 관리 건수")
+        block["name"] = "내 담당 결제 확인"
+        plan = page.reconcile("plan", runner=cli)
+        self.assertEqual((plan["missing"], plan["drift"]), (0, 1))
+        writes = len(cli.writes)
+        with self.assertRaisesRegex(RuntimeError, "CONFIG_REVIEW"):
+            page.reconcile("apply", "blkNew", cli)
+        self.assertEqual(len(cli.writes), writes)
+
     def test_project_only_and_owner_scoped(self):
         for s in page.build_specs():
             if s["type"] == "text":
@@ -131,13 +234,13 @@ class PageTests(unittest.TestCase):
         specs = {s["name"]:s for s in page.build_specs()}
         def filters(name):
             return specs[name]["data_config"]["filter"]["conditions"]
-        for name in ("보드상 진행 중", "자동 위험 HIGH", "내 담당 결제 확인",
-                     "현재 입력 연결 검토", "현재 입력 상태 근거", "내 담당 미수금 (M KRW)"):
+        for name in ("보드상 진행 중", "자동 위험 HIGH", "결제 관리 건수",
+                     "현재 입력 연결 검토", "현재 입력 상태 근거", "상태별 미수금 (M KRW)"):
             self.assertIn(page.cond(page.COVERAGE, page.CURRENT), filters(name))
-        for name in ("진행 이전 원본 보존", "내 담당 결제 이전 원본 보존"):
+        for name in ("진행 이전 원본 보존", "결제 이전 원본 보존"):
             self.assertIn(page.cond(page.COVERAGE, page.CARRYOVER), filters(name))
         self.assertFalse(any(c["field_name"]==page.COVERAGE
-                             for c in filters("내 담당 입금 검증 보관 기록")))
+                             for c in filters("입금 검증 보관 기록")))
         self.assertIn(page.cond(page.COVERAGE, operator="isEmpty"), filters("진행 기록 미분류"))
 
     def test_text_guidance_uses_only_supported_markdown(self):

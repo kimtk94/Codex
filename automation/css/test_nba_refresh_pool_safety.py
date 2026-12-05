@@ -25,6 +25,7 @@ def sources():
                                 ["inbox:1","3","REVIEW_2D"]],
         "NBA Decision Checkboxes":[["Source","Record ID","완료 체크"]],
         "Lead Decision Ledger":[["Lead ID","Decision"]],
+        "NBA Action Pool":[target.FIELDS[3:12]],
         "Automation Health":[["Source","Updated","State","Details"],
                              ["Lead My Sent Audit","2026-10-29 22:59 KST","PASS_VERIFIED",
                               "leads=450 after=449 prior_only=0 never=1"]],
@@ -78,6 +79,37 @@ class LiveDryRunTests(unittest.TestCase):
             mockdate.today.return_value=date(2026,10,29)
             self.assertEqual(target.sync(api,dry_run=True),3)
         self.assertEqual(v.writes,[])
+
+    def test_dry_run_reports_missing_lead_without_writing(self):
+        vals=sources()
+        v=FakeValues(vals)
+        with patch.object(target,"date") as mockdate, patch("builtins.print") as log:
+            mockdate.today.return_value=date(2026,10,29)
+            self.assertEqual(target.sync(FakeAPI(v),dry_run=True),3)
+        lines=[str(c.args[0]) for c in log.call_args_list if c.args]
+        line=next(x for x in lines if x.startswith("NBA_LEAD_POOL_DRIFT="))
+        import json
+        data=json.loads(line.split("=",1)[1])
+        self.assertEqual(data["missing"],1)
+        self.assertEqual(data["state"],"DRIFT_REVIEW")
+        self.assertNotIn("Lead-1",line)
+        self.assertEqual(v.writes,[])
+
+    def test_pool_drift_distinguishes_status_duplicate_and_extra(self):
+        expected=[["","","","LEAD","private-a","","","","","","",
+                   "NO_PERSONAL_OUTBOUND_EVIDENCE"]]
+        def row(key,status):
+            return ["LEAD",key,"","","","","","",status]
+        observed=[target.FIELDS[3:12],
+                  row("private-a","SENT_BEFORE_LEAD_ONLY"),
+                  row("private-a","SENT_BEFORE_LEAD_ONLY"),
+                  row("private-b","NO_PERSONAL_OUTBOUND_EVIDENCE")]
+        data=target.lead_pool_drift(expected,observed)
+        self.assertEqual((data["missing"],data["extra"],data["mail_status_mismatch"],
+                          data["observed_duplicates"]),(0,1,1,1))
+        self.assertNotIn("private-",str(data))
+        self.assertEqual(target.lead_pool_drift(expected,[]),
+                         {"state":"POOL_SCHEMA_UNVERIFIED"})
 
     def test_overflow_refuses_write(self):
         v=FakeValues(sources())
@@ -168,6 +200,53 @@ class LiveDryRunTests(unittest.TestCase):
             [{"SFDC Lead ID":"x"}])
         self.assertTrue(p["valid"])
         self.assertEqual(p["audit_rows"],1)
+
+
+    def test_transient_get_503_retries_then_succeeds(self):
+        from googleapiclient.errors import HttpError
+        from httplib2 import Response
+        from unittest.mock import Mock
+        req=Mock()
+        req.execute.side_effect=[HttpError(Response({"status":"503"}), b"{}"),
+                                 {"values":[["ID"],["X"]]}]
+        api=Mock()
+        api.values.return_value.get.return_value=req
+        with patch.object(target.time,"sleep") as sleep:
+            self.assertEqual(target.fetch(api,"fake","fake","A2"), [{"ID":"X"}])
+        self.assertEqual(req.execute.call_count,2)
+        sleep.assert_called_once_with(1)
+
+    def test_permanent_503_and_403_fail_closed_with_bounded_attempts(self):
+        from googleapiclient.errors import HttpError
+        from httplib2 import Response
+        from unittest.mock import Mock
+        for status, attempts in ((502,3),(503,3),(403,1)):
+            with self.subTest(status=status):
+                req=Mock()
+                req.execute.side_effect=HttpError(Response({"status":str(status)}),b"{}")
+                api=Mock()
+                api.values.return_value.get.return_value=req
+                with patch.object(target.time,"sleep"):
+                    with self.assertRaisesRegex(RuntimeError,f"status={status} attempts={attempts}"):
+                        target.fetch(api,"fake","fake","A2")
+                self.assertEqual(req.execute.call_count,attempts)
+
+    def test_lead_parity_logged_before_unrelated_mail_read_failure(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        v=FakeValues(sources())
+        real_fetch=target.fetch
+        def broken(api, book, tab, bound):
+            if tab=="BI Unanswered Triage":
+                raise RuntimeError("synthetic unavailable")
+            return real_fetch(api,book,tab,bound)
+        out=StringIO()
+        with patch.object(target,"fetch",side_effect=broken), redirect_stdout(out):
+            with self.assertRaisesRegex(RuntimeError,"synthetic unavailable"):
+                target.sync(FakeAPI(v),dry_run=False)
+        self.assertIn("NBA_FULL_LEAD_ID_PARITY=",out.getvalue())
+        self.assertIn('"valid": true',out.getvalue())
+        self.assertEqual(v.writes,[])
 
 
 if __name__=="__main__":

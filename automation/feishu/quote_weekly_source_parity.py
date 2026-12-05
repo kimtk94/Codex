@@ -40,6 +40,53 @@ def read_values(session,tab,span):
         raise RuntimeError("SOURCE_READ_HTTP_"+str(response.status_code))
     return response.json().get("values",[])
 
+MAX_GRID_ROWS = 10000
+
+
+def source_extents(session):
+    """Read the actual allocated grids; fail closed instead of truncating."""
+    url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET
+    response = session.get(url, params={
+        "fields": "spreadsheetId,sheets(properties(title,sheetId,gridProperties))"
+    }, timeout=45)
+    if not response.ok:
+        raise RuntimeError("WEEKLY_CATALOG_HTTP_" + str(response.status_code))
+    data = response.json()
+    if not isinstance(data, dict) or data.get("spreadsheetId") != SHEET:
+        raise RuntimeError("WEEKLY_CATALOG_ID_MISMATCH")
+    found = {}
+    for sheet in data.get("sheets", []):
+        prop = sheet.get("properties", {})
+        title = prop.get("title")
+        if title not in (WEEKLY, APPROVALS):
+            continue
+        grid = prop.get("gridProperties", {})
+        n, w, sid = grid.get("rowCount"), grid.get("columnCount"), prop.get("sheetId")
+        required = 8 if title == WEEKLY else 6
+        if (title in found or type(n) is not int or not 1 <= n <= MAX_GRID_ROWS
+                or type(w) is not int or w < required or type(sid) is not int or sid < 0):
+            raise RuntimeError("WEEKLY_SOURCE_GRID_INVALID_OR_OUT_OF_BOUNDS")
+        found[title] = (sid, n, w)
+    if set(found) != {WEEKLY, APPROVALS} or found[WEEKLY][0] == found[APPROVALS][0]:
+        raise RuntimeError("WEEKLY_REQUIRED_TAB_MISSING_OR_DUPLICATE")
+    return found
+
+
+def read_full_sources(session):
+    before = source_extents(session)
+    result = []
+    for tab, col, width in ((WEEKLY, "H", 8), (APPROVALS, "F", 6)):
+        n = before[tab][1]
+        rows = read_values(session, tab, "A1:" + col + str(n))
+        if (not isinstance(rows, list) or len(rows) > n
+                or any(not isinstance(row, list) or len(row) > width for row in rows)):
+            raise RuntimeError("WEEKLY_SOURCE_RESPONSE_OUT_OF_BOUNDS")
+        result.append(rows)
+    if source_extents(session) != before:
+        raise RuntimeError("WEEKLY_SOURCE_GRID_CHANGED")
+    return result, {tab: before[tab][1] for tab in (WEEKLY, APPROVALS)}
+
+
 def date_or_fail(value):
     try:
         return dt.date.fromisoformat(str(value))
@@ -127,8 +174,14 @@ def main():
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session=AuthorizedSession(creds)
-    result=audit(read_values(session,WEEKLY,"A1:H1500"),
-                 read_values(session,APPROVALS,"A1:F1600"))
+    (weekly, approvals), extents = read_full_sources(session)
+    result = audit(weekly, approvals)
+    result["allocated_grid_rows"] = extents
+    result["full_allocated_ranges_read"] = True
+    result["atomic_snapshot_proved"] = False
+    print("QUOTE_WEEKLY_SOURCE_EXTENT weekly_grid_rows=%d approval_grid_rows=%d "
+          "weekly_returned_rows=%d approval_returned_rows=%d" %
+          (extents[WEEKLY], extents[APPROVALS], len(weekly), len(approvals)), flush=True)
     REPORT.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     summary=("QUOTE_WEEKLY_PARITY_AUDIT weeks=%d verified=%d gaps=%d "
              "conflicts=%d source_sum=%d evidence_sum=%d no_zero_imputation=true" %

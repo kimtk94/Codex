@@ -25,7 +25,7 @@ def sources():
     return {k:[] for k in g.SOURCES}
 
 def tables():
-    return {k:[] for k in m.TABLE_FIELDS}
+    return {k:[] for k in m.SEARCH_INDEX_FIELDS}
 
 def canonical(**kw):
     return {"canonical_key":"imap:"+TUPLE,"source_table":"CSS Git Ingest",
@@ -155,6 +155,16 @@ class IndexParityTests(unittest.TestCase):
         self.assertEqual(out["business_writes"],0)
         for ident in (P,Q,H,X,S,KEY,TUPLE):
             self.assertNotIn(ident,json.dumps(out))
+
+    def test_exact_index_mail_sources_required(self):
+        idx,s,c,t=self.fixture()
+        missing={m.QQ:t[m.QQ]}
+        extra={**t,m.IDENTITY:[]}
+        for bad in (missing,extra):
+            with self.assertRaisesRegex(u.SearchError,"SEARCH_MAIL_SOURCE_SET_INCOMPLETE"):
+                u.add_mail(u.ReferenceIndex(),c,bad)
+            with self.assertRaisesRegex(u.SearchError,"SEARCH_PARITY_MAIL_SOURCE_SET"):
+                u.index_parity(idx,s,c,bad)
 
     def test_missing_source_row_is_detected(self):
         idx,s,c,t=self.fixture()

@@ -5,12 +5,13 @@ from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from mail_migration_inventory import fetch,BOOK
 from mail_canonical_merge_plan import plan
+from mail_keyed_read import read_keyed_rows
 
 def main():
     cred=service_account.Credentials.from_service_account_info(json.loads(os.environ["CKD_DRIVE_SA_JSON"]),scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     s=AuthorizedSession(cred)
-    old=fetch(s,"All Emails","A1:N50000")
-    staging=fetch(s,"CSS Git Ingest","A1:R50000")
+    old=read_keyed_rows(lambda tab,area:fetch(s,tab,area),"All Emails","N")
+    staging=read_keyed_rows(lambda tab,area:fetch(s,tab,area),"CSS Git Ingest","R")
     result=plan(old,staging)
     print("CSS_MAIL_LIVE_MERGE_PLAN "+json.dumps(result,sort_keys=True))
     if result["cutover_allowed"] or result["automatic_deletion_allowed"]:

@@ -10,9 +10,11 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 from collections import Counter
 
+import requests
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from payment_reconciliation_qc import (
@@ -58,6 +60,8 @@ def source_snapshot(manifest, receipts):
     parsed = parse_day(row[1])
     if parsed is None or str(row[5]) != "HEADER_MATCHED":
         raise RuntimeError("RECEIPT_MANIFEST_DATE_OR_SCHEMA_UNVERIFIED")
+    if not str(row[3]).strip() or not str(row[2]).strip():
+        raise RuntimeError("RECEIPT_MANIFEST_IDENTITY_MISSING")
     if int(row[4]) != len(receipts)-1:
         raise RuntimeError("RECEIPT_MANIFEST_ROW_PARITY_FAILED")
     return parsed
@@ -170,12 +174,65 @@ def assert_existing_qc(qc, rows, classes):
         raise RuntimeError("PAID_STATUS_NOT_PROVEN")
     return audit
 
+def read_with_retry(read, phase, sleep=None):
+    """Retry transport failures on GET only; no raw payloads in diagnostics."""
+    sleep = time.sleep if sleep is None else sleep
+    for attempt in range(3):
+        try:
+            return read()
+        except (TimeoutError, requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError):
+            if attempt == 2:
+                raise RuntimeError("RECEIPT_READ_TRANSPORT_EXHAUSTED_" + phase) from None
+            delay = (5, 15)[attempt]
+            print("RECEIPT_READ_RETRY phase=%s attempt=%s wait_seconds=%s" %
+                  (phase, attempt+1, delay), flush=True)
+            sleep(delay)
+
+
+def write_once(session, method, path, **kw):
+    """Do not repeat a write whose result may have been committed."""
+    if method not in ("POST", "PUT"):
+        raise ValueError("RECEIPT_WRITE_METHOD_INVALID")
+    resp = session.request(method, "https://sheets.googleapis.com/v4/spreadsheets/" +
+                           SHEET + path, timeout=45, **kw)
+    if not resp.ok:
+        raise RuntimeError("RECEIPT_WRITE_HTTP_" + str(resp.status_code))
+    return resp.json() if resp.content else {}
+
+
+def raw_readback(session, row_count):
+    address = urllib.parse.quote("'" + TAB + "'!A1:O" + str(row_count), safe="")
+    return request(session, "GET", "/values/" + address +
+                   "?valueRenderOption=UNFORMATTED_VALUE").get("values", [])
+
+
+def assert_full_readback(expected, observed):
+    """Check every cell, allowing only omitted trailing empty strings."""
+    if len(expected) != len(observed):
+        raise RuntimeError("RECEIPT_QUEUE_READBACK_HEADER_OR_ROWS_FAILED")
+    width = len(HEAD)
+    for want, got in zip(expected, observed):
+        if len(want) != width or len(got) > width:
+            raise RuntimeError("RECEIPT_QUEUE_READBACK_WIDTH_FAILED")
+        padded = list(got) + [""] * (width - len(got))
+        for a, b in zip(want, padded):
+            if isinstance(a, bool) or isinstance(b, bool) or a != b:
+                raise RuntimeError("RECEIPT_QUEUE_READBACK_VALUE_FAILED")
+
+
 def main():
+    # A branch dispatch must not acquire a write-capable Sheets credential.
+    preview = os.environ.get("PAYMENT_RECEIPT_PREVIEW") == "true" or os.environ.get("GITHUB_REF") not in (None, "refs/heads/main")
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
-        scopes=["https://www.googleapis.com/auth/spreadsheets"])
+        scopes=["https://www.googleapis.com/auth/spreadsheets" + (".readonly" if preview else "")])
     session = AuthorizedSession(creds)
-    meta = request(session,"GET","?fields=sheets.properties(title,sheetId)")
+    run_queue(session, preview=preview)
+
+
+def run_queue(session, preview=False):
+    meta = read_with_retry(lambda: request(session,"GET","?fields=sheets.properties(title,sheetId)"), "METADATA")
     titles = {x["properties"]["title"] for x in meta.get("sheets",[])}
     source_tabs = {
         "Payment & Tax Invoice", "Feishu Latest Receipts",
@@ -184,29 +241,54 @@ def main():
     }
     if not source_tabs.issubset(titles):
         raise RuntimeError("RECEIPT_SOURCE_TABS_MISSING")
-    invoices=value_range(session,"Payment & Tax Invoice","A1:G2000")
-    receipts=value_range(session,"Feishu Latest Receipts","A1:M2000")
-    outstanding=value_range(session,"Feishu Latest Outstanding","A1:G2000")
-    manifest=value_range(session,"Feishu Source Manifest","A1:G30")
-    qc=value_range(session,"Payment Reconciliation QC","A1:C50")
+    manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST")
+    invoices=read_with_retry(lambda: value_range(session,"Payment & Tax Invoice","A1:G2000"), "INVOICES")
+    receipts=read_with_retry(lambda: value_range(session,"Feishu Latest Receipts","A1:M2000"), "RECEIPTS")
+    outstanding=read_with_retry(lambda: value_range(session,"Feishu Latest Outstanding","A1:G2000"), "OUTSTANDING")
+    qc=read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "QC")
     rows,classes=build(invoices,receipts,outstanding,manifest)
     assert_existing_qc(qc,rows,classes)
-    prior=value_range(session,TAB,"A1:O2000") if TAB in titles else []
+    prior=read_with_retry(lambda: value_range(session,TAB,"A1:O2000"), "EXISTING") if TAB in titles else []
     if prior and (prior[0]!=HEAD or len(prior)>len(rows)):
         raise RuntimeError("RECEIPT_QUEUE_HEADER_OR_SHRINK_REVIEW")
     if TAB not in titles:
-        request(session,"POST",":batchUpdate",json={"requests":[{
-            "addSheet":{"properties":{"title":TAB,
-                "gridProperties":{"rowCount":2000,"columnCount":15,"frozenRowCount":1}}}}]})
+        raise RuntimeError("RECEIPT_QUEUE_TARGET_MISSING")
+    if len(rows) > 2000:
+        raise RuntimeError("RECEIPT_QUEUE_CAPACITY_HOLD")
+    final_qc=read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "QC_RECHECK")
+    final_manifest=read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "MANIFEST_RECHECK")
+    if final_qc != qc or final_manifest != manifest:
+        raise RuntimeError("RECEIPT_SOURCE_SNAPSHOT_CHANGED")
+    if preview:
+        # Report only aggregate differences. No identifiers or raw cell values.
+        current = read_with_retry(lambda: raw_readback(session, len(rows)), "PREVIEW_TARGET")
+        if not current or current[0] != HEAD or len(current) > len(rows):
+            raise RuntimeError("RECEIPT_QUEUE_PREVIEW_TARGET_UNVERIFIED")
+        def padded(row):
+            if len(row) > len(HEAD):
+                raise RuntimeError("RECEIPT_QUEUE_READBACK_WIDTH_FAILED")
+            return list(row) + [""] * (len(HEAD) - len(row))
+        existing = {str(row[0]): padded(row) for row in current[1:] if row and row[0]}
+        if len(existing) != len(current)-1 or set(existing) != {str(row[0]) for row in rows[1:]}:
+            raise RuntimeError("RECEIPT_QUEUE_PREVIEW_IDENTITY_HOLD")
+        class_differences = sum(existing[str(row[0])][9] != row[9] for row in rows[1:])
+        value_differences = sum(a != b for row in rows[1:] for a,b in zip(existing[str(row[0])], row))
+        # Recheck after preview target observation too; this is not an atomic snapshot.
+        if (read_with_retry(lambda: value_range(session,"Payment Reconciliation QC","A1:C50"), "PREVIEW_QC_RECHECK") != qc
+                or read_with_retry(lambda: value_range(session,"Feishu Source Manifest","A1:G30"), "PREVIEW_MANIFEST_RECHECK") != manifest):
+            raise RuntimeError("RECEIPT_SOURCE_SNAPSHOT_CHANGED")
+        print("PAYMENT_RECEIPT_QUEUE_PREVIEW " + json.dumps({
+            "status":"PREVIEW_ONLY", "invoices":len(rows)-1,
+            "classes":dict(classes), "snapshot":rows[1][10],
+            "class_differences":class_differences, "value_differences":value_differences,
+            "qc_parity":True, "source_writes":0, "target_writes":0,
+            "paid":"UNKNOWN", "atomic_snapshot_proved":False,
+        }, sort_keys=True), flush=True)
+        return
     address=urllib.parse.quote("'"+TAB+"'!A1:O"+str(len(rows)),safe="")
-    request(session,"PUT","/values/"+address+"?valueInputOption=RAW",json={"values":rows})
-    observed=value_range(session,TAB,"A1:O"+str(len(rows)))
-    if len(observed)!=len(rows) or observed[0]!=HEAD:
-        raise RuntimeError("RECEIPT_QUEUE_READBACK_HEADER_OR_ROWS_FAILED")
-    if [str(r[0]) for r in observed[1:]]!=[str(r[0]) for r in rows[1:]]:
-        raise RuntimeError("RECEIPT_QUEUE_READBACK_IDENTITIES_FAILED")
-    if Counter(r[9] for r in observed[1:])!=classes:
-        raise RuntimeError("RECEIPT_QUEUE_READBACK_CLASS_PARITY_FAILED")
+    write_once(session,"PUT","/values/"+address+"?valueInputOption=RAW",json={"values":rows})
+    observed=read_with_retry(lambda: raw_readback(session,len(rows)), "POST_WRITE")
+    assert_full_readback(rows, observed)
     print("PAYMENT_RECEIPT_QUEUE_PASS invoices=%s linked=%s exact_candidate=%s grouped=%s duplicate=%s mismatch=%s no_reference=%s owner=UNVERIFIED paid=UNKNOWN snapshot=%s" %
           (len(rows)-1,len(rows)-1-classes["NO_RECEIPT_REFERENCE"],
            classes["EXACT_AMOUNT_DATE_RECEIPT_CANDIDATE"],

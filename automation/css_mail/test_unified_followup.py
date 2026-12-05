@@ -27,6 +27,13 @@ class BusinessRules(unittest.TestCase):
         b={"id":"a0PTK00000z8Xms","name":"QID1"}
         self.assertNotEqual(q.key(a),q.key(b))
         self.assertEqual(q.key(a),q.key(dict(a)))
+    def test_active_display_requires_verified_status_and_keeps_zero(self):
+        for col in ("O","P","Q"):
+            self.assertEqual(q.dashboard_active_formula("'Weekly'!",col,2),
+                f'=IF(AND(\'Weekly\'!R2="VERIFIED",\'Weekly\'!{col}2<>""),\'Weekly\'!{col}2,"미검증")')
+        for col,row in (("G",2),("O",1),("P",True)):
+            with self.assertRaises(ValueError):
+                q.dashboard_active_formula("'Weekly'!",col,row)
     def test_active_cannot_be_inferred(self):
         self.assertNotIn("APPROVED","UNVERIFIED")
     def test_followup_closed_excluded(self):

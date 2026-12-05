@@ -232,6 +232,9 @@ jobs:
       - name: Install source client
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Reconcile Payment outstanding and receipt evidence
+        # This job already runs only on authorized main operational events.
+        env:
+          PAYMENT_QC_PREVIEW: 'false'
         run: python3 automation/feishu/payment_reconciliation_qc.py
       - name: Update only Payment and project SIF operational boards
         run: python3 automation/feishu/sales_metrics_sync.py

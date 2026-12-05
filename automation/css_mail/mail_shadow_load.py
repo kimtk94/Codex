@@ -5,6 +5,7 @@ from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 from mail_canonical_merge_plan import get,legacy_key,staging_key,plan
 from incremental_sync import api as sheets_api
+from mail_keyed_read import read_keyed_rows
 
 BOOK=os.getenv("CSS_SHEET_ID","1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY")
 TAB="Canonical Mail Ledger"
@@ -26,10 +27,10 @@ def main():
     if os.getenv("CANONICAL_SHADOW_WRITE")!="true":raise RuntimeError("EXPLICIT_OPT_IN_REQUIRED")
     cred=service_account.Credentials.from_service_account_info(json.loads(os.environ["CKD_DRIVE_SA_JSON"]),scopes=["https://www.googleapis.com/auth/spreadsheets"])
     s=AuthorizedSession(cred)
-    legacy=read(s,"All Emails","A1:N50000")
-    stage=read(s,"CSS Git Ingest","A1:R50000")
+    legacy=read_keyed_rows(lambda tab,area:read(s,tab,area),"All Emails","N")
+    stage=read_keyed_rows(lambda tab,area:read(s,tab,area),"CSS Git Ingest","R")
     result=plan(legacy,stage)
-    target=read(s,TAB,"A1:A60000")
+    target=read_keyed_rows(lambda tab,area:read(s,tab,area),TAB,"A")
     if not target or target[0]!=[COLS[0]]:raise RuntimeError("CANONICAL_HEADER_MISSING")
     saved=[r[0] for r in target[1:] if r and r[0]]
     if len(saved)!=len(set(saved)):raise RuntimeError("CANONICAL_DUPLICATES")
@@ -47,7 +48,7 @@ def main():
         for i in range(0,len(pending),250):
             call(s,"POST",path,json={"values":pending[i:i+250]})
             if i%2500==0:print("CANONICAL_SHADOW_PROGRESS "+str(min(i+250,len(pending)))+"/"+str(len(pending)),flush=True)
-    after=read(s,TAB,"A1:A60000")
+    after=read_keyed_rows(lambda tab,area:read(s,tab,area),TAB,"A")
     keys=[r[0] for r in after[1:] if r and r[0]]
     expected=existing | {r[0] for r in pending}
     if len(keys)!=len(expected) or set(keys)!=expected:raise RuntimeError("SHADOW_KEY_PARITY_FAILED")
