@@ -71,7 +71,7 @@ class FakeCLI:
 
     @property
     def writes(self):
-        return [call for call in self.calls if call[0].endswith("-create")]
+        return [call for call in self.calls if call[0].endswith(("-create", "-update"))]
 
     def __call__(self, *args):
         self.calls.append(args)
@@ -103,6 +103,9 @@ class FakeCLI:
             return {"items": [copy.deepcopy(x) for x in self.blocks.values()], "has_more": False}
         if op == "+dashboard-block-get":
             return {"block": copy.deepcopy(self.blocks[vals["--block-id"]])}
+        if op == "+dashboard-block-update":
+            self.blocks[vals["--block-id"]]["data_config"].update(json.loads(vals["--data-config"]))
+            return {"updated": True}
         if op == "+dashboard-block-create":
             bid = "cht" + str(len(self.blocks))
             if not self.ignore_create:
@@ -114,6 +117,58 @@ class FakeCLI:
 
 
 class PageTests(unittest.TestCase):
+    def test_repair_sets_only_absent_outstanding_sort_and_verify_is_read_only(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        original = copy.deepcopy(cli.blocks)
+        del block["data_config"]["group_by"][0]["sort"]
+        before = len(cli.writes)
+        self.assertEqual(page.reconcile("repair-sort", "blkNew", cli)["writes"], 1)
+        self.assertEqual(cli.blocks, original)
+        self.assertEqual(cli.writes[-1][-4:-1], ("--block-id", block["block_id"], "--data-config"))
+        self.assertEqual(list(json.loads(cli.writes[-1][-1])), ["group_by"])
+        self.assertEqual(page.reconcile("repair-sort", "blkNew", cli)["writes"], 0)
+        self.assertEqual(page.reconcile("verify", "blkNew", cli)["drift"], 0)
+        self.assertEqual(len(cli.writes), before + 1)
+
+    def test_repair_refuses_wrong_page_other_drift_and_edited_scope_or_sort(self):
+        cli = FakeCLI()
+        for expected in ("", "blkNew"):
+            with self.assertRaises(RuntimeError):
+                page.reconcile("repair-sort", expected, cli)
+        self.assertFalse(cli.writes)
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        cfg = block["data_config"]
+        before = len(cli.writes)
+        cfg["group_by"][0]["sort"]["order"] = "asc"
+        with self.assertRaisesRegex(RuntimeError, "SORT_REPAIR_PRECONDITION"):
+            page.reconcile("repair-sort", "blkNew", cli)
+        del cfg["group_by"][0]["sort"]
+        cfg["filter"]["conditions"].pop()
+        with self.assertRaisesRegex(RuntimeError, "SORT_REPAIR_PRECONDITION"):
+            page.reconcile("repair-sort", "blkNew", cli)
+        cli.blocks.pop("cht0")
+        with self.assertRaisesRegex(RuntimeError, "CONFIG_REVIEW"):
+            page.reconcile("repair-sort", "blkNew", cli)
+        self.assertEqual(len(cli.writes), before)
+
+    def test_repair_detects_unpersisted_sort_after_one_request(self):
+        cli = FakeCLI()
+        page.reconcile("apply", runner=cli)
+        block = next(b for b in cli.blocks.values() if b["name"] == page.OUTSTANDING_CHART)
+        del block["data_config"]["group_by"][0]["sort"]
+        attempts = []
+        def no_update(*args):
+            if args[0] == "+dashboard-block-update":
+                attempts.append(args)
+                return {"updated": True}
+            return cli(*args)
+        with self.assertRaisesRegex(RuntimeError, "SORT_WRITE_SENT_READBACK_FAILED"):
+            page.reconcile("repair-sort", "blkNew", no_update)
+        self.assertEqual(len(attempts), 1)
+
     def test_native_singletons_and_rendered_text_verify_without_writes(self):
         cli = FakeCLI()
         page.reconcile("apply", runner=cli)
