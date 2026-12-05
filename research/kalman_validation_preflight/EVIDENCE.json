@@ -1,0 +1,98 @@
+{
+  "schema": "kalman-preflight-evidence-20261203-v1",
+  "snapshot_only": true,
+  "main_sha": "5c2da849248addc4b8b41df4d34b3bef0222b693",
+  "schedule_query": {
+    "utc_day": "2026-12-02",
+    "main_schedule_run_ids": [],
+    "scope": "AT_QUERY_TIME_NOT_PERMANENT_ABSENCE",
+    "watchdog_created_utc": [
+      "2026-12-02T03:04:50Z",
+      "2026-12-02T04:46:20Z"
+    ],
+    "audit_after_utc": "06:15:00"
+  },
+  "artifacts": [
+    {
+      "folder": "failed-prior",
+      "run": 46731662290,
+      "artifact": 15533546699,
+      "session": "2026-11-30",
+      "members": {
+        "qc": [
+          "**/qc.json",
+          "6c66df0f688fe28f5a8f6fd8f0d2ce41ef4c5c99bcacb6277985bf41e43a1820"
+        ],
+        "source": [
+          "**/source_finality/report.json",
+          "18838a47634cf4dbe9c84bf4256d84c01e47d9d17726a016fccd6ed9b08fabd2"
+        ],
+        "bridge": [
+          "**/price_basis_bridge/report.json",
+          "5cac0d5048df7d3ec387390fcb126871879ca566e60f85cb6be98e1f28aec34b"
+        ],
+        "gap": [
+          "**/issuer_ca_gap_audit.json",
+          "8657632d1453cbd91193546005ee006f08cfa63b587e5b9e662a8204e1ef4a4f"
+        ]
+      }
+    },
+    {
+      "folder": "failed-latest",
+      "run": 46766854465,
+      "artifact": 15549869368,
+      "session": "2026-12-01",
+      "members": {
+        "qc": [
+          "**/qc.json",
+          "10e90fa72227d6bde4a2061430763c968b56bbd29eb5719498148a865ac07747"
+        ],
+        "source": [
+          "**/source_finality/report.json",
+          "c64cd0afd223c32b0f66a3135f8e5a316a02764d3db4c1ef2c2c65155fd90076"
+        ],
+        "bridge": [
+          "**/price_basis_bridge/report.json",
+          "72e66e806fe75c07f865ca1ecfe9e2ab5227ff72b3c0a0d8c2a179158563e0d5"
+        ],
+        "gap": [
+          "**/issuer_ca_gap_audit.json",
+          "8657632d1453cbd91193546005ee006f08cfa63b587e5b9e662a8204e1ef4a4f"
+        ]
+      }
+    },
+    {
+      "folder": "ops",
+      "run": 46767237116,
+      "artifact": 15550886467,
+      "members": {
+        "ops": [
+          "**/ops_readiness.json",
+          "03b0e9d3f48d063b5168ee5abee020afe3c4ded5b38adede456e985677294a24"
+        ]
+      }
+    },
+    {
+      "folder": "watchdog",
+      "run": 46812249098,
+      "artifact": 15572125884,
+      "members": {
+        "watchdog": [
+          "**/report.json",
+          "7c75459b874c72bd851abf015c43d675c444f12b6c96b36adc51867c893253eb"
+        ]
+      }
+    },
+    {
+      "folder": "history",
+      "run": 46870241944,
+      "artifact": 15598675332,
+      "members": {
+        "history": [
+          "**/strategy-attribution.json",
+          "4ad3be00ea60054e63756f394b40789d0c69762513e644f0527769d3b165426f"
+        ]
+      }
+    }
+  ]
+}
