@@ -753,7 +753,7 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
     this review-only regression gate until the separate writer repair passes.
     """
     def run_legacy(self, mail, cursor_epoch="123", checkpoint=100, limit=100,
-                   corrupt_readback=False):
+                   corrupt_readback=False, corrupt_cursor_readback=False):
         class LegacySheet(FakeSheet):
             def call(self, session, method, path, **kw):
                 key = unquote(path)
@@ -773,6 +773,10 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
                 if (corrupt_readback and method=="GET" and
                         key.startswith("/values/'TEST_LEGACY_EVIDENCE'!") and
                         "EVIDENCE" in self.puts):
+                    return {"values": result["values"][:-1]}
+                if (corrupt_cursor_readback and method=="GET" and
+                        key.startswith("/values/'TEST_LEGACY_CURSOR'!") and
+                        "CURSOR" in self.puts):
                     return {"values": result["values"][:-1]}
                 return result
 
@@ -804,6 +808,33 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
                 exit_code = exc.code
         audit_state = sheets.audit[1][2] if len(sheets.audit) > 1 else "NO_AUDIT"
         return exit_code, sheets.cursor[1][3], audit_state
+
+    def test_2025_epoch_resolver_rejects_ambiguous_or_unbound_evidence(self):
+        cases=(
+            ([b"0"], [b"INBOX (UIDVALIDITY 0)"]),
+            ([b"4294967296"], [b"INBOX (UIDVALIDITY 4294967296)"]),
+            ([b"123", b"456"], [b"INBOX (UIDVALIDITY 123)"]),
+            ([None], [b"Archive (UIDVALIDITY 123)"]),
+            ([b"unrelated 123"], [b"Archive (UIDVALIDITY 123)"]),
+        )
+        for selected, status_values in cases:
+            with self.subTest(selected=selected):
+                mail=mock.Mock()
+                mail.response.return_value=("OK", selected)
+                mail.status.return_value=("OK", status_values)
+                with self.assertRaisesRegex(RuntimeError,"UIDVALIDITY_UNAVAILABLE_AFTER_STATUS"):
+                    legacy_writer.resolve_uidvalidity(mail,"INBOX")
+        mail=mock.Mock()
+        mail.response.return_value=("OK", [None])
+        mail.status.return_value=("OK", [b"INBOX (MESSAGES 12 UIDVALIDITY 123)"])
+        self.assertEqual(legacy_writer.resolve_uidvalidity(mail,"INBOX"),"123")
+
+    def test_2025_unverified_cursor_readback_blocks_completion_audit(self):
+        mail=FakeMail({101: [attachment("209126000701")]})
+        with self.assertRaisesRegex(RuntimeError,"BACKFILL_CURSOR_READBACK_MISMATCH"):
+            self.run_legacy(mail, corrupt_cursor_readback=True)
+        self.assertEqual(self.legacy_sheet.puts, ["EVIDENCE", "CURSOR"])
+        self.assertEqual(len(self.legacy_sheet.audit),1)
 
     def test_2025_final_epoch_change_discards_new_rows_and_cursor(self):
         class ChangedEpoch(FakeMail):

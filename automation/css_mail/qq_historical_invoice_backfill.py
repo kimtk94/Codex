@@ -19,29 +19,9 @@ def call(session,method,path,**kw):
     resp=session.request(method,url,timeout=65,**kw)
     if not resp.ok:raise RuntimeError("SHEETS_"+str(resp.status_code)+" "+resp.text[:220])
     return resp.json() if resp.content else {}
-def resolve_uidvalidity(im, folder):
-    """Prefer the selected mailbox response, then request STATUS explicitly.
-
-    Exmail may omit an unsolicited UIDVALIDITY response on EXAMINE.
-    Refuse to advance persistent cursors when neither source is available.
-    """
-    status, values = im.response("UIDVALIDITY")
-    values = values or []
-    for value in values:
-        if value:
-            raw = value.decode("ascii", "replace") if isinstance(value,bytes) else str(value)
-            match = re.search(r"(?:UIDVALIDITY\s+)?([0-9]+)", raw, re.I)
-            if match:
-                return match.group(1)
-    quoted = '"' + folder.replace('"', '') + '"'
-    status, values = im.status(quoted, "(UIDVALIDITY)")
-    if status == "OK":
-        for value in values or []:
-            raw = value.decode("ascii","replace") if isinstance(value,bytes) else str(value)
-            match = re.search(r"UIDVALIDITY\s+([0-9]+)",raw,re.I)
-            if match:
-                return match.group(1)
-    raise RuntimeError("UIDVALIDITY_UNAVAILABLE_AFTER_STATUS")
+# Reuse the already regression-tested, side-effect-free resolver. Importing
+# this module does not invoke the 2026 writer or alter its APPLY gate.
+from qq_historical_invoice_backfill_2026_safe import resolve_uidvalidity
 
 def guard_legacy_2026_target(year, tab):
     """Reject any 2026 run or target from this always-writing legacy client.
@@ -301,6 +281,8 @@ def main():
     def sheet_a1(tab):
         return urllib.parse.quote("'"+tab+"'!A1",safe="")
     call(s,"PUT","/values/"+sheet_a1(CURSOR_TAB)+"?valueInputOption=RAW",json={"values":cursor_values})
+    if last_by_folder and read_tab(CURSOR_TAB,"A1:E1000")!=cursor_values:
+        raise RuntimeError("BACKFILL_CURSOR_READBACK_MISMATCH")
     status_label="PARTIAL_SCAN" if unfinished else "SCAN_COMPLETE"
     audit_by_year[str(year)]=[str(year),now,status_label,matches,scanned,filename_candidates,filename_parsed,fetched]
     audit_values=[audit_header]+[audit_by_year[key] for key in sorted(audit_by_year)]
