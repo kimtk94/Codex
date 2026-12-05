@@ -202,5 +202,52 @@ class LiveDryRunTests(unittest.TestCase):
         self.assertEqual(p["audit_rows"],1)
 
 
+    def test_transient_get_503_retries_then_succeeds(self):
+        from googleapiclient.errors import HttpError
+        from httplib2 import Response
+        from unittest.mock import Mock
+        req=Mock()
+        req.execute.side_effect=[HttpError(Response({"status":"503"}), b"{}"),
+                                 {"values":[["ID"],["X"]]}]
+        api=Mock()
+        api.values.return_value.get.return_value=req
+        with patch.object(target.time,"sleep") as sleep:
+            self.assertEqual(target.fetch(api,"fake","fake","A2"), [{"ID":"X"}])
+        self.assertEqual(req.execute.call_count,2)
+        sleep.assert_called_once_with(1)
+
+    def test_permanent_503_and_403_fail_closed_with_bounded_attempts(self):
+        from googleapiclient.errors import HttpError
+        from httplib2 import Response
+        from unittest.mock import Mock
+        for status, attempts in ((502,3),(503,3),(403,1)):
+            with self.subTest(status=status):
+                req=Mock()
+                req.execute.side_effect=HttpError(Response({"status":str(status)}),b"{}")
+                api=Mock()
+                api.values.return_value.get.return_value=req
+                with patch.object(target.time,"sleep"):
+                    with self.assertRaisesRegex(RuntimeError,f"status={status} attempts={attempts}"):
+                        target.fetch(api,"fake","fake","A2")
+                self.assertEqual(req.execute.call_count,attempts)
+
+    def test_lead_parity_logged_before_unrelated_mail_read_failure(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        v=FakeValues(sources())
+        real_fetch=target.fetch
+        def broken(api, book, tab, bound):
+            if tab=="BI Unanswered Triage":
+                raise RuntimeError("synthetic unavailable")
+            return real_fetch(api,book,tab,bound)
+        out=StringIO()
+        with patch.object(target,"fetch",side_effect=broken), redirect_stdout(out):
+            with self.assertRaisesRegex(RuntimeError,"synthetic unavailable"):
+                target.sync(FakeAPI(v),dry_run=False)
+        self.assertIn("NBA_FULL_LEAD_ID_PARITY=",out.getvalue())
+        self.assertIn('"valid": true',out.getvalue())
+        self.assertEqual(v.writes,[])
+
+
 if __name__=="__main__":
     unittest.main()
