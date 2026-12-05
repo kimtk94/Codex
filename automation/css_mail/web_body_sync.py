@@ -294,6 +294,54 @@ def readback_columns(request, max_row):
     return tuple(columns)
 
 
+def read_cache_snapshot(read, request):
+    """Read key extent, then batch the bounded matrix and independent key recheck.
+
+    Preserve physical key positions, the existing writer ceiling and fail-closed
+    drift detection; a batch response is not proof of atomic content parity.
+    """
+    key_rows = read(SFDC, "'CSS Mail Inbox Raw'!A:A")
+    if not key_rows or key_rows[0] != ["Mail UID"]:
+        raise RuntimeError('WEB_MAIL_CACHE_SCHEMA_MISMATCH')
+    if len(key_rows) > 10000:
+        raise RuntimeError('WEB_MAIL_CACHE_CAPACITY_EXCEEDED')
+    span = "A1:X" + str(len(key_rows))
+    spans = [span, "A:A"]
+    query = urllib.parse.urlencode([("ranges", "'" + RAW + "'!" + area)
+                                    for area in spans])
+    result = request("https://sheets.googleapis.com/v4/spreadsheets/" +
+                     SFDC + "/values:batchGet?" + query)
+    ranges = result.get("valueRanges") if isinstance(result, dict) else None
+    if not isinstance(ranges, list) or len(ranges) != 2:
+        raise RuntimeError('WEB_MAIL_CACHE_KEY_DRIFT')
+    matrix, keys = ranges
+    if not isinstance(matrix, dict) or not isinstance(keys, dict):
+        raise RuntimeError('WEB_MAIL_CACHE_KEY_DRIFT')
+    if matrix.get("range") not in (RAW + "!" + span, "'" + RAW + "'!" + span):
+        raise RuntimeError('WEB_MAIL_CACHE_KEY_DRIFT')
+    key_range = keys.get("range")
+    # Sheets may expand an open-ended A:A request to the physical grid.
+    if not isinstance(key_range, str) or not re.fullmatch(
+            r"(?:" + re.escape(RAW) + r"|" + re.escape("'" + RAW + "'") +
+            r")!A(?::A|1:A[1-9][0-9]*)", key_range):
+        raise RuntimeError('WEB_MAIL_CACHE_KEY_DRIFT')
+    rows, reread = matrix.get("values"), keys.get("values")
+    if (not isinstance(rows, list) or not isinstance(reread, list)
+            or any(not isinstance(r, list) or len(r) > 24 for r in rows)
+            or any(not isinstance(r, list) or len(r) > 1 for r in reread)
+            or [value(row,0) for row in rows] != [value(row,0) for row in key_rows]
+            or [value(row,0) for row in reread] != [value(row,0) for row in key_rows]):
+        raise RuntimeError('WEB_MAIL_CACHE_KEY_DRIFT')
+    return rows
+
+
+def validate_prewrite_capacity(latest, fresh):
+    # Physical extent, not nonblank count: a sparse cache cannot silently
+    # exceed the existing writer boundary. Check BEFORE any PATCH.
+    if len(latest) + len(fresh) > 10000:
+        raise RuntimeError('WEB_MAIL_CACHE_CAPACITY_EXCEEDED')
+
+
 def sync(mark=lambda phase: None):
     mark('AUTHORIZE')
     session=src.authorize()
@@ -315,10 +363,12 @@ def sync(mark=lambda phase: None):
     queue=read(SFDC,"'Unanswered Emails'!A1:V1300")
     if not queue or value(queue[0],8)!='Thread UID':
         raise RuntimeError('WEB_REVIEW_QUEUE_SCHEMA_MISMATCH')
-    mark('CACHE_READ')
-    cache=read(SFDC,"'CSS Mail Inbox Raw'!A1:X10000")
+    # Check the ingest source before the more expensive cache snapshot.
+    # A quota rejection here stops before cache reads or any mutation.
     mark('INGEST_READ')
     ingest=read(src.BOOK,"'CSS Git Ingest'!A1:R100000")
+    mark('CACHE_READ')
+    cache=read_cache_snapshot(read, request)
     now=dt.datetime.now(dt.timezone.utc)
     owner=os.getenv('CSS_MAIL_OWNER_ADDRESS') or os.environ['CSS_QQ_MAIL_ADDRESS']
     batch=int(os.getenv('CSS_WEB_BODY_BATCH','80'))
@@ -380,7 +430,7 @@ def sync(mark=lambda phase: None):
                 results.append(make_row(uid,meta,msg,body,stamp))
     # Double-check current cache before writing. A manually edited row wins.
     mark('CACHE_RECHECK')
-    latest=read(SFDC,"'CSS Mail Inbox Raw'!A1:X10000")
+    latest=read_cache_snapshot(read, request)
     if latest[0][:10]!=HEADERS:raise RuntimeError('WEB_MAIL_CACHE_CHANGED_SCHEMA')
     positions={}
     for n,r in enumerate(latest[1:],start=2):
@@ -435,6 +485,7 @@ def sync(mark=lambda phase: None):
             # body. Preserve its header, never invent text or mark BODY_READY.
             fresh.append(row)
     patches += empty_patches
+    validate_prewrite_capacity(latest, fresh)
     mark('PATCH_WRITE')
     if patches:
         src.api(session,'POST',
@@ -442,8 +493,6 @@ def sync(mark=lambda phase: None):
             json={'valueInputOption':'RAW','data':patches})
     mark('APPEND_WRITE')
     if fresh:
-        if len(positions)+len(fresh)>9999:
-            raise RuntimeError('WEB_MAIL_CACHE_CAPACITY_EXCEEDED')
         src.api(session,'POST',url(SFDC,"'CSS Mail Inbox Raw'!A:X")
                 +':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
                 json={'values':fresh})
@@ -455,8 +504,14 @@ def sync(mark=lambda phase: None):
     mark('READBACK')
     for retry in range(3):
         after_uid,after_body,after_status=readback_columns(request,max_row)
-        verified={value(r,0).lower():i for i,r in enumerate(after_uid)
-                  if i>0 and value(r,0)}
+        verified={}
+        for i, r in enumerate(after_uid):
+            if i == 0 or not value(r,0):
+                continue
+            key = value(r,0).lower()
+            if key in verified:
+                raise RuntimeError('WEB_MAIL_DUPLICATE_UID')
+            verified[key] = i
         mismatches=[]
         for row in results:
             ix=verified.get(row[0])
@@ -519,7 +574,7 @@ FAILURE_CODES = {
     'WEB_MAIL_BACKFILL_STATUS_READBACK_MISMATCH', 'WEB_REVIEW_QUEUE_SCHEMA_MISMATCH',
     'QQ_IMAP_FOLDER_UNAVAILABLE', 'QQ_IMAP_UIDVALIDITY_MISSING',
     'QQ_IMAP_UIDVALIDITY_CHANGED', 'WEB_MAIL_CACHE_CHANGED_SCHEMA',
-    'WEB_MAIL_CACHE_CAPACITY_EXCEEDED', 'WEB_BODY_POSTWRITE_CONTENT_MISMATCH',
+    'WEB_MAIL_CACHE_CAPACITY_EXCEEDED', 'WEB_MAIL_CACHE_KEY_DRIFT', 'WEB_BODY_POSTWRITE_CONTENT_MISMATCH',
     'WEB_BODY_ZERO_SUCCESS_WITH_FETCH_ERRORS',
     'WEB_BODY_READBACK_BATCH_SHAPE', 'WEB_BODY_READBACK_BATCH_RANGE',
 }
