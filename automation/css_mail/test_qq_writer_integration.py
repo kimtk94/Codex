@@ -752,7 +752,7 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
     These tests are intentionally strict, not expectedFailure. Do not merge
     this review-only regression gate until the separate writer repair passes.
     """
-    def run_legacy(self, mail, cursor_epoch="123", checkpoint=100):
+    def run_legacy(self, mail, cursor_epoch="123", checkpoint=100, limit=100):
         class LegacySheet(FakeSheet):
             def call(self, session, method, path, **kw):
                 key = unquote(path)
@@ -779,7 +779,7 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
         exit_code = 0
         with mock.patch.dict(os.environ, {
             "BACKFILL_YEAR": "2025",
-            "BACKFILL_MAX_MATCHES": "100",
+            "BACKFILL_MAX_MATCHES": str(limit),
             "CKD_DRIVE_SA_JSON": "{}",
             "CSS_QQ_MAIL_ADDRESS": "test@example.invalid",
             "CSS_QQ_MAIL_AUTH_CODE": "offline-placeholder",
@@ -797,6 +797,16 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
                 exit_code = exc.code
         audit_state = sheets.audit[1][2] if len(sheets.audit) > 1 else "NO_AUDIT"
         return exit_code, sheets.cursor[1][3], audit_state
+
+    def test_2025_scan_limit_with_remaining_candidate_is_partial(self):
+        mail = FakeMail({101: [attachment("209126000701")],
+                         102: [attachment("209126000702")]})
+        self.assertEqual(self.run_legacy(mail, limit=1), (2, "101", "PARTIAL_SCAN"))
+        self.assertFalse(any(uid == 102 for uid, _ in mail.calls))
+
+    def test_2025_scan_limit_exactly_exhausted_can_complete(self):
+        mail = FakeMail({101: [attachment("209126000701")]})
+        self.assertEqual(self.run_legacy(mail, limit=1), (0, "101", "SCAN_COMPLETE"))
 
     def test_2025_failed_fetch_must_not_advance_or_report_complete(self):
         mail = FakeMail({101: []}, body_fail={101})

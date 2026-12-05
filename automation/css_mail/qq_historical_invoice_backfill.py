@@ -257,7 +257,7 @@ def main():
                 # Contiguous resolved prefix only. Evidence PUT still precedes
                 # persistence of this proposed cursor below.
                 if uidvalidity:last_by_folder[folder]=(uidvalidity,int(uid))
-                if scanned>=limit:break
+                # The next iteration must mark PARTIAL_SCAN if candidates remain.
         im.logout()
     print("QQ_BACKFILL_PARSER_DIAGNOSTIC "+json.dumps(dict(sorted(reject_reasons.items())),sort_keys=True)+" fallback_verified="+str(fallback_matched),flush=True)
     print("QQ_BACKFILL_DIAGNOSTIC year="+str(year)+" folders="+str(folders)+" matches="+str(matches)+" scanned="+str(scanned)+" attachment_candidates="+str(filename_candidates)+" parsed_invoices="+str(filename_parsed)+" new="+str(fetched),flush=True)
