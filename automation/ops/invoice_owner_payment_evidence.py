@@ -147,6 +147,42 @@ def stats(rows):
        "gross_vat_inclusive":sum(r[2] for r in rows),
        "owner_certified":0,"paid_certified":0,"revenue_auto_booked":0}
 
+def diagnostic_ranges(catalog, specs):
+    """Bound diagnostic reads to actual grid rows, without changing writer scope."""
+    grids = {}
+    for sheet in catalog.get("sheets", []):
+        prop = sheet.get("properties", {})
+        title = prop.get("title")
+        if not isinstance(title, str) or title in grids:
+            raise RuntimeError("DIAGNOSTIC_GRID_UNVERIFIED")
+        grids[title] = prop.get("gridProperties", {})
+    ranges = []
+    for title, end_column, width in specs:
+        grid = grids.get(title, {})
+        rows, cols = grid.get("rowCount"), grid.get("columnCount")
+        if (type(rows) is not int or not 1 <= rows <= 10000
+                or type(cols) is not int or cols < width):
+            raise RuntimeError("DIAGNOSTIC_GRID_UNVERIFIED")
+        ranges.append("'" + title + "'!A1:" + end_column + str(rows))
+    return ranges
+
+
+def extended_amea_hold_count(rows, originals):
+    # This is a format diagnostic, not identity/owner/payment certification.
+    original_map = {value(r, "invoice_number"): r for r in table(
+        originals, ["invoice_number", "amea_project_id", "h_project_id"])}
+    return sum(
+        r[6] == "PROJECT_ID_INVALID_HOLD"
+        and bool(re.fullmatch(r"AMEA\d{7,}(?:-\d{1,3})?",
+                              value(original_map.get(r[0], {}), "amea_project_id")))
+        and not bool(re.fullmatch(r"AMEA\d{10}",
+                                  value(original_map.get(r[0], {}), "amea_project_id")))
+        and bool(re.fullmatch(r"H\d+SC\d+",
+                              value(original_map.get(r[0], {}), "h_project_id")))
+        for r in rows
+    )
+
+
 def main(*,diagnose_only=False):
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
@@ -165,19 +201,34 @@ def main(*,diagnose_only=False):
         ret=out.get("valueRanges",[])
         if len(ret)!=len(ranges):raise RuntimeError("INCOMPLETE_SHEETS_READ")
         return [v.get("values",[]) for v in ret]
-    original=read(QQ,["'QQ 2026 Invoice Backfill'!A1:K1000"])[0]
-    gaps,outstanding,etax,receipts,manifest=read(CSS,[
-       "'CSS Invoice Gap Review'!A1:L100",
-       "'Feishu Latest Outstanding'!A1:Q500",
-       "'Feishu Latest eTax'!A1:AI200",
-       "'Feishu Latest Receipts'!A1:Q700",
-       "'Feishu Source Manifest'!A1:G15"])
+    if diagnose_only:
+        def catalog(book):
+            return api("GET","https://sheets.googleapis.com/v4/spreadsheets/"+book,
+                       params={"fields":"sheets(properties(title,gridProperties(rowCount,columnCount))"})
+        original=read(QQ,diagnostic_ranges(catalog(QQ),[
+            ("QQ 2026 Invoice Backfill","K",11)]))[0]
+        gaps,outstanding,etax,receipts,manifest=read(CSS,diagnostic_ranges(catalog(CSS),[
+            ("CSS Invoice Gap Review","L",12),
+            ("Feishu Latest Outstanding","Q",17),
+            ("Feishu Latest eTax","AI",35),
+            ("Feishu Latest Receipts","Q",17),
+            ("Feishu Source Manifest","G",7)]))
+    else:
+        # Existing approved writer scope is intentionally unchanged.
+        original=read(QQ,["'QQ 2026 Invoice Backfill'!A1:K1000"])[0]
+        gaps,outstanding,etax,receipts,manifest=read(CSS,[
+           "'CSS Invoice Gap Review'!A1:L100",
+           "'Feishu Latest Outstanding'!A1:Q500",
+           "'Feishu Latest eTax'!A1:AI200",
+           "'Feishu Latest Receipts'!A1:Q700",
+           "'Feishu Source Manifest'!A1:G15"])
     result=build(gaps,original,outstanding,etax,receipts,manifest,quarantine_invalid_project=diagnose_only)
     if not result:raise RuntimeError("NO_GAP_REVIEW_ROWS")
     if diagnose_only:
         held=sum(r[6]=="PROJECT_ID_INVALID_HOLD" for r in result)
         print("CSS_OWNER_PAYMENT_DIAGNOSTIC="+json.dumps({
             "review_count":len(result),"project_id_hold":held,
+            "extended_amea_format_hold":extended_amea_hold_count(result,original),
             "other_candidate_rows":len(result)-held,"source_writes":0,
             "owner_certified":0,"paid_certified":0},sort_keys=True))
         return
@@ -228,6 +279,7 @@ SAFE_VALUE_FAILURES = frozenset({
 })
 SAFE_RUNTIME_FAILURES = frozenset({
     "DIAGNOSTIC_WRITE_REFUSED",
+    "DIAGNOSTIC_GRID_UNVERIFIED",
     "INVALID_DIAGNOSTIC_ARGUMENTS",
     "INCOMPLETE_SHEETS_READ",
     "INVALID_GITHUB_RUN",

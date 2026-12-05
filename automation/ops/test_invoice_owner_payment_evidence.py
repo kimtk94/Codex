@@ -80,7 +80,15 @@ class InvoiceOwnerEvidenceTests(unittest.TestCase):
         qq[2][4]=""
         session=Mock()
         response=Mock(content=b"x")
-        response.json.side_effect=[{"valueRanges":[{"values":qq}]},
+        def catalog(specs):
+            return {"sheets":[{"properties":{"title":title,"gridProperties":{
+                "rowCount":rows,"columnCount":cols}}} for title,rows,cols in specs]}
+        response.json.side_effect=[
+            catalog([("QQ 2026 Invoice Backfill",3000,12)]),
+            {"valueRanges":[{"values":qq}]},
+            catalog([("CSS Invoice Gap Review",500,12),("Feishu Latest Outstanding",389,52),
+                     ("Feishu Latest eTax",215,52),("Feishu Latest Receipts",576,52),
+                     ("Feishu Source Manifest",16,7)]),
             {"valueRanges":[{"values":r} for r in (gaps,out,tax,receipts,manifest)]}]
         session.request.return_value=response
         with patch.dict(os.environ,{"CKD_DRIVE_SA_JSON":"{}"}), patch(
@@ -88,9 +96,39 @@ class InvoiceOwnerEvidenceTests(unittest.TestCase):
             "google.auth.transport.requests.AuthorizedSession",return_value=session), contextlib.redirect_stdout(io.StringIO()) as output:
             main(diagnose_only=True)
         self.assertEqual(auth.call_args.kwargs["scopes"],["https://www.googleapis.com/auth/spreadsheets.readonly"])
-        self.assertEqual([c.args[0] for c in session.request.call_args_list],["GET","GET"])
+        self.assertEqual([c.args[0] for c in session.request.call_args_list],["GET"]*4)
+        self.assertIn(("ranges","'QQ 2026 Invoice Backfill'!A1:K3000"),
+                      session.request.call_args_list[1].kwargs["params"])
+        self.assertIn(("ranges","'Feishu Latest eTax'!A1:AI215"),
+                      session.request.call_args_list[3].kwargs["params"])
         self.assertIn('"project_id_hold": 1',output.getvalue())
         self.assertNotIn(gaps[2][0],output.getvalue())
+
+    def test_diagnostic_grid_bounds_fail_closed(self):
+        from invoice_owner_payment_evidence import diagnostic_ranges
+        specs=[("synthetic","AI",35)]
+        def catalog(rows, cols):
+            return {"sheets":[{"properties":{"title":"synthetic","gridProperties":{
+                "rowCount":rows,"columnCount":cols}}}]}
+        self.assertEqual(diagnostic_ranges(catalog(215,52),specs),
+                         ["'synthetic'!A1:AI215"])
+        for source in ({},catalog(0,52),catalog(10001,52),catalog(215,34),
+                       catalog(True,52)):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(RuntimeError,"DIAGNOSTIC_GRID_UNVERIFIED"):
+                    diagnostic_ranges(source,specs)
+
+    def test_extended_amea_format_is_diagnostic_hold_only(self):
+        from invoice_owner_payment_evidence import extended_amea_hold_count
+        args=list(fixture())
+        args[1][2][3]="AMEA2026010102-1"
+        with self.assertRaisesRegex(ValueError,"ORIGINAL_PROJECT_ID_INVALID"):
+            build(*args)
+        rows=build(*args,quarantine_invalid_project=True)
+        self.assertEqual(extended_amea_hold_count(rows,args[1]),1)
+        self.assertEqual(rows[1][6],"PROJECT_ID_INVALID_HOLD")
+        self.assertEqual(rows[1][14:17],["NOT_VERIFIED","NOT_VERIFIED","DO_NOT_AUTO_ADD"])
+        self.assertEqual(stats(rows)["revenue_auto_booked"],0)
 
     def test_quarantine_does_not_bypass_finance_conflict(self):
         args=list(fixture())
