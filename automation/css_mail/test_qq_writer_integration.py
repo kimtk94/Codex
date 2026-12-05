@@ -745,5 +745,77 @@ class WriterIntegrationTests(unittest.TestCase):
         self.assertEqual(sheets.qq[1][9],"FILENAME_PARSED")
 
 
+
+class Legacy2025CursorRegressionTests(unittest.TestCase):
+    """Failing safety gate for the real 2025 writer; fake IO only.
+
+    These tests are intentionally strict, not expectedFailure. Do not merge
+    this review-only regression gate until the separate writer repair passes.
+    """
+    def run_legacy(self, mail, cursor_epoch="123", checkpoint=100):
+        class LegacySheet(FakeSheet):
+            def call(self, session, method, path, **kw):
+                key = unquote(path)
+                for test_tab, shared_tab in (
+                    ("TEST_LEGACY_EVIDENCE", writer.TAB),
+                    ("TEST_LEGACY_CURSOR", writer.CURSOR_TAB),
+                    ("TEST_LEGACY_AUDIT", writer.AUDIT_TAB),
+                ):
+                    prefix = "/values/'" + test_tab + "'!"
+                    if key.startswith(prefix):
+                        path = "/values/'" + shared_tab + "'!" + key[len(prefix):]
+                        break
+                if method == "GET" and key == "?fields=sheets.properties.title":
+                    return {"sheets": [{"properties": {"title": t}} for t in
+                        ("TEST_LEGACY_EVIDENCE", "TEST_LEGACY_CURSOR", "TEST_LEGACY_AUDIT")]}
+                return super().call(session, method, path, **kw)
+
+        sheets = LegacySheet(initial_cursor=checkpoint)
+        sheets.qq = [legacy_writer.HEAD, [
+            "SYNTHETIC_INVOICE", "2025-01", "1000", "", "", "",
+            "INBOX", "99", "synthetic.pdf", "FILENAME_PARSED", "synthetic"
+        ]]
+        sheets.cursor[1] = ["2025", "INBOX", cursor_epoch, str(checkpoint), "synthetic"]
+        exit_code = 0
+        with mock.patch.dict(os.environ, {
+            "BACKFILL_YEAR": "2025",
+            "BACKFILL_MAX_MATCHES": "100",
+            "CKD_DRIVE_SA_JSON": "{}",
+            "CSS_QQ_MAIL_ADDRESS": "test@example.invalid",
+            "CSS_QQ_MAIL_AUTH_CODE": "offline-placeholder",
+        }), mock.patch.multiple(legacy_writer,
+            TAB="TEST_LEGACY_EVIDENCE", CURSOR_TAB="TEST_LEGACY_CURSOR",
+            AUDIT_TAB="TEST_LEGACY_AUDIT", call=sheets.call,
+            AuthorizedSession=mock.Mock(return_value=object())), mock.patch.object(
+            legacy_writer.service_account.Credentials, "from_service_account_info",
+            return_value=object()), mock.patch.object(
+            legacy_writer.imaplib, "IMAP4_SSL", return_value=mail), contextlib.redirect_stdout(
+            io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                legacy_writer.main()
+            except SystemExit as exc:
+                exit_code = exc.code
+        audit_state = sheets.audit[1][2] if len(sheets.audit) > 1 else "NO_AUDIT"
+        return exit_code, sheets.cursor[1][3], audit_state
+
+    def test_2025_failed_fetch_must_not_advance_or_report_complete(self):
+        mail = FakeMail({101: []}, body_fail={101})
+        self.assertEqual(self.run_legacy(mail), (2, "100", "PARTIAL_SCAN"))
+
+    def test_2025_blank_saved_epoch_cannot_hide_current_candidates(self):
+        mail = FakeMail({101: []}, epoch="")
+        self.assertEqual(self.run_legacy(mail, cursor_epoch="", checkpoint=999),
+                         (2, "999", "PARTIAL_SCAN"))
+
+    def test_2025_failed_subject_search_cannot_certify_empty_scope(self):
+        class FailedSearch(FakeMail):
+            def uid(self, cmd, uid, query, *args):
+                if cmd == "SEARCH":
+                    return "NO", []
+                return super().uid(cmd, uid, query, *args)
+        mail = FailedSearch({})
+        self.assertEqual(self.run_legacy(mail), (2, "100", "PARTIAL_SCAN"))
+
+
 if __name__=="__main__":
     unittest.main()
