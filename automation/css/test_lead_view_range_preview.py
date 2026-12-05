@@ -1,0 +1,91 @@
+import datetime as dt
+import unittest
+from lead_view_range_preview import VIEWS, plan, proposed_formula, policy_formula
+
+FORMULA = '=IFERROR(FILTER(\'Lead My Sent Audit\'!A2:T650,\'Lead My Sent Audit\'!O2:O650="NO_PERSONAL_OUTBOUND_EVIDENCE"),"")'
+HEAD = ["Lead ID","Created Date","Institution","Customer","Email","Description","Description Class","Lead Status","Opportunity ID","My Sent After Lead","My Sent Before Lead","My Sent Ever","Last Sent After Lead","Last Sent Ever","My Mail Status","QQ Message-ID (Evidence)","To / CC","QQ Source","Latest QQ Outbound Checked","Follow-up Action"]
+
+def fixture():
+    a = [HEAD]
+    for i in range(651):
+        row = [""]*20
+        row[0],row[1],row[4],row[6],row[7],row[14] = str(i), "2026-11-01", "synthetic@example.invalid", "MISSING", "New", "NO_PERSONAL_OUTBOUND_EVIDENCE"
+        a.append(row)
+    a[-1][1] = "2024-01-01"
+    a[-2][7] = "Qualified"
+    raw = [["SFDC Lead ID"]]+[[r[0]] for r in a[1:]]
+    views = {name:(FORMULA, [["Lead ID"]], 1000, width) for name,(_,width) in VIEWS.items()}
+    return a,raw,[["Lead ID","Decision"],["1","SKIP"]],[["Source","Record ID","Done"],["LEAD","2",True]],views
+
+class LeadViews(unittest.TestCase):
+    def test_open_ranges_only(self):
+        new = proposed_formula(FORMULA)
+        self.assertNotIn("650", new)
+        self.assertIn("A2:T",new)
+        with self.assertRaises(ValueError):
+            proposed_formula(FORMULA.replace("650","649"))
+        with self.assertRaises(ValueError):
+            proposed_formula(FORMULA.replace('"")','\'Other\'!A1)'))
+    def test_full_scope_and_policy_hold(self):
+        result = plan(*fixture(),dt.date(2026,12,2))
+        self.assertEqual(result["source_count"],651)
+        self.assertEqual(result["first_contact"],647)
+        self.assertEqual(result["views"]["Lead My Never Sent"]["missing"],651)
+        self.assertEqual(result["views"]["Lead My First Contact"]["missing"],647)
+        self.assertTrue(result["views"]["Lead My First Contact"]["policy_hold"])
+        self.assertIsNone(result["views"]["Lead My First Contact"]["formula_range_proposal"])
+        self.assertEqual(result["target_writes"],0)
+    def test_source_parity(self):
+        a,raw,d,c,v=fixture()
+        raw.pop()
+        with self.assertRaises(ValueError):
+            plan(a,raw,d,c,v,dt.date(2026,12,2))
+    def test_capacity(self):
+        a,raw,d,c,v=fixture()
+        name="Lead My Never Sent"
+        f,r,_,w=v[name]
+        v[name]=(f,r,650,w)
+        self.assertFalse(plan(a,raw,d,c,v,dt.date(2026,12,2))["views"][name]["capacity_ok"])
+
+    def test_policy_proposal_requires_pool_parity_and_kst(self):
+        a,raw,d,c,v=fixture()
+        header=["Rank","Priority","Score","Source","Record ID","Institution","Customer","Project ID","Issue","Next Action","Due/Event Date","Verification"]
+        ids=[r[0] for r in a[1:-2] if r[0] not in {"1","2"}]
+        pool=[header]+[["","","","LEAD",k,"","","","","","","NO_PERSONAL_OUTBOUND_EVIDENCE"] for k in ids]
+        result=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool,timezone="Asia/Seoul")
+        self.assertTrue(result["nba_pool_parity"])
+        self.assertTrue(result["workbook_timezone_verified"])
+        for name in ("Lead My First Contact","Lead My Prior Contact","Lead My Qualified Excluded"):
+            self.assertTrue(result["views"][name]["policy_hold"])
+            self.assertFalse(result["views"][name]["formula_engine_verified"])
+            self.assertIsNotNone(result["views"][name]["policy_formula_proposal"])
+        wrong=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool,timezone="America/New_York")
+        self.assertIsNone(wrong["views"]["Lead My First Contact"]["policy_formula_proposal"])
+        utc=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool,timezone="Etc/GMT")
+        self.assertTrue(utc["workbook_timezone_verified"])
+        self.assertEqual(utc["kst_day_expression"],"INT(NOW()+9/24)")
+        self.assertIn("INT(NOW()+9/24)-365",utc["views"]["Lead My First Contact"]["policy_formula_proposal"])
+        stale=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool[:-1],timezone="Asia/Seoul")
+        self.assertFalse(stale["nba_pool_parity"])
+        self.assertIsNone(stale["views"]["Lead My First Contact"]["policy_formula_proposal"])
+        dup=plan(a,raw,d,c,v,dt.date(2026,12,2),pool=pool+[pool[-1]],timezone="Asia/Seoul")
+        self.assertFalse(dup["nba_pool_parity"])
+
+    def test_policy_formula_boundaries(self):
+        for kind in ("first","prior"):
+            f=policy_formula(kind)
+            for token in ("TODAY()-365","QUALIFIED|CONVERTED|CLOSED|UNQUALIFIED","NBA Action Pool","Lead Decision Ledger","NBA Decision Checkboxes","ISNA(MATCH","LEAD"):
+                self.assertIn(token,f)
+            self.assertNotIn("650",f)
+        self.assertIn("SENT_BEFORE_LEAD_ONLY",policy_formula("prior"))
+        self.assertIn("NO_PERSONAL_OUTBOUND_EVIDENCE",policy_formula("first"))
+        self.assertNotIn("NBA Action Pool",policy_formula("qualified"))
+        self.assertIn("ARRAYFORMULA",policy_formula("first"))
+        self.assertIn("INT(NOW()+9/24)-365",policy_formula("first","Etc/GMT"))
+        with self.assertRaises(ValueError):
+            policy_formula("first","America/New_York")
+        with self.assertRaises(ValueError):
+            policy_formula("unknown")
+
+if __name__=="__main__":
+    unittest.main()
