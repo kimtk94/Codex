@@ -94,8 +94,16 @@ jobs:
     timeout-minutes: 18
     env:
       NBA_GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
-      LEAD_PERSONAL_APPLY: "${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'schedule') || (github.event_name == 'push' && github.event.head_commit.message == 'deploy(leads): apply validated personal-only audit snapshot') || (github.event_name == 'workflow_dispatch' && inputs.apply_snapshot == true)) && 'true' || 'false' }}"
+      LEAD_PERSONAL_APPLY: "${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'schedule') || (github.event_name == 'push' && github.event.head_commit.message == 'deploy(leads): apply validated personal-only audit snapshot') || (github.event_name == 'workflow_dispatch' && inputs.apply_snapshot == true && github.ref == 'refs/heads/main')) && 'true' || 'false' }}"
     steps:
+      - name: Validate explicit independent NBA recovery request
+        if: github.event_name == 'workflow_dispatch' && (inputs.apply_snapshot == true || inputs.apply_nba_recovery == true)
+        env:
+          RECOVERY_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          RECOVERY_REQUESTED: ${{ inputs.apply_nba_recovery == true }}
+          RECOVERY_SNAPSHOT: ${{ inputs.apply_snapshot == true }}
+        run: |
+          python -c 'import os,sys; sys.exit(0 if os.environ.get("RECOVERY_MAIN") == "true" and (os.environ.get("RECOVERY_REQUESTED") != "true" or os.environ.get("RECOVERY_SNAPSHOT") == "true") else "NBA_RECOVERY_REQUEST_HOLD")'
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -106,13 +114,6 @@ jobs:
         run: |
           python -m py_compile automation/css/lead_my_sent_refresh.py
           python -m unittest discover -s automation/css -p 'test_lead_my_sent_refresh.py' -v
-      - name: Validate explicit independent NBA recovery request
-        if: github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true
-        env:
-          RECOVERY_MAIN: ${{ github.ref == 'refs/heads/main' }}
-          RECOVERY_SNAPSHOT: ${{ inputs.apply_snapshot == true }}
-        run: |
-          python -c 'import os,sys; sys.exit(0 if os.environ.get("RECOVERY_MAIN") == "true" and os.environ.get("RECOVERY_SNAPSHOT") == "true" else "NBA_RECOVERY_REQUEST_HOLD")'
       - name: Verify current SFDC report slot before independent recovery (read only)
         if: github.event_name == 'workflow_dispatch' && inputs.apply_nba_recovery == true
         env:

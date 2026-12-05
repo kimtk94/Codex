@@ -21,8 +21,15 @@ class RecoveryContract(unittest.TestCase):
         self.assertIn("inputs.apply_nba_recovery == true", gate)
         self.assertIn("RECOVERY_MAIN: ${{ github.ref == 'refs/heads/main' }}", gate)
         self.assertIn("RECOVERY_SNAPSHOT: ${{ inputs.apply_snapshot == true }}", gate)
-        self.assertIn('os.environ.get("RECOVERY_MAIN") == "true" and os.environ.get("RECOVERY_SNAPSHOT") == "true"', gate)
+        self.assertIn('os.environ.get("RECOVERY_MAIN") == "true" and (os.environ.get("RECOVERY_REQUESTED") != "true" or os.environ.get("RECOVERY_SNAPSHOT") == "true")', gate)
         self.assertIn("NBA_RECOVERY_REQUEST_HOLD", gate)
+
+    def test_manual_snapshot_only_is_main_bound_before_checkout(self):
+        gate=step("Validate explicit independent NBA recovery request")
+        self.assertIn("inputs.apply_snapshot == true || inputs.apply_nba_recovery == true",gate)
+        self.assertIn("RECOVERY_REQUESTED: ${{ inputs.apply_nba_recovery == true }}",gate)
+        self.assertLess(AUDIT.index("Validate explicit independent NBA recovery request"),AUDIT.index("actions/checkout@v4"))
+        self.assertIn("(github.event_name == 'workflow_dispatch' && inputs.apply_snapshot == true && github.ref == 'refs/heads/main')", AUDIT)
 
     def test_current_source_guard_precedes_all_recovery_writers(self):
         order = [
