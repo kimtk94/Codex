@@ -1,0 +1,84 @@
+name: Kalman synthetic pre-execution external intent
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths:
+      - '.github/workflows/kalman-pre-execution-intent.yml'
+      - 'research/kalman_breakout_grid/pre_execution_intent_contract.py'
+permissions:
+  contents: read
+jobs:
+  reserve:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-offline-attempt-journal-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      intent_sha: ${{ steps.reserve.outputs.intent_sha }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: reserve
+        run: python3 research/kalman_breakout_grid/pre_execution_intent_contract.py prepare external-intent
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-pre-execution-intent-${{ github.run_attempt }}
+          path: external-intent/
+          if-no-files-found: error
+          retention-days: 14
+  worker:
+    needs: reserve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-pre-execution-intent-${{ github.run_attempt }}
+          path: verified-intent
+      - name: Read back intent then simulate abrupt child process termination
+        env:
+          EXPECTED_SHA: ${{ needs.reserve.outputs.intent_sha }}
+          ARTIFACT_ID: ${{ needs.reserve.outputs.artifact_id }}
+        run: |
+          python3 -c 'import os; assert int(os.environ["ARTIFACT_ID"]) > 0'
+          rc=$?
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          python3 research/kalman_breakout_grid/pre_execution_intent_contract.py worker verified-intent "$EXPECTED_SHA"
+  recover:
+    needs: [reserve, worker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-pre-execution-intent-${{ github.run_attempt }}
+          path: restored-intent
+      - name: Restore independently and reject unresolved attempt
+        env:
+          EXPECTED_SHA: ${{ needs.reserve.outputs.intent_sha }}
+        run: python3 research/kalman_breakout_grid/pre_execution_intent_contract.py recover restored-intent "$EXPECTED_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-pre-execution-intent-report
+          path: pre-execution-intent-report.json
+          if-no-files-found: error
+          retention-days: 14
