@@ -35,7 +35,36 @@ class ScheduledHandoffConcurrencyStaticTests(unittest.TestCase):
         self.assertEqual(value.count("  queue: max"), 1)
         self.assertIn("|| 'protected-main'", value)
         self.assertIn("persist-google-drive:", value)
-        self.assertIn("if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'", value)
+        expected = "if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+        self.assertEqual(value.count(expected), 2)
+        for section in ("restore-drive-cache", "persist-google-drive"):
+            body = value.split("\n  " + section + ":\n", 1)[1]
+            body = re.split(r"\n  [a-z][a-z-]+:\n", body, maxsplit=1)[0]
+            self.assertIn("    " + expected, body)
+        self.assertNotRegex(value, r"(?m)^  push:$")
+
+    def test_separate_main_contract_review_has_no_protected_jobs(self):
+        path = REPO / ".github/workflows/kalman-daily20-main-contract-review.yml"
+        raw = path.read_text(encoding="utf-8")
+        self.assertIn("name: Kalman Daily20 Main Contract Review (Read Only)", raw)
+        self.assertRegex(raw, r"(?m)^  push:$")
+        self.assertRegex(raw, r"(?m)^  pull_request:$")
+        self.assertIn("branches: [main]", raw)
+        self.assertIn("kalman-daily20-main-contract-review.yml", raw)
+        self.assertIn("contents: read", raw)
+        self.assertIn("group: kalman-daily20-main-contract-review-", raw)
+        self.assertIn("cancel-in-progress: false", raw)
+        self.assertRegex(raw, r"(?m)^  main-contract-review:$")
+        self.assertNotRegex(raw, r"(?m)^  (schedule|workflow_dispatch|workflow_run):")
+        for forbidden in ("restore-drive-cache:", "persist-google-drive:", "secrets.", "environment:", "TaehoonServer"):
+            self.assertNotIn(forbidden, raw)
+
+    def test_research_requires_matching_event_and_restore_result(self):
+        expected = "always() && needs.contracts.result == 'success' && ((github.event_name == 'pull_request' && needs.restore-drive-cache.result == 'skipped') || (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.restore-drive-cache.result == 'success'))"
+        body = self.raw.split("\n  daily-research:\n", 1)[1]
+        body = re.split(r"\n  [a-z][a-z-]+:\n", body, maxsplit=1)[0]
+        self.assertIn("    if: " + expected, body)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'", self.raw)
 
     def test_both_exact_original_schedule_slots_are_retained(self):
         raw = self.raw

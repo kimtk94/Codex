@@ -1,0 +1,62 @@
+name: Kalman Daily20 Main Contract Review (Read Only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'research/kalman_daily20/**'
+      - '.github/workflows/kalman-daily20.yml'
+      - '.github/workflows/kalman-daily20-main-contract-review.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/kalman-daily20-main-contract-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kalman-daily20-main-contract-review-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  main-contract-review:
+    name: Daily20 isolated contract review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install minimal test dependencies
+        run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=2,<2.4' 'scikit-learn>=1.6,<2' 'exchange-calendars>=4.7' 'pyarrow>=17,<25'
+      - name: Offline tests and compilation
+        env:
+          PYTHONFAULTHANDLER: '1'
+          ARROW_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          python -m unittest discover -s research/kalman_daily20 -p 'test_*.py' -v
+          python -m compileall -q research/kalman_daily20
+      - name: Validate 20-core universe against canonical data schema
+        run: |
+          python research/kalman_daily20/daily20.py universe --config research/kalman_daily20/universe.json --out output/daily20/universe-derived.json
+
+
+      - name: Attest installed contract job model wheels and native parser binaries
+        env:
+          ARROW_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: |
+          python research/kalman_daily20/model_runtime_lineage.py \
+            --phase contracts --out output/daily20/contract_environment/report.json
+      - name: Publish independent contract runtime evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-daily20-contract-runtime
+          path: output/daily20/contract_environment/report.json
+          if-no-files-found: error
+          retention-days: 14
