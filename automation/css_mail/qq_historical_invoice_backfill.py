@@ -145,7 +145,10 @@ def main():
             names.sort(key=lambda name: (0 if name.upper() == "INBOX" else 1, name.lower()))
         for folder in names:
             status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
-            if status!="OK":continue
+            if status!="OK":
+                unfinished=True
+                print("QQ_BACKFILL_WARNING FOLDER_SELECT_UNVERIFIED",flush=True)
+                continue
             folders+=1
             try:
                 uidvalidity=resolve_uidvalidity(im, folder)
@@ -186,6 +189,7 @@ def main():
                 continue
             prior_skipped+=len(found)-len(eligible)
             if scanned>=limit and eligible:unfinished=True
+            before_folder=set(by_invoice)
             for uid in eligible:
                 if scanned>=limit:
                     unfinished=True
@@ -258,6 +262,22 @@ def main():
                 # persistence of this proposed cursor below.
                 if uidvalidity:last_by_folder[folder]=(uidvalidity,int(uid))
                 # The next iteration must mark PARTIAL_SCAN if candidates remain.
+            # Bind both proposed cursor and newly discovered evidence to the
+            # same selected epoch. Discard only additions from an unstable folder.
+            new_folder_ids=set(by_invoice)-before_folder
+            if folder in last_by_folder or new_folder_ids:
+                try:
+                    final_status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
+                    final_epoch=resolve_uidvalidity(im,folder) if final_status=="OK" else ""
+                except (RuntimeError, imaplib.IMAP4.error, OSError):
+                    final_epoch=""
+                if not final_epoch or final_epoch!=uidvalidity:
+                    unfinished=True
+                    last_by_folder.pop(folder,None)
+                    for inv in new_folder_ids:
+                        del by_invoice[inv]
+                    fetched-=len(new_folder_ids)
+                    print("QQ_BACKFILL_WARNING FINAL_EPOCH_UNVERIFIED",flush=True)
         im.logout()
     print("QQ_BACKFILL_PARSER_DIAGNOSTIC "+json.dumps(dict(sorted(reject_reasons.items())),sort_keys=True)+" fallback_verified="+str(fallback_matched),flush=True)
     print("QQ_BACKFILL_DIAGNOSTIC year="+str(year)+" folders="+str(folders)+" matches="+str(matches)+" scanned="+str(scanned)+" attachment_candidates="+str(filename_candidates)+" parsed_invoices="+str(filename_parsed)+" new="+str(fetched),flush=True)
@@ -266,6 +286,12 @@ def main():
     values=[HEAD]+list(by_invoice.values())
     if len(values)>10000:raise RuntimeError("BACKFILL_ROWS_EXCEED_LIMIT")
     call(s,"PUT","/values/"+quote("A1")+"?valueInputOption=RAW",json={"values":values})
+    # Confirm the exact evidence rows before persisting a cursor. Never
+    # retry a PUT or advance after an ambiguous or failed readback.
+    if last_by_folder:
+        observed=call(s,"GET","/values/"+quote("A1:K10000")).get("values",[])
+        if observed!=values:
+            raise RuntimeError("BACKFILL_EVIDENCE_READBACK_MISMATCH")
     # Write invoice evidence first. Only then persist scan cursors and audit.
     now=dt.datetime.now(dt.timezone.utc).isoformat()
     for folder,(uidval,last_uid) in last_by_folder.items():

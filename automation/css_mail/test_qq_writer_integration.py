@@ -752,7 +752,8 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
     These tests are intentionally strict, not expectedFailure. Do not merge
     this review-only regression gate until the separate writer repair passes.
     """
-    def run_legacy(self, mail, cursor_epoch="123", checkpoint=100, limit=100):
+    def run_legacy(self, mail, cursor_epoch="123", checkpoint=100, limit=100,
+                   corrupt_readback=False):
         class LegacySheet(FakeSheet):
             def call(self, session, method, path, **kw):
                 key = unquote(path)
@@ -768,7 +769,12 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
                 if method == "GET" and key == "?fields=sheets.properties.title":
                     return {"sheets": [{"properties": {"title": t}} for t in
                         ("TEST_LEGACY_EVIDENCE", "TEST_LEGACY_CURSOR", "TEST_LEGACY_AUDIT")]}
-                return super().call(session, method, path, **kw)
+                result=super().call(session, method, path, **kw)
+                if (corrupt_readback and method=="GET" and
+                        key.startswith("/values/'TEST_LEGACY_EVIDENCE'!") and
+                        "EVIDENCE" in self.puts):
+                    return {"values": result["values"][:-1]}
+                return result
 
         sheets = LegacySheet(initial_cursor=checkpoint)
         sheets.qq = [legacy_writer.HEAD, [
@@ -776,6 +782,7 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
             "INBOX", "99", "synthetic.pdf", "FILENAME_PARSED", "synthetic"
         ]]
         sheets.cursor[1] = ["2025", "INBOX", cursor_epoch, str(checkpoint), "synthetic"]
+        self.legacy_sheet=sheets
         exit_code = 0
         with mock.patch.dict(os.environ, {
             "BACKFILL_YEAR": "2025",
@@ -797,6 +804,29 @@ class Legacy2025CursorRegressionTests(unittest.TestCase):
                 exit_code = exc.code
         audit_state = sheets.audit[1][2] if len(sheets.audit) > 1 else "NO_AUDIT"
         return exit_code, sheets.cursor[1][3], audit_state
+
+    def test_2025_final_epoch_change_discards_new_rows_and_cursor(self):
+        class ChangedEpoch(FakeMail):
+            def select(self, folder, readonly=False):
+                if self.selected_readonly:
+                    self.epoch="456"
+                return super().select(folder, readonly)
+        mail=ChangedEpoch({101: [attachment("209126000701")]})
+        self.assertEqual(self.run_legacy(mail), (2, "100", "PARTIAL_SCAN"))
+        self.assertEqual(len(self.legacy_sheet.qq), 2)
+
+    def test_2025_failed_evidence_readback_blocks_cursor_put(self):
+        mail=FakeMail({101: [attachment("209126000701")]})
+        with self.assertRaisesRegex(RuntimeError,"BACKFILL_EVIDENCE_READBACK_MISMATCH"):
+            self.run_legacy(mail, corrupt_readback=True)
+        self.assertEqual(self.legacy_sheet.cursor[1][3], "100")
+        self.assertEqual(self.legacy_sheet.puts, ["EVIDENCE"])
+
+    def test_2025_failed_folder_select_is_partial(self):
+        class Unselectable(FakeMail):
+            def select(self, folder, readonly=False):
+                return "NO", []
+        self.assertEqual(self.run_legacy(Unselectable({})), (2, "100", "PARTIAL_SCAN"))
 
     def test_2025_scan_limit_with_remaining_candidate_is_partial(self):
         mail = FakeMail({101: [attachment("209126000701")],
