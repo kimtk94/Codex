@@ -86,6 +86,11 @@ def api(method, path, token=None, data=None, action="feishu_api"):
             reason = action + "_CODE_" + str(obj.get("code", "UNKNOWN"))
             # Bitable also reports throttling in HTTP 200 response bodies.
             throttled = obj.get("code") == 1254290
+            # Observed Bitable record-list InternalError (1255001). Retry only
+            # this exact read, at most twice; persistent provider failures HOLD.
+            if (method.upper() == "GET" and action == "record_list"
+                    and obj.get("code") == 1255001 and attempt < 2):
+                throttled = True
         # Retry the same read, not an entire scan or a possibly committed write.
         if method.upper() != "GET" or not throttled or attempt == len(READ_THROTTLE_DELAYS):
             raise SafeError(reason) from None
@@ -100,18 +105,43 @@ def api(method, path, token=None, data=None, action="feishu_api"):
     return obj.get("data") or {}
 
 
-def list_all(path, token, action):
+def list_all(path, token, action, *, strict=False):
     rows = []
     cursor = ""
+    seen_tokens = set()
+    expected_total = None
     for _ in range(1000):
         qs = urllib.parse.urlencode({"page_size": 100, **({"page_token": cursor} if cursor else {})})
         data = api("GET", path + "?" + qs, token, action=action)
+        if strict:
+            if (not isinstance(data, dict) or not isinstance(data.get("items"), list)
+                    or type(data.get("has_more")) is not bool):
+                raise SafeError("QQ_KEY_AUDIT_INVALID_PAGE")
+            if "total" in data:
+                total = data["total"]
+                if type(total) is not int or total < 0:
+                    raise SafeError("QQ_KEY_AUDIT_INVALID_PAGE_TOTAL")
+                if expected_total is not None and expected_total != total:
+                    raise SafeError("QQ_KEY_AUDIT_PAGE_TOTAL_CHANGED")
+                expected_total = total
+            if data["has_more"] and not data["items"]:
+                raise SafeError("QQ_KEY_AUDIT_EMPTY_CONTINUATION_PAGE")
         rows.extend(data.get("items") or [])
+        if strict and expected_total is not None and len(rows) > expected_total:
+            raise SafeError("QQ_KEY_AUDIT_PAGE_TOTAL_MISMATCH")
         if not data.get("has_more"):
+            if strict and expected_total is not None and len(rows) != expected_total:
+                raise SafeError("QQ_KEY_AUDIT_PAGE_TOTAL_MISMATCH")
             return rows
         next_cursor = data.get("page_token")
         if not next_cursor or next_cursor == cursor:
             raise SafeError(action + "_BAD_PAGINATION")
+        if strict:
+            if not isinstance(next_cursor, str) or not next_cursor.strip():
+                raise SafeError("QQ_KEY_AUDIT_INVALID_PAGE_TOKEN")
+            if next_cursor in seen_tokens:
+                raise SafeError("QQ_KEY_AUDIT_PAGE_TOKEN_CYCLE")
+            seen_tokens.add(next_cursor)
         cursor = next_cursor
     raise SafeError(action + "_PAGINATION_LIMIT")
 
@@ -517,6 +547,10 @@ def sync_normal(mail_user,mail_pass,token,base):
             new_rows=collect_from_imap(im,indexed,cap,days)
         print("QQ_NORMAL_STAGE_COMPLETE stage=read_only_collect rows="+str(len(new_rows))+
               " seconds="+str(round(time.monotonic()-started,3)),flush=True)
+    except TimeoutError:
+        phases = {"probe": "IMAP_CONNECT", "base_index": "FEISHU_INDEX",
+                  "read_only_collect": "IMAP_COLLECT"}
+        raise SafeError("QQ_MAIL_TIMEOUT_" + phases[stage]) from None
     except imaplib.IMAP4.abort:
         # No record writes have started. Do not claim partial collection
         # succeeded or retry against a changed UIDVALIDITY/session.
@@ -526,20 +560,118 @@ def sync_normal(mail_user,mail_pass,token,base):
         mail_key=row["Mail Key"]
         if mail_key in indexed:
             continue
-        indexed[mail_key]=write_record(token,table_path,row)
+        try:
+            indexed[mail_key]=write_record(token,table_path,row)
+        except TimeoutError:
+            raise SafeError("QQ_MAIL_TIMEOUT_FEISHU_WRITE") from None
         added+=1
     print("FEISHU_MAIL_SYNC_PASS added="+str(added)+" scanned="+str(len(new_rows)),flush=True)
     print("OTHER_FEISHU_TABLE_WRITES=0 EXTERNAL_MAIL_SENDS=0",flush=True)
 
 
+def candidate_key_snapshot(im):
+    """Read-only IMAP INTERNALDATE candidate keys, not Date-header coverage."""
+    def number(raw):
+        if not isinstance(raw, bytes) or not re.fullmatch(rb"[1-9][0-9]{0,9}", raw):
+            raise SafeError("QQ_KEY_AUDIT_INVALID_UID_OR_EPOCH")
+        if int(raw) > 4294967295:
+            raise SafeError("QQ_KEY_AUDIT_INVALID_UID_OR_EPOCH")
+        return raw.decode("ascii")
+    result = set()
+    seen_folders = set()
+    epochs = {}
+    for folder, direction in folders(im):
+        if folder in seen_folders:
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_FOLDER")
+        seen_folders.add(folder)
+        status, _ = im.select('"' + folder.replace('"', '') + '"', readonly=True)
+        if status != "OK":
+            raise SafeError("QQ_KEY_AUDIT_SELECT_FAILED")
+        status, values = im.response("UIDVALIDITY")
+        if status != "UIDVALIDITY" or not values or len(values) != 1:
+            raise SafeError("QQ_KEY_AUDIT_EPOCH_UNVERIFIED")
+        epoch = number(values[0])
+        epochs[folder] = epoch
+        status, data = im.uid("SEARCH", None, "SINCE", "31-Dec-2025")
+        if status != "OK" or not data or len(data) != 1 or not isinstance(data[0], bytes):
+            raise SafeError("QQ_KEY_AUDIT_SEARCH_FAILED")
+        uids = [number(x) for x in data[0].split()]
+        if len(uids) != len(set(uids)):
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_UID")
+        result.update(key(folder, epoch, uid) for uid in uids)
+    if len(seen_folders) != 2:
+        raise SafeError("QQ_KEY_AUDIT_SCOPE_UNVERIFIED")
+    # Retain the epoch even for folders with zero candidates.
+    return result, frozenset(epochs.items())
+
+
+def strict_candidate_sink_index(token, table_path):
+    """Read-only audit index: reject malformed rows rather than silently omit them."""
+    records = list_all(table_path + "/records", token, "record_list", strict=True)
+    indexed = {}
+    seen_ids = set()
+    for item in records:
+        if not isinstance(item, dict) or not isinstance(item.get("fields"), dict):
+            raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_ROW")
+        row_id = item.get("record_id")
+        if not isinstance(row_id, str) or not row_id or row_id != row_id.strip():
+            raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_RECORD_ID")
+        if row_id in seen_ids:
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_SINK_RECORD_ID")
+        seen_ids.add(row_id)
+        mail_key = plain_field(item["fields"].get("Mail Key"))
+        if not mail_key.strip():
+            raise SafeError("QQ_KEY_AUDIT_BLANK_SINK_KEY")
+        if mail_key != SMOKE_KEY and not re.fullmatch(r"[0-9a-f]{64}", mail_key):
+            raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_KEY")
+        if mail_key in indexed:
+            raise SafeError("QQ_KEY_AUDIT_DUPLICATE_SINK_KEY")
+        indexed[mail_key] = row_id
+    return indexed
+
+
+def compare_candidate_keys(source, sink):
+    """Counts only; unmatched candidates are not confirmed missing mail."""
+    sink = set(sink) - {SMOKE_KEY}
+    if any(not re.fullmatch(r"[0-9a-f]{64}", k) for k in sink):
+        raise SafeError("QQ_KEY_AUDIT_INVALID_SINK_KEY")
+    return {"source_candidates": len(source), "sink_keys": len(sink),
+            "matched": len(source & sink), "candidate_only": len(source - sink),
+            "sink_only": len(sink - source)}
+
+
+def audit_candidate_keys(mail_user, mail_pass, token, base, table_id):
+    """Compare two read-only source/sink snapshots without holding IMAP open during Base I/O."""
+    if not table_id:
+        raise SafeError("QQ_KEY_AUDIT_TABLE_MISSING")
+    def snapshot():
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com", 993, timeout=40) as im:
+            if im.login(mail_user, mail_pass)[0] != "OK":
+                raise SafeError("QQ_LOGIN_FAILED")
+            return candidate_key_snapshot(im)
+    path = base + "/tables/" + urllib.parse.quote(table_id, safe="")
+    source = snapshot()
+    sink = strict_candidate_sink_index(token, path)
+    if source != snapshot():
+        raise SafeError("QQ_KEY_AUDIT_SOURCE_CHANGED")
+    if sink != strict_candidate_sink_index(token, path):
+        raise SafeError("QQ_KEY_AUDIT_SINK_CHANGED")
+    print("QQ_KEY_AUDIT_SNAPSHOT=REPEATED_NON_ATOMIC")
+    for label, count in compare_candidate_keys(source[0], sink).items():
+        print("QQ_KEY_AUDIT_" + label.upper() + "=" + str(count))
+    print("QQ_KEY_AUDIT_SCOPE=INTERNALDATE_CANDIDATES_ONLY date_header_coverage=0 writes=0")
+
+
 def run(mode):
-    if mode not in ("probe", "smoke", "sync", "backfill2026"):
+    if mode not in ("probe", "smoke", "sync", "backfill2026", "key-audit"):
         raise SafeError("INVALID_MODE")
     # Validate all required secrets before side effects.
     mail_user = required("CSS_QQ_MAIL_ADDRESS")
     mail_pass = required("CSS_QQ_MAIL_AUTH_CODE")
     token, base = auth()
     table_id = find_table(token, base)
+    if mode == "key-audit":
+        return audit_candidate_keys(mail_user, mail_pass, token, base, table_id)
     if mode=="sync":
         return sync_normal(mail_user,mail_pass,token,base)
     ingestion_verified = False
