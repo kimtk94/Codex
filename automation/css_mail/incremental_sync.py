@@ -132,6 +132,31 @@ def date_str(raw):
 def pattern(p, value):
     return ", ".join(sorted(set(re.findall(p,value,re.I))))
 
+def message_id_diagnostic(msg, parsed):
+    """Aggregate-only observation of parser loss; never repair or bind an ID."""
+    raw=[v for k,v in msg.raw_items() if k.lower()=="message-id"]
+    if not raw:
+        return "MISSING_HEADER"
+    if len(raw)!=1:
+        return "DUPLICATE_HEADER"
+    if not raw[0].strip():
+        return "EMPTY_HEADER"
+    # Whitespace comparison is diagnostic only, never a stored identity.
+    original=re.sub(r"\s+","",raw[0]).strip("<>")
+    observed=re.sub(r"\s+","",parsed).strip("<>")
+    if (observed and len(observed)<len(original)
+            and original.startswith(observed) and "@" in original
+            and "@" not in observed):
+        return "PARSER_PREFIX_LOSS"
+    if getattr(msg.get("Message-ID"),"defects",()):
+        return "PARSER_DEFECT_REVIEW"
+    if len(parsed)>300:
+        return "LENGTH_CAP_REVIEW"
+    if not observed:
+        return "EMPTY_PARSED_REVIEW"
+    return "NO_OBSERVED_LOSS"
+
+
 def collect(im, folder, direction, seen, limit):
     status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
     if status!="OK": raise RuntimeError("IMAP folder select failed")
@@ -168,6 +193,8 @@ def collect(im, folder, direction, seen, limit):
           " selected="+str(len(selected))+" recent="+str(len(recent))+
           " historical="+str(len(historical)),flush=True)
     output=[]
+    diagnostic_counts={}
+    observe_headers=ingest_mode()=="plan"
     for uid in selected:
         key=folder+"|"+uidvalidity+"|"+uid.decode("ascii")
         status,body=im.uid("FETCH",uid,"(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES DATE FROM TO CC SUBJECT)])")
@@ -177,13 +204,22 @@ def collect(im, folder, direction, seen, limit):
         msg=BytesParser(policy=default).parsebytes(payload,headersonly=True)
         subject=str(msg.get("Subject",""))[:500]
         now=dt.datetime.now(dt.timezone.utc).isoformat()
-        row=[key,str(msg.get("Message-ID",""))[:300],uid.decode("ascii"),folder,uidvalidity,
+        parsed_id=str(msg.get("Message-ID",""))
+        if observe_headers:
+            reason=message_id_diagnostic(msg,parsed_id)
+            diagnostic_counts[reason]=diagnostic_counts.get(reason,0)+1
+        row=[key,parsed_id[:300],uid.decode("ascii"),folder,uidvalidity,
              date_str(msg.get("Date")) ,decode_address(msg.get("From")),
              decode_address(msg.get("To")),decode_address(msg.get("Cc")),subject,
              pattern(r"AMEA\d{7,}",subject),pattern(r"\bH[- ]?\d{5,}\b",subject),
              pattern(r"\bSAM[- ]?\d{4,}\b",subject),pattern(r"\bBATCH[- ]?\d{4,}\b",subject),
              now,direction,str(msg.get("In-Reply-To",""))[:500],str(msg.get("References",""))[:2000]]
         output.append(row)
+    if observe_headers:
+        print("CSS_MESSAGE_ID_DIAGNOSTIC "+json.dumps({"direction":direction,
+              "observed_headers":len(output),"counts":diagnostic_counts,
+              "scope":"NEW_SELECTED_HEADERS_ONLY","identity_certified":False},
+              sort_keys=True),flush=True)
     return output
 
 def main():
