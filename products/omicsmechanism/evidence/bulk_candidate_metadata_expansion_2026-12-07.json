@@ -1,0 +1,294 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-07",
+  "base": "7f4d8e091c625183b058a71cf7edfa6413708510",
+  "scope": "Public indexed metadata review and executed conditional arithmetic; no external data body acquisition, no scientific performance.",
+  "status": "HOLD_NO_APPROVED_ASSET",
+  "counts": {
+    "new_series": 5,
+    "new_study_groups_by_accession": 5,
+    "new_contrasts": 6,
+    "new_sample_labels": 34,
+    "unique_new_sample_labels": 34,
+    "old_new_sample_id_overlap": 0,
+    "combined_candidate_series": 10,
+    "combined_candidate_study_groups": 9,
+    "combined_candidate_sample_ids": 77,
+    "combined_labels_screened": 71,
+    "unresolved_labels": 6,
+    "approved_cases": 0
+  },
+  "entries": [
+    {
+      "accession": "GSE305570",
+      "study_group": "GSE305570",
+      "target": "NFIX",
+      "expected_sign": -1,
+      "bioproject": "PRJNA1305512",
+      "pmid": "41623611",
+      "public_date": "2026-03-03",
+      "submitted": "2025-08-15",
+      "context": "human immortalized myoblasts; siRNA; 36h",
+      "contrasts": [
+        {
+          "control": [
+            "GSM9179599",
+            "GSM9179600",
+            "GSM9179601"
+          ],
+          "treated": [
+            "GSM9179602",
+            "GSM9179603",
+            "GSM9179604"
+          ],
+          "expected_sign": -1,
+          "conditional": {
+            "unpaired_balanced_allocations": 20,
+            "unpaired_two_sided_absolute_stat_floor": 0.1,
+            "paired_allocations": 8,
+            "paired_two_sided_absolute_stat_floor": 0.25
+          }
+        }
+      ],
+      "listed_files": [
+        {
+          "name": "GSE305570_Data_Preprocess.raw.txt.gz",
+          "size": "483.2 Kb"
+        },
+        {
+          "name": "GSE305570_Data_Preprocess.count.txt.gz",
+          "size": "274.3 Kb"
+        }
+      ],
+      "priority": "first acquisition review",
+      "notes": "Submitted after GPSAdb2 reported collection cutoff; no proof of independence from later priors; inspect raw vs processed counts and biological replicate units.",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE305570",
+      "status": "METADATA_SCREENED_HOLD",
+      "source_scope": "Indexed GEO series metadata, not downloaded data or authenticated run mapping"
+    },
+    {
+      "accession": "GSE234443",
+      "study_group": "GSE234444",
+      "target": "FOXM1",
+      "expected_sign": -1,
+      "bioproject": "PRJNA981450",
+      "pmid": "38916959",
+      "public_date": "2024-07-12",
+      "submitted": "2023-06-08",
+      "context": "primary renal tubular epithelial cells; siRNA",
+      "contrasts": [
+        {
+          "control": [
+            "GSM7468691",
+            "GSM7468692",
+            "GSM7468693"
+          ],
+          "treated": [
+            "GSM7468694",
+            "GSM7468695",
+            "GSM7468696"
+          ],
+          "expected_sign": -1,
+          "conditional": {
+            "unpaired_balanced_allocations": 20,
+            "unpaired_two_sided_absolute_stat_floor": 0.1,
+            "paired_allocations": 8,
+            "paired_two_sided_absolute_stat_floor": 0.25
+          }
+        }
+      ],
+      "listed_files": [
+        {
+          "name": "GSE234443_Foxm1_siRNA_RawCounts.csv.gz",
+          "size": "606.6 Kb"
+        }
+      ],
+      "priority": "first acquisition review",
+      "notes": "Sample record reports featureCounts. Same study includes CUT&RUN; audit prior references, donor pairing and matrix provenance.",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE234443",
+      "status": "METADATA_SCREENED_HOLD",
+      "source_scope": "Indexed GEO series metadata, not downloaded data or authenticated run mapping"
+    },
+    {
+      "accession": "GSE290476",
+      "study_group": "GSE290476",
+      "target": "TFEB",
+      "expected_sign": -1,
+      "bioproject": "PRJNA1228135",
+      "pmid": "40312996",
+      "public_date": "2025-03-02",
+      "submitted": "2025-02-25",
+      "context": "human dermal fibroblasts; shRNA; oxidative stress day 4",
+      "contrasts": [
+        {
+          "control": [
+            "GSM8815070",
+            "GSM8815071",
+            "GSM8815072"
+          ],
+          "treated": [
+            "GSM8815073",
+            "GSM8815074",
+            "GSM8815075"
+          ],
+          "expected_sign": -1,
+          "conditional": {
+            "unpaired_balanced_allocations": 20,
+            "unpaired_two_sided_absolute_stat_floor": 0.1,
+            "paired_allocations": 8,
+            "paired_two_sided_absolute_stat_floor": 0.25
+          }
+        }
+      ],
+      "listed_files": [
+        {
+          "name": "GSE290476_raw_counts.tsv.gz",
+          "size": "898.8 Kb"
+        }
+      ],
+      "priority": "first acquisition review",
+      "notes": "Published Reactome ORA exists (PMC12266763 Fig 7B), use only historical concordance reference; source version and tested universe must match for reproducibility. Not an independent IPA comparison. Count provenance and experimental unit pending.",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE290476",
+      "status": "METADATA_SCREENED_HOLD",
+      "source_scope": "Indexed GEO series metadata, not downloaded data or authenticated run mapping"
+    },
+    {
+      "accession": "GSE280394",
+      "study_group": "GSE280394",
+      "target": "SAMD1",
+      "expected_sign": -1,
+      "bioproject": "PRJNA1178301",
+      "pmid": "40402130",
+      "public_date": "2025-08-20",
+      "submitted": "2024-10-27",
+      "context": "human primary CD34+ cells during erythroid differentiation; KO",
+      "contrasts": [
+        {
+          "control": [
+            "GSM8596683",
+            "GSM8596684",
+            "GSM8596685",
+            "GSM8596686"
+          ],
+          "treated": [
+            "GSM8596687",
+            "GSM8596688",
+            "GSM8596689",
+            "GSM8596690"
+          ],
+          "expected_sign": -1,
+          "conditional": {
+            "unpaired_balanced_allocations": 70,
+            "unpaired_two_sided_absolute_stat_floor": 0.02857142857142857,
+            "paired_allocations": 16,
+            "paired_two_sided_absolute_stat_floor": 0.125
+          }
+        }
+      ],
+      "listed_files": [
+        {
+          "name": "GSE280394_RAW.tar",
+          "size": "11.3 Mb"
+        },
+        {
+          "name": "GSE280394_deseq2results_CTRLvsSAMD1KO_CD34_Day12.txt.gz",
+          "size": "1.9 Mb"
+        }
+      ],
+      "priority": "second acquisition review",
+      "notes": "Per-sample raw-count file listed for GSM8596687. Verify donor pairing and regulon coverage; published effect orientation requires verification. Public release after GPSAdb2 cutoff but submitted before cutoff.",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE280394",
+      "status": "METADATA_SCREENED_HOLD",
+      "source_scope": "Indexed GEO series metadata, not downloaded data or authenticated run mapping"
+    },
+    {
+      "accession": "GSE242102",
+      "study_group": "GSE242102",
+      "target": "TCF4",
+      "bioproject": "PRJNA1010835",
+      "pmid": "41160897",
+      "public_date": "2025-12-03",
+      "submitted": "2023-08-31",
+      "context": "HUVEC knockdown and overexpression with separate controls",
+      "contrasts": [
+        {
+          "control": [
+            "GSM7749033",
+            "GSM7749034"
+          ],
+          "treated": [
+            "GSM7749035",
+            "GSM7749036"
+          ],
+          "expected_sign": -1,
+          "conditional": {
+            "unpaired_balanced_allocations": 6,
+            "unpaired_two_sided_absolute_stat_floor": 0.3333333333333333,
+            "paired_allocations": 4,
+            "paired_two_sided_absolute_stat_floor": 0.5
+          }
+        },
+        {
+          "control": [
+            "GSM7749037",
+            "GSM7749038"
+          ],
+          "treated": [
+            "GSM7749039",
+            "GSM7749040"
+          ],
+          "expected_sign": 1,
+          "conditional": {
+            "unpaired_balanced_allocations": 6,
+            "unpaired_two_sided_absolute_stat_floor": 0.3333333333333333,
+            "paired_allocations": 4,
+            "paired_two_sided_absolute_stat_floor": 0.5
+          }
+        }
+      ],
+      "listed_files": [
+        {
+          "name": "GSE242102_TCF4_KD_OE_diff.xls.gz",
+          "size": "2.7 Mb"
+        }
+      ],
+      "priority": "directional feasibility only",
+      "notes": "Two libraries per group; independent biological units and full ranking unverified; do not combine KD/OE controls or count as two studies. TCF4/E2-2 versus TCF7L2 alias ambiguity must be resolved from reagent and official ID.",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE242102",
+      "status": "METADATA_SCREENED_HOLD",
+      "source_scope": "Indexed GEO series metadata, not downloaded data or authenticated run mapping"
+    }
+  ],
+  "overlap_review": {
+    "knocktf": "Original KnockTF and 2.0 used GEO and ENCODE; ENCODE alone is not independent. No source manifest intersection completed.",
+    "sources": [
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC6943067/",
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC10767813/",
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC10639077/"
+    ],
+    "gpsadb2": "Reported collection cutoff 2025-06-30; NFIX submitted after cutoff, but dates are only a screening signal.",
+    "gpsadb2_source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12807611/",
+    "encode_example": {
+      "series": "ENCSR269TJP",
+      "treated": "ENCSR231PWH",
+      "control": "ENCSR619PCR",
+      "target": "NKRF",
+      "source": "https://www.encodeproject.org/gene-silencing-series/ENCSR269TJP/",
+      "decision": "not counted; verify TF scope, shared controls and prior overlap"
+    }
+  },
+  "negative_controls": {
+    "new_independent_nulls": 0,
+    "notes": "Control arms are not independent control-control experiments. Do not count label permutations or overlapping contrasts as independent studies."
+  },
+  "historical_reference": {
+    "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12266763/",
+    "scope": "TFEB knockdown study published directional Reactome ORA in Fig 7B; not a frozen independent benchmark or direct IPA comparison."
+  },
+  "limitations": [
+    "Direct GEO page open for NFIX and FOXM1 returned browser verification; indexed metadata used only; no bypass. No data file body read.",
+    "Replicate labels do not prove independence, pairing, exchangeability, sample/run lineage or matrix contents. Conditional absolute-statistic permutation floors assume symmetric assignments and statistic.",
+    "Distinct accessions are provisional study group labels, not proof of independent biological studies. No accession-level prior source overlap, dataset rights or signed prior coverage cleared.",
+    "Source policy DENY; no scientific PASS, CI, Drive, Codex, or deployment. No change to registry or benchmark protocol."
+  ]
+}
