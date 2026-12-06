@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "c6fb431a59f8dedebca8180a48e744f9799b988d",
+  "tested_commit": "94b5107d20d1399f75343453e6e8baaa95c9e8b8",
+  "artifact_commit": "aae7d741218618c07ced13e50fbae91445dfe63b",
+  "evidence_class": "OFFLINE_SYNTHETIC_REPORT_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -B -m unittest -v test_local_report",
+  "exit_code": 0,
+  "tests": {
+    "passed": 5,
+    "total": 5,
+    "seconds": 0.961
+  },
+  "source_sha256": {
+    "local_report.py": "4f4368a802b19a52272cec20c149219dd1fa477ef3353a230bb2b45f73efdc32",
+    "test_local_report.py": "2efebc7ad664fdff83130022a767c115fab84b7f1c81500671dae5cc728e2d77"
+  },
+  "artifact": {
+    "path": "evidence/synthetic_report.html",
+    "bytes": 49509,
+    "sha256": "26e6d3d9c16b217398229427498fe2e1e58a9296e74e01ebedcd280eee781bc6",
+    "cli_exit_code": 0,
+    "readback": "PASS",
+    "scenarios": 3,
+    "svg_networks": 3,
+    "expandable_details": 27,
+    "network_nodes_total": 42,
+    "network_edges_total": 36
+  },
+  "checks": [
+    "byte-identical render",
+    "HTML parser verifies sections, SVG count, links, unique IDs, no active tags or src/on attributes",
+    "escaped text",
+    "tampered source bundle rejected",
+    "arbitrary CLI input and overwrite rejected",
+    "pinned manifests and graph digests checked before render",
+    "exact stored artifact byte count and SHA256 verified via independent Git readback"
+  ],
+  "limitations": [
+    "No browser visual/rendering or accessibility audit; HTML structure tests only. Native details/navigation are interactive, SVG graph itself is static; full interactive network pending.",
+    "Report is synthetic only; gene-label null, concordance circularity, tie-block distinct statistic and method-family separation disclosed. No actual science, clinical or causal claims.",
+    "No external data approved/acquired; no production, preview, pilot, Drive, Codex execution, CI or PR. Previous 85 tests retained as evidence; five new tests executed separately."
+  ],
+  "next": [
+    "Review actual report layout in offline browser and improve graph interaction if appropriate; no deployment.",
+    "Resolve explicit scoped Reactome acquisition and signed source review; avoid repeated synthetic expansion without scientific work.",
+    "Preserve project evidence in Drive if appropriate, with readback; external ingestion remains DENY."
+  ]
+}

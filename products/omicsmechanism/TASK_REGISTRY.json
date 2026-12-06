@@ -146,11 +146,14 @@
     {
       "id": "OMA-10",
       "priority": "P1",
-      "status": "TODO",
+      "status": "RUNNING",
       "depends_on": [
         "OMA-07"
       ],
-      "acceptance": "Local report and interactive network prototype with traceable evidence, no deployment"
+      "acceptance": "Local report and interactive network prototype with traceable evidence, no deployment",
+      "scope": "Local offline synthetic report preparation only; no production or pilot readiness; OMA-07 dependency remains open.",
+      "evidence": "evidence/local_report_validation_2026-12-07.json",
+      "blocker": "Deterministic read-only HTML generated from three pinned synthetic bundles, graph and evidence tables, native expandable details, no external content; actual browser rendering and UX testing, interactive graph exploration, scientific validation and real input readiness pending."
     },
     {
       "id": "OMA-11",

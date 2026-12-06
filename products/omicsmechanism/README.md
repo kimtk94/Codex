@@ -81,3 +81,7 @@ Run `python synthetic_pipeline.py --scenario base --output demo_base` from this 
 ## Verified synthetic evidence bundles and networks
 
 `evidence/demo_bundles/` contains the complete 29 output/input files from three reproduced synthetic runs plus three derived network JSON files. The bundle directories are verified against previously recorded manifest SHA256 via `bundle_verify.py`; `synthetic_network.py` builds a graph only from a pinned verified bundle. The network files sit outside the verified bundle directories. Synthetic input, regulator inference, signed prior and unevaluable/discordant edges are explicitly separated; no literature or causal claims. Concordance is descriptive and circular, not independent validation. See `evidence/bundle_network_validation_2026-12-07.json` for executed tests and exact artifact readback. OMA-06 preparation only.
+
+## Offline evidence report
+
+Open the saved `evidence/synthetic_report.html` locally, or run `python local_report.py --output synthetic_report.html` to generate it from the three pinned demo bundles. The report contains three signed SVG networks, regulator and pathway results, collapsible evidence tables, provenance and limitations. No scripts, external resources or upload controls; no overwrite or arbitrary input CLI. Five report tests and exact artifact readback passed. Browser visual/UX tests have not been performed; graph is static with native expandable details. OMA-10 preparation only; see `evidence/local_report_validation_2026-12-07.json`.
