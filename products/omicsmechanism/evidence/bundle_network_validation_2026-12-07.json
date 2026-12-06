@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "c45f0d983d564bf406aa06a963bf5e369327abd5",
+  "tested_commit": "a54f259ec96ec16a594ba0bb8829d979fb23f407",
+  "artifact_commit": "893d1b7166215e9d1a5492e54fdc00cf8caf31df",
+  "evidence_class": "SYNTHETIC_ARTIFACT_READBACK_AND_GRAPH_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -B -m unittest -v test_bundle_network",
+  "exit_code": 0,
+  "tests": {
+    "passed": 5,
+    "total": 5,
+    "seconds": 0.392
+  },
+  "source_sha256": {
+    "bundle_verify.py": "4f25705e976f863cb82892ebbd8763d6bf0d0e6576d5c17b5054b7a5c4099e32",
+    "synthetic_network.py": "01b3d69381a0763738e94d081795af6709d25c21a553f544e2053a86dfd2e931",
+    "test_bundle_network.py": "d8dd368b7fae569992b889472b0829a0be3c393e5a2033b350f3b1cf5945d892",
+    "evidence/synthetic_pipeline_validation_2026-12-07.json": "07581b33b23806182ad016eb2078ec5d603a2ee711b0e123f963fdf5b54a289e"
+  },
+  "readback": {
+    "exit_code": 0,
+    "artifact_files": 32,
+    "original_bundle_files": 29,
+    "graph_files": 3,
+    "scenarios": 3,
+    "total_download_bytes_including_support_files": 99333,
+    "method": "Fetch all exact artifact commit files into separate temporary directory; check pinned prior manifest digests and all output/input hashes, regenerate graph and compare exact bytes."
+  },
+  "scenarios": [
+    {
+      "name": "base",
+      "bundle_files": 10,
+      "manifest_sha256": "9bed6ce4c8b1f6edf645f55586895dd32b30b5de8593f49522c19741ece8515f",
+      "graph_sha256": "de61d53c30cab6377be81fa927b99d7d9fa7aa681a9c6b834fca68df72935403",
+      "nodes": 14,
+      "edges": 12,
+      "agreement": {
+        "CONCORDANT": 9,
+        "DISCORDANT": 1,
+        "NOT_EVALUABLE": 2
+      },
+      "readback": "PASS"
+    },
+    {
+      "name": "reversed",
+      "bundle_files": 10,
+      "manifest_sha256": "dc658043b3435d842bfb32ad2d0053c66c85e07fa07d8755b24845bdcfc7900b",
+      "graph_sha256": "03db7ebbb67d687539d8374e87bd52ba42e1d678e459e2ec9ad0638ac0afd65f",
+      "nodes": 14,
+      "edges": 12,
+      "agreement": {
+        "CONCORDANT": 9,
+        "DISCORDANT": 1,
+        "NOT_EVALUABLE": 2
+      },
+      "readback": "PASS"
+    },
+    {
+      "name": "ties",
+      "bundle_files": 9,
+      "manifest_sha256": "2b2a2eb718a2c966f41ffe3e3cca54378d0cc23a59d7d111ca5690bf20e57831",
+      "graph_sha256": "fd98aa140825e4375fc590bff0a560c2dd7e41319e3746679be31c6f5c3a7388",
+      "nodes": 14,
+      "edges": 12,
+      "agreement": {
+        "CONCORDANT": 9,
+        "DISCORDANT": 1,
+        "NOT_EVALUABLE": 2
+      },
+      "readback": "PASS"
+    }
+  ],
+  "checks": [
+    "manifest pinned to previous execution record",
+    "missing/extra file rejection",
+    "output tampering rejection",
+    "forged manifest and external flag rejection",
+    "observed synthetic input separated from inferred regulator",
+    "discordant and unavailable targets preserved",
+    "no fabricated literature references"
+  ],
+  "limitations": [
+    "Graph concordance is calculated from the same expression statistics used to infer the regulator; circular descriptive visualization, not independent validation or causal evidence.",
+    "Synthetic prior only, no actual source evidence, tissue context or biological conflict adjudication. No external acquisition or ingestion; global DENY unchanged.",
+    "Verifier relies on a trusted expected manifest hash, and is not a signature or defense against compromise of trusted repository. Unit test uses mocked pinned hash for portability; actual separate three-scenario readback used real prior evidence pins.",
+    "Previous integrated 80 tests retained; five new tests executed, not a full 85-test regression. No Actions, PR, Drive backup, Codex or deployment."
+  ],
+  "next": [
+    "Acquire approved real source only after scoped explicit approval. Separate signed network source review from pathway membership.",
+    "Develop local read-only report on pinned synthetic bundles, without deployment or arbitrary data inputs; preserve actual graph limitations.",
+    "Investigate external method equivalence and biological benchmark once eligible."
+  ]
+}

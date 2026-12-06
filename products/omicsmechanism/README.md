@@ -77,3 +77,7 @@ Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is pre
 ## Integrated synthetic demonstration
 
 Run `python synthetic_pipeline.py --scenario base --output demo_base` from this directory. Other built-in scenarios: `reversed`, `ties`. Outputs include JSON, method TSVs, original synthetic inputs and a manifest with parameters, module versions and checksums. The CLI accepts no caller data paths, refuses overwrite, and marks all results synthetic; legacy prerank is explicitly not tested for ties. `python -B -m unittest discover -v` passed 80 tests in the recorded audit. See `evidence/synthetic_pipeline_validation_2026-12-07.json` for actual CLI results and limitations. No external ingestion or deployment.
+
+## Verified synthetic evidence bundles and networks
+
+`evidence/demo_bundles/` contains the complete 29 output/input files from three reproduced synthetic runs plus three derived network JSON files. The bundle directories are verified against previously recorded manifest SHA256 via `bundle_verify.py`; `synthetic_network.py` builds a graph only from a pinned verified bundle. The network files sit outside the verified bundle directories. Synthetic input, regulator inference, signed prior and unevaluable/discordant edges are explicitly separated; no literature or causal claims. Concordance is descriptive and circular, not independent validation. See `evidence/bundle_network_validation_2026-12-07.json` for executed tests and exact artifact readback. OMA-06 preparation only.

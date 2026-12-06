@@ -85,22 +85,26 @@
       "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
       "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04.",
       "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
-      "blocker": "Integrated built-in synthetic-only CLI runs ORA, legacy prerank where untied, tie-block ES and signed regulator competitive null. Full 80-test suite and three demo scenarios passed. External source approval, real-input integration, independent method comparisons and biological validity remain blocked or unverified.",
+      "blocker": "Integrated synthetic demo bundles preserved and independently verified on Git readback. External source approval, real-input integration, reference method comparison and biological validity remain pending.",
       "additional_evidence": [
         "evidence/rank_block_validation_2026-12-07.json",
         "evidence/signed_null_validation_2026-12-07.json",
-        "evidence/synthetic_pipeline_validation_2026-12-07.json"
+        "evidence/synthetic_pipeline_validation_2026-12-07.json",
+        "evidence/bundle_network_validation_2026-12-07.json"
       ]
     },
     {
       "id": "OMA-06",
       "priority": "P0",
-      "status": "TODO",
+      "status": "RUNNING",
       "depends_on": [
         "OMA-04",
         "OMA-05"
       ],
-      "acceptance": "Context-aware signed network and verified evidence references; distinguish inference from observation"
+      "acceptance": "Context-aware signed network and verified evidence references; distinguish inference from observation",
+      "scope": "Synthetic evidence-separated graph preparation only; no biological signed prior or real network validation.",
+      "evidence": "evidence/bundle_network_validation_2026-12-07.json",
+      "blocker": "Synthetic graph with provenance, measured input versus inference, discordance and missing targets implemented. Actual signed evidence source rights, context and verified references, contradiction handling and biological validation remain blocked by OMA-04/05."
     },
     {
       "id": "OMA-07",
