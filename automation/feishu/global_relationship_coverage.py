@@ -1372,7 +1372,7 @@ INVOICE_QUOTE_PREVIEW_SPECS = {
         "CSS Invoice Legacy Key Bridge": ("Invoice No", "QQ Original Gross KRW (VAT incl)",
                                            "QQ Original Net KRW (VAT excl)", "Legacy CSS Gross KRW",
                                            "Key Classification", "Exact Amount Match", "Revenue Treatment"),
-        "Feishu Latest Outstanding": ("CMS Invoice Number", "Invoice Amount"),
+        "Feishu Latest Outstanding": ("CMS Invoice Number", "Quotation Number", "Invoice Amount"),
         "Quote Invoice Ledger": ("Invoice Number", "AMEA Project / Quote ID", "Salesforce Quote ID"),
         "Payment & Tax Invoice": ("Invoice Number", "AMEA Project ID", "SFDC Quote ID"),
         "Quote Portfolio": ("Approved AMEA ID", "Salesforce Quote ID (18)", "Quote QID", "Opportunity ID", "Active"),
@@ -1405,6 +1405,10 @@ def missing_invoice_finance_state(source, revenue, legacy, outstanding):
     if len(revenue) != 1 or len(legacy) != 1 or len(outstanding) != 1:
         return "FINANCE_KEY_REVIEW"
     r, b, o = revenue[0], legacy[0], outstanding[0]
+    # An exact invoice key and amount cannot prove a matching project parent.
+    if (not value(source, "project_id")
+            or value(o, "Quotation Number") != value(source, "project_id")):
+        return "OUTSTANDING_PARENT_REVIEW"
     if (value(b, "Key Classification") != "MATCHED_LEGACY"
             or value(b, "Exact Amount Match") != "EXACT"
             or value(b, "Revenue Treatment") != "CANONICAL_ALREADY_COUNTED;DO_NOT_ADD_AGAIN"):
@@ -1417,7 +1421,8 @@ def missing_invoice_finance_state(source, revenue, legacy, outstanding):
     if any(a is None for a in amounts):
         return "AMOUNT_FORMAT_REVIEW"
     gross, revenue_gross, qq_gross, legacy_gross, outstanding_gross, net, qq_net = amounts
-    if (gross <= 0 or any(a != gross for a in (revenue_gross, qq_gross, legacy_gross, outstanding_gross))
+    if (gross <= 0 or net <= 0 or qq_net <= 0
+            or any(a != gross for a in (revenue_gross, qq_gross, legacy_gross, outstanding_gross))
             or abs(net - qq_net) > Decimal(1)
             or abs(net * Decimal("1.1") - gross) > Decimal("1.1")
             or abs(qq_net * Decimal("1.1") - gross) > Decimal("1.1")):

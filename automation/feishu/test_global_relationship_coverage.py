@@ -696,7 +696,8 @@ class InvoiceQuoteRepairPreviewTests(unittest.TestCase):
             "QQ Original Net KRW (VAT excl)": "1000", "Legacy CSS Gross KRW": "1100",
             "Key Classification": "MATCHED_LEGACY", "Exact Amount Match": "EXACT",
             "Revenue Treatment": "CANONICAL_ALREADY_COUNTED;DO_NOT_ADD_AGAIN"}]
-        s["Feishu Latest Outstanding"] = [{"CMS Invoice Number": CMS, "Invoice Amount": "₩1,100"}]
+        s["Feishu Latest Outstanding"] = [{"CMS Invoice Number": CMS, "Quotation Number": P,
+                                             "Invoice Amount": "₩1,100"}]
         s["Quote Invoice Ledger"] = [{"Invoice Number": CMS, "AMEA Project / Quote ID": P, "Salesforce Quote ID": ""}]
         s["Payment & Tax Invoice"] = [{"Invoice Number": CMS, "AMEA Project ID": P, "SFDC Quote ID": ""}]
         s["Quotation Invoice Match"] = [{"invoice_number": CMS, "quotation_id": P, "matched_project_id": P}]
@@ -775,6 +776,32 @@ class InvoiceQuoteRepairPreviewTests(unittest.TestCase):
         s = self.two_missing_fixture()
         s["CSS Tax Invoices"].pop()
         self.assertFalse(g.invoice_quote_repair_preview(s)["missing_only_plan"]["ready_for_approval_review"])
+
+    def test_missing_only_review_requires_exact_outstanding_parent(self):
+        for parent in ("", "AMEA9999999999"):
+            with self.subTest(parent=parent):
+                s = self.two_missing_fixture()
+                s["Feishu Latest Outstanding"][0]["Quotation Number"] = parent
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertEqual(plan["finance_states"]["OUTSTANDING_PARENT_REVIEW"], 1)
+                self.assertFalse(plan["ready_for_approval_review"])
+                self.assertFalse(plan["writer_authorized"])
+
+    def test_positive_gross_cannot_certify_zero_or_negative_net(self):
+        # A gross of one won fits the old absolute VAT tolerance with zero net.
+        for net in ("0", "-0.01"):
+            with self.subTest(net=net):
+                s = self.two_missing_fixture()
+                s["CSS Tax Invoices"][0]["amount_krw"] = "1"
+                s["Revenue Invoice Base"][0]["Revenue KRW (Tax Invoice)"] = "1"
+                s["Revenue Invoice Base"][0]["Net Revenue KRW (VAT excl; per invoice)"] = net
+                s["CSS Invoice Legacy Key Bridge"][0]["QQ Original Gross KRW (VAT incl)"] = "1"
+                s["CSS Invoice Legacy Key Bridge"][0]["Legacy CSS Gross KRW"] = "1"
+                s["CSS Invoice Legacy Key Bridge"][0]["QQ Original Net KRW (VAT excl)"] = net
+                s["Feishu Latest Outstanding"][0]["Invoice Amount"] = "1"
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertEqual(plan["finance_states"]["AMOUNT_OR_VAT_REVIEW"], 1)
+                self.assertFalse(plan["ready_for_approval_review"])
 
     def test_missing_only_review_rejects_unrelated_match_scope_drift(self):
         for mode in ("extra", "duplicate", "blank", "missing"):
