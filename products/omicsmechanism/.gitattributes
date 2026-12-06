@@ -7,3 +7,6 @@ evidence/limma_comparator/** -text
 
 # Preserve cross-language audit evidence bytes.
 evidence/python_r_crosscheck/** -text
+
+# Preserve synthetic microbiome numerical audit evidence bytes.
+evidence/microbiome_randomization/** -text

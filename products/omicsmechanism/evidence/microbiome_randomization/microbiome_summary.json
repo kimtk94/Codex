@@ -1,0 +1,22 @@
+{
+  "cases": 108,
+  "dispersion_cases": 36,
+  "count_mismatches": 0,
+  "max_absolute_error": {
+    "r2": 8.326672684688674e-16,
+    "p": 4.440892098500626e-16,
+    "disp": 4.218847493575595e-15,
+    "disp_p": 0.0
+  },
+  "sha256": {
+    "microbiome_randomization.py": "b7c6e1f37c9b6570afca3f74c8ae5eb8f8da3597fa2f787c0d903224631e83ff",
+    "test_microbiome_randomization.py": "f4918ee4d4d194a3df98483bba52d6840d95a2ca59d03adb9ba50d536ad2eab6",
+    "microbiome_audit.py": "ed00b1de5002dc266d6ec06e3dd724af3168e1adf4a5b1ca2a1a61eeaaa389fd",
+    "microbiome_oracle.R": "585b87b71e3b49d1836677cb646334cd4ffc5b09251e2260f8781317aef52ba0",
+    "microbiome_compare.py": "0bea5e51e4ea72c7a64ab7a5f09c77f575300c49dc38e375e7508deb36da0ceb",
+    "microbiome_fixtures.csv": "38e7c5ec08c125259024ff59445c43eb904271d86f17518818e1a9138a029bb2",
+    "microbiome_python.csv": "a4a66c9c6c1f125228533360d919d61f3e162216412aba8b5ff6ef0d742734f8",
+    "microbiome_r.csv": "7c4bcaba552c6e4f42cb9b38c94e9d5d83bd6b8de54286ec7204a2efb5fc7a60",
+    "microbiome_comparison.csv": "24acd52d7bdd07b08098bceb37e9fea87b9a618a2e300be0acbb7a03d944fe18"
+  }
+}

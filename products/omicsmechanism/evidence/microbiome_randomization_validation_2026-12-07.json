@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-08",
+  "tested_base": "1bd852ede2f2a5d344857a8820f61e0a05dc33cc",
+  "execution": {
+    "environment": "TH isolated Windows checkout, Python 3.12.10, R 4.6.2",
+    "commands": [
+      "python -B -m unittest discover -q",
+      "python -B microbiome_audit.py",
+      "Rscript --vanilla microbiome_oracle.R",
+      "python -B microbiome_compare.py"
+    ],
+    "exit_code": 0,
+    "tests": 136,
+    "new_tests": 9,
+    "seed": 731611,
+    "results": {
+      "cases": 108,
+      "dispersion_cases": 36,
+      "count_mismatches": 0,
+      "max_absolute_error": {
+        "r2": 8.326672684688674e-16,
+        "p": 4.440892098500626e-16,
+        "disp": 4.218847493575595e-15,
+        "disp_p": 0
+      },
+      "sha256": {
+        "microbiome_randomization.py": "b7c6e1f37c9b6570afca3f74c8ae5eb8f8da3597fa2f787c0d903224631e83ff",
+        "test_microbiome_randomization.py": "f4918ee4d4d194a3df98483bba52d6840d95a2ca59d03adb9ba50d536ad2eab6",
+        "microbiome_audit.py": "ed00b1de5002dc266d6ec06e3dd724af3168e1adf4a5b1ca2a1a61eeaaa389fd",
+        "microbiome_oracle.R": "585b87b71e3b49d1836677cb646334cd4ffc5b09251e2260f8781317aef52ba0",
+        "microbiome_compare.py": "0bea5e51e4ea72c7a64ab7a5f09c77f575300c49dc38e375e7508deb36da0ceb",
+        "microbiome_fixtures.csv": "38e7c5ec08c125259024ff59445c43eb904271d86f17518818e1a9138a029bb2",
+        "microbiome_python.csv": "a4a66c9c6c1f125228533360d919d61f3e162216412aba8b5ff6ef0d742734f8",
+        "microbiome_r.csv": "7c4bcaba552c6e4f42cb9b38c94e9d5d83bd6b8de54286ec7204a2efb5fc7a60",
+        "microbiome_comparison.csv": "24acd52d7bdd07b08098bceb37e9fea87b9a618a2e300be0acbb7a03d944fe18"
+      }
+    }
+  },
+  "design": "CLR Euclidean partial treatment pseudo-F after stratum fixed effects; exact enumeration of fixed treatment counts within assignment strata; three zero-mass deltas .001,.01,.05; 12 matrices per independent, paired, blocked design, 108 design/delta combinations; 36 balanced-independent centroid-distance contrasts.",
+  "limitations": [
+    "Synthetic only. No approved biological input, scientific significance, DA or causal inference.",
+    "Dispersion contrast uses joint label exchangeability, not a test of equal dispersion alone under differing centroids; not vegan PERMDISP; disabled in paired, blocked and unbalanced designs.",
+    "Independent R oracle uses reduced/full least squares, not vegan/adonis2; no general calibration claim. Assignment declaration not proof of randomization; no continuous covariates or repeated measures beyond complete pairs.",
+    "Numerical tolerance on partial R2 is 1e-12; near-perfect pseudo-F explicitly marked unavailable; no arbitrary non-Euclidean distance support.",
+    "R raw CSV uses Windows line endings; Git canonical LF hash 8959d3a68a04175d9632517e04267a326e5a05bbe4c21e87f670384f9d23bd2a. All other archived files match recorded source bytes except summary canonical LF; no Drive or CI verification."
+  ],
+  "reproduction": "Use a disposable copy of the product root at tested_base plus the two new Python modules; copy the three audit scripts into that root, run listed commands. Do not overwrite retained evidence."
+}
