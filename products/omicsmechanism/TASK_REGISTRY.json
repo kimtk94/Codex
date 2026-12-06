@@ -63,11 +63,13 @@
       ],
       "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
       "evidence": "source_inventory.json",
-      "blocker": "Reactome v98 and GO 2024-01-17 release/rights metadata reviewed; offline policy preflight tested. Global external gate disabled, 0 approved assets; release-specific asset URL, raw and canonical SHA256, explicit review and CLI adapter still required.",
+      "blocker": "Offline gate and synthetic Reactome/GO format adapters tested; 0 approved assets. Need immutable individual release URLs, approved raw bytes and checksums, separate GO mapping asset rights, conversion lineage incl compressed vs decompressed bytes, explicit review, CLI integration. No external acquisition.",
       "additional_evidence": [
         "evidence/independent_review_2026-12-07.json",
         "evidence/core_hardening_2026-12-07.json",
-        "evidence/source_preflight_2026-12-07.json"
+        "evidence/source_preflight_2026-12-07.json",
+        "evidence/asset_catalog_metadata_2026-12-07.json",
+        "evidence/source_adapter_validation_2026-12-07.json"
       ]
     },
     {

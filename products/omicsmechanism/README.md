@@ -41,3 +41,7 @@ Run in a scratch directory or keep generated inputs and outputs untracked. The o
 ## External source preflight (offline)
 
 `python source_gate.py` reports the repository-owned policy state. `python -m unittest -v test_source_gate` tests a synthetic positive control and rejection paths. `source_policy.json` contains two metadata-only candidates, zero approved external assets and a disabled global ingestion gate. The preflight is not wired into the ORA CLI; existing synthetic-only behavior is unchanged. External asset acquisition and use require explicit reviewed scope, immutable file provenance, raw and canonical SHA256 and verified redistribution/derivative rights. Do not pass a caller-controlled policy to a production authorization function. See `evidence/source_preflight_2026-12-07.json`.
+
+## Offline source-format adapters
+
+`python -m unittest -v test_source_adapters` exercises artificial Reactome six-column and GO GAF 2.2 fixtures. `source_adapters.py` records row accounting, canonical hashes, and GO mapping hashes. It retains exact human Ensembl gene IDs only; no implicit version stripping, gene symbol mapping or ontology ancestor propagation. Adapter output is NOT_AUTHORIZED and is rejected by the existing synthetic CLI. GO raw hash is for decompressed bytes; approved acquisition must separately track archive bytes. Reactome full-file memory is unmeasured. See evidence/asset_catalog_metadata_2026-12-07.json and evidence/source_adapter_validation_2026-12-07.json.

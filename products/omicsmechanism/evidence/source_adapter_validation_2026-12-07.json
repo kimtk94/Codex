@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-07",
+  "tested_commit": "285b9fee061c96d73d67eeee646bcecd07afdaaa",
+  "scope": "SYNTHETIC_ADAPTER_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -m unittest -v test_source_adapters",
+  "exit_code": 0,
+  "tests": {
+    "passed": 7,
+    "total": 7,
+    "seconds": 0.056
+  },
+  "source_sha256": {
+    "source_adapters.py": "073930e5dd3b2890a1ef50b179e39c585b3754c460cc6e73198190487e3c2ba6",
+    "test_source_adapters.py": "f8fcdfaeb88de111135127c00b8bef81e77180fd638b82c1ca56b09a7b3a5c1a",
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745"
+  },
+  "results": {
+    "reactome_fixture": {
+      "rows": 6,
+      "eligible_rows": 3,
+      "duplicate_membership": 1,
+      "unique_memberships": 2,
+      "non_gene_or_versioned_id": 2,
+      "nonhuman": 1
+    },
+    "go_fixture": {
+      "rows": 11,
+      "eligible_rows": 3,
+      "duplicate_membership": 1,
+      "unique_memberships": 2,
+      "ambiguous": 1,
+      "unmapped": 1,
+      "negated": 1,
+      "nonhuman": 1,
+      "unsupported_context_or_namespace": 4
+    },
+    "deterministic_canonical_hash": "PASS",
+    "mapping_hash_changes": "PASS",
+    "adapter_output_rejected_by_engine": "PASS"
+  },
+  "limitations": [
+    "Only artificial fixtures, no downloaded external asset, no source approval.",
+    "No ontology ancestor propagation or GO evidence-code validation; direct positive memberships only. Negated annotations excluded, contradictions not reconciled. GO mapping is supplied, unapproved and not inferred from symbols.",
+    "GO adapter raw hash covers decompressed GAF bytes; future acquisition manifest must link compressed archive digest, decompressed digest, mapping source/version/digest and canonical digest.",
+    "Reactome adapter currently in-memory and not profiled at 502M; requires streaming or measured memory before production use.",
+    "No external CLI integration, scientific validation, CI, deployment or Drive backup."
+  ],
+  "next": [
+    "Resolve immutable file path or release archive member provenance; avoid mutable current URL.",
+    "Freeze separately licensed UniProt-to-Ensembl mapping and ontology before GO analysis.",
+    "Implement authorized acquisition and transformation lineage; keep global deny until explicit review.",
+    "Use OMA-07 metadata-only benchmark protocol preparation while OMA-04 is blocked."
+  ]
+}
