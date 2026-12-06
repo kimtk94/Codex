@@ -27,6 +27,39 @@ class ViewTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_audit_counts_only_views_with_verified_ids(self):
+        import contextlib
+        import io
+        from collections import Counter
+        from contextlib import ExitStack
+
+        fields = {k:k for k in ("연락 구분","Description 있음",v.age.ELIGIBILITY_FIELD)}
+        def pages(path, token, params=None):
+            if path.endswith("/tables"):
+                return [{"name":v.TABLE,"table_id":"t"}]
+            if path.endswith("/fields"):
+                return [{"field_name":k,"field_id":k,"type":1} for k in fields]
+            if path.endswith("/views"):
+                return [{"view_name":v.VIEWS[0][0],"view_id":"v0"}]
+            return []
+        with ExitStack() as stack:
+            for target,attr,result in [(v.lead,"sheets_data",{}),(v.lead,"auth","t"),
+                                       (v,"check_parity",Counter()),(v.age,"stats",{})]:
+                stack.enter_context(mock.patch.object(target,attr,return_value=result))
+            stack.enter_context(mock.patch.object(v,"pages",side_effect=pages))
+            stack.enter_context(mock.patch.object(v,"get_one_view",return_value={
+                "view_name":v.VIEWS[0][0],"view_type":"grid",
+                "property":{"filter_info":v.filter_definition(fields,v.VIEWS[0][2])}}))
+            writes=stack.enter_context(mock.patch.object(v,"view_call"))
+            output=io.StringIO()
+            with contextlib.redirect_stdout(output):
+                v.main()
+                with self.assertRaisesRegex(RuntimeError,"VERIFICATION_INCOMPLETE"):
+                    v.main(require_verified=True)
+            self.assertIn("LEAD_VIEW_COUNT_VERIFIED=1",output.getvalue())
+            self.assertNotIn("LEAD_VIEW_AUDIT_PASS=1",output.getvalue())
+            writes.assert_not_called()
+
     def test_view_http_error_is_bounded_and_redacted(self):
         import contextlib, io, json, urllib.error
         import base_readonly_probe as api

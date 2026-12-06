@@ -114,7 +114,7 @@ def get_one_view(root, token, view_id):
         raise RuntimeError("LEAD_VIEW_READBACK_ID_MISMATCH")
     return view
 
-def main(apply=False):
+def main(apply=False, require_verified=False):
     # Google source freshness is checked before ANY Feishu write.
     source = lead.sheets_data()
     token = lead.auth()
@@ -152,6 +152,7 @@ def main(apply=False):
 
     views = list(pages(root + "/views", token))
     names = [v.get("view_name") for v in views]
+    verified_count = 0
     for name, mail_class, description in VIEWS:
         if names.count(name) > 1:
             raise RuntimeError("DUPLICATE_MANAGED_LEAD_VIEW")
@@ -189,18 +190,23 @@ def main(apply=False):
         expected = expected_ids(source, description, mail_class)
         if actual_ids != expected:
             raise RuntimeError("LEAD_VIEW_VISIBLE_RECORD_MISMATCH")
+        verified_count += 1
         print("LEAD_VIEW_VERIFIED=" + json.dumps({"view": name, "count": len(expected),
             "url": f"https://ocnz4cb25scn.feishu.cn/base/{BASE}?table={table_id}&view={view_id}"},
             ensure_ascii=False), flush=True)
-    print("LEAD_VIEW_AUDIT_PASS=1 MODE=" + ("APPLY" if apply else "READ_ONLY"), flush=True)
-    print("LEAD_VIEW_COUNT_VERIFIED=" + str(len(VIEWS)), flush=True)
+    complete = verified_count == len(VIEWS)
+    print(f"LEAD_VIEW_AUDIT_PASS={int(complete)} MODE=" + ("APPLY" if apply else "READ_ONLY"), flush=True)
+    print(f"LEAD_VIEW_COUNT_VERIFIED={verified_count}", flush=True)
+    if not complete and (require_verified or apply):
+        raise RuntimeError("LEAD_VIEW_VERIFICATION_INCOMPLETE")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--require-verified", action="store_true", help="Fail an audit if a managed view needs repair")
     arg = parser.parse_args()
     try:
-        main(arg.apply)
+        main(arg.apply, arg.require_verified)
     except Exception as exc:
         print("LEAD_VIEW_SYNC_FAILED=" + str(exc), file=sys.stderr)
         sys.exit(1)

@@ -156,6 +156,37 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(unmatched_uids({b"1",b"2",b"3"},"INBOX","7",{"INBOX|7|1"},{"2"}),{b"3"})
 
 
+    def test_week_headers_use_exact_bounded_peek_batches(self):
+        import full_mailbox_coverage_audit as audit
+        start, end = dt.date(2026,12,4), dt.date(2026,12,11)
+        uids = {str(i).encode() for i in range(1,145)}
+        def fetch(op, uid_set, fields):
+            self.assertEqual((op,fields), ("FETCH",audit.HEADER_FETCH))
+            selected = uid_set.split(b",")
+            self.assertLessEqual(len(selected),25)
+            return "OK", [(b'1 (UID '+u+b' INTERNALDATE "04-Dec-2026 01:00:00 +0000"',
+                           b'Date: Fri, 04 Dec 2026 01:00:00 +0000\r\nSubject: hello\r\n\r\n')
+                          for u in reversed(selected)]+[b")"]
+        im = Mock()
+        im.uid.side_effect = fetch
+        result = audit.summarize_week_headers(im,uids,start,end)
+        self.assertEqual((result["checked"],result["counts"],im.uid.call_count),
+                         (144,{"SUBJECT_NOT_MATCHED":144},6))
+        for problem in ("missing","duplicate","foreign"):
+            def bad(*args):
+                status,rows=fetch(*args)
+                if problem=="missing": del rows[0]
+                elif problem=="duplicate": rows.insert(0,rows[0])
+                else: rows[0]=(b'1 (UID 999999 INTERNALDATE "x"',b"")
+                return status,rows
+            im.uid.side_effect=bad
+            with self.assertRaisesRegex(RuntimeError,"WEEK_HEADER_BATCH_"):
+                audit.summarize_week_headers(im,uids,start,end)
+        im.reset_mock()
+        result=audit.summarize_week_headers(im,{str(i).encode() for i in range(1,514)},start,end)
+        self.assertEqual((result["state"],result["checked"]),("HEADER_LIMIT_HOLD",0))
+        im.uid.assert_not_called()
+
     def test_controls_are_bound_to_exact_staging_keys(self):
         keys=[["ingest_key"],["INBOX|7|1"],["INBOX|7|2"],["INBOX|8|3"]]
         subjects=[["subject"],["For Approval Quotation Alert"],["ordinary"],["For Approval Quotation Alert"]]

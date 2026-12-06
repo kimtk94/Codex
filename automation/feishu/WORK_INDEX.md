@@ -2,19 +2,23 @@
 
 다음 세션에서는 저장소 루트에서 `python automation/ops/feishu_work_index.py`로 업무 목록을 확인한다. 예를 들어 `python automation/ops/feishu_work_index.py P0.3`은 Weekly Quote에 필요한 경로만 출력한다. `--since <직전에 검증한 커밋>`을 추가하면 해당 업무의 경로 중 변경된 파일을 표시한다. `--check`는 경로와 분류를 검증한다.
 
-2026-12-05 KST 인계 기준이다. `python automation/ops/feishu_work_index.py --brief`는 10개 업무의 확인 결과와 다음 점검을 한 줄씩 출력한다. 업무 번호와 함께 쓰면 한 줄만 조회한다. PR 번호와 Actions 실행 번호는 과거 기록의 조회 키다. 현재 상태는 PR head·main SHA와 해당 워크플로의 최신 운영 실행, 원본·대상 readback에서 확인한다. 경로 변경 검사는 아래에 등재된 파일을 기준으로 한다. 신규 모듈을 추가하는 PR에서 해당 업무의 인덱스도 갱신한다.
+12월 6일 KST에 QQ·Lead·Invoice 항목을 재검증했다. 다른 항목은 각 근거의 실행일을 사용한다. `python automation/ops/feishu_work_index.py --brief`는 10개 업무의 확인 결과와 다음 점검을 한 줄씩 출력한다. 업무 번호와 함께 쓰면 한 줄만 조회한다. PR 번호와 Actions 실행 번호는 과거 기록의 조회 키다. 현재 상태는 PR head·main SHA와 해당 워크플로의 최신 운영 실행, 원본·대상 readback에서 확인한다. 경로 변경 검사는 아래에 등재된 파일을 기준으로 한다. 신규 모듈을 추가하는 PR에서 해당 업무의 인덱스도 갱신한다.
 
 ## P0.1 QQ 수집
 
 검색어 QQ Mail, CSS, General, IMAP, freshness
 
-인계 TH 요청 CSS 28·General 22, 기준 중복 0. 16:47 점검 실패→16:57 복구. GitHub CSS 예약 누락은 별도 추적.
+인계 UIDVALIDITY 확인 2/2. INBOX 42,620·Sent 5,786. 과거 34,552개는 epoch 근거가 없다. 주간 헤더 실조회 필요.
 
 CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다. General schedule 46865181123은 인증 이후 IMAP abort로 실패했다. 일반 sync는 IMAP 사전 인증, Base 인덱스 조회, 새 읽기 전용 IMAP 수집, 저장을 분리하여 연결 유휴 시간을 줄이며 단계별 집계 로그를 출력한다. 일반 sync 복구는 #46928667017과 #47035526838에서 수집·독립 재조회를 확인했다. 12월 2일 감사에서 원본 Inventory 조회는 성공했으나 Canonical 비교의 안전 중단이 발생했다. #1282가 조회 속도 제한과 단계별 진단을 보강했다.
 
 TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS와 General을 각각 검사하고, 90분 이상 공백이 생기면 실행 중인 같은 워크플로와 관련 writer를 확인한 뒤 기존 main 워크플로만 요청한다. 같은 기준 실행에 대한 요청은 한 번이다. 최근 실행 실패나 응답 불명은 독립 확인이 필요하다. 점검 결과는 TH 사용자 LocalAppData의 `FeishuQQRecovery/state/latest.json`에 저장한다.
 
 12월 5일 TH 작업 상태를 직접 읽었다. 설치된 점검 주기는 10분, 복구 공백은 CSS 45분·General 90분이다. 16:57 KST 예약 점검은 종료 코드 0, CSS 최근 실행 확인, General 실행 중으로 추가 요청이 없었다. CSS 수집은 2건 추가, General 예약 수집은 0건 추가였다.
+
+12월 6일 [전체 UID 관측](https://github.com/kimtk94/Codex/actions/runs/47624364778)에서 현재 epoch 일치 13,854개, 과거 UID 번호만 일치 34,552개, 두 목록 모두에 없는 UID 0개였다. 이번 주 IMAP 제목 검색은 음성 대조에도 144개를 반환했다. 서버 검색 결과만으로 승인 건수를 정하지 않는다. 주간 후보가 101~512개이면 한 번에 최대 25개 UID의 Date·Subject만 원본에서 읽고 요청/응답 UID 집합을 검증한다. 집계에서 승인·수금 상태는 생성하지 않는다.
+
+- 추가 경로 `automation/css_mail/full_mailbox_coverage_audit.py`, `automation/css_mail/test_full_mailbox_coverage_audit.py`, `.github/workflows/qq-full-mailbox-coverage.yml`
 
 - Workflow `.github/workflows/css-mail-readonly.yml`, `.github/workflows/qq-mail-feishu-sync.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-mail-migration-inventory.yml`
 - 구현 `automation/ops/th_qq_schedule_recovery.py`, `automation/ops/install_th_qq_schedule_recovery.ps1`, `automation/css_mail/incremental_sync.py`, `automation/feishu/qq_mail_ingest.py`, `automation/feishu/qq_mail_audit.py`, `automation/ops/css_writer_schedule_watchdog.py`, `automation/css_mail/mail_keyed_read.py`, `automation/css_mail/mail_migration_inventory.py`, `automation/css_mail/canonical_reader_live_audit.py`, `automation/css_mail/canonical_thread_recovery_contract.py`
@@ -59,11 +63,15 @@ Weekly parity reads the allocated Weekly Overview and Quote Approval Dedup grids
 
 검색어 입금, outstanding, prepayments, eTax, QC
 
-인계 327개 Invoice 중 Receipt 연결 176. 12월 eTax 증빙 없음. 날짜 없는 74행과 다른 월 자료는 12월 확정에서 제외.
+인계 Invoice 원본·미러 329, Payment·QC 327. 누락 2건 모두 10월 Outstanding CMS 키·송장금액 일치. 입금 미확정.
 
 Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Evidence 실행이 파생 큐 전체를 재조회한다. 재실행 전 원본 manifest와 QC, Invoice 키를 대조한다. 송금·수금 확정에는 독립 증빙이 필요하다.
 
 12월 5일 날짜가 있는 원본은 대상 월과 달랐고, 날짜 없는 74행에는 발행일 필드가 없었다. 두 원본 간 비교도 오류로 끝났다. 이 실행으로 발행·입금을 확정한 건수는 0이다.
+
+12월 6일 CSS 원본과 통합 시트의 송장 키 차이·중복은 각각 0. Payment와 QC 상세는 327개 키가 일치했다. 누락 2건 모두 Outstanding에서 CMS Invoice 키로 각각 한 행에 연결됐다. 원본·미러의 KRW 금액과 Outstanding 송장 금액이 일치했고 관측 잔액이 양수였다. 12월 5일 [Receipt 검사](https://github.com/kimtk94/Codex/actions/runs/47499324805)는 연결 176/327, 참조 없음 151. 실제 입금 증빙과 구분한다.
+
+- 관련 Draft [#1335](https://github.com/kimtk94/Codex/pull/1335) · [#1340](https://github.com/kimtk94/Codex/pull/1340). 원본 미러를 재작성해도 파생 원장의 누락은 해결되지 않는다.
 
 - Workflow `.github/workflows/feishu-sources-unified.yml`, `.github/workflows/payment-receipt-evidence-review.yml`, `.github/workflows/sales-payment-reconciliation.yml`
 - 구현 `automation/feishu/payment_reconciliation_qc.py`, `automation/feishu/payment_receipt_evidence_queue.py`
@@ -93,9 +101,13 @@ Mail-only H/SAM review refines the previous 231 both-reference projects into six
 
 검색어 Workflow, console, health, 최신성, 마지막 성공
 
-인계 운영 시트 23행 게시·재조회 성공. 추적 대상 6개 실패. Finance 차단 사유도 최종 판정에 포함.
+인계 650행 제한 보기 6/8 수정·ID 재조회 일치. Lead 원본 1,097, NBA 495 대비 493. Feishu 보기 검증 수를 실측한다.
 
 Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 예약 상태·링크는 예약 실행을 가리킨다. 같은 행의 DATA_READBACK은 최근 성공 후보 3회 안에서 실제 수집 출력과 독립 재조회가 함께 확인된 실행의 시각·건수를 표시한다. TH의 별도 복구 작업은 P0.1에서 확인한다.
+
+12월 6일 Google Sheets의 생성된 보기 A2 수식 6개를 수정했다. 미발송 전체 452→772, 설명 있음 두 보기 각각 97→127, 설명 없음 두 보기 각각 355→645, Qualified 제외 1→3. 원본 Lead ID 집합과 독립 대조해 누락·초과·중복 0을 확인했다. [NBA](https://github.com/kimtk94/Codex/actions/runs/47624362374)는 1,097/1,097 원본 일치, 기대 495/실제 493. First/Prior Contact 두 보기는 최신 NBA·사용자 제외/완료 결정 대조 후 적용한다. [Feishu 보기](https://github.com/kimtk94/Codex/actions/runs/47624618866) 4개는 필터 차이로 모두 ID 검증 전 건너뛰었다. 기존 로그의 검증 4건 표기는 잘못이었다.
+
+- 추가 경로 `automation/feishu/lead_mail_views_sync.py`, `automation/feishu/test_lead_mail_views_sync.py`, `.github/workflows/feishu-lead-priority-views.yml`
 
 - Workflow `.github/workflows/css-central-workflow-health.yml`, `.github/workflows/css-recurring-sources-watchdog.yml`, `.github/workflows/css-central-operations-console-tests.yml`
 - 구현 `automation/ops/css_operational_acceptance.py`, `automation/ops/publish_central_workflow_health.py`, `automation/ops/css_writer_schedule_watchdog.py`, `apps/css-sales-workspace/lib/automation-console.js`, `apps/css-sales-workspace/test/automation-console.test.js`
