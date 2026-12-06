@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-09"
+  ],
+  "base_commit": "adc37b91f17df7ee8e37d0418fc56f7206d3e0cd",
+  "tested_files_commit": "61ae196699e145d5a4d7ef6434a42c7c6eb74a56",
+  "scope": "offline synthetic exact signed-score sharp-null randomization and structural matched contract",
+  "command": "python -B -m unittest -v test_input_preflight test_integration_preflight",
+  "python": "3.13.5",
+  "exit_code": 0,
+  "tests": {
+    "total": 27,
+    "passed": 27,
+    "new": 12,
+    "existing": 15
+  },
+  "git_blobs": {
+    "input_preflight.py": "ac4fa7f1d37049f675fad9c92d294b61b33c7077",
+    "test_input_preflight.py": "f8fb0906d23797d4ea28e67e2c415537d52068d2",
+    "integration_preflight.py": "17f1d37331318db4e491263441897fcbf0a6f5ed",
+    "test_integration_preflight.py": "daa64b939fdd554dde0876f56a61e073b2ad4b41"
+  },
+  "sha256": {
+    "integration_preflight.py": "496250c229f5edac443aed0afbd8d3a1ceb4263f60b523f3d9dca6266daeba88",
+    "test_integration_preflight.py": "518621b9e6fdd45a92bb66770bd28a1e9b5560d937cdd59c3ce8acc284fd406c",
+    "test.log": "03a7745e9917cfe1b3b3bc17a34d202f1a4ccfb16ba11fefdd932971cd7320db"
+  },
+  "archive": {
+    "name": "OMA_integration_20261207.zip",
+    "bytes": 6838,
+    "sha256": "42d23bc05d71b79c09f80931bb18ad38dfca9463a82f0e89ea3e2864aa5defd8",
+    "local_crc_member_hashes": "PASS",
+    "private_drive_metadata_size_sha256": "MATCH"
+  },
+  "results": {
+    "exact": "Independent hand-calculated fixture effect 2 and two-sided p=2/6; paired and blocked p=2/4; contrast sign reversal, zero score, target rejection, malformed inputs and allocation cap tested.",
+    "match": "Four subjects matched by exact subject/timepoint independent of row order; unmatched subjects/timepoints, repeated subjects and unsupported metadata rejected."
+  },
+  "limitations": [
+    "No scientific authorization, no real data; fixed signed targets and equal-stratum contrast; assumes correct randomized assignment mechanism and does not verify provenance. Paired inference requires valid within-pair assignments.",
+    "Numerical tolerance may classify near-ties conservatively; large baseline offsets and performance not independently stress tested. Exact caps 24 samples, 10000 genes, 50000 allocations; no Monte Carlo or multi-regulator wrapper.",
+    "Matched metadata alone does not verify specimen identity, data provenance or sufficient sample size; no matrix join, covariates, association, repeated-measures inference or causality.",
+    "Only 27 preflight/integration tests executed; full legacy regression, ROAST/CAMERA, external source approval, CI, Codex, deployment and main merge not performed."
+  ],
+  "next": [
+    "Independent comparator with ROAST/CAMERA and larger offset/performance tests, multi-regulator correction and sample-level synthetic pipeline.",
+    "Implement microbiome zero-handling and design-aware distance/dispersion, then matched matrix join with confounder-aware association protocol. Keep external gate DENY."
+  ]
+}
