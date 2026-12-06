@@ -1,0 +1,150 @@
+name: Kalman USDJPY Aug20 bounded warmup acquisition (research only)
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-194h-usdjpy-aug20-warmup-v1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  warmup:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-194h-usdjpy-aug20-warmup-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash {0}
+    concurrency:
+      group: kalman-194h-usdjpy-aug20-warmup-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original research tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Verify three pinned research-only archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os,sys,subprocess
+          for aid,dest,digest in [(15548187642,"source-training","883ce92c9bdc54563bef8fd4d72237faa715fbe6d8022bd31d319acf2df7d528"),(15548465441,"source-warmup","03c935930d17d7936a854842c434476af456a17decb657b47e6b6b30ae1fc239"),(15547682484,"source-lineage","457a9a5d28ddd3b946cfbb201564bc27721adf1b66eef50f56ea41f4db82268d")]:
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",os.environ["GITHUB_REPOSITORY"],str(aid),"sha256:"+digest,dest],check=True)
+          PY
+      - name: Quote-blind preflight and bounded original warmup runner
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from backfill_runner import atomic_json, fetch
+          from backfill_resume import validate_restore
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_runner import run
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          from checkpoint_lineage import quote_inventory, compare_inventory, training_holds, warmup_holds, compare_holds
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          t=Path("source-training")
+          w=Path("source-warmup")
+          target=("USDJPY","2024-08-20T01")
+          expected=[("USDJPY","2024-08-19T23"),("USDJPY","2024-08-20T00")]
+          inv=validate_restore(t)
+          strict=audit(t)
+          checkpoint=validate_checkpoint(t,w)
+          lineage=json.loads(Path("source-lineage/targeted-lineage.json").read_text())
+          require(inv==dict(reusable_uncertified=194,prior_hold=19,pending=147),"training inventory mismatch")
+          require((strict["strict_eligible"],strict["strict_hold"])==(192,2),"strict inventory mismatch")
+          require(lineage["training_after"]==inv and lineage["strict_after"]==192 and lineage["targets"]==[list(target)] and lineage["acquired"]==1 and lineage["failed"]==0 and lineage["automatic_pin_promotion"] is False and lineage["validation_oos_access"] is False,"lineage mismatch")
+          require(lineage["rebind"]["new_warmup"]==checkpoint and (checkpoint["warmup_pairs"],checkpoint["held"],checkpoint["readiness"]["READY_UNCERTIFIED"])==(68,13,32),"warmup checkpoint mismatch")
+          before=report(t,w/"warmup-workspace/cache")
+          admission={(r["symbol"],r["hour_utc"]):r for r in strict["rows"]}
+          holds=warmup_holds(w)
+          rows=[b for b in before["rows"] if (b["symbol"],b["hour_utc"])==target]
+          require(len(rows)==1 and rows[0]["status"]=="HOLD_MISSING" and rows[0]["target_present"] and admission[target]["eligible"],"target not eligible")
+          missing=[(target[0],h) for h in rows[0]["missing_warmup_hours"]]
+          require(1<=len(missing)<=2 and missing==[k for k in expected if k in missing] and not any("|".join(k) in holds for k in missing),"missing hours or prior HOLD mismatch")
+          # Independently reconstruct the unmodified runner's no-retry ordering.
+          ready_dates={}
+          viable=[]
+          for b in before["rows"]:
+              k=(b["symbol"],b["hour_utc"])
+              if b["status"]=="READY_UNCERTIFIED" and admission.get(k,{}).get("eligible"):
+                  day=k[1][:10]
+                  ready_dates[day]=ready_dates.get(day,0)+1
+              if b.get("target_present") and b["status"]=="HOLD_MISSING" and admission.get(k,{}).get("eligible"):
+                  m=[(k[0],h) for h in b["missing_warmup_hours"]]
+                  if not any("|".join(x) in holds for x in m):
+                      viable.append((m,k[1][:10]))
+          queue=[]
+          for m,day in sorted(viable,key=lambda v:(len(v[0])>len(missing),ready_dates.get(v[1],0),len(v[0]),True,v[1])):
+              for k in m:
+                  if k not in queue: queue.append(k)
+          preflight=dict(target=target,missing=missing,held_keys=[k for k in expected if "|".join(k) in holds],next_original_queue=queue[:len(missing)],authorized=queue[:len(missing)]==missing,training_inventory=inv,checkpoint=checkpoint)
+          atomic_json(Path("preflight.json"),preflight)
+          print("WARMUP_PREFLIGHT "+json.dumps(preflight,allow_nan=False),flush=True)
+          require(preflight["authorized"],"original queue differs; no provider access")
+          original_quotes=quote_inventory(t)
+          original_holds=training_holds(t)
+          require(len(original_quotes)==388 and len(original_holds)==19,"training inventory count mismatch")
+          shutil.copytree(w,"warmup-candidate")
+          calls=[]
+          def guarded(row,path):
+              k=(row["symbol"],row["hour_utc"])
+              require(len(calls)<len(missing) and k==missing[len(calls)],"unexpected target; no provider access")
+              calls.append(k)
+              return fetch(row,path)
+          result=run(t,"warmup-candidate/warmup-workspace",limit=len(missing),downloader=guarded,retry_transient=False)
+          atomic_json(Path("warmup-candidate/warmup-acquire.json"),result)
+          new=validate_checkpoint(t,"warmup-candidate")
+          quotes=compare_inventory(quote_inventory(w),quote_inventory("warmup-candidate"))
+          h=compare_holds(holds,warmup_holds("warmup-candidate"))
+          after=report(t,Path("warmup-candidate/warmup-workspace/cache"))
+          transitions=compare_readiness(before,after)
+          require(1<=len(calls)==result["attempts"]<=len(missing) and calls==missing[:len(calls)] and result["transient_retry_attempts"]==0,"bounded acquisition")
+          require(quotes==dict(preserved=136,added=2*result["acquired"]) and new["warmup_pairs"]==68+result["acquired"],"warmup inventory mismatch")
+          require(h["preserved"]==13 and h["added"]<=1 and transitions["ready_preserved"]==32,"prior state changed")
+          require(quote_inventory(t)==original_quotes and training_holds(t)==original_holds,"training changed")
+          oldready={(r["symbol"],r["hour_utc"]) for r in before["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          newready={(r["symbol"],r["hour_utc"]) for r in after["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          require(oldready<=newready and newready-oldready<={target},"unexpected readiness change")
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15548187642,warmup_artifact=15548465441,lineage_artifact=15547682484,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",old=checkpoint,new=new,quotes=quotes,holds=h,transitions=transitions,new_ready=sorted(newready-oldready),attempted=calls,acquire=result,automatic_pin_promotion=False,validation_oos_access=False)
+          atomic_json(Path("warmup-lineage.json"),record)
+          print("WARMUP_194H_USDJPY "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-194h-usdjpy-aug20-warmup-preflight
+          path: preflight.json
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kalman-194h-usdjpy-aug20-warmup-candidate
+          path: warmup-candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kalman-194h-usdjpy-aug20-warmup-lineage
+          path: warmup-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve acquisition and readiness failure status
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open("warmup-lineage.json"))
+          if r["acquire"]["failure"] or r["new_ready"]!=[["USDJPY","2024-08-20T01"]]:
+              raise SystemExit("warmup acquisition or continuity HOLD")
+          PY
