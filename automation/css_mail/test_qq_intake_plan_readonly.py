@@ -149,5 +149,28 @@ class MessageIdDiagnosticTests(unittest.TestCase):
         self.assertEqual(state,"PARSER_DEFECT_REVIEW")
 
 
+class HistoricalHeaderTests(unittest.TestCase):
+    def test_overlap_target_partition_and_duplicate_legacy(self):
+        prefix="A"*26
+        legacy=[["uid","Message-ID"],["10","<"+prefix+"tail@example.invalid>"],["11",""],["12",""],["12",""]]
+        def row(uid,mid):
+            return ["INBOX|7|"+uid,mid,uid,"INBOX","7"]+[""]*13
+        targets=sync.historical_candidates([sync.COLS,row("10",prefix),row("11",""),row("12","")],legacy)
+        self.assertEqual([x[3] for x in targets],["PREFIX_CONFLICT","BOTH_BLANK"])
+        with self.assertRaisesRegex(RuntimeError,"STAGE_KEY_HOLD"):
+            sync.historical_candidates([sync.COLS,row("10",prefix),row("10",prefix)],legacy)
+
+    def test_original_literal_binding_and_prefix_reproduction(self):
+        prefix="A"*26
+        long=prefix+"tail@example.invalid"
+        raw=("Message-ID: <"+prefix+" "+long[26:]+">\r\n\r\n").encode()
+        def rows(uid,raw):
+            return [(("1 (UID "+uid+" BODY[HEADER.FIELDS (MESSAGE-ID)] {"+str(len(raw))+"}").encode(),raw),b")"]
+        self.assertEqual(sync.historical_header_result("OK",rows("10",raw),"10","PREFIX_CONFLICT",prefix,long),"ORIGINAL_REPRODUCES_STAGING_PREFIX")
+        self.assertEqual(sync.historical_header_result("OK",rows("11",raw),"10","PREFIX_CONFLICT",prefix,long),"HEADER_BINDING_HOLD")
+        self.assertEqual(sync.historical_header_result("OK",rows("10",b"\r\n"),"10","BOTH_BLANK","",""),"ORIGINAL_ABSENT_OR_EMPTY")
+        self.assertEqual(sync.historical_header_result("OK",rows("10",raw),"10","BOTH_BLANK","",""),"ORIGINAL_NONBLANK_OR_DEFECT_REVIEW")
+
+
 if __name__ == "__main__":
     unittest.main()

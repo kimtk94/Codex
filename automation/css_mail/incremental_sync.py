@@ -222,7 +222,141 @@ def collect(im, folder, direction, seen, limit):
               sort_keys=True),flush=True)
     return output
 
+def historical_candidates(stage, legacy):
+    """Overlap only; Legacy UID has no epoch and remains provisional."""
+    if not stage or stage[0]!=COLS or not legacy or not legacy[0]:
+        raise RuntimeError("HISTORICAL_SCHEMA_HOLD")
+    names=[re.sub(r"[^a-z0-9]","",str(x).lower()) for x in legacy[0]]
+    if names.count("uid")!=1 or names.count("messageid")!=1:
+        raise RuntimeError("HISTORICAL_LEGACY_SCHEMA_HOLD")
+    u,m=names.index("uid"),names.index("messageid")
+    old={}
+    for row in legacy[1:]:
+        if not row or not any(str(x).strip() for x in row):continue
+        key=str(row[u] if u<len(row) else "").strip()
+        hit=re.fullmatch(r"(?:(INBOX|SENT):)?([1-9][0-9]*)",key,re.I)
+        if not hit:continue
+        k=((hit[1] or "INBOX").upper(),hit[2])
+        value=str(row[m] if m<len(row) else "").strip()
+        if k in old:old[k]=None
+        else:old[k]=value
+    targets=[]
+    keys=set()
+    for row in stage[1:]:
+        if not row or not any(str(x).strip() for x in row):continue
+        if len(row)<5:raise RuntimeError("HISTORICAL_STAGE_ROW_HOLD")
+        key,mid,uid,folder,epoch=map(str,row[:5])
+        if (key in keys or not re.fullmatch(r"[1-9][0-9]*",uid)
+                or not re.fullmatch(r"[1-9][0-9]*",epoch)
+                or key!=folder+"|"+epoch+"|"+uid):
+            raise RuntimeError("HISTORICAL_STAGE_KEY_HOLD")
+        keys.add(key)
+        logical="INBOX" if folder=="INBOX" else ("SENT" if len(row)>15 and row[15]=="OUTBOUND" else "")
+        prior=old.get((logical,uid))
+        if prior is None:continue
+        a=mid.strip().strip("<>")
+        b=re.sub(r"\s+","",prior).strip("<>")
+        if not a and not b:kind="BOTH_BLANK"
+        elif len(a)==26 and "@" not in a and len(b)>len(a) and b.startswith(a) and "@" in b:kind="PREFIX_CONFLICT"
+        else:continue
+        targets.append((folder,epoch,uid,kind,mid,prior))
+    if len(targets)>66:
+        raise RuntimeError("HISTORICAL_TARGET_LIMIT_HOLD")
+    return targets
+
+
+def historical_header_result(status, rows, uid, kind, staged, legacy):
+    """Exact UID+literal binding; no raw metadata returned."""
+    if status!="OK" or not isinstance(rows,(list,tuple)) or len(rows)!=2 or rows[1]!=b")":
+        return "HEADER_BINDING_HOLD"
+    item=rows[0]
+    if not isinstance(item,tuple) or len(item)!=2:return "HEADER_BINDING_HOLD"
+    frame,raw=item
+    if not isinstance(frame,bytes) or not isinstance(raw,bytes):return "HEADER_BINDING_HOLD"
+    match=re.fullmatch(rb"[1-9][0-9]* \(UID ([1-9][0-9]*) BODY\[HEADER\.FIELDS \(MESSAGE-ID\)\] \{([0-9]+)\}",frame,re.I)
+    if not match or match[1]!=uid.encode("ascii") or int(match[2])!=len(raw) or len(raw)>65536:
+        return "HEADER_BINDING_HOLD"
+    msg=BytesParser(policy=default).parsebytes(raw,headersonly=True)
+    if msg.defects:return "MESSAGE_PARSE_HOLD"
+    parsed=str(msg.get("Message-ID",""))
+    reason=message_id_diagnostic(msg,parsed)
+    if kind=="BOTH_BLANK":
+        if reason in ("MISSING_HEADER","EMPTY_HEADER"):return "ORIGINAL_ABSENT_OR_EMPTY"
+        return "ORIGINAL_NONBLANK_OR_DEFECT_REVIEW"
+    if kind!="PREFIX_CONFLICT":return "UNKNOWN_TARGET_HOLD"
+    originals=[v for k,v in msg.raw_items() if k.lower()=="message-id"]
+    if (reason=="PARSER_PREFIX_LOSS" and len(originals)==1
+            and re.sub(r"\s+","",originals[0]).strip("<>")==re.sub(r"\s+","",legacy).strip("<>")
+            and parsed.strip().strip("<>")==staged.strip().strip("<>")):
+        return "ORIGINAL_REPRODUCES_STAGING_PREFIX"
+    return "ORIGINAL_PREFIX_NOT_REPRODUCED_REVIEW"
+
+
+def historical_preview():
+    creds=service_account.Credentials.from_service_account_info(
+        json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
+        scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
+    session=AuthorizedSession(creds)
+    def snapshot():
+        meta=api(session,"GET",endpoint()+"?fields=sheets.properties(title,gridProperties(rowCount,columnCount))")
+        bounds={}
+        for x in meta.get("sheets",[]):
+            p=x.get("properties",{})
+            name=p.get("title")
+            if name not in (TAB,"All Emails"):continue
+            count=p.get("gridProperties",{}).get("rowCount")
+            width=p.get("gridProperties",{}).get("columnCount")
+            if name in bounds or type(count) is not int or not 1<=count<=100000 or type(width) is not int or width<(18 if name==TAB else 14):
+                raise RuntimeError("HISTORICAL_GRID_HOLD")
+            bounds[name]=count
+        if set(bounds)!={TAB,"All Emails"}:raise RuntimeError("HISTORICAL_GRID_HOLD")
+        def read(name,last):
+            q=urllib.parse.quote("'"+name+"'!A1:"+last+str(bounds[name]),safe="")
+            return api(session,"GET",endpoint("/values/"+q)).get("values",[])
+        return historical_candidates(read(TAB,"R"),read("All Emails","N"))
+    targets=snapshot()
+    counts={}
+    def count(code):counts[code]=counts.get(code,0)+1
+    if targets:
+        with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=45) as im:
+            im.login(os.environ["CSS_QQ_MAIL_ADDRESS"],os.environ["CSS_QQ_MAIL_AUTH_CODE"])
+            sent=[f for f,t in folder_names(im) if "\\sent" in t or f.lower() in ("sent messages","sent","sent items")]
+            if len(sent)!=1:raise RuntimeError("HISTORICAL_SENT_MAPPING_HOLD")
+            def epoch_for(folder):
+                status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
+                if status!="OK":raise RuntimeError("HISTORICAL_SELECT_HOLD")
+                _,uv=im.response("UIDVALIDITY")
+                if not uv or len(uv)!=1 or not isinstance(uv[0],bytes) or not re.fullmatch(rb"[1-9][0-9]*",uv[0]):
+                    raise RuntimeError("HISTORICAL_EPOCH_HOLD")
+                return uv[0].decode("ascii")
+            for folder in sorted({x[0] for x in targets}):
+                if folder not in ("INBOX",sent[0]):
+                    for x in targets:
+                        if x[0]==folder:count("FOLDER_MAPPING_HOLD")
+                    continue
+                epoch=epoch_for(folder)
+                for f,saved,uid,kind,mid,prior in targets:
+                    if f!=folder:continue
+                    if saved!=epoch:count("EPOCH_MISMATCH_HOLD");continue
+                    status,rows=im.uid("FETCH",uid,"(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+                    count(historical_header_result(status,rows,uid,kind,mid,prior))
+                if epoch_for(folder)!=epoch:raise RuntimeError("HISTORICAL_EPOCH_CHANGED")
+            im.logout()
+    if targets!=snapshot() or sum(counts.values())!=len(targets):
+        raise RuntimeError("HISTORICAL_SNAPSHOT_CHANGED")
+    print("CSS_HISTORICAL_MESSAGE_ID_PREVIEW "+json.dumps({
+        "targets":len(targets),"prefix_conflicts":sum(x[3]=="PREFIX_CONFLICT" for x in targets),
+        "both_blank":sum(x[3]=="BOTH_BLANK" for x in targets),"counts":counts,
+        "legacy_identity_certified":False,"source_writes":0,"target_writes":0,
+        "mail_sent":0},sort_keys=True),flush=True)
+
+
 def main():
+    if sys.argv[1:]==["--historical-header-preview"]:
+        if ingest_mode()!="plan":raise RuntimeError("HISTORICAL_PLAN_REQUIRED")
+        historical_preview()
+        return
+    if sys.argv[1:]:raise RuntimeError("UNSUPPORTED_ARGUMENT")
     mode=ingest_mode()
     # Check Sheets access BEFORE retrieving customer metadata.
     print("CSS_SYNC_STAGE: google_auth", flush=True)
