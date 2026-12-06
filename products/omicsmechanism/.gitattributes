@@ -16,3 +16,6 @@ evidence/matched_matrix/** -text
 
 # Preserve fixed-reference synthetic DA audit evidence bytes.
 evidence/reference_da/** -text
+
+# Preserve integrated demo output hashes.
+evidence/integrated_demo/** -text

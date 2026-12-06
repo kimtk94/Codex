@@ -1,0 +1,50 @@
+{
+  "data_class": "PROJECT_AUTHORED_SYNTHETIC_ONLY",
+  "gates": {
+    "business_validation": "HOLD",
+    "data": "BUILT_IN_SYNTHETIC_ONLY",
+    "deployment": "NOT_PERFORMED",
+    "external_ingestion": "DENY",
+    "legacy_competitive_calibration": "FAIL",
+    "scientific_validation": "HOLD"
+  },
+  "implementations": {
+    "bundle_verify": "7b77cc323af4eb0c563020f5f31a3d255a307a961490215fa66cecfb7ce5867d",
+    "engine": "1d629fd38ae80992a9b32f9a190d1ec9f16602bbf4debbd48676d07e00da8650",
+    "input_preflight": "484ad29c46f28adcfbc3b713d83001d0f81205cc2035895657c4a3914f9ba085",
+    "local_report": "5e399d67617e116d2e0ad147c95fe6fae28aa8eda57700a26f4541e357dbf3d7",
+    "matched_matrix": "39a722cf43bd04ba12b481b4207f48975169e5cb60f54da2a85a4dfbfd0bfa5f",
+    "microbiome_randomization": "e723e899f83aee403e99b214b9ecfe513eba1c450b746df3dcf08f8378dadb4c",
+    "microbiome_reference_da": "a6412c1205216b45424cb269e6ddab39d0fdcfe3b0ba9368ca978cd7b40fe1bd",
+    "stable_prototypes": "dd9cd4276c499349951d396755da3a60eea5330a086e64455a6c3d3151855a9b",
+    "synthetic_pipeline": "fdd9a4d346a9552c2fc402790a80d746e7b66ed04f84344d9bafdd5f58cd47a4"
+  },
+  "input_sha256": {
+    "inputs.json": "1edd2f7008852fbf68529ddd58f5dcbf6e5b403721100a960f7a318874be3698",
+    "mrna/gene_sets.json": "3113fd11467388b0e5367778a81ebcc3bbfa85aec41e6838fb052b60eaea7125",
+    "mrna/genes.tsv": "7be338d3e8750baeba58f51554aebb042089b962de39fd6a6ab9fb5cfbf6698a",
+    "mrna/metadata.json": "0011d2f9caffd664627ae6a900fa56a29f0d50c40daf8bbb97bc2a1d41546da8",
+    "mrna/regulons.json": "03f5376981c7ef10eceb38ed1176e3238890c19048e65f5ce2d468dc879496a8"
+  },
+  "output_sha256": {
+    "inputs.json": "1edd2f7008852fbf68529ddd58f5dcbf6e5b403721100a960f7a318874be3698",
+    "mrna/gene_sets.json": "3113fd11467388b0e5367778a81ebcc3bbfa85aec41e6838fb052b60eaea7125",
+    "mrna/genes.tsv": "7be338d3e8750baeba58f51554aebb042089b962de39fd6a6ab9fb5cfbf6698a",
+    "mrna/legacy_prerank.tsv": "ba0a3db44492e8381630f2220655cc27dea578b526f192588d3025faf5f12a72",
+    "mrna/manifest.json": "c3207b256076e3ba828ab7e6b01d65a0bfe713c5288f36328f18e99a2a9010c6",
+    "mrna/metadata.json": "0011d2f9caffd664627ae6a900fa56a29f0d50c40daf8bbb97bc2a1d41546da8",
+    "mrna/ora.tsv": "f88c890ab4779926fad189795ccb6b2e745249da578f46b50b97a173d34ad059",
+    "mrna/regulons.json": "03f5376981c7ef10eceb38ed1176e3238890c19048e65f5ce2d468dc879496a8",
+    "mrna/results.json": "87cc4e91344d568492d8c3ea420df13bf5c72ae01f9f600f4ce2f7ec1b9678c7",
+    "mrna/signed_regulator.tsv": "170d31f367f9fc575f30de46c3247ec43cb4eeb8885a2bb82fb86b7899b5a41b",
+    "mrna/tie_block.tsv": "1bd37a082f9a4cd4df1dc11f2109492a3678da08d57d0875c00d89774d4eea8c",
+    "pinned_mrna_report.html": "134682ee18c1cfdf521b66341db5c5165fba1d840ea5b5bd71f838738676ade5",
+    "report.html": "d15ba3e36dd32f80a22e0f5fcf167fcd057dedbf72b4f5c5066b4f59cce727dd",
+    "results.json": "8c288e99756bdcb561c2c84887bc7f05b92a56741a75f723178ebd9a010164f7"
+  },
+  "python": "3.12.10",
+  "source_policy_sha256": "e5957ba3e6f39c79a95565acab67f0b3432d93a798ae96682aa162332a0a4028",
+  "status": "TECHNICAL_PASS_ONLY",
+  "version": "0.2.0",
+  "workflow_sha256": "673c7a11778de33089051995f0df271d7d8b64c93829a74ef4598bdba9692168"
+}

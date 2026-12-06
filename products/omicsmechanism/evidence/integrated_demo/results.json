@@ -1,0 +1,892 @@
+{
+  "data_class": "PROJECT_AUTHORED_SYNTHETIC_ONLY",
+  "gates": {
+    "business_validation": "HOLD",
+    "data": "BUILT_IN_SYNTHETIC_ONLY",
+    "deployment": "NOT_PERFORMED",
+    "external_ingestion": "DENY",
+    "legacy_competitive_calibration": "FAIL",
+    "scientific_validation": "HOLD"
+  },
+  "scientific_validation": "HOLD",
+  "v1": {
+    "fixture_relationship": "INDEPENDENT_DEG_FIXTURE",
+    "legacy_prerank": {
+      "bh_scope": "tested pathways only; not Broad pooled NES FDR",
+      "interpretation": "rank enrichment, not causal pathway activity",
+      "method": "weighted_prerank_gene_set_null",
+      "permutations_requested": 999,
+      "rows": [
+        {
+          "bh_q": 0.08333333333333333,
+          "coverage": 1.0,
+          "es": 1.0,
+          "leading_edge": [
+            "A",
+            "B"
+          ],
+          "mapped_members": 2,
+          "nes": 1.4531649653201835,
+          "null_draws": 28,
+          "null_mode": "exact",
+          "pathway": "AB",
+          "pvalue": 0.07142857142857142,
+          "same_sign_null": 14,
+          "status": "TESTED",
+          "total_members": 2
+        },
+        {
+          "bh_q": 0.08333333333333333,
+          "coverage": 1.0,
+          "es": -1.0,
+          "leading_edge": [
+            "D",
+            "C"
+          ],
+          "mapped_members": 2,
+          "nes": -1.4520618323032988,
+          "null_draws": 28,
+          "null_mode": "exact",
+          "pathway": "CD",
+          "pvalue": 0.08333333333333333,
+          "same_sign_null": 12,
+          "status": "TESTED",
+          "total_members": 2
+        },
+        {
+          "bh_q": null,
+          "coverage": 0.0,
+          "es": null,
+          "leading_edge": [],
+          "mapped_members": 0,
+          "nes": null,
+          "pathway": "outside",
+          "pvalue": null,
+          "reason": "size_or_coverage",
+          "status": "NOT_TESTED",
+          "total_members": 1
+        }
+      ],
+      "seed": 7304,
+      "tested_family_size": 2,
+      "weight": 1
+    },
+    "ora": {
+      "rows": [
+        {
+          "direction": "all",
+          "hit_ids": [
+            "A",
+            "B"
+          ],
+          "log_padj": -0.7295148247308203,
+          "log_pvalue": -1.540445040947149,
+          "overlap": 2,
+          "padj": 0.4821428571428571,
+          "padj_underflow": false,
+          "pathway": "AB",
+          "pathway_size": 2,
+          "pvalue": 0.21428571428571425,
+          "pvalue_underflow": false,
+          "selected_size": 4,
+          "universe_size": 8,
+          "unmapped_members": 0
+        },
+        {
+          "direction": "all",
+          "hit_ids": [
+            "C",
+            "D"
+          ],
+          "log_padj": -0.7295148247308203,
+          "log_pvalue": -1.540445040947149,
+          "overlap": 2,
+          "padj": 0.4821428571428571,
+          "padj_underflow": false,
+          "pathway": "CD",
+          "pathway_size": 2,
+          "pvalue": 0.21428571428571425,
+          "pvalue_underflow": false,
+          "selected_size": 4,
+          "universe_size": 8,
+          "unmapped_members": 0
+        },
+        {
+          "direction": "all",
+          "hit_ids": [],
+          "log_padj": 0.0,
+          "log_pvalue": 0.0,
+          "overlap": 0,
+          "padj": 1.0,
+          "padj_underflow": false,
+          "pathway": "outside",
+          "pathway_size": 0,
+          "pvalue": 1.0,
+          "pvalue_underflow": false,
+          "selected_size": 4,
+          "universe_size": 8,
+          "unmapped_members": 1
+        },
+        {
+          "direction": "up",
+          "hit_ids": [
+            "A",
+            "B"
+          ],
+          "log_padj": -1.8281271133989296,
+          "log_pvalue": -3.332204510175204,
+          "overlap": 2,
+          "padj": 0.16071428571428575,
+          "padj_underflow": false,
+          "pathway": "AB",
+          "pathway_size": 2,
+          "pvalue": 0.03571428571428572,
+          "pvalue_underflow": false,
+          "selected_size": 2,
+          "universe_size": 8,
+          "unmapped_members": 0
+        },
+        {
+          "direction": "up",
+          "hit_ids": [],
+          "log_padj": 0.0,
+          "log_pvalue": 0.0,
+          "overlap": 0,
+          "padj": 1.0,
+          "padj_underflow": false,
+          "pathway": "CD",
+          "pathway_size": 2,
+          "pvalue": 1.0,
+          "pvalue_underflow": false,
+          "selected_size": 2,
+          "universe_size": 8,
+          "unmapped_members": 0
+        },
+        {
+          "direction": "up",
+          "hit_ids": [],
+          "log_padj": 0.0,
+          "log_pvalue": 0.0,
+          "overlap": 0,
+          "padj": 1.0,
+          "padj_underflow": false,
+          "pathway": "outside",
+          "pathway_size": 0,
+          "pvalue": 1.0,
+          "pvalue_underflow": false,
+          "selected_size": 2,
+          "universe_size": 8,
+          "unmapped_members": 1
+        },
+        {
+          "direction": "down",
+          "hit_ids": [],
+          "log_padj": 0.0,
+          "log_pvalue": 0.0,
+          "overlap": 0,
+          "padj": 1.0,
+          "padj_underflow": false,
+          "pathway": "AB",
+          "pathway_size": 2,
+          "pvalue": 1.0,
+          "pvalue_underflow": false,
+          "selected_size": 2,
+          "universe_size": 8,
+          "unmapped_members": 0
+        },
+        {
+          "direction": "down",
+          "hit_ids": [
+            "C",
+            "D"
+          ],
+          "log_padj": -1.8281271133989296,
+          "log_pvalue": -3.332204510175204,
+          "overlap": 2,
+          "padj": 0.16071428571428575,
+          "padj_underflow": false,
+          "pathway": "CD",
+          "pathway_size": 2,
+          "pvalue": 0.03571428571428572,
+          "pvalue_underflow": false,
+          "selected_size": 2,
+          "universe_size": 8,
+          "unmapped_members": 0
+        },
+        {
+          "direction": "down",
+          "hit_ids": [],
+          "log_padj": 0.0,
+          "log_pvalue": 0.0,
+          "overlap": 0,
+          "padj": 1.0,
+          "padj_underflow": false,
+          "pathway": "outside",
+          "pathway_size": 0,
+          "pvalue": 1.0,
+          "pvalue_underflow": false,
+          "selected_size": 2,
+          "universe_size": 8,
+          "unmapped_members": 1
+        }
+      ]
+    },
+    "tie_block": {
+      "interpretation": "rank enrichment; no causal or biological replicate inference",
+      "method": "tie_block_absolute_es",
+      "null": "uniform gene sets, fixed size",
+      "ranked_genes": 8,
+      "rows": [
+        {
+          "absolute_es": 1.0,
+          "bh_q": 0.07142857142857142,
+          "coverage": 1.0,
+          "direction": "positive",
+          "es": 1.0,
+          "leading_edge": [
+            "A",
+            "B"
+          ],
+          "mapped_members": 2,
+          "null_draws": 28,
+          "null_mode": "exact",
+          "p_two_sided": 0.07142857142857142,
+          "pathway": "AB",
+          "status": "TESTED",
+          "total_members": 2
+        },
+        {
+          "absolute_es": 1.0,
+          "bh_q": 0.07142857142857142,
+          "coverage": 1.0,
+          "direction": "negative",
+          "es": -1.0,
+          "leading_edge": [
+            "D",
+            "C"
+          ],
+          "mapped_members": 2,
+          "null_draws": 28,
+          "null_mode": "exact",
+          "p_two_sided": 0.07142857142857142,
+          "pathway": "CD",
+          "status": "TESTED",
+          "total_members": 2
+        },
+        {
+          "absolute_es": null,
+          "bh_q": null,
+          "coverage": 0.0,
+          "es": null,
+          "leading_edge": [],
+          "mapped_members": 0,
+          "p_two_sided": null,
+          "pathway": "outside",
+          "reason": "size_or_coverage",
+          "status": "NOT_TESTED",
+          "total_members": 1
+        }
+      ],
+      "seed": 7305,
+      "tested_family_size": 2,
+      "tied_genes": 0,
+      "version": "0.2.0",
+      "weight": 1
+    }
+  },
+  "v2": {
+    "legacy_calibration": "FAIL",
+    "legacy_competitive": {
+      "excluded_genes": [],
+      "interpretation": "relative signed target concordance; gene exchangeability assumption; no causal activity or biological replicate inference",
+      "method": "signed_mean_centered_competitive_null",
+      "permutations_requested": 999,
+      "primary_adjustment": "BY",
+      "rows": [
+        {
+          "assignment_space": 420,
+          "bh_q": 0.0071428571428571435,
+          "by_q": 0.013095238095238096,
+          "centered_scaled_score": 0.8125,
+          "coverage": 1.0,
+          "direction": "positive",
+          "eligible_targets": 4,
+          "excluded_edges": 0,
+          "mapped_targets": 4,
+          "negative_targets": 2,
+          "null_draws": 420,
+          "null_expected_mean": 0.0,
+          "null_mode": "exact",
+          "null_universe_size": 8,
+          "p_two_sided": 0.004761904761904762,
+          "positive_targets": 2,
+          "raw_signed_mean": 6.5,
+          "regulator": "R1",
+          "scale": 8.0,
+          "status": "TESTED"
+        },
+        {
+          "assignment_space": 420,
+          "bh_q": 0.0071428571428571435,
+          "by_q": 0.013095238095238096,
+          "centered_scaled_score": -0.8125,
+          "coverage": 1.0,
+          "direction": "negative",
+          "eligible_targets": 4,
+          "excluded_edges": 0,
+          "mapped_targets": 4,
+          "negative_targets": 2,
+          "null_draws": 420,
+          "null_expected_mean": 0.0,
+          "null_mode": "exact",
+          "null_universe_size": 8,
+          "p_two_sided": 0.004761904761904762,
+          "positive_targets": 2,
+          "raw_signed_mean": -6.5,
+          "regulator": "R2",
+          "scale": 8.0,
+          "status": "TESTED"
+        },
+        {
+          "assignment_space": 56,
+          "bh_q": 1.0,
+          "by_q": 1.0,
+          "centered_scaled_score": 0.125,
+          "coverage": 1.0,
+          "direction": "positive",
+          "eligible_targets": 2,
+          "excluded_edges": 0,
+          "mapped_targets": 2,
+          "negative_targets": 1,
+          "null_draws": 56,
+          "null_expected_mean": 0.0,
+          "null_mode": "exact",
+          "null_universe_size": 8,
+          "p_two_sided": 1.0,
+          "positive_targets": 1,
+          "raw_signed_mean": 1.0,
+          "regulator": "R3",
+          "scale": 8.0,
+          "status": "TESTED"
+        },
+        {
+          "bh_q": null,
+          "by_q": null,
+          "centered_scaled_score": null,
+          "coverage": 0.0,
+          "direction": "not_tested",
+          "eligible_targets": 2,
+          "excluded_edges": 0,
+          "mapped_targets": 0,
+          "negative_targets": 0,
+          "null_expected_mean": null,
+          "null_universe_size": 8,
+          "p_two_sided": null,
+          "positive_targets": 0,
+          "raw_signed_mean": null,
+          "reason": "size_or_coverage",
+          "regulator": "unmapped",
+          "scale": null,
+          "status": "NOT_TESTED"
+        }
+      ],
+      "seed": 7306,
+      "tested_family_size": 3,
+      "version": "0.1.0"
+    },
+    "sample_level": {
+      "allocations": 70,
+      "rows": [
+        {
+          "bh": 1.0,
+          "by": 1.0,
+          "effect": 0.0,
+          "extreme": 70,
+          "p": 1.0,
+          "regulator": "R_demo"
+        }
+      ],
+      "scientific_significance_authorized": false,
+      "status": "SYNTHETIC_ONLY"
+    }
+  },
+  "v3": {
+    "beta": {
+      "allocations": 70,
+      "delta": 0.01,
+      "design": "independent",
+      "df_residual": 6,
+      "differential_abundance_authorized": false,
+      "dispersion": {
+        "extreme": 50,
+        "mean_distance_difference": 0.008721553720002356,
+        "p_exact": 0.7142857142857143,
+        "pure_dispersion_inference_authorized": false,
+        "status": "JOINT_NULL_LABEL_CONTRAST"
+      },
+      "extreme": 2,
+      "features": [
+        "ref",
+        "target",
+        "stable"
+      ],
+      "metric": "aitchison_relative_zero_clr",
+      "p_exact": 0.02857142857142857,
+      "partial_r2": 0.9939799570592117,
+      "pseudo_f": 990.6706315909336,
+      "pseudo_f_status": "FINITE",
+      "removed_all_zero": [
+        "absent"
+      ],
+      "scientific_significance_authorized": false,
+      "status": "SYNTHETIC_ONLY"
+    },
+    "qc": {
+      "all_zero_features": [
+        "absent"
+      ],
+      "alpha": [
+        {
+          "depth": 96,
+          "observed": 3,
+          "sample": "m0",
+          "shannon": 0.8675632284814612
+        },
+        {
+          "depth": 97,
+          "observed": 3,
+          "sample": "m1",
+          "shannon": 0.8768288780929584
+        },
+        {
+          "depth": 98,
+          "observed": 3,
+          "sample": "m2",
+          "shannon": 0.885410044660506
+        },
+        {
+          "depth": 99,
+          "observed": 3,
+          "sample": "m3",
+          "shannon": 0.8933594713970356
+        },
+        {
+          "depth": 52,
+          "observed": 3,
+          "sample": "m4",
+          "shannon": 1.0928305535284886
+        },
+        {
+          "depth": 53,
+          "observed": 3,
+          "sample": "m5",
+          "shannon": 1.089955870082973
+        },
+        {
+          "depth": 54,
+          "observed": 3,
+          "sample": "m6",
+          "shannon": 1.0866549153502754
+        },
+        {
+          "depth": 55,
+          "observed": 3,
+          "sample": "m7",
+          "shannon": 1.0829839838134994
+        }
+      ],
+      "assay": "16S",
+      "clr": [
+        [
+          0.5333006796428221,
+          1.8966055225380138,
+          0.5333006796428221,
+          -2.963206881823658
+        ],
+        [
+          0.5185905546370888,
+          1.8818953975322805,
+          0.5774310546600225,
+          -2.9779170068293914
+        ],
+        [
+          0.5046980918483861,
+          1.8680029347435778,
+          0.6191084430261302,
+          -2.991809469618094
+        ],
+        [
+          0.4915371584770307,
+          1.8548420013722224,
+          0.6585912431401968,
+          -3.0049704029894495
+        ],
+        [
+          0.8198607640571631,
+          0.8198607640571631,
+          1.0369252692949908,
+          -2.676646797409317
+        ],
+        [
+          0.8079537518098494,
+          0.8079537518098494,
+          1.0726463060369316,
+          -2.688553809656631
+        ],
+        [
+          0.79658815829066,
+          0.79658815829066,
+          1.1067430865944994,
+          -2.6999194031758202
+        ],
+        [
+          0.7857168803057255,
+          0.7857168803057255,
+          1.1393569205493042,
+          -2.7107906811607547
+        ]
+      ],
+      "differential_abundance_authorized": false,
+      "distances": [
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 0.05095736779123945,
+          "b": "m1",
+          "bray_curtis_relative": 0.008591065292096203
+        },
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 0.09908227057582528,
+          "b": "m2",
+          "bray_curtis_relative": 0.017006802721088454
+        },
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 0.1446730811242582,
+          "b": "m3",
+          "bray_curtis_relative": 0.025252525252525193
+        },
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 1.2558862871205376,
+          "b": "m4",
+          "bray_curtis_relative": 0.358974358974359
+        },
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 1.275509703107583,
+          "b": "m5",
+          "bray_curtis_relative": 0.3647798742138365
+        },
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 1.2951891709560037,
+          "b": "m6",
+          "bray_curtis_relative": 0.37037037037037035
+        },
+        {
+          "a": "m0",
+          "aitchison_pseudocount": 1.3148405299870334,
+          "b": "m7",
+          "bray_curtis_relative": 0.37575757575757573
+        },
+        {
+          "a": "m1",
+          "aitchison_pseudocount": 0.048124902784585824,
+          "b": "m2",
+          "bray_curtis_relative": 0.008415737428992251
+        },
+        {
+          "a": "m1",
+          "aitchison_pseudocount": 0.09371571333301874,
+          "b": "m3",
+          "bray_curtis_relative": 0.01666145996042899
+        },
+        {
+          "a": "m1",
+          "aitchison_pseudocount": 1.2331179887389787,
+          "b": "m4",
+          "bray_curtis_relative": 0.352101506740682
+        },
+        {
+          "a": "m1",
+          "aitchison_pseudocount": 1.2514195632837863,
+          "b": "m5",
+          "bray_curtis_relative": 0.3579070219801595
+        },
+        {
+          "a": "m1",
+          "aitchison_pseudocount": 1.2698930529675043,
+          "b": "m6",
+          "bray_curtis_relative": 0.3634975181366934
+        },
+        {
+          "a": "m1",
+          "aitchison_pseudocount": 1.2884412940118306,
+          "b": "m7",
+          "bray_curtis_relative": 0.3688847235238988
+        },
+        {
+          "a": "m2",
+          "aitchison_pseudocount": 0.04559081054843292,
+          "b": "m3",
+          "bray_curtis_relative": 0.008245722531436739
+        },
+        {
+          "a": "m2",
+          "aitchison_pseudocount": 1.2131891568062116,
+          "b": "m4",
+          "bray_curtis_relative": 0.3453689167974882
+        },
+        {
+          "a": "m2",
+          "aitchison_pseudocount": 1.2301743185500968,
+          "b": "m5",
+          "bray_curtis_relative": 0.35117443203696574
+        },
+        {
+          "a": "m2",
+          "aitchison_pseudocount": 1.2474441031906225,
+          "b": "m6",
+          "bray_curtis_relative": 0.3567649281934996
+        },
+        {
+          "a": "m2",
+          "aitchison_pseudocount": 1.2648892050009344,
+          "b": "m7",
+          "bray_curtis_relative": 0.36215213358070497
+        },
+        {
+          "a": "m3",
+          "aitchison_pseudocount": 1.1957907747189658,
+          "b": "m4",
+          "bray_curtis_relative": 0.3387723387723388
+        },
+        {
+          "a": "m3",
+          "aitchison_pseudocount": 1.211468333574956,
+          "b": "m5",
+          "bray_curtis_relative": 0.3445778540118163
+        },
+        {
+          "a": "m3",
+          "aitchison_pseudocount": 1.2275396108325694,
+          "b": "m6",
+          "bray_curtis_relative": 0.3501683501683502
+        },
+        {
+          "a": "m3",
+          "aitchison_pseudocount": 1.2438840695742133,
+          "b": "m7",
+          "bray_curtis_relative": 0.35555555555555557
+        },
+        {
+          "a": "m4",
+          "aitchison_pseudocount": 0.041247100357384096,
+          "b": "m5",
+          "bray_curtis_relative": 0.011611030478955037
+        },
+        {
+          "a": "m4",
+          "aitchison_pseudocount": 0.08061867122420698,
+          "b": "m6",
+          "bray_curtis_relative": 0.022792022792022804
+        },
+        {
+          "a": "m4",
+          "aitchison_pseudocount": 0.11827788285043118,
+          "b": "m7",
+          "bray_curtis_relative": 0.03356643356643357
+        },
+        {
+          "a": "m5",
+          "aitchison_pseudocount": 0.039371570866822886,
+          "b": "m6",
+          "bray_curtis_relative": 0.011180992313067767
+        },
+        {
+          "a": "m5",
+          "aitchison_pseudocount": 0.07703078249304708,
+          "b": "m7",
+          "bray_curtis_relative": 0.021955403087478537
+        },
+        {
+          "a": "m6",
+          "aitchison_pseudocount": 0.0376592116262242,
+          "b": "m7",
+          "bray_curtis_relative": 0.01077441077441077
+        }
+      ],
+      "pseudocount": 0.5,
+      "status": "SYNTHETIC_DESCRIPTIVE_ONLY"
+    },
+    "reference_da": {
+      "absolute_abundance_inference_authorized": false,
+      "allocations": 70,
+      "design": "independent",
+      "reference": "ref",
+      "reference_stability_validated": false,
+      "rows": [
+        {
+          "bh": 0.02857142857142857,
+          "by": 0.04285714285714286,
+          "effect_log2_ratio": 2.0,
+          "extreme": 2,
+          "feature": "target",
+          "p_exact": 0.02857142857142857,
+          "ratio_of_geometric_ratios": 4.0,
+          "reference": "ref"
+        },
+        {
+          "bh": 0.02857142857142857,
+          "by": 0.04285714285714286,
+          "effect_log2_ratio": -0.29798093405604886,
+          "extreme": 2,
+          "feature": "stable",
+          "p_exact": 0.02857142857142857,
+          "ratio_of_geometric_ratios": 0.8133899474202536,
+          "reference": "ref"
+        }
+      ],
+      "scientific_significance_authorized": false,
+      "status": "SYNTHETIC_RELATIVE_ONLY",
+      "tested_features": [
+        "target",
+        "stable"
+      ],
+      "untested_features": [
+        "absent"
+      ]
+    }
+  },
+  "v4": {
+    "association_inference_authorized": false,
+    "causal_inference_authorized": false,
+    "covariates": [
+      "c"
+    ],
+    "delta": 0.01,
+    "functional_prediction_included": false,
+    "n": 8,
+    "pairs": [
+      {
+        "host": "h0",
+        "microbe": "m0",
+        "subject": "0",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h1",
+        "microbe": "m1",
+        "subject": "1",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h2",
+        "microbe": "m2",
+        "subject": "2",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h3",
+        "microbe": "m3",
+        "subject": "3",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h4",
+        "microbe": "m4",
+        "subject": "4",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h5",
+        "microbe": "m5",
+        "subject": "5",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h6",
+        "microbe": "m6",
+        "subject": "6",
+        "timepoint": "T0"
+      },
+      {
+        "host": "h7",
+        "microbe": "m7",
+        "subject": "7",
+        "timepoint": "T0"
+      }
+    ],
+    "removed_all_zero": [
+      "absent"
+    ],
+    "residual_df": 5,
+    "rows": [
+      {
+        "host": "G1",
+        "microbe": "ref",
+        "partial": -0.044018020912588454,
+        "pearson": -0.09694825396300016,
+        "status": "DESCRIPTIVE_ONLY"
+      },
+      {
+        "host": "G1",
+        "microbe": "target",
+        "partial": -0.01744637895760537,
+        "pearson": -0.038549890044650564,
+        "status": "DESCRIPTIVE_ONLY"
+      },
+      {
+        "host": "G1",
+        "microbe": "stable",
+        "partial": 0.05767761315607017,
+        "pearson": 0.1266852429130984,
+        "status": "DESCRIPTIVE_ONLY"
+      },
+      {
+        "host": "G2",
+        "microbe": "ref",
+        "partial": 0.04401802091258847,
+        "pearson": 0.04384889616026334,
+        "status": "DESCRIPTIVE_ONLY"
+      },
+      {
+        "host": "G2",
+        "microbe": "target",
+        "partial": 0.017446378957605313,
+        "pearson": 0.01743579751526593,
+        "status": "DESCRIPTIVE_ONLY"
+      },
+      {
+        "host": "G2",
+        "microbe": "stable",
+        "partial": -0.05767761315607019,
+        "pearson": -0.05729869115182011,
+        "status": "DESCRIPTIVE_ONLY"
+      },
+      {
+        "host": "G3",
+        "microbe": "ref",
+        "partial": null,
+        "pearson": null,
+        "status": "CONSTANT_OR_EXPLAINED"
+      },
+      {
+        "host": "G3",
+        "microbe": "target",
+        "partial": null,
+        "pearson": null,
+        "status": "CONSTANT_OR_EXPLAINED"
+      },
+      {
+        "host": "G3",
+        "microbe": "stable",
+        "partial": null,
+        "pearson": null,
+        "status": "CONSTANT_OR_EXPLAINED"
+      }
+    ],
+    "status": "SYNTHETIC_DESCRIPTIVE_ONLY"
+  }
+}

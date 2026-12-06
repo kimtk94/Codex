@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-10",
+  "tested_base": "f6cf2513a106c84c1356452bd370da3cfd96f495",
+  "execution": {
+    "environment": "TH isolated Windows checkout; Python 3.12.10 (existing product environment)",
+    "commands": [
+      "python -B -m unittest discover -q",
+      "python -B integrated_demo.py --output integrated_output",
+      "integrated_demo.verify against generated manifest SHA256"
+    ],
+    "tests": 163,
+    "new_tests": 6,
+    "exit_code": 0,
+    "regression_seconds": 7.954,
+    "verified_outputs": 14,
+    "manifest_sha256": "970858b0d5923afdc18bce01bbaf6e27d9cacc00a19fc1bd98df2d74aa53b4e6",
+    "results": {
+      "ora_rows": 9,
+      "sample_level_regulators": 1,
+      "alpha_samples": 8,
+      "partial_r2": 0.9939799570592117,
+      "permanova_p": 0.02857142857142857,
+      "relative_da_rows": 2,
+      "matched_pairs": 8,
+      "association_rows": 9
+    }
+  },
+  "git_blobs": {
+    "integrated_demo.py": "df634ec6bc12b5a5b95592c6646df7f976f4ed9c",
+    "test_integrated_demo.py": "9f0c5576925d671aba04ab93185135f0abb6b8fd",
+    "inputs.json": "1d1817120d5233b6cea35ea94f812ca8621d80fe",
+    "manifest.json": "28ab21a5c2951fab18cb3400a904fb6054d2d644",
+    "mrna/gene_sets.json": "487baeb24e270a8078b978819f8c7ad2c490a919",
+    "mrna/genes.tsv": "df7aa374305280a252baccbb8825bda9b57e60d2",
+    "mrna/legacy_prerank.tsv": "c33a861e93fc6ffcda803691ed2ef11c6711685a",
+    "mrna/manifest.json": "b2600c9dd30e04efa73065ef5d7894626e15e79b",
+    "mrna/metadata.json": "3dcd079e5b341b266006be607bc0611e413c3094",
+    "mrna/ora.tsv": "d4f77df63c5009e225a947a56aecd684990d2e8e",
+    "mrna/regulons.json": "c4eec4c0b566ce73262e6272408b4405f290e496",
+    "mrna/results.json": "31075c2512e05e14756b6781108b61fd2c3a0f50",
+    "mrna/signed_regulator.tsv": "5180803757f4490aef2f8254b306db8a36bd23da",
+    "mrna/tie_block.tsv": "5c0a7b3671da3ffa20f210155020d668b2d0ad27",
+    "pinned_mrna_report.html": "7beee917e659bdd7fe2423f1958659842664a117",
+    "report.html": "dc27723353cbc5601227cc7a57cc7c05063c78ab",
+    "results.json": "80cb5004613bad080ba6c9d469a44ac0782fc096"
+  },
+  "gates": {
+    "external_ingestion": "DENY",
+    "scientific_validation": "HOLD",
+    "legacy_competitive_calibration": "FAIL",
+    "business_validation": "HOLD",
+    "deployment": "NOT_PERFORMED"
+  },
+  "limitations": [
+    "Built-in synthetic fixtures only. V1 DEG and pinned prior network report independent of V2/V4 matched host sample matrix; no sample-level DE or live mechanism graph generation for this matched fixture.",
+    "The prior pinned report is rendered from previously verified bundles, with a new explicit calibration-failure warning, not newly generated network evidence. No browser visual QA or accessibility conformance, interactive graph or deployed UI.",
+    "Verification uses caller-supplied trusted manifest digest; generated digest used for this run, not an external attestation. No real data or biological efficacy, no CI, Codex, Drive or deployment.",
+    "Partial writes lack final manifest; output directory exclusive. Exact hashes preserved in Git; regenerate in a new disposable output directory."
+  ],
+  "report_sha256": "d15ba3e36dd32f80a22e0f5fcf167fcd057dedbf72b4f5c5066b4f59cce727dd",
+  "results_sha256": "8c288e99756bdcb561c2c84887bc7f05b92a56741a75f723178ebd9a010164f7"
+}

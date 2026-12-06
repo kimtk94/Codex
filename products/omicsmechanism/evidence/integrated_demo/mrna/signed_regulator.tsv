@@ -1,0 +1,5 @@
+assignment_space	bh_q	by_q	centered_scaled_score	coverage	direction	eligible_targets	excluded_edges	mapped_targets	negative_targets	null_draws	null_expected_mean	null_mode	null_universe_size	p_two_sided	positive_targets	raw_signed_mean	reason	regulator	scale	status
+420	0.0071428571428571435	0.013095238095238096	0.8125	1.0	positive	4	0	4	2	420	0.0	exact	8	0.004761904761904762	2	6.5		R1	8.0	TESTED
+420	0.0071428571428571435	0.013095238095238096	-0.8125	1.0	negative	4	0	4	2	420	0.0	exact	8	0.004761904761904762	2	-6.5		R2	8.0	TESTED
+56	1.0	1.0	0.125	1.0	positive	2	0	2	1	56	0.0	exact	8	1.0	1	1.0		R3	8.0	TESTED
+	null	null	null	0.0	not_tested	2	0	0	0		null		8	null	0	null	size_or_coverage	unmapped	null	NOT_TESTED

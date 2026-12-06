@@ -179,12 +179,13 @@
         "OMA-07"
       ],
       "acceptance": "Local report and interactive network prototype with traceable evidence, no deployment",
-      "scope": "Local offline synthetic report preparation only; no production or pilot readiness; OMA-07 dependency remains open.",
+      "scope": "Local offline synthetic report preparation only; no production or pilot readiness; OMA-07 dependency remains open. Built-in V1–V4 integrated offline CLI and HTML report with 14 hashed outputs; 163/163 tests.",
       "evidence": "evidence/local_report_validation_2026-12-07.json",
-      "blocker": "Offline HTML headless Edge PNG generation succeeded (1280x900; screenshot hash recorded, bytes not retained); visual inspection, accessibility, interactive graph UX and scientific readiness remain pending. Windows checkout line-ending corruption detected; scoped byte-preservation attributes preflight 33/33; fresh committed Windows checkout 33/33 bytes and 127/127 tests PASS; visual/accessibility and actual scientific validation remain pending.",
+      "blocker": "Integrated synthetic workflow and report executed; 163 tests and 14 output hashes verified. Separate V1 DEG fixture not derived from V4 host matrix; legacy network report labeled calibration FAIL. Visual/accessibility verification, live interactive network, actual scientific and pilot readiness remain open; OMA-07 incomplete.",
       "additional_evidence": [
         "evidence/correlated_null_audit_2026-12-07.json",
-        "evidence/full_regression_and_benchmark_preflight_2026-12-07.json"
+        "evidence/full_regression_and_benchmark_preflight_2026-12-07.json",
+        "evidence/integrated_demo_validation_2026-12-07.json"
       ]
     },
     {
