@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-10",
+  "base": "b3c48b87fdf99f0a801771bab98a6b57c6a874d3",
+  "scope": "Pinned synthetic mRNA report static audit; not the prior integrated offline explorer.",
+  "command": "python qa_report.py report.html <pinned_bundle_directory>",
+  "exit_code": 0,
+  "python": "3.13.5",
+  "beautifulsoup4": "4.14.3",
+  "result": {
+    "tables": 7,
+    "rows": 69,
+    "cells": 547,
+    "navigation_links": 3,
+    "scroll_regions": 7,
+    "details": 4,
+    "negative_mutations_rejected": 4
+  },
+  "input_sha256": {
+    "manifest.json": "a1a81059557f65a5775f21634131cae03f0b0737265daf9e79957c54bd3f6eda",
+    "ties.json": "8597259cf6d63c67c546a6baf4fc04e04e831e0367581e23f3107f7fe544990d",
+    "unique.json": "02b01cebb9e888ac7f4e6175667dc6f871607a7334081627e0b8c6e34cc71070"
+  },
+  "report_sha256": "65ac9b132eda0d5932579b48fe37b0b21520d2b5170b0668833c1912e883f20f",
+  "audit_script_sha256": "03164a5f76ee015475a4e5d545fd5fd07ea911a04f4cb391dabc9d31d8834d3f",
+  "audit_json_sha256": "a9461b7f632b2f1f4bdd71b3b6bf6214cfda8d65623a576ac5ab24a47c04208b",
+  "browser": {
+    "engine": "Chromium 144.0.7559.96",
+    "attempted_widths": [
+      390,
+      768,
+      1280
+    ],
+    "height": 900,
+    "scope": "local file static screenshots only",
+    "status": "FAIL_TIMEOUT_NO_SCREENSHOTS",
+    "timeout_seconds": 25,
+    "screenshots": 0,
+    "existing_mobile_defect": "UNRESOLVED"
+  },
+  "limitations": [
+    "Checks displayed values at .8g formatting; does not certify all original numerical precision or source authenticity.",
+    "Static semantics and CSP checks, not full accessibility, browser E2E or security review.",
+    "Report and raw bundle retained locally only; no reproducible report generator committed in this batch.",
+    "No real data, full regression, CI, Codex, Drive or deployment. Registry unchanged."
+  ],
+  "gates": {
+    "scientific": "HOLD",
+    "external_ingestion": "DENY",
+    "legacy_regulator_calibration": "FAIL"
+  }
+}
