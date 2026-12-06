@@ -21,6 +21,10 @@ from sfdc_quote_report_bridge import (
 
 SPECS=((parity.WEEKLY,"H",8),(parity.APPROVALS,"F",6),
        (LINE_TAB,"Y",25),(AUDIT_TAB,"J",10),(HEAD_TAB,"O",15))
+BRIDGE_SPECS=((LINE_TAB,"Y",25),(AUDIT_TAB,"J",10),
+              ("SFDC Email Opportunities Raw","O",15),
+              ("SFDC Verified Relations","O",15),("SFDC Quote Link Review","H",8),
+              ("SFDC 3Report Quote Bridge","H",8))
 ID_STATES=(
     "ID_FORMAT_REVIEW","ID_ALIAS_OR_WEEK_CONFLICT","APPROVAL_DATE_REVIEW",
     "HEADER_ID_MISSING","HEADER_ID_OR_QID_AMBIGUOUS","APPROVAL_QID_CONFLICT",
@@ -101,7 +105,7 @@ def rowdict(matrix,required):
     return rows,headers
 
 
-def catalog(session):
+def catalog(session,specs=SPECS):
     response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+parity.SHEET,
         params={"fields":"spreadsheetId,sheets(properties(title,sheetId,gridProperties))"},timeout=45)
     if not response.ok:
@@ -109,7 +113,7 @@ def catalog(session):
     body=response.json()
     if not isinstance(body,dict) or body.get("spreadsheetId")!=parity.SHEET or parity.SHEET!=REPORT_SHEET:
         fail("CREATION_SOURCE_BOOK")
-    wanted={tab:width for tab,_,width in SPECS}
+    wanted={tab:width for tab,_,width in specs}
     found={}
     for sheet in body.get("sheets",[]):
         prop=sheet.get("properties",{})
@@ -126,9 +130,9 @@ def catalog(session):
     return found
 
 
-def observe(session):
-    before=catalog(session)
-    ranges=["'"+tab+"'!A1:"+col+str(before[tab][1]) for tab,col,_ in SPECS]
+def observe(session,specs=SPECS):
+    before=catalog(session,specs)
+    ranges=["'"+tab+"'!A1:"+col+str(before[tab][1]) for tab,col,_ in specs]
     query=up.urlencode([("ranges",r) for r in ranges]+
                        [("majorDimension","ROWS"),("valueRenderOption","FORMATTED_VALUE")])
     response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+parity.SHEET+
@@ -139,10 +143,10 @@ def observe(session):
     if not isinstance(body,dict) or body.get("spreadsheetId")!=parity.SHEET:
         fail("CREATION_BATCH_BOOK")
     values=body.get("valueRanges")
-    if not isinstance(values,list) or len(values)!=len(SPECS):
+    if not isinstance(values,list) or len(values)!=len(specs):
         fail("CREATION_BATCH_INCOMPLETE")
     result=[]
-    for item,(tab,col,width) in zip(values,SPECS):
+    for item,(tab,col,width) in zip(values,specs):
         if not isinstance(item,dict) or item.get("majorDimension")!="ROWS":
             fail("CREATION_BATCH_RANGE")
         title,sep,address=txt(item.get("range")).rpartition("!")
@@ -154,7 +158,7 @@ def observe(session):
                 or any(not isinstance(r,list) or len(r)>width for r in rows)):
             fail("CREATION_BATCH_ROWS")
         result.append(rows)
-    if catalog(session)!=before:
+    if catalog(session,specs)!=before:
         fail("CREATION_GRID_CHANGED")
     return before,result
 
@@ -345,11 +349,165 @@ def run(session):
     return result
 
 
+def bridge_preview(detail,audit,opportunities,verified,review,bridge):
+    """Aggregate-only alternative to legacy first-match VLOOKUP.
+
+    Every process line must support a group value; review records are never
+    promoted. A date-only candidate is not an approved change. No row payload
+    or write plan is emitted.
+    """
+    fields=("SFDC Quotation ID","Opportunity ID","Created Date","Active",
+            "Account Name: Account Name","Contact Name: Full Name")
+    raw=rowdict(detail,fields)
+    evidence=verify_qq_process_report_audit(raw,rowdict(audit,("Entity","Source Received KST","Content SHA256")))
+    receipt=day(evidence["received_kst"],approval=True)
+    if receipt is None:
+        fail("BRIDGE_RECEIPT_DATE")
+    opp_rows,_=rowdict(opportunities,("Opportunity ID","Stage"))
+    vr,_=rowdict(verified,("Quotation ID","Opportunity ID","Opportunity Stage",
+                          "Quote Active (report only)","Quote Process Rows","Relation State"))
+    rr,_=rowdict(review,("Quotation ID","Quote Process Rows","Distinct Opportunity IDs",
+                         "Opportunity ID Missing Rows","Opportunity IDs Not In Export","Reason","Review State"))
+    br,_=rowdict(bridge,("Quotation ID","Opportunity ID","SFDC Stage","Quote Active",
+                         "Account","Customer Contact","Quote Created","Match QC"))
+    def index(rows,key):
+        out={}
+        for row in rows:
+            k=txt(row[key])
+            if not k or k in out:
+                fail("BRIDGE_KEY_EMPTY_OR_DUPLICATE")
+            out[k]=row
+        return out
+    opp=index(opp_rows,"Opportunity ID")
+    v=index(vr,"Quotation ID")
+    r=index(rr,"Quotation ID")
+    old=index(br,"Quotation ID")
+    groups=defaultdict(list)
+    for row in raw[0]:
+        q=txt(row["SFDC Quotation ID"])
+        if not re.fullmatch(FORMATS["QID"],q):
+            fail("BRIDGE_QID_FORMAT")
+        groups[q].append(row)
+    if set(v)&set(r) or set(v)|set(r)!=set(groups):
+        fail("BRIDGE_RELATION_PARTITION")
+    if set(old)-set(groups):
+        fail("BRIDGE_OLD_ONLY_REVIEW")
+    def active(value):
+        return {"TRUE":"1","FALSE":"0","1":"1","0":"0"}.get(txt(value).upper())
+    def one(values):
+        found=set(values)
+        return next(iter(found)) if len(found)==1 and None not in found and "" not in found else None
+    def count_eq(value,n):
+        return re.fullmatch(r"[0-9]+",txt(value)) is not None and int(txt(value))==n
+    populations=Counter()
+    ambiguity=Counter()
+    drift=Counter()
+    date_action=Counter()
+    eligible=Counter()
+    for q,rows in groups.items():
+        ids={txt(x["Opportunity ID"]) for x in rows}-{""}
+        missing=sum(not txt(x["Opportunity ID"]) for x in rows)
+        outside=len(ids-set(opp))
+        reasons=[]
+        if missing:reasons.append("MISSING_OPPORTUNITY_ID")
+        if outside:reasons.append("OPPORTUNITY_NOT_IN_EXPORT")
+        if len(ids)!=1:reasons.append("MULTIPLE_OR_ZERO_OPPORTUNITY_IDS")
+        is_verified=not reasons
+        label="VERIFIED" if is_verified else "REVIEW"
+        f={"Opportunity ID":one(txt(x["Opportunity ID"]) for x in rows),
+           "Account":one(txt(x["Account Name: Account Name"]) for x in rows),
+           "Customer Contact":one(txt(x["Contact Name: Full Name"]) for x in rows),
+           "Quote Active":one(active(x["Active"]) for x in rows),
+           "Quote Created":one(day(x["Created Date"]) for x in rows)}
+        if f["Quote Created"] is not None and f["Quote Created"]>receipt:
+            f["Quote Created"]=None
+        f["SFDC Stage"]=txt(opp[f["Opportunity ID"]]["Stage"]) or None if is_verified else None
+        if is_verified:
+            if q not in v:
+                fail("BRIDGE_VERIFIED_CLASSIFICATION_MISMATCH")
+            row=v[q]
+            if (txt(row["Opportunity ID"])!=f["Opportunity ID"]
+                    or txt(row["Opportunity Stage"])!=f["SFDC Stage"]
+                    or active(row["Quote Active (report only)"])!=f["Quote Active"]
+                    or not count_eq(row["Quote Process Rows"],len(rows))
+                    or txt(row["Relation State"])!="QUOTE_OPPORTUNITY_ID_VERIFIED_NOT_REVENUE"):
+                fail("BRIDGE_VERIFIED_VALUE_MISMATCH")
+        else:
+            if q not in r:
+                fail("BRIDGE_REVIEW_CLASSIFICATION_MISMATCH")
+            row=r[q]
+            if (txt(row["Reason"])!=" | ".join(reasons) or txt(row["Review State"])!="NEEDS_REVIEW"
+                    or not count_eq(row["Quote Process Rows"],len(rows))
+                    or not count_eq(row["Distinct Opportunity IDs"],len(ids))
+                    or not count_eq(row["Opportunity ID Missing Rows"],missing)
+                    or not count_eq(row["Opportunity IDs Not In Export"],outside)):
+                fail("BRIDGE_REVIEW_VALUE_MISMATCH")
+        for key,value in f.items():
+            if value is None:
+                ambiguity[label+":"+key]+=1
+        previous=old.get(q)
+        populations[("EXISTING_" if previous else "MISSING_")+label]+=1
+        if previous is None:
+            if is_verified and all(x is not None for x in f.values()):
+                eligible["MISSING_VERIFIED_ALL_FIELDS_READY"]+=1
+            else:
+                eligible["MISSING_HOLD"]+=1
+            continue
+        if not is_verified:
+            if txt(previous["Match QC"])=="LINKED":
+                fail("BRIDGE_REVIEW_PREVIOUSLY_LINKED")
+        elif txt(previous["Match QC"])!="LINKED":
+            fail("BRIDGE_VERIFIED_PREVIOUSLY_UNLINKED")
+        changes=[]
+        for key,value in f.items():
+            if value is None:
+                continue
+            before=(day(previous[key]) if key=="Quote Created" else
+                    active(previous[key]) if key=="Quote Active" else txt(previous[key]))
+            if before!=value:
+                drift[label+":"+key]+=1
+                changes.append(key)
+        date_action[label+("_DATE_UNVERIFIED" if f["Quote Created"] is None else
+                          "_DATE_CHANGE" if "Quote Created" in changes else "_DATE_EQUAL")]+=1
+        if is_verified and changes==["Quote Created"] and all(x is not None for x in f.values()):
+            eligible["EXISTING_VERIFIED_DATE_ONLY"]+=1
+        elif changes or any(x is None for x in f.values()):
+            eligible["EXISTING_OTHER_REVIEW"]+=1
+        else:
+            eligible["EXISTING_UNCHANGED"]+=1
+    if sum(populations.values())!=len(groups) or sum(eligible.values())!=len(groups):
+        fail("BRIDGE_PREVIEW_PARTITION")
+    return {"quote_ids":len(groups),"process_rows":len(raw[0]),"bridge_ids":len(old),
+            "populations":dict(sorted(populations.items())),
+            "field_ambiguity":dict(sorted(ambiguity.items())),
+            "field_drift":dict(sorted(drift.items())),
+            "date_actions":dict(sorted(date_action.items())),
+            "candidate_classes":dict(sorted(eligible.items())),
+            "quote_receipt_hash_verified":True,"opportunity_receipt_hash_verified":False,
+            "native_sfdc_verified":False,"apply_authorized":False,
+            "source_writes":0,"target_writes":0}
+
+
+def run_bridge_preview(session):
+    first=observe(session,BRIDGE_SPECS)
+    result=bridge_preview(*first[1])
+    if first!=observe(session,BRIDGE_SPECS):
+        fail("BRIDGE_REPEATED_SNAPSHOT_CHANGED")
+    result["repeated_snapshots_equal"]=True
+    return result
+
+
 def main():
     creds=parity.service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
-    result=run(parity.AuthorizedSession(creds))
+    session=parity.AuthorizedSession(creds)
+    if sys.argv[1:]==["--bridge-preview"]:
+        print("QUOTE_BRIDGE_PREVIEW_V1 "+json.dumps(run_bridge_preview(session),sort_keys=True),flush=True)
+        return
+    if sys.argv[1:]:
+        fail("CREATION_UNSUPPORTED_ARGUMENT")
+    result=run(session)
     fixed=(("approval_observations",result["approval_observations"]),
            ("weekly_rows",result["weekly_rows"]),("detail_rows",result["detail_rows"]),
            ("detail_qids",result["detail_qids"]),("header_rows",result["header_rows"]))

@@ -216,6 +216,56 @@ class CreationTests(unittest.TestCase):
         with patch.object(c,"catalog",return_value=cat):
             with self.assertRaisesRegex(c.CreationAuditError,"BATCH_RANGE"):c.observe(session)
 
+    def bridge_fixture(self):
+        detail=[["SFDC Quotation ID","Created Date","Opportunity ID","Active",
+                 "Account Name: Account Name","Contact Name: Full Name"],
+                [Q1,"11/27/2026","OPP-1","1","Account A","Contact A"],
+                [Q2,"11/20/2026","OPP-2","0","Account B","Contact B"]]
+        opp=[["Opportunity ID","Stage"],["OPP-1","Closed Won"]]
+        verified=[["Quotation ID","Opportunity ID","Opportunity Stage","Quote Active (report only)",
+                   "Quote Process Rows","Relation State"],
+                  [Q1,"OPP-1","Closed Won","1","1","QUOTE_OPPORTUNITY_ID_VERIFIED_NOT_REVENUE"]]
+        review=[["Quotation ID","Quote Process Rows","Distinct Opportunity IDs",
+                 "Opportunity ID Missing Rows","Opportunity IDs Not In Export","Reason","Review State"],
+                [Q2,"1","1","0","1","OPPORTUNITY_NOT_IN_EXPORT","NEEDS_REVIEW"]]
+        bridge=[["Quotation ID","Opportunity ID","SFDC Stage","Quote Active","Account",
+                 "Customer Contact","Quote Created","Match QC"],
+                [Q1,"OPP-1","Closed Won","1","Account A","Contact A","2026-11-26","LINKED"]]
+        return [detail,receipt(detail),opp,verified,review,bridge]
+
+    def test_bridge_preview_keeps_review_and_date_only_separate(self):
+        d=self.bridge_fixture()
+        out=c.bridge_preview(*d)
+        self.assertEqual(out["populations"],{"EXISTING_VERIFIED":1,"MISSING_REVIEW":1})
+        self.assertEqual(out["candidate_classes"],{"EXISTING_VERIFIED_DATE_ONLY":1,"MISSING_HOLD":1})
+        self.assertEqual(out["field_drift"],{"VERIFIED:Quote Created":1})
+        self.assertTrue(out["quote_receipt_hash_verified"])
+        self.assertFalse(out["apply_authorized"])
+        self.assertEqual(out["target_writes"],0)
+        for private in (Q1,Q2,"Contact A","Account B","OPP-1"):
+            self.assertNotIn(private,json.dumps(out))
+
+    def test_bridge_preview_holds_non_date_drift_and_ambiguous_group(self):
+        d=self.bridge_fixture();d[5][1][2]="Old Stage"
+        out=c.bridge_preview(*d)
+        self.assertEqual(out["candidate_classes"]["EXISTING_OTHER_REVIEW"],1)
+        self.assertNotIn("EXISTING_VERIFIED_DATE_ONLY",out["candidate_classes"])
+        d=self.bridge_fixture();row=list(d[0][1]);row[-1]="Other Contact";d[0].append(row)
+        d[1]=receipt(d[0]);d[3][1][4]="2"
+        out=c.bridge_preview(*d)
+        self.assertEqual(out["field_ambiguity"]["VERIFIED:Customer Contact"],1)
+        self.assertNotIn("EXISTING_VERIFIED_DATE_ONLY",out["candidate_classes"])
+
+    def test_bridge_preview_rejects_bad_receipt_classification_and_old_only(self):
+        d=self.bridge_fixture();d[0][1][1]="11/26/2026"
+        with self.assertRaisesRegex(c.ReportSourceError,"HASH_MISMATCH"):c.bridge_preview(*d)
+        d=self.bridge_fixture();d[4][1][5]="OTHER"
+        with self.assertRaisesRegex(c.CreationAuditError,"REVIEW_VALUE_MISMATCH"):c.bridge_preview(*d)
+        d=self.bridge_fixture();d[5].append(["QID-2026-11-29-999999","","","","","","",""])
+        with self.assertRaisesRegex(c.CreationAuditError,"OLD_ONLY_REVIEW"):c.bridge_preview(*d)
+        d=self.bridge_fixture();d[5].append([Q2,"OPP-2","","0","Account B","Contact B","2026-11-20","LINKED"])
+        with self.assertRaisesRegex(c.CreationAuditError,"REVIEW_PREVIOUSLY_LINKED"):c.bridge_preview(*d)
+
     def test_catalog_refuses_unbounded_or_duplicate_sheet(self):
         rows=[{"properties":{"title":tab,"sheetId":i,
                              "gridProperties":{"rowCount":1000,"columnCount":26}}}
