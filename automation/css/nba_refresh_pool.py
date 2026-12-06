@@ -230,6 +230,56 @@ def lead_only_preservation_preview(expected, observed, blocked, capacity):
             "writer_authorized":False,"formula_engine_verified":False,"source_writes":0,"target_writes":0}
 
 
+def preview_decision_keys(checks,decisions):
+    """Ignore only unbound FALSE/default padding, never a checked orphan."""
+    def up(v):return str(v if v is not None else "").strip().upper()
+    seen=set()
+    blocked=set()
+    padding=0
+    for r in checks:
+        k=(up(r["Source"]),up(r["Record ID"]))
+        state=up(r["완료 체크"])
+        if not any(k) and state in {"","FALSE","0"}:
+            padding+=1
+            continue
+        if not all(k) or k in seen:
+            raise ValueError("NBA_PRESERVATION_DECISION_KEY")
+        if state not in {"","FALSE","0","TRUE","1","DONE","YES"}:
+            raise ValueError("NBA_PRESERVATION_DECISION_STATE")
+        seen.add(k)
+        if state in {"TRUE","1","DONE","YES"}:blocked.add(k)
+    for r in decisions:
+        ident=up(r["Lead ID"])
+        if up(r["Decision"]) in {"DONE","CLOSED","EXCLUDED","SKIP","RESOLVED"}:
+            if not ident:raise ValueError("NBA_PRESERVATION_DECISION_KEY")
+            blocked.add(("LEAD",ident))
+    return blocked,{"populated_checkbox_keys":len(seen),"unbound_false_padding":padding}
+
+
+def preview_pool_formulas(matrix,rows,checkbox_capacity):
+    """Confirm existing O:P row-relative formula pattern; no engine attestation."""
+    if not matrix or matrix[0][:2]!=["완료 체크","출처별 남은 순번"]:
+        raise ValueError("NBA_PRESERVATION_FORMULA_SCHEMA")
+    if len(matrix)<rows+1:
+        raise ValueError("NBA_PRESERVATION_FORMULA_RANGE")
+    caps=set()
+    for r in range(2,rows+2):
+        values=matrix[r-1]
+        if len(values)!=2:raise ValueError("NBA_PRESERVATION_FORMULA_RANGE")
+        o,p=values
+        pattern=(r'=IF\(E'+str(r)+r'="","",COUNTIFS\(\'NBA Decision Checkboxes\'!\$A\$2:\$A\$(\d+),D'+str(r)
+                 +r',\'NBA Decision Checkboxes\'!\$B\$2:\$B\$\1,E'+str(r)
+                 +r',\'NBA Decision Checkboxes\'!\$C\$2:\$C\$\1,TRUE\)>0\)')
+        match=re.fullmatch(pattern,o) if isinstance(o,str) else None
+        expected=f'=IF(E{r}="","",IF(O{r},9999,COUNTIFS($D$2:D{r},D{r},$O$2:O{r},FALSE)))'
+        if not match or int(match[1])<checkbox_capacity or p!=expected:
+            raise ValueError("NBA_PRESERVATION_FORMULA_PATTERN")
+        caps.add(int(match[1]))
+    if len(caps)!=1:raise ValueError("NBA_PRESERVATION_FORMULA_PATTERN")
+    return {"projected_formula_rows":rows,"checkbox_formula_bound":next(iter(caps)),
+            "row_relative_pattern_verified":True,"formula_engine_verified":False}
+
+
 def preview_lead_only(api):
     """Dedicated read-only path; no CSS/Mail candidate rebuild or write API."""
     def snapshot():
@@ -247,6 +297,9 @@ def preview_lead_only(api):
             if len(rows)>bound or not rows or any(len(r)>ord(last)-64 for r in rows):
                 raise ValueError("NBA_PRESERVATION_BOUNDS")
             data[name]=rows
+        data["POOL_FORMULAS"]=api.values().get(spreadsheetId=BOOK,
+            range=f"'NBA Action Pool'!O1:P{source_rows(meta,'NBA Action Pool')}",
+            valueRenderOption="FORMULA").execute().get("values",[])
         return meta,data
     meta,data=snapshot()
     today=kst_business_date()
@@ -271,18 +324,12 @@ def preview_lead_only(api):
     checks=dicts("NBA Decision Checkboxes",("Source","Record ID","완료 체크"))
     decisions=dicts("Lead Decision Ledger",("Lead ID","Decision"))
     def up(v):return str(v).strip().upper()
-    seen=set()
-    blocked=set()
-    for r in checks:
-        k=(up(r["Source"]),up(r["Record ID"]))
-        if not all(k) or k in seen:raise ValueError("NBA_PRESERVATION_DECISION_KEY")
-        seen.add(k)
-        if up(r["완료 체크"]) in {"TRUE","1","DONE","YES"}:blocked.add(k)
-    for r in decisions:
-        if up(r["Decision"]) in {"DONE","CLOSED","EXCLUDED","SKIP","RESOLVED"}:
-            blocked.add(("LEAD",up(r["Lead ID"])))
+    blocked,decision_summary=preview_decision_keys(checks,decisions)
     expected=[r for r in build_candidates([],leads,[],today) if (up(r[3]),up(r[4])) not in blocked]
     report=lead_only_preservation_preview(expected,data["NBA Action Pool"],blocked,source_rows(meta,"NBA Action Pool"))
+    report["decision_summary"]=decision_summary
+    report["formula_pattern"]=preview_pool_formulas(data["POOL_FORMULAS"],report["projected_rows"],
+                                                    source_rows(meta,"NBA Decision Checkboxes"))
     for label,tab,state in (("first","Lead My First Contact","NO_PERSONAL_OUTBOUND_EVIDENCE"),
                            ("prior","Lead My Prior Contact","SENT_BEFORE_LEAD_ONLY")):
         observed=dicts(tab,("Lead ID",))

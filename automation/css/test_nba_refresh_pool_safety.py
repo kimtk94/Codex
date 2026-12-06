@@ -105,6 +105,33 @@ class LeadOnlyPreservationTests(unittest.TestCase):
         expected.pop(0)
         self.assertFalse(target.lead_only_preservation_preview(expected,old,set(),10)["membership_only_candidate"])
 
+    def test_decision_padding_is_not_a_record_but_checked_or_partial_orphan_holds(self):
+        row=lambda s,k,v:{"Source":s,"Record ID":k,"완료 체크":v}
+        blocked,out=target.preview_decision_keys([row("","","FALSE"),row("","",""),
+                  row("LEAD","private-1","TRUE"),row("CSS","private-2","FALSE")],[])
+        self.assertEqual(blocked,{("LEAD","PRIVATE-1")})
+        self.assertEqual(out,{"populated_checkbox_keys":2,"unbound_false_padding":2})
+        for bad in (row("","","TRUE"),row("LEAD","","FALSE"),row("","private","FALSE"),
+                    row("LEAD","private","MAYBE")):
+            with self.assertRaisesRegex(ValueError,"NBA_PRESERVATION_DECISION"):
+                target.preview_decision_keys([bad],[])
+
+    def test_formula_pattern_covers_new_rows_and_refuses_stale_bound(self):
+        matrix=[["완료 체크","출처별 남은 순번"]]
+        for r in range(2,5):
+            matrix.append([f'=IF(E{r}="","",COUNTIFS(\'NBA Decision Checkboxes\'!$A$2:$A$6544,D{r},\'NBA Decision Checkboxes\'!$B$2:$B$6544,E{r},\'NBA Decision Checkboxes\'!$C$2:$C$6544,TRUE)>0)',
+                           f'=IF(E{r}="","",IF(O{r},9999,COUNTIFS($D$2:D{r},D{r},$O$2:O{r},FALSE)))'])
+        out=target.preview_pool_formulas(matrix,3,3573)
+        self.assertTrue(out["row_relative_pattern_verified"])
+        self.assertFalse(out["formula_engine_verified"])
+        with self.assertRaisesRegex(ValueError,"FORMULA_PATTERN"):
+            target.preview_pool_formulas(matrix,3,7000)
+        with self.assertRaisesRegex(ValueError,"FORMULA_RANGE"):
+            target.preview_pool_formulas(matrix,4,3573)
+        matrix[-1][1]="=FALSE"
+        with self.assertRaisesRegex(ValueError,"FORMULA_PATTERN"):
+            target.preview_pool_formulas(matrix,3,3573)
+
     def test_missing_only_refuses_blocked_duplicate_invalid_rank_or_capacity(self):
         for mode in ("blocked","duplicate","rank","capacity"):
             with self.subTest(mode=mode):
