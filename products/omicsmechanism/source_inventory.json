@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "review_status": "UNREVIEWED_METADATA_ONLY",
+  "default_ingestion": "DENY",
+  "sources": [
+    {
+      "name": "Reactome",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "GO",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "OmniPath",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "CollecTRI",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "PROGENy",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "NCBI Taxonomy",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "gutMGene",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "MiMeDB",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    },
+    {
+      "name": "KEGG",
+      "version": null,
+      "terms_url": null,
+      "commercial_allowed": null,
+      "redistribution_allowed": null,
+      "provenance": null,
+      "ingestion": "DENY"
+    }
+  ],
+  "notes": "Candidate names only; verify official terms per data version. No external data bundled or authorized."
+}
