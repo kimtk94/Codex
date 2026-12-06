@@ -11,7 +11,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from email.utils import getaddresses
 
 QQ = "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY"
@@ -216,7 +216,29 @@ def snapshot(queue, dec, rules, audit, leads, owner, now=None, raw_descriptions=
     }
 
 
+def validate_body_batch(body):
+    if not isinstance(body,dict) or set(body)!={"mode","items"} or body["mode"]!="body_candidates":
+        raise ValueError("BODY_BATCH_REQUEST_INVALID")
+    items=body["items"]
+    if not isinstance(items,list) or not 1<=len(items)<=10:
+        raise ValueError("BODY_BATCH_SIZE_INVALID")
+    keys=set()
+    uids=set()
+    for item in items:
+        if not isinstance(item,dict) or set(item)!={"key","uid"}:
+            raise ValueError("BODY_BATCH_ITEM_INVALID")
+        if not isinstance(item["key"],str) or not isinstance(item["uid"],str) or not KEY.fullmatch(item["key"]) or not BODY_UID.fullmatch(item["uid"]):
+            raise ValueError("MAIL_BODY_ID_INVALID")
+        if item["key"] in keys or item["uid"].casefold() in uids:
+            raise ValueError("BODY_BATCH_DUPLICATE")
+        keys.add(item["key"])
+        uids.add(item["uid"].casefold())
+
+
 def validate_request(body):
+    if isinstance(body,dict) and body.get("mode")=="body_candidates":
+        validate_body_batch(body)
+        return
     if not isinstance(body,dict) or set(body)-{"mode","action","key","uid","sender","subject","to","cc","target","note"}:
         raise ValueError("REQUEST_FIELDS_INVALID")
     mode=body.get("mode")
@@ -368,44 +390,117 @@ def apply_action(session,body,owner):
     return {"status":"PASS","result":"CC_RULE_CREATED"}
 
 
-def read_mail_body(session, key, uid):
-    """Return exactly one already-cached MIME text body for a visible queue UID.
-
-    Never fetch arbitrary archived email by UID: the current 60D queue's
-    canonical key/UID pair must match before reading the private raw cache.
-    """
-    if not KEY.fullmatch(key) or not BODY_UID.fullmatch(uid):
-        raise ValueError("MAIL_BODY_ID_INVALID")
+def verify_body_queue(session, items):
     rows=fetch(session,QQ,QUEUE,"K1:O2000")
     if not rows or cell(rows[0],0)!="Mail UID" or cell(rows[0],4)!="Canonical Ingest Key":
         raise ValueError("MAIL_BODY_QUEUE_SCHEMA")
-    linked=[r for r in rows[1:] if cell(r,4)==key]
-    if len(linked)!=1 or cell(linked[0],0).casefold()!=uid.casefold():
-        raise ValueError("MAIL_BODY_QUEUE_UID_CHANGED")
-    ids=fetch(session,SFDC,"CSS Mail Inbox Raw","A1:A10000")
+    for item in items:
+        linked=[r for r in rows[1:] if cell(r,4)==item["key"]]
+        if len(linked)!=1 or cell(linked[0],0).casefold()!=item["uid"].casefold():
+            raise ValueError("MAIL_BODY_QUEUE_UID_CHANGED")
+
+
+def body_positions(session, items):
+    # Read the full narrow UID column to detect duplicates outside old caps.
+    ids=fetch(session,SFDC,"CSS Mail Inbox Raw","A:A")
     if not ids or cell(ids[0],0)!="Mail UID":
         raise ValueError("MAIL_BODY_SOURCE_SCHEMA")
-    found=[i for i,r in enumerate(ids[1:],2) if cell(r,0).casefold()==uid.casefold()]
-    if not found:
-        return {"status":"PASS","uid":uid,"body":"","bodyStatus":"NOT_CACHED"}
-    if len(found)!=1:
-        raise ValueError("MAIL_BODY_DUPLICATE_UID")
-    at=found[0]
-    source=fetch(session,SFDC,"CSS Mail Inbox Raw",f"A{at}:V{at}")
-    if len(source)!=1 or cell(source[0],0).casefold()!=uid.casefold():
+    wanted={item["uid"].casefold() for item in items}
+    found={}
+    for i,row in enumerate(ids[1:],2):
+        uid=cell(row,0).casefold()
+        if uid not in wanted:
+            continue
+        if uid in found:
+            raise ValueError("MAIL_BODY_DUPLICATE_UID")
+        found[uid]=i
+    return found
+
+
+def body_result(item, status, body="", verified=False, truncated=False):
+    return {"status":"PASS","uid":item["uid"],"key":item["key"],"body":body,
+            "bodyStatus":status,"bodyIdentityVerified":verified,"bodyTruncated":truncated}
+
+
+def checked_body(item, source, limit=None):
+    if len(source)!=1 or cell(source[0],0).casefold()!=item["uid"].casefold():
         raise ValueError("MAIL_BODY_SOURCE_ROW_CHANGED")
-    body=cell(source[0],9)
-    classification=cell(source[0],21)
+    row=source[0]
+    # Column C is the exact canonical ingest key written by web_body_sync.
+    # UID alone is not sufficient across UIDVALIDITY changes.
+    if cell(row,2)!=item["key"]:
+        raise ValueError("MAIL_BODY_CANONICAL_KEY_MISMATCH")
+    body=cell(row,9)
+    classification=cell(row,21)
     if len(body)>150000:
-        return {"status":"PASS","uid":uid,"body":"","bodyStatus":"BODY_TOO_LARGE"}
-    return {"status":"PASS","uid":uid,"body":body,
-            "bodyStatus":classification if body else "BODY_NOT_AVAILABLE"}
+        return body_result(item,"BODY_TOO_LARGE",verified=True)
+    if not body:
+        return body_result(item,classification if classification in ("BODY_EMPTY_MIME","BODY_OVERSIZE_MIME") else "BODY_NOT_AVAILABLE",verified=True)
+    if limit is not None and classification!="WEB_REVIEW_CACHE":
+        return body_result(item,"BODY_STATUS_UNVERIFIED",verified=True)
+    truncated=limit is not None and len(body)>limit
+    return body_result(item,classification or "BODY_STATUS_UNVERIFIED",
+                       body[:limit] if limit is not None else body,True,truncated)
+
+
+def read_mail_body(session, key, uid):
+    """Read one already-cached body with exact queue and cache identity."""
+    if not KEY.fullmatch(key) or not BODY_UID.fullmatch(uid):
+        raise ValueError("MAIL_BODY_ID_INVALID")
+    item={"key":key,"uid":uid}
+    verify_body_queue(session,[item])
+    at=body_positions(session,[item]).get(uid.casefold())
+    if at is None:
+        return body_result(item,"NOT_CACHED")
+    return checked_body(item,fetch(session,SFDC,"CSS Mail Inbox Raw",f"A{at}:V{at}"))
+
+
+def fetch_body_batch(session, positions):
+    # One batchGet for at most ten exact physical rows, not a full body-table read.
+    ranges=[f"'CSS Mail Inbox Raw'!A{at}:V{at}" for at in positions]
+    query=urlencode([("ranges",r) for r in ranges])
+    response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+SFDC+"/values:batchGet?"+query,timeout=35)
+    response.raise_for_status()
+    values=response.json().get("valueRanges")
+    if not isinstance(values,list) or len(values)!=len(ranges):
+        raise ValueError("BODY_BATCH_RESPONSE_COUNT")
+    out={}
+    for at,expected,value in zip(positions,ranges,values):
+        if not isinstance(value,dict) or value.get("range")!=expected or not isinstance(value.get("values",[]),list):
+            raise ValueError("BODY_BATCH_RESPONSE_RANGE")
+        out[at]=value.get("values",[])
+    return out
+
+
+def read_mail_body_candidates(session, items):
+    """Read bounded verified body prefixes, without any business writes."""
+    validate_body_batch({"mode":"body_candidates","items":items})
+    verify_body_queue(session,items)
+    positions=body_positions(session,items)
+    rows=fetch_body_batch(session,list(positions.values())) if positions else {}
+    result=[]
+    for item in items:
+        at=positions.get(item["uid"].casefold())
+        if at is None:
+            result.append(body_result(item,"NOT_CACHED"))
+            continue
+        try:
+            result.append(checked_body(item,rows[at],limit=12000))
+        except ValueError as exc:
+            if str(exc) not in ("MAIL_BODY_SOURCE_ROW_CHANGED","MAIL_BODY_CANONICAL_KEY_MISMATCH"):
+                raise
+            result.append(body_result(item,"BODY_IDENTITY_UNVERIFIED"))
+    return {"status":"PASS","items":result}
 
 
 def main():
-    raw=sys.stdin.read(1600)
+    raw=sys.stdin.read(4097)
+    if len(raw)>4096:
+        raise ValueError("REQUEST_TOO_LARGE")
     body=json.loads(raw)
     validate_request(body)
+    if body["mode"]!="body_candidates" and len(raw)>1600:
+        raise ValueError("REQUEST_TOO_LARGE")
     owner=owner_email()
     session=sheet_session()
     if body["mode"]=="snapshot":
@@ -416,6 +511,9 @@ def main():
         print(json.dumps(data,ensure_ascii=False,separators=(",",":")))
     elif body["mode"]=="body":
         result=read_mail_body(session,body["key"],body["uid"])
+        print(json.dumps(result,ensure_ascii=False,separators=(",",":")))
+    elif body["mode"]=="body_candidates":
+        result=read_mail_body_candidates(session,body["items"])
         print(json.dumps(result,ensure_ascii=False,separators=(",",":")))
     else:
         result=apply_action(session,body,owner)
