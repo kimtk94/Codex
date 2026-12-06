@@ -15,14 +15,8 @@ import sys
 import urllib.parse
 
 SHEET = "1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
-RANGES = {
-    "SFDC Email Leads Raw": "A1:W700",
-    "SFDC Email Opportunities Raw": "A1:O1200",
-    "SFDC Email Quotation Raw": "A1:Y4500",
-    "SFDC Verified Relations": "A1:O1100",
-    "SFDC Quote Link Review": "A1:H1100",
-    "SFDC Email Ingest Audit": "A1:J10",
-}
+MAX_GRID_ROWS = 10000
+MAX_GRID_COLUMNS = 80
 COLUMNS = {
     "SFDC Email Leads Raw": ("SFDC Lead ID",),
     "SFDC Email Opportunities Raw": ("Opportunity ID", "Opportunity Owner", "Stage"),
@@ -206,17 +200,74 @@ def session():
     return AuthorizedSession(cred)
 
 
+def column_label(number):
+    if type(number) is not int or not 1 <= number <= MAX_GRID_COLUMNS:
+        raise ValueError("SFDC_GRID_COLUMN_LIMIT")
+    result = ""
+    while number:
+        number, rem = divmod(number - 1, 26)
+        result = chr(65 + rem) + result
+    return result
+
+
+def grid_catalog(payload):
+    """Bind full allocated ranges to exact table identity, with hard limits."""
+    if not isinstance(payload, dict) or payload.get("spreadsheetId") != SHEET:
+        raise ValueError("SFDC_GRID_SPREADSHEET_ID_UNVERIFIED")
+    sheets = payload.get("sheets")
+    if not isinstance(sheets, list):
+        raise ValueError("SFDC_GRID_METADATA_UNAVAILABLE")
+    result = {}
+    for item in sheets:
+        prop = item.get("properties", {}) if isinstance(item, dict) else {}
+        if not isinstance(prop, dict):
+            raise ValueError("SFDC_GRID_METADATA_UNAVAILABLE")
+        title = prop.get("title")
+        if not isinstance(title, str) or title not in COLUMNS:
+            continue
+        grid = prop.get("gridProperties") or {}
+        if not isinstance(grid, dict):
+            raise ValueError("SFDC_GRID_METADATA_UNAVAILABLE")
+        ident, rows, cols = prop.get("sheetId"), grid.get("rowCount"), grid.get("columnCount")
+        if (title in result or type(ident) is not int or ident < 0
+                or type(rows) is not int or not 1 <= rows <= MAX_GRID_ROWS
+                or type(cols) is not int or not 1 <= cols <= MAX_GRID_COLUMNS):
+            raise ValueError("SFDC_GRID_ID_OR_CAPACITY_UNVERIFIED")
+        result[title] = (ident, rows, cols)
+    if set(result) != set(COLUMNS) or len({x[0] for x in result.values()}) != len(COLUMNS):
+        raise ValueError("SFDC_GRID_TABLE_SET_UNVERIFIED")
+    return result
+
+
+def get_grid_catalog(s):
+    url = ("https://sheets.googleapis.com/v4/spreadsheets/" + SHEET
+           + "?fields=spreadsheetId,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))")
+    response = s.get(url, timeout=65)
+    if not response.ok:
+        raise RuntimeError("SFDC_GRID_METADATA_READ_FAILED")
+    return grid_catalog(response.json())
+
+
 def load_all():
     s = session()
+    catalog = get_grid_catalog(s)
     tables = {}
-    for tab, a1 in RANGES.items():
+    for tab in COLUMNS:
+        _, rows, cols = catalog[tab]
+        a1 = "A1:" + column_label(cols) + str(rows)
         url = ("https://sheets.googleapis.com/v4/spreadsheets/" + SHEET
                + "/values/" + urllib.parse.quote("'" + tab + "'!" + a1, safe=""))
         response = s.get(url, timeout=65)
         if not response.ok:
             raise RuntimeError("STAGED_OR_GENERATED_SHEET_HTTP_" + str(response.status_code))
-        rows = response.json().get("values", [])
-        tables[tab] = parse(rows, tab)
+        matrix = response.json().get("values", [])
+        if (not isinstance(matrix, list) or len(matrix) > rows
+                or any(not isinstance(row, list) or len(row) > cols for row in matrix)):
+            raise ValueError("SFDC_GRID_RESPONSE_OUT_OF_BOUNDS")
+        tables[tab] = parse(matrix, tab)
+    if get_grid_catalog(s) != catalog:
+        raise ValueError("SFDC_GRID_METADATA_CHANGED_DURING_READ")
+    # Metadata stability and source audit count checks are not atomic snapshots.
     return tables
 
 
@@ -265,9 +316,39 @@ def main():
     return 0
 
 
+def safe_error_reason(exc):
+    """Only exact, locally defined error codes; never provider or row payloads."""
+    if type(exc) not in (ValueError, RuntimeError) or len(exc.args) != 1:
+        return "UNCLASSIFIED"
+    code = exc.args[0]
+    if not isinstance(code, str):
+        return "UNCLASSIFIED"
+    fixed = {
+        "SFDCD_REPORT_SOURCE_AUDIT_INCOMPLETE", "QUOTATION_PRIMARY_IDS_INVALID",
+        "SFDC_SINK_VERIFIED_AND_REVIEW_OVERLAP", "GOOGLE_SHEETS_AUTH_UNAVAILABLE",
+        "SFDC_GRID_COLUMN_LIMIT", "SFDC_GRID_SPREADSHEET_ID_UNVERIFIED",
+        "SFDC_GRID_METADATA_UNAVAILABLE", "SFDC_GRID_ID_OR_CAPACITY_UNVERIFIED",
+        "SFDC_GRID_TABLE_SET_UNVERIFIED", "SFDC_GRID_METADATA_READ_FAILED",
+        "SFDC_GRID_RESPONSE_OUT_OF_BOUNDS", "SFDC_GRID_METADATA_CHANGED_DURING_READ",
+    }
+    for prefix in ("SOURCE_OR_SINK_TABLE_EMPTY", "DUPLICATE_TABLE_HEADER", "REQUIRED_COLUMN_MISSING"):
+        fixed.update(prefix + ":" + tab for tab in COLUMNS)
+    for prefix in ("SFDC_STAGE_AUDIT_COUNT_OR_ID_MISMATCH", "SFDC_REPORT_STAGE_NOT_ACCEPTED",
+                   "SFDC_REPORT_TIMESTAMP_UNAVAILABLE"):
+        fixed.update(prefix + ":" + entity for entity in ("Leads", "Opportunities", "Quotation"))
+    fixed.update("PRIMARY_ID_MISSING_OR_DUPLICATE:" + name for name in
+                 ("Lead", "Opportunity", "VerifiedRelation", "QuoteReview"))
+    fixed.update("MISSING_OR_INVALID_COUNT:" + field for field in
+                 ("Rows", "Unique IDs", "Duplicate IDs", "Missing IDs", "Quote Process Rows",
+                  "Distinct Opportunity IDs", "Opportunity ID Missing Rows", "Opportunity IDs Not In Export"))
+    fixed.update("STAGED_OR_GENERATED_SHEET_HTTP_" + str(status) for status in range(400,600))
+    return code if code in fixed else "UNCLASSIFIED"
+
+
 if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as exc:
-        print("CSS_SFDC_STAGED_PARITY_ERROR=" + type(exc).__name__, file=sys.stderr)
+        print("CSS_SFDC_STAGED_PARITY_ERROR=" + type(exc).__name__ +
+              " reason=" + safe_error_reason(exc), file=sys.stderr)
         sys.exit(1)
