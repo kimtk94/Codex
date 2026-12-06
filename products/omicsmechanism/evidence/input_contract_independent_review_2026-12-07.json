@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-07",
+  "base": "f7c868b5d36d0a68ef0f6f95c00578a00989ecbb",
+  "scope": "Independent source inspection and local execution of manually transcribed load_genes logic (not direct module import, no full checkout); proposed production contract only.",
+  "task": "OMA-01",
+  "local_execution": {
+    "synthetic_cases": 14,
+    "matched_proposed_expectations": 11,
+    "mismatches": 3,
+    "accepted_namespace_challenges": [
+      "non_ensembl_identifier",
+      "embedded_space_identifier",
+      "version_alias_collision"
+    ],
+    "accepted_provenance_challenges": [
+      "bh_q_below_p",
+      "wald_z_p_inconsistent",
+      "self_declared_universe_one_significant_gene"
+    ],
+    "notes": "Adjustment and p-value consistency are conditional on declared method; version handling needs a policy. Self-declared universe completeness is not independently verifiable. No regression of existing synthetic acceptance inferred.",
+    "local_report_sha256": "d3a98cddf17bb260b7ce62c921ef9fefd058b86ce657f66e497265563f34dc7c",
+    "local_script_sha256": "70c1a0a214bf603d66518f7092bc9ca7b96fd9fced07f522253acc6990a03777"
+  },
+  "next": [
+    "Production adapter must validate versioned namespace and alias collisions without changing pinned synthetic fixtures.",
+    "Require upstream statistical method, p-value tail, adjustment family and source universe provenance; conditionally verify BH and z p-values only for declared compatible methods.",
+    "Run these fixtures against direct imported module after Codex implementation; no PASS transition."
+  ],
+  "source_review": {
+    "progeny": "Bioconductor release 1.36.0 package Apache 2.0; model-specific asset lineage and rights still HOLD.",
+    "progeny_url": "https://www.bioconductor.org/packages/release/bioc/html/progeny.html",
+    "go_url": "https://geneontology.org/page/use-and-license",
+    "reactome_url": "https://reactome.org/license/",
+    "collectri_url": "https://r.omnipathdb.org/reference/collectri.html",
+    "gse292415": "Series direct access blocked by browser check; indexed label conflict remains; no bypass or acquisition.",
+    "gse292415_url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292415"
+  },
+  "gates": {
+    "external_ingestion": "DENY",
+    "scientific": "HOLD",
+    "registry_change": false,
+    "deployment": false
+  }
+}
