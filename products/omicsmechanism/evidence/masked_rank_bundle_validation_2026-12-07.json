@@ -1,0 +1,76 @@
+{
+  "base": "5953fc5e16cc8d6245d76a4225f6b85c863a9ea9",
+  "scope": "fixed synthetic ORA and ranked enrichment bundle",
+  "command": "python -B -m unittest -v test_masked_rank_bundle; python -B masked_rank_bundle.py --output bundle",
+  "exit_code": 0,
+  "tests": 6,
+  "python": "3.13.5",
+  "scenarios": [
+    {
+      "name": "unique",
+      "ranked": 10,
+      "ora_rows": 15,
+      "block_tested": 3,
+      "legacy_tested": 3,
+      "absolute_es": [
+        0.7142857142857143,
+        0.46636085626911317,
+        0.4
+      ],
+      "p_two_sided": [
+        0.23333333333333334,
+        0.7523809523809524,
+        0.873015873015873
+      ]
+    },
+    {
+      "name": "ties",
+      "ranked": 10,
+      "ora_rows": 15,
+      "block_tested": 3,
+      "legacy_tested": 0,
+      "legacy_reason": "tied_ranks",
+      "absolute_es": [
+        0.6153846153846153,
+        0.46636085626911317,
+        0.4148148148148148
+      ],
+      "p_two_sided": [
+        0.4380952380952381,
+        0.7666666666666667,
+        0.8015873015873016
+      ]
+    }
+  ],
+  "independent_dense_oracle": {
+    "tested_pathway_scenarios": 6,
+    "es_and_p_comparisons": 12,
+    "enumerated_null_scores": 1344
+  },
+  "manifest_sha256": "a1a81059557f65a5775f21634131cae03f0b0737265daf9e79957c54bd3f6eda",
+  "output_sha256": {
+    "ties.json": "8597259cf6d63c67c546a6baf4fc04e04e831e0367581e23f3107f7fe544990d",
+    "unique.json": "02b01cebb9e888ac7f4e6175667dc6f871607a7334081627e0b8c6e34cc71070"
+  },
+  "source_sha256": {
+    "rank_block.py": "47792edd81ffbc4ccdc3f769d556794df9cb11439b749e5a31a7895c218a2e18",
+    "deseq2_mask_prototype.py": "a22e022ef8c609ecb8caa5d8c0b181b131363258cc488cc2dfa0fb2acb19fb20",
+    "test_masked_rank_bundle.py": "766fc5e0d0bd7d870c1fe862de8ff2909329e6a0590bf70090cae3d75acde91a",
+    "rank_prototype.py": "04acbca8c5662a1924b611fa24bd43b17ba469f2c9fa5d4e6d2a12e50fd8c219",
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "masked_ora_demo.py": "86cd07f338bcfda153ac6921af79531f4294c10076b1f109855e4f494b2735f2",
+    "masked_rank_bundle.py": "983dad82ddbd25b06564837a16783674a25e5e6c0e855afdff1a2b3356e4d768"
+  },
+  "local_validation_sha256": "a5b5df3cd7c7f4ef81e23c1885455627819f42cff994fc6ab9536a794401a0e1",
+  "gates": {
+    "external_ingestion": "DENY",
+    "scientific_validation": "HOLD",
+    "legacy_regulator_calibration": "FAIL"
+  },
+  "limitations": [
+    "Synthetic only; separate statistical families, no biological inference or Broad pooled NES FDR.",
+    "No full repository regression, external data, deployment or CI.",
+    "Verification checks pinned manifest and output digests, not provenance authentication.",
+    "Raw output bundle retained locally, not committed or uploaded to Drive in this batch."
+  ]
+}
