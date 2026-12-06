@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-07",
+  "tested_commit": "f9f59c11dec6eb895925861cb578116966c1655c",
+  "evidence_class": "SYNTHETIC_TECHNICAL_AND_LICENSE_METADATA_ONLY",
+  "source_sha256": {
+    "engine.py": "5762d58bd335e5eb2bc3279070b5652c02093823eb2ff631cb5141b77adc0e27",
+    "test_engine.py": "7e7d3036c7aac44e22e0cf49e80bcdc2cb0fb4865137cbe934ff177469b26ca4"
+  },
+  "execution": {
+    "command": "python -m unittest -v test_engine (pinned public files in temporary directory); independent Fraction PMF recurrence, seeded synthetic ORA timing and adversarial probes",
+    "exit_code": 0,
+    "tests_passed": 9,
+    "tests_total": 9,
+    "seconds": 0.744,
+    "oracle": {
+      "seed": 7301,
+      "cases": 150,
+      "N_range": [
+        10,
+        400
+      ],
+      "max_absolute_error": 0
+    },
+    "performance": [
+      {
+        "genes": 2000,
+        "pathways": 100,
+        "tests": 300,
+        "seconds": 0.0491
+      },
+      {
+        "genes": 20000,
+        "pathways": 20,
+        "tests": 60,
+        "seconds": 0.5841
+      }
+    ],
+    "memory_measured": false,
+    "probes": [
+      {
+        "id": "OMA-01.direction",
+        "input": "positive log2fc, negative signed statistic",
+        "accepted": true,
+        "status": "FAIL_FOR_SIGNED_STATISTIC_CONTRACT"
+      },
+      {
+        "id": "OMA-04.provenance",
+        "input": "caller-declared synthetic with unverified version label",
+        "accepted": true,
+        "status": "HOLD_PROVENANCE"
+      },
+      {
+        "id": "OMA-02.underflow",
+        "counts": [
+          20000,
+          1000,
+          1000,
+          1000
+        ],
+        "actual": 0,
+        "status": "FAIL_FOR_EXTREME_TAIL_REPRESENTATION"
+      }
+    ]
+  },
+  "license_review": {
+    "ingestion": "DENY_ALL_EXTERNAL",
+    "sources": [
+      {
+        "name": "Reactome",
+        "candidate_version": "98 (2026-10-27)",
+        "terms": "https://reactome.org/license/",
+        "release": "https://reactome.org/",
+        "data_license": "CC0",
+        "commercial": "permitted for covered database data",
+        "redistribution": "permitted for covered database data",
+        "decision": "PRIORITY_CANDIDATE; freeze file/version and provenance; separate software/graphics terms"
+      },
+      {
+        "name": "GO",
+        "candidate_version": "2024-01-17 (explicit example; not latest)",
+        "doi": "10.5281/zenodo.10536401",
+        "terms": "https://geneontology.org/docs/go-citation-policy/",
+        "data_license": "CC BY 4.0",
+        "commercial": "permitted with conditions",
+        "redistribution": "permitted with attribution and applicable conditions",
+        "decision": "PRIORITY_CANDIDATE; release DOI, notices and modifications in output"
+      },
+      {
+        "name": "OmniPath",
+        "version": null,
+        "terms": "https://omnipathdb.org/terms-of-use.html",
+        "decision": "HOLD; draft terms, original source licenses; commercial API filter necessary but not sufficient for redistribution"
+      },
+      {
+        "name": "CollecTRI",
+        "version": null,
+        "terms": "https://github.com/saezlab/CollecTRI#license",
+        "decision": "HOLD; original resource rights per edge; commercial filter and snapshot required"
+      },
+      {
+        "name": "PROGENy",
+        "candidate_version": "Bioconductor 1.36.0",
+        "terms": "https://www.bioconductor.org/packages/release/bioc/html/progeny.html",
+        "decision": "HOLD; package Apache-2.0 declared, confirm model weight files and upstream rights/notices"
+      },
+      {
+        "name": "NCBI Taxonomy",
+        "version": null,
+        "terms": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+        "decision": "HOLD; NCBI no blanket restriction, third-party rights remain; freeze taxdump scope/version"
+      },
+      {
+        "name": "gutMGene",
+        "candidate_version": "2.0",
+        "terms": "https://bio-computing.hrbmu.edu.cn/gutMGene/",
+        "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11701569/",
+        "decision": "HOLD; article availability not database commercial grant"
+      },
+      {
+        "name": "MiMeDB",
+        "version": null,
+        "terms": "https://mimedb.org/about",
+        "decision": "EXCLUDE commercial product without separate authorization; CC BY-NC 4.0"
+      },
+      {
+        "name": "KEGG",
+        "version": null,
+        "terms": "https://www.genome.jp/kegg/legal.html",
+        "decision": "EXCLUDE commercial product without commercial license"
+      }
+    ]
+  },
+  "codex_acceptance": [
+    {
+      "task": "OMA-01",
+      "criteria": "Require statistic type and orientation; reject inconsistent signed statistics when applicable; retain unsigned types with explicit constraints; independent mapping/coverage and universe evidence."
+    },
+    {
+      "task": "OMA-02",
+      "criteria": "Use stable log tail and log-adjusted significance or explicit underflow flags; independent oracle comparison incl extreme tails; benchmark 20k genes x 1000 sets, memory and timing; retain negative cases."
+    },
+    {
+      "task": "OMA-04",
+      "criteria": "Machine-readable asset-specific allowlist keyed by source/version/asset checksum; unknown, restricted or mixed unverified provenance denied; add tests, attribution output, source license records. No external ingestion until review gate."
+    },
+    {
+      "task": "OMA-05/06/07",
+      "criteria": "After source gate, use complete signed ranking, calibrated null and held-out perturbation groups; signed directed evidence edges with version/context/PMID or DOI and conflict representation; benchmark against fixed baselines, no leakage."
+    }
+  ],
+  "limitations": [
+    "No external knowledge datasets acquired or embedded.",
+    "No scientific validation, memory measurement, CI, deployment, or commercial approval.",
+    "Existing scoped registry PASS for bootstrap remains; no additional Task PASS.",
+    "Public product source and synthetic tests only; no unrelated systems modified."
+  ]
+}
