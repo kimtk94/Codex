@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "policy_id": "oma-source-policy-v1",
+  "review_date": "2026-12-07",
+  "default": "DENY",
+  "external_ingestion_enabled": false,
+  "assets": [
+    {
+      "asset_id": "reactome-v98-ensembl-all-levels",
+      "source": "Reactome",
+      "version": "98",
+      "release_doi": "10.5281/zenodo.24067822",
+      "release_record": "https://zenodo.org/records/24067822",
+      "asset_name": "Ensembl2Reactome_All_Levels.txt",
+      "catalog_url": "https://reactome.org/download-data",
+      "terms_url": "https://reactome.org/license/",
+      "license": "CC0-1.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "derivatives_allowed": true,
+      "attribution": "Reactome v98; credit encouraged",
+      "scope": "Tabular mapping only; excludes code, graphics, database dumps and mixed-source interaction files",
+      "review_status": "CANDIDATE",
+      "download_url": null,
+      "raw_sha256": null,
+      "canonical_sha256": null,
+      "review_ref": null
+    },
+    {
+      "asset_id": "go-2024-01-17-human-gaf",
+      "source": "GO",
+      "version": "2024-01-17",
+      "release_doi": "10.5281/zenodo.10536401",
+      "release_record": "https://zenodo.org/records/10536401",
+      "asset_name": "goa_human.gaf.gz",
+      "catalog_url": "https://geneontology.org/docs/download-go-annotations/",
+      "terms_url": "https://geneontology.org/docs/go-citation-policy/",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "derivatives_allowed": true,
+      "attribution": "Gene Ontology Consortium; release 2024-01-17; DOI 10.5281/zenodo.10536401; CC BY 4.0; identify changes",
+      "scope": "Human annotation file; verify release-specific path, provider and namespace; ontology requires separate asset review",
+      "review_status": "CANDIDATE",
+      "download_url": null,
+      "raw_sha256": null,
+      "canonical_sha256": null,
+      "review_ref": null
+    }
+  ]
+}
