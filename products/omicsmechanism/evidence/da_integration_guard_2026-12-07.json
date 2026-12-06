@@ -1,0 +1,80 @@
+{
+  "base": "95b119a23729b4065536cb081fdfbad6d21c9133",
+  "tasks": [
+    "OMA-08",
+    "OMA-09"
+  ],
+  "scope": "retrospective synthetic classification; not integrated into host engine",
+  "commands": [
+    "python -B -m unittest -v test_da_integration_guard",
+    "python -B da_integration_guard.py <pinned audit.json>"
+  ],
+  "exit_codes": [
+    0,
+    0
+  ],
+  "tests": 7,
+  "records_reused": 1200,
+  "method_results_reused": 7200,
+  "source_sha256": "7a4040032e26e554ddffd7933c956d2ce0fc2a9db8fe0fb2363ddd7183781cdc",
+  "artifact_sha256": {
+    "da_integration_guard.py": "e07848ba0011a8e7f1a971f025c7fb88cf249fbc33e933231dce9316ce1fc1f1",
+    "test_da_integration_guard.py": "08f1a3690b0fe83ef28ec67988a5e9e72f68f171b807ad0480599900908fe1ea",
+    "guard_results.json": "dd4db0b6c5aaf5f36a81ec0c97ebb883b2f3e921d397959112b97098b8d80f1e",
+    "test.log": "758e8c6240d20046d7cf3496d12d4d504a428f27ade95e6a0bd3319652acc9e3"
+  },
+  "scenarios": {
+    "balanced_null": {
+      "n": 300,
+      "naive_unanimous": 0,
+      "reference_sensitive": 175,
+      "pseudocount_sensitive": 118,
+      "status": {
+        "INCONCLUSIVE": 117,
+        "SENSITIVE": 183
+      }
+    },
+    "depth_imbalance_absolute_null": {
+      "n": 300,
+      "naive_unanimous": 300,
+      "reference_sensitive": 0,
+      "pseudocount_sensitive": 0,
+      "status": {
+        "BLOCK_DEPTH_CONFOUNDING": 300
+      }
+    },
+    "reference_A_4x_target_unchanged": {
+      "n": 300,
+      "naive_unanimous": 0,
+      "reference_sensitive": 300,
+      "pseudocount_sensitive": 84,
+      "status": {
+        "SENSITIVE": 300
+      }
+    },
+    "target_4x": {
+      "n": 300,
+      "naive_unanimous": 2,
+      "reference_sensitive": 180,
+      "pseudocount_sensitive": 161,
+      "status": {
+        "CONCORDANT_DESCRIPTIVE": 2,
+        "INCONCLUSIVE": 96,
+        "SENSITIVE": 202
+      }
+    }
+  },
+  "environment": {
+    "Rscript": "NOT_FOUND",
+    "ANCOMBC": "NOT_EXECUTED",
+    "ALDEx2": "NOT_EXECUTED"
+  },
+  "host_inference_allowed": 0,
+  "external_ingestion": "DENY",
+  "scientific_validation": "HOLD",
+  "limitations": [
+    "Retrospective on previously inspected simulations; not independent calibration.",
+    "Known fixed depth design flag, not general empirical detector; differences across references can be different estimands.",
+    "No production host integration, established DA package comparison, actual data, CI, Drive or deployment. No registry transition."
+  ]
+}
