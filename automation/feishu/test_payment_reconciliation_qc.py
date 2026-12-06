@@ -52,6 +52,55 @@ def main():
         assert str(e)=="RECEIPT_SOURCE_HEADER_CHANGED"
     print("PAYMENT_RECONCILIATION_OFFLINE_TESTS_PASS")
 
+class InvoicePreservationTests(unittest.TestCase):
+    def fixture(self):
+        tables={}
+        for name,(_,cols) in qc.INVOICE_PRESERVE_SPECS.items():
+            tables[name]=[list(cols)]
+        for i in range(3):
+            key=f"synthetic-{i}"
+            core=[key,"AMEA-synthetic","2026-12-02","1,100 KRW"]
+            tables["CSS Tax Invoices"].append(core[:])
+            tables["Revenue Invoice Base"].append(core[:]+["1000"])
+            if i==0:
+                for name in ("Quote Invoice Ledger","Payment & Tax Invoice","Quotation Invoice Match"):
+                    tables[name].append(core[:])
+        return tables
+
+    def test_missing_only_preservation_exact_and_already_counted(self):
+        result=qc.invoice_preservation_preview(self.fixture())
+        self.assertTrue(result["missing_only_preservation_candidate"])
+        self.assertEqual(result["states"]["MISSING_ALREADY_COUNTED"],2)
+        self.assertEqual(result["gross_krw"]["missing"],2200)
+        self.assertEqual(result["gross_krw"]["missing_net"],2000)
+        self.assertFalse(result["revenue_add_authorized"])
+        self.assertNotIn("synthetic",str(result))
+
+    def test_preservation_refuses_core_drift_partial_duplicate_and_revenue_change(self):
+        for name,col,new in (
+                ("Quote Invoice Ledger",3,"1,200 KRW"),
+                ("Payment & Tax Invoice",2,"2026-12-03"),
+                ("Quotation Invoice Match",1,"different"),
+                ("Revenue Invoice Base",4,"900")):
+            with self.subTest(name=name):
+                tables=self.fixture()
+                tables[name][1][col]=new
+                self.assertFalse(qc.invoice_preservation_preview(tables)["missing_only_preservation_candidate"])
+        tables=self.fixture()
+        tables["Payment & Tax Invoice"].append(tables["CSS Tax Invoices"][2][:])
+        self.assertFalse(qc.invoice_preservation_preview(tables)["missing_only_preservation_candidate"])
+        tables=self.fixture()
+        tables["Quote Invoice Ledger"].append(tables["Quote Invoice Ledger"][1][:])
+        with self.assertRaisesRegex(RuntimeError,"DOCUMENT_KEY"):
+            qc.invoice_preservation_preview(tables)
+
+    def test_money_parser_rejects_ambiguous_formats(self):
+        for raw in ("1,00 KRW","1,100 USD","1.2","KRW 100","NaN","1 100"):
+            self.assertIsNone(qc.preservation_krw(raw))
+        self.assertEqual(qc.preservation_krw("1,100 KRW"),1100)
+        self.assertEqual(qc.preservation_krw(1100),1100)
+
+
 class InvoiceScopeCoverageTests(unittest.TestCase):
     def test_missing_extra_duplicate_and_blank_ids_are_aggregate_only(self):
         css = [["month", "date", "invoice_number"],
