@@ -111,6 +111,39 @@ class InvoicePreservationTests(unittest.TestCase):
         self.assertEqual(good["states"]["REVENUE_CORE_EXACT"],3)
         self.assertTrue(good["missing_only_preservation_candidate"])
 
+    def test_postrepair_exact_value_preservation_and_fail_closed(self):
+        import copy
+        before=self.fixture()
+        after=copy.deepcopy(before)
+        names=("Quote Invoice Ledger","Payment & Tax Invoice","Quotation Invoice Match")
+        for name in names:
+            after[name].extend(copy.deepcopy(before["CSS Tax Invoices"][2:]))
+        result=qc.verify_missing_only_readback(before,after)
+        self.assertEqual(result["added_documents_per_table"],2)
+        self.assertEqual(result["retained_documents_per_table"],1)
+        self.assertEqual(result["revenue_delta_krw"],0)
+        self.assertFalse(result["formula_preservation_verified"])
+        self.assertFalse(result["writer_authorized"])
+        self.assertNotIn("synthetic",str(result))
+        for name in ("CSS Tax Invoices","Revenue Invoice Base"):
+            bad=copy.deepcopy(after)
+            bad[name][1][1]="changed"
+            with self.assertRaisesRegex(RuntimeError,"IMMUTABLE_TABLE_CHANGED"):
+                qc.verify_missing_only_readback(before,bad)
+        for name in names:
+            for mode in ("partial","existing","new_core","duplicate","extra","header"):
+                with self.subTest(name=name,mode=mode):
+                    bad=copy.deepcopy(after)
+                    rows=bad[name]
+                    if mode=="partial": rows.pop()
+                    elif mode=="existing": rows[1].append("changed")
+                    elif mode=="new_core": rows[-1][3]="1200"
+                    elif mode=="duplicate": rows.append(rows[-1][:])
+                    elif mode=="extra": rows.append(["unexpected"]+rows[-1][1:])
+                    elif mode=="header": rows[0].append("changed")
+                    with self.assertRaisesRegex(RuntimeError,"QC_REPAIR_"):
+                        qc.verify_missing_only_readback(before,bad)
+
     def test_money_parser_rejects_ambiguous_formats(self):
         for raw in ("1,00 KRW","1,100 USD","1.2","KRW 100","NaN","1 100"):
             self.assertIsNone(qc.preservation_krw(raw))

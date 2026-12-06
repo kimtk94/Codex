@@ -154,6 +154,66 @@ def invoice_preservation_preview(tables):
             "source_writes":0,"target_writes":0}
 
 
+def verify_missing_only_readback(before, after):
+    """Pure post-repair acceptance check on independently obtained full value snapshots.
+
+    No writer or repair payload. Value snapshots alone cannot attest formulas,
+    native issuance, bank settlement, or exclusive writer access.
+    """
+    baseline=invoice_preservation_preview(before)
+    if not baseline["missing_only_preservation_candidate"]:
+        raise RuntimeError("QC_REPAIR_BASELINE_HOLD")
+    if set(after)!=set(INVOICE_PRESERVE_SPECS):
+        raise RuntimeError("QC_REPAIR_SOURCE_SET")
+    for name in ("CSS Tax Invoices","Revenue Invoice Base"):
+        if before[name]!=after[name]:
+            raise RuntimeError("QC_REPAIR_IMMUTABLE_TABLE_CHANGED")
+
+    def keyed(name,rows):
+        header=rows[0]
+        columns=INVOICE_PRESERVE_SPECS[name][1]
+        if any(header.count(k)!=1 for k in columns):
+            raise RuntimeError("QC_REPAIR_SCHEMA")
+        pos=header.index(columns[0])
+        result={}
+        for row in rows[1:]:
+            if not any(str(x if x is not None else "").strip() for x in row):
+                continue
+            key=str(row[pos] if pos<len(row) and row[pos] is not None else "").strip()
+            if not key or key in result:
+                raise RuntimeError("QC_REPAIR_KEY")
+            result[key]=row
+        return result
+    names=("Quote Invoice Ledger","Payment & Tax Invoice","Quotation Invoice Match")
+    source=keyed("CSS Tax Invoices",before["CSS Tax Invoices"])
+    expected_missing=set(source)-set(keyed(names[0],before[names[0]]))
+    if len(expected_missing)!=2:
+        raise RuntimeError("QC_REPAIR_MISSING_SCOPE")
+    for name in names:
+        if not after[name] or before[name][0]!=after[name][0]:
+            raise RuntimeError("QC_REPAIR_SCHEMA")
+        original=keyed(name,before[name])
+        current=keyed(name,after[name])
+        if set(source)-set(original)!=expected_missing or set(current)!=set(source):
+            raise RuntimeError("QC_REPAIR_SCOPE_CHANGED")
+        if any(current[k]!=row for k,row in original.items()):
+            raise RuntimeError("QC_REPAIR_EXISTING_ROW_CHANGED")
+    final=invoice_preservation_preview(after)
+    states=final["states"]
+    n=len(source)
+    if (states.get("EXISTING_CORE_EXACT",0)!=n or states.get("REVENUE_CORE_EXACT",0)!=n
+            or any(final["extra_documents"].values())
+            or any(final["gross_krw"].get(k)!=final["gross_krw"]["source"]
+                   for k in ("ledger","payment","match"))):
+        raise RuntimeError("QC_REPAIR_FINAL_CORE_HOLD")
+    return {"status":"VALUE_SNAPSHOT_PRESERVATION_PASS","source_documents":n,
+            "retained_documents_per_table":n-2,"added_documents_per_table":2,
+            "derived_tables":3,"revenue_unchanged":True,"revenue_delta_krw":0,
+            "native_issuance_verified":False,"paid_verified":False,
+            "formula_preservation_verified":False,"writer_authorized":False,
+            "source_writes":0,"target_writes":0}
+
+
 def run_invoice_preservation_preview(session):
     def snapshot():
         meta=request(session,"GET","?fields=spreadsheetId,sheets(properties(title,sheetId,gridProperties(rowCount,columnCount)))")
