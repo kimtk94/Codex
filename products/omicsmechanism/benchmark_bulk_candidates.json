@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "status": "METADATA_SCREENED_NOT_APPROVED_NOT_FROZEN",
+  "date": "2026-12-07",
+  "candidates": [
+    {
+      "accession": "GSE329070",
+      "bioproject": "PRJNA1457492",
+      "target": "TCF7L2",
+      "expected_sign": -1,
+      "study_group": "GSE329070",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE329070",
+      "public_date": "2026-04-25",
+      "context": "human aortic smooth muscle cells; vehicle; siRNA",
+      "control": [
+        "GSM9696626",
+        "GSM9696627",
+        "GSM9696628",
+        "GSM9696629"
+      ],
+      "treated": [
+        "GSM9696630",
+        "GSM9696631",
+        "GSM9696632",
+        "GSM9696633"
+      ],
+      "design": "4 biological replicates each; donor pairing unknown",
+      "data": "raw SRA listed; TPM supplement not suitable for count-based DE",
+      "decision": "HOLD: rights, run IDs, pairing and prior overlap"
+    },
+    {
+      "accession": "GSE292411",
+      "bioproject": "PRJNA1238338",
+      "target": "SRF",
+      "expected_sign": -1,
+      "study_group": "GSE294753",
+      "pmid": "41150713",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292411",
+      "public_date": "2025-09-30",
+      "context": "primary human endometrial stromal cells; siRNA",
+      "control": [
+        "GSM8858583",
+        "GSM8858584",
+        "GSM8858585"
+      ],
+      "treated": [
+        "GSM8858586",
+        "GSM8858587",
+        "GSM8858588"
+      ],
+      "candidate_pairs": [
+        [
+          "GSM8858583",
+          "GSM8858586"
+        ],
+        [
+          "GSM8858584",
+          "GSM8858587"
+        ],
+        [
+          "GSM8858585",
+          "GSM8858588"
+        ]
+      ],
+      "design": "3 donors matched by public sample labels; confirm pairing before DE",
+      "data": "raw count CSV and raw SRA listed",
+      "decision": "HOLD: rights, run IDs, verified pairing and prior overlap"
+    },
+    {
+      "accession": "GSE292415",
+      "target": "SRF",
+      "study_group": "SRF-related GSE294753 candidate; confirm parent",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292415",
+      "context": "immortalized human stromal cells; siRNA triplicates per series search metadata",
+      "decision": "HOLD: exact samples not read; do not count as independent from GSE292411"
+    }
+  ],
+  "excluded": [
+    {
+      "accession": "GSE315761",
+      "reason": "METTL1 not primary TF perturbation"
+    },
+    {
+      "accession": "GSE304266",
+      "reason": "CCND1/CDK4/CDK6 not primary TF perturbation"
+    }
+  ],
+  "data_downloaded": false,
+  "approved_cases": 0
+}
