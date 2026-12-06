@@ -1,0 +1,130 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-09",
+  "base": "316154e9bf6e243ca5388ef520fe6e605e4d7e1f",
+  "scope": "Synthetic two-visit association sensitivity audit, not production integration or biological inference",
+  "command": "OPENBLAS_NUM_THREADS=1 python evidence/repeated_audit/repeated_audit.py",
+  "exit_code": 0,
+  "versions": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0"
+  },
+  "design": {
+    "seed": 12070909,
+    "subjects": 24,
+    "visits": 2,
+    "replicates_per_scenario": 400,
+    "scenarios": 4,
+    "replicates_total": 1600,
+    "subject_instances": 38400,
+    "paired_visit_instances": 76800,
+    "permutations": 399,
+    "alpha": 0.05
+  },
+  "method_order": [
+    "naive_pooled_pearson",
+    "between_subject_mean_pearson",
+    "change_permutation",
+    "change_parametric"
+  ],
+  "scenarios": {
+    "clustered_null": {
+      "rejections": [
+        66,
+        18,
+        20,
+        22
+      ],
+      "median_r": [
+        0.02096452636098169,
+        0.026061003641140404,
+        0.0038270179627857646,
+        0.003827017962785785
+      ],
+      "change_ci95": [
+        0.030805241143280735,
+        0.0761669727551424
+      ]
+    },
+    "between_subject_only": {
+      "rejections": [
+        400,
+        399,
+        26,
+        26
+      ],
+      "median_r": [
+        0.7591194170802946,
+        0.7816037972378307,
+        0.0014346855470208195,
+        0.0014346855470208013
+      ],
+      "change_ci95": [
+        0.04289600138479841,
+        0.09379201989649552
+      ]
+    },
+    "shared_time_trend_only": {
+      "rejections": [
+        226,
+        17,
+        8,
+        9
+      ],
+      "median_r": [
+        0.30934915177739986,
+        0.005431177196991713,
+        -0.018283386903691537,
+        -0.018283386903691554
+      ],
+      "change_ci95": [
+        0.008673170369127082,
+        0.03902627671162016
+      ]
+    },
+    "within_change_signal": {
+      "rejections": [
+        74,
+        21,
+        359,
+        356
+      ],
+      "median_r": [
+        0.011083581980872394,
+        -0.004630816075377283,
+        0.62167116402268,
+        0.62167116402268
+      ],
+      "change_ci95": [
+        0.8635218804179648,
+        0.9254353049597622
+      ]
+    }
+  },
+  "oracles": {
+    "pearson_change_coefficient_checks": 1600,
+    "exact_small_n_allocations": 24,
+    "exact_p": 0.125
+  },
+  "sha256": {
+    "repeated_audit.py": "8fe91f7b3c50ae83d0a5fe04368e522410dd204648c1c2aebc913b713f2712f2",
+    "repeated_audit.json": "8f1c73e98e3846fc4f91c201ab3832cd27ed59770b5c31d7a6ac653a67ba3fe3",
+    "run.log": "ea24ec4085d32c14bfb2334f14a6c5d9e290c6455fc2dbfa32c5c0d0f2e83bee"
+  },
+  "decisions": [
+    "Retain existing one-timepoint engine restriction; do not treat visits as independent subjects.",
+    "Separate pooled, between-subject and within-change estimands.",
+    "Future two-visit adapter must authenticate subject/time joins, exchangeability, covariates, compositional scale and multiplicity; retain missingness and repeated-measures limitations."
+  ],
+  "limitations": [
+    "Gaussian synthetic values, not actual count or CLR matrices. Independent subjects, two complete visits only.",
+    "No covariates, irregular timing, missing data, multiple-testing calibration, or actual integration.",
+    "Null rejection rates vary; pooled test in between-only and shared-trend scenarios targets a different estimand, not simply false positive under its marginal null.",
+    "Full replicate JSON and log retained locally; Git stores script and summary. No CI, Codex, Drive, external asset acquisition, deployment or registry transition."
+  ],
+  "gates": {
+    "scientific": "HOLD",
+    "external_ingestion": "DENY"
+  }
+}
