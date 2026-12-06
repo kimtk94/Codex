@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "091aeb4b791c3ef890f543a40e40a3bc195eb16a",
+  "tested_commit": "eb5a893458ced88d4c290bed0a0a758be14f0586",
+  "evidence_class": "INTEGRATED_SYNTHETIC_DEMONSTRATION_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -B -m unittest discover -v",
+  "exit_code": 0,
+  "tests": {
+    "passed": 80,
+    "total": 80,
+    "seconds": 1.708,
+    "new_pipeline_tests": 5
+  },
+  "source_sha256": {
+    "synthetic_pipeline.py": "0a61c019c69d70edc5e0719ab8df0045e1200ceea5cf3471fdaedbe3d0355f22",
+    "test_synthetic_pipeline.py": "42a6c369daf173e3bd3a3d5f8f2296ab556b2ded81365c031b9f1729f0a7a525",
+    "source_policy.json": "d288138a6353bd10d73ece6a7f06866853a52492c1909fb35fbdb3cb0160defa",
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "rank_prototype.py": "04acbca8c5662a1924b611fa24bd43b17ba469f2c9fa5d4e6d2a12e50fd8c219",
+    "rank_block.py": "47792edd81ffbc4ccdc3f769d556794df9cb11439b749e5a31a7895c218a2e18",
+    "signed_null.py": "00a2c95557a2559d266eb5a8fff6c6609f50ad1c5421484557d6e07c34125c8e"
+  },
+  "cli_command": "python -B synthetic_pipeline.py --scenario <base|reversed|ties> --output <new-directory>",
+  "scenarios": [
+    {
+      "name": "base",
+      "exit_code": 0,
+      "files": 10,
+      "rows": {
+        "ora": 9,
+        "legacy_prerank": 3,
+        "tie_block": 3,
+        "signed_regulator": 4
+      },
+      "manifest_sha256": "9bed6ce4c8b1f6edf645f55586895dd32b30b5de8593f49522c19741ece8515f",
+      "results_sha256": "87cc4e91344d568492d8c3ea420df13bf5c72ae01f9f600f4ce2f7ec1b9678c7",
+      "block_es": {
+        "AB": 1,
+        "CD": -1
+      },
+      "regulator_mean": {
+        "R1": 6.5,
+        "R2": -6.5,
+        "R3": 1
+      }
+    },
+    {
+      "name": "reversed",
+      "exit_code": 0,
+      "files": 10,
+      "rows": {
+        "ora": 9,
+        "legacy_prerank": 3,
+        "tie_block": 3,
+        "signed_regulator": 4
+      },
+      "manifest_sha256": "dc658043b3435d842bfb32ad2d0053c66c85e07fa07d8755b24845bdcfc7900b",
+      "results_sha256": "c042f559fcfd6b60b45412c9f522748ef5d5545ddba3dd7f1c59df5c2dd11fc3",
+      "block_es": {
+        "AB": -1,
+        "CD": 0.9999999999999999
+      },
+      "regulator_mean": {
+        "R1": -6.5,
+        "R2": 6.5,
+        "R3": -1
+      }
+    },
+    {
+      "name": "ties",
+      "exit_code": 0,
+      "files": 9,
+      "rows": {
+        "ora": 9,
+        "legacy_prerank": 0,
+        "tie_block": 3,
+        "signed_regulator": 4
+      },
+      "manifest_sha256": "2b2a2eb718a2c966f41ffe3e3cca54378d0cc23a59d7d111ca5690bf20e57831",
+      "results_sha256": "99ecfa5d937075dcd7be08b667060d8e636ff3ecb3bd8ff4222665ef914ac1c7",
+      "block_es": {
+        "AB": 1,
+        "CD": -1
+      },
+      "regulator_mean": {
+        "R1": 7.5,
+        "R2": -7.5,
+        "R3": 1
+      }
+    }
+  ],
+  "shared_results": {
+    "block_AB_CD_p": 0.07142857142857142,
+    "block_AB_CD_bh_q": 0.07142857142857142,
+    "regulator_R1_R2_p": 0.004761904761904762,
+    "regulator_R1_R2_by_q": 0.013095238095238096,
+    "regulator_R3_by_q": 1,
+    "unmapped_pathway_and_regulator": "NOT_TESTED"
+  },
+  "checks": [
+    "byte-identical repeated base output and manifest",
+    "output hashes checked",
+    "contrast reversal and two-sided p invariance",
+    "ties skip legacy explicitly",
+    "external CLI argument denied",
+    "existing output not overwritten"
+  ],
+  "limitations": [
+    "Demo output files were generated in a temporary directory and removed at process exit; preserved hashes and summaries, not the full artifact bytes. Reproducible code committed.",
+    "Built-in synthetic data only. No external inputs accepted by this demo CLI; pure math helpers are not security boundaries. Legacy ORA CLI unchanged.",
+    "Pathway and regulator test families separate. No statistical validation under correlated real gene statistics, no external method equivalence, no licensed actual priors or biological benchmark.",
+    "Manifest written last; interrupted writes may leave partial output directory, not a valid complete run. No independent manifest verification tool yet.",
+    "No Actions run, PR, Codex execution, Drive backup or deployment."
+  ],
+  "next": [
+    "Preserve a complete synthetic demo bundle and independently verify manifest readback in project-owned storage.",
+    "Proceed with synthetic evidence-aware network/report structure as preparatory work only, or explicit acquisition approval for Reactome V98.",
+    "Resolve real-data validation, source mapping and signed prior approval before production use."
+  ]
+}

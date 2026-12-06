@@ -73,3 +73,7 @@ Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is pre
 ## Signed competitive null prototype
 
 `signed_null.py` implements fixed mapped sign-composition gene-label permutation, centered relative concordance, two-sided p-values and BH/BY corrections, with regulator/self and explicit contrast-target exclusions in both observed and null pools. It is an offline synthetic numerical prototype, not causal activity inference or a biological replicate null. `python -B -m unittest -v test_signed_null` checks nine tests. See `evidence/signed_null_validation_2026-12-07.json`.
+
+## Integrated synthetic demonstration
+
+Run `python synthetic_pipeline.py --scenario base --output demo_base` from this directory. Other built-in scenarios: `reversed`, `ties`. Outputs include JSON, method TSVs, original synthetic inputs and a manifest with parameters, module versions and checksums. The CLI accepts no caller data paths, refuses overwrite, and marks all results synthetic; legacy prerank is explicitly not tested for ties. `python -B -m unittest discover -v` passed 80 tests in the recorded audit. See `evidence/synthetic_pipeline_validation_2026-12-07.json` for actual CLI results and limitations. No external ingestion or deployment.

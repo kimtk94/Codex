@@ -85,10 +85,11 @@
       "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
       "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04.",
       "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
-      "blocker": "Preranked, tie-block enrichment and signed competitive null prototypes tested on synthetic inputs. Need licensed actual knowledge assets, authorized input/CLI integration, independent reference comparison and biological validation. Competitive gene-label null does not model biological replicate correlation.",
+      "blocker": "Integrated built-in synthetic-only CLI runs ORA, legacy prerank where untied, tie-block ES and signed regulator competitive null. Full 80-test suite and three demo scenarios passed. External source approval, real-input integration, independent method comparisons and biological validity remain blocked or unverified.",
       "additional_evidence": [
         "evidence/rank_block_validation_2026-12-07.json",
-        "evidence/signed_null_validation_2026-12-07.json"
+        "evidence/signed_null_validation_2026-12-07.json",
+        "evidence/synthetic_pipeline_validation_2026-12-07.json"
       ]
     },
     {
