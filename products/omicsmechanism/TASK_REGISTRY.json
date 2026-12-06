@@ -85,7 +85,10 @@
       "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
       "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04.",
       "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
-      "blocker": "Preranked weighted ES, sign-normalized NES, exact/Monte Carlo gene-set null and signed-mean descriptive baseline tested. Need approved knowledge assets, input/CLI integration, tie sensitivity, external method comparison, calibrated regulator inference and real-data validation."
+      "blocker": "Legacy rank prototype and separate tie-block absolute ES two-sided null prototype tested. Need approved knowledge assets, input/CLI integration, external reference comparison, calibrated signed regulator inference and biological validation. Tie-block method is not standard Broad GSEA; legacy NES retained separately.",
+      "additional_evidence": [
+        "evidence/rank_block_validation_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-06",

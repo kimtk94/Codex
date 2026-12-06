@@ -1,0 +1,96 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "dcd0081a17d1674aeedf7cc1e87413aaa649c128",
+  "tested_commit": "b88c87484c27b1559737e36075927c89d3a5a41d",
+  "evidence_class": "SYNTHETIC_NUMERICAL_PROTOTYPE_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -B -m unittest -v test_rank_block",
+  "exit_code": 0,
+  "tests": {
+    "passed": 9,
+    "total": 9,
+    "seconds": 0.023
+  },
+  "source_sha256": {
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "rank_prototype.py": "04acbca8c5662a1924b611fa24bd43b17ba469f2c9fa5d4e6d2a12e50fd8c219",
+    "rank_block.py": "47792edd81ffbc4ccdc3f769d556794df9cb11439b749e5a31a7895c218a2e18",
+    "test_rank_block.py": "155200a2296d850c13538d000411efa2d404c924cc84bb6a9413de856377b8cd"
+  },
+  "oracle": {
+    "method": "independent dense block-boundary running sum; all nonempty proper subsets N=3..9, weights 0 and 1",
+    "comparisons": 2004,
+    "fields": [
+      "signed_es",
+      "absolute_es"
+    ],
+    "decimal_places": 12,
+    "exact_null_calibration": {
+      "N": 8,
+      "k": [
+        2,
+        3,
+        4
+      ],
+      "total_sets": 154,
+      "weight": 0,
+      "alpha": [
+        0.01,
+        0.05,
+        0.1,
+        0.2,
+        0.5,
+        1
+      ],
+      "result": "PASS empirical exact-null CDF <= alpha on this fixture"
+    }
+  },
+  "demo": {
+    "untied": {
+      "n": 6,
+      "null_sets": 15,
+      "top": {
+        "es": 1,
+        "p_two_sided": 0.13333333333333333,
+        "bh_q": 0.13333333333333333
+      },
+      "bottom": {
+        "es": -1,
+        "p_two_sided": 0.13333333333333333,
+        "bh_q": 0.13333333333333333
+      }
+    },
+    "tied": {
+      "n": 8,
+      "tied_genes": 6,
+      "null_sets": 28,
+      "top": {
+        "es": 1,
+        "p_two_sided": 0.07142857142857142,
+        "bh_q": 0.10714285714285714
+      },
+      "bottom": {
+        "es": -1,
+        "p_two_sided": 0.07142857142857142,
+        "bh_q": 0.10714285714285714
+      },
+      "mixed": {
+        "es": 0.40476190476190477,
+        "p_two_sided": 0.9285714285714286,
+        "bh_q": 0.9285714285714285
+      }
+    }
+  },
+  "limitations": [
+    "No external asset acquisition or scientific validation. Global DENY unchanged. No CI, PR, deployment, Drive backup or Codex execution.",
+    "Tie-block boundaries define a distinct statistic, not standard Broad GSEA. Legacy conditional sign nominal p-values are not asserted invalid; new unconditional absolute ES addresses a different two-sided hypothesis. No new NES in block method.",
+    "Exact null calibration tested on one unweighted synthetic rank list; not proof of biological calibration, gene exchangeability, or BH control under arbitrary dependent pathways.",
+    "All-zero weighted null possibilities mark pathway NOT_TESTED; constant ranks rejected. Real-data tie/coverage thresholds and external package comparison not validated.",
+    "Prior 57 tests retained as evidence; 9 new tests actually executed. Full 66-test integrated regression not run this batch."
+  ],
+  "next": [
+    "External acquisition and analytical approval for Reactome V98; no repeated metadata review.",
+    "Calibrate signed regulator inference with fixed signed composition and separate null model; validate against independent oracle.",
+    "Compare untied ranking to pinned reference package and validate tie-block method independently; integrate only approved inputs."
+  ]
+}

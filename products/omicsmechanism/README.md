@@ -65,3 +65,7 @@ Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is pre
 ## Synthetic ranked enrichment prototype
 
 `rank_prototype.py` contains an offline numerical prototype of weighted preranked enrichment (exact small or seeded Monte Carlo gene-set null, sign-normalized NES, nominal p and BH over tested pathways) and descriptive signed-mean regulator baseline. `python -B -m unittest -v test_rank_prototype` validates eight synthetic tests, including an independent dense running-sum oracle. It rejects ties pending sensitivity review and is not connected to ingestion/CLI. BH is not Broad pooled NES FDR; no phenotype permutation, regulator significance or biological claim. OMA-05 preparation only; OMA-04 external gate remains DENY. See evidence/rank_prototype_validation_2026-12-07.json.
+
+## Tie-block absolute ES prototype
+
+`rank_block.py` is a separate offline prototype that evaluates running sums only at equal-statistic block boundaries and uses an unconditional absolute ES permutation p-value (exact small null or seeded Monte Carlo). It preserves ambiguous direction separately from absolute deviation. This statistic is not standard Broad GSEA and provides no NES; legacy `rank_prototype.py` remains unchanged. `python -B -m unittest -v test_rank_block` checks nine synthetic tests. See `evidence/rank_block_validation_2026-12-07.json`. No external ingestion authorization or biological performance claim.
