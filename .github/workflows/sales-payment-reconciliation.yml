@@ -6,6 +6,11 @@ on:
       - 'automation/feishu/test_payment_reconciliation_qc.py'
       - '.github/workflows/sales-payment-reconciliation.yml'
   workflow_dispatch:
+    inputs:
+      invoice_preservation_preview:
+        description: 'Non-main read-only exact invoice preservation evidence'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -50,4 +55,8 @@ jobs:
           python3 -m py_compile automation/feishu/payment_reconciliation_qc.py
           python3 automation/feishu/test_payment_reconciliation_qc.py
       - name: Refresh invoice, Feishu and receipt proof QC
+        if: ${{ !inputs.invoice_preservation_preview }}
         run: python3 automation/feishu/payment_reconciliation_qc.py
+      - name: Compare exact document preservation across five source tables
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.invoice_preservation_preview == true }}
+        run: python3 automation/feishu/payment_reconciliation_qc.py --invoice-preservation-preview
