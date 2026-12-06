@@ -776,6 +776,45 @@ class InvoiceQuoteRepairPreviewTests(unittest.TestCase):
         s["CSS Tax Invoices"].pop()
         self.assertFalse(g.invoice_quote_repair_preview(s)["missing_only_plan"]["ready_for_approval_review"])
 
+    def test_missing_only_review_rejects_unrelated_match_scope_drift(self):
+        for mode in ("extra", "duplicate", "blank", "missing"):
+            with self.subTest(mode=mode):
+                s = self.two_missing_fixture()
+                other = "8888888888888"
+                source = self.fixture()
+                for name, field in (("CSS Tax Invoices", "invoice_number"),
+                                    ("Quote Invoice Ledger", "Invoice Number"),
+                                    ("Payment & Tax Invoice", "Invoice Number"),
+                                    ("Quotation Invoice Match", "invoice_number")):
+                    row = source[name][0].copy()
+                    row[field] = other
+                    s[name].append(row)
+                if mode == "extra":
+                    s["Quotation Invoice Match"].append(dict(
+                        s["Quotation Invoice Match"][0], invoice_number="7777777777777"))
+                elif mode == "duplicate":
+                    s["Quotation Invoice Match"].append(s["Quotation Invoice Match"][0].copy())
+                elif mode == "blank":
+                    s["Quotation Invoice Match"].append(dict(
+                        s["Quotation Invoice Match"][0], invoice_number=""))
+                else:
+                    s["Quotation Invoice Match"] = []
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertFalse(plan["existing_match_scope_exact"])
+                self.assertFalse(plan["ready_for_approval_review"])
+                self.assertFalse(plan["writer_authorized"])
+
+    def test_normalized_approval_object_cannot_bind_multiple_projects(self):
+        s = self.two_missing_fixture()
+        conflict = s["Quote Approval Dedup"][0].copy()
+        conflict["AMEA Quotation ID"] = "AMEA9999999999"
+        conflict["SFDC Record ID"] = g.quote18(conflict["SFDC Record ID"])
+        s["Quote Approval Dedup"].append(conflict)
+        out = g.invoice_quote_repair_preview(s)
+        self.assertEqual(out["states"], {"QUOTE_IDENTITY_REVIEW": 2})
+        self.assertFalse(out["missing_only_plan"]["ready_for_approval_review"])
+        self.assertEqual(out["business_writes"], 0)
+
     def test_conflicts_and_ambiguity_never_promote(self):
         for name, field, value, expected in (
             ("Quote Approval Dedup", "Approved AND Active", "", "ACTIVITY_UNKNOWN_REVIEW"),

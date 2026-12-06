@@ -1455,7 +1455,12 @@ def invoice_quote_repair_preview(sources):
     e_obj = index("SFDC Quote Export", "Salesforce Record ID", quote18)
     e_qid = index("SFDC Quote Export", "AMEA Quotation ID")
     approval = index("Quote Approval Dedup", "AMEA Quotation ID")
+    approval_objects = index("Quote Approval Dedup", "SFDC Record ID", quote18)
     invoice_match = index("Quotation Invoice Match", "invoice_number")
+    # Missing-only restoration must not conceal unrelated scope drift or duplicate match keys.
+    match_scope_exact = (set(invoice_match) == set(ledger) == set(payment)
+                         and len(invoice_match) == len(sources["Quotation Invoice Match"])
+                         and all(len(rows) == 1 for rows in invoice_match.values()))
     reports = index("SFDC Verified Relations", "Quotation ID")
     opportunities = index("SFDC Email Opportunities Raw", "Opportunity ID")
     bridges = index("SFDC 3Report Quote Bridge", "Quotation ID")
@@ -1516,6 +1521,7 @@ def invoice_quote_repair_preview(sources):
         if (not q or q != quote18(value(aa[0], "SFDC Record ID"))
                 or not re.fullmatch(FORMATS["QID"], qid)
                 or not re.fullmatch(FORMATS["OPP_REF"], opp.upper())
+                or any(value(r, "AMEA Quotation ID") != project for r in approval_objects[q])
                 or len(p_obj[q]) != 1 or len(p_qid[qid]) != 1
                 or len(e_obj[q]) != 1 or len(e_qid[qid]) != 1
                 or e_obj[q][0] is not e_qid[qid][0]
@@ -1547,9 +1553,13 @@ def invoice_quote_repair_preview(sources):
             "missing_only_plan": {
                 "expected_count": 2, "observed_missing_both": len(missing_ids),
                 "relation_candidates": counts["MISSING_DERIVED_CANDIDATE"],
+                "existing_match_scope_exact": match_scope_exact,
+                "match_only_count": len(set(invoice_match) - set(ledger)),
+                "derived_without_match_count": len(set(ledger) - set(invoice_match)),
+                "match_duplicate_or_blank_rows": len(sources["Quotation Invoice Match"]) - len(invoice_match),
                 "report_states": dict(missing_report), "finance_states": dict(missing_finance),
                 "ready_for_approval_review": (
-                    len(missing_ids) == 2 and set(ledger) == set(payment)
+                    len(missing_ids) == 2 and match_scope_exact
                     and not (set(ledger) - set(css))
                     and counts["MISSING_DERIVED_CANDIDATE"] == 2
                     and missing_report == Counter({"REPORT_REFERENCE_EXACT": 2})
