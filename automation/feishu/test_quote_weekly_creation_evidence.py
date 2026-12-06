@@ -192,6 +192,45 @@ class CreationTests(unittest.TestCase):
         with self.assertRaisesRegex(c.ReportSourceError,"HASH_MISMATCH"):
             c.shadow_explicit_qid(*d,base)
 
+    def test_css_source_comparison_localizes_boundary_without_changing_counts(self):
+        d=fixture()
+        legacy=[["salesforce_record_id","quotation_created_date"],
+                [ID1,"2026-11-26"],[quote18(ID2),"2026-11-19"]]
+        auto=[["salesforce_record_id","quotation_created_date","approval_evidence"]]
+        out=c.compare_css_creation_sources(*d,legacy,auto)
+        self.assertEqual(out["source_date_states"],{"DATE_DIFFERENT":2})
+        self.assertEqual(out["difference_directions"],{"PLUS_ONE_DAY":2})
+        self.assertEqual(out["individual_membership_differences"],1)
+        self.assertEqual(out["net_change_weeks"],[{"week_start":"2026-11-27",
+                         "members":2,"css_same_week":0,"report_same_week":1,
+                         "membership_differences":1}])
+        self.assertFalse(out["timezone_cause_certified"])
+        self.assertTrue(out["official_counts_unchanged"])
+        self.assertEqual(out["target_writes"],0)
+        for private in (Q1,Q2,ID1,ID2):
+            self.assertNotIn(private,json.dumps(out))
+
+    def test_css_source_comparison_preserves_raw_ids_and_auto_evidence_filter(self):
+        d=fixture()
+        legacy=[["salesforce_record_id","quotation_created_date"],
+                [quote18(ID1),"2026-11-27"],[quote18(ID2),"2026-11-20"]]
+        auto=[["salesforce_record_id","quotation_created_date","approval_evidence"],
+              [ID1,"2026-11-27","UNVERIFIED"]]
+        out=c.compare_css_creation_sources(*d,legacy,auto)
+        self.assertEqual(out["source_date_states"],{"CSS_DATE_MISSING":1,"DATE_EQUAL":1})
+        self.assertEqual(out["week_states"],{"CSS_INCOMPLETE":1})
+        auto.append([ID1,"2026-11-27","APPROVED_TEXT"])
+        out=c.compare_css_creation_sources(*d,legacy,auto)
+        self.assertEqual(out["source_date_states"],{"DATE_EQUAL":2})
+        auto.append([ID1,"2026-11-26","APPROVED_TEXT"])
+        out=c.compare_css_creation_sources(*d,legacy,auto)
+        self.assertEqual(out["source_date_states"]["CSS_DATE_CONFLICT"],1)
+
+    def test_css_source_comparison_refuses_uncovered_report(self):
+        d=fixture();d[2].pop();d[3]=receipt(d[2])
+        with self.assertRaisesRegex(c.CreationAuditError,"DETAIL_INCOMPLETE"):
+            c.compare_css_creation_sources(*d,[],[])
+
     def test_date_reasons_overlap_but_primary_counts_once(self):
         d=fixture()
         d[1][1][0]=""

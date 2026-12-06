@@ -22,6 +22,8 @@ from sfdc_quote_report_bridge import (
 
 SPECS=((parity.WEEKLY,"H",8),(parity.APPROVALS,"F",6),
        (LINE_TAB,"Y",25),(AUDIT_TAB,"J",10),(HEAD_TAB,"O",15))
+CSS_BOOK="1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY"
+CSS_DATE_SPECS=(("Quotation Approval List","W",23),("Quotation Approval Auto","L",12))
 BRIDGE_SPECS=((LINE_TAB,"Y",25),(AUDIT_TAB,"J",10),
               ("SFDC Email Opportunities Raw","O",15),
               ("SFDC Verified Relations","O",15),("SFDC Quote Link Review","H",8),
@@ -106,13 +108,15 @@ def rowdict(matrix,required):
     return rows,headers
 
 
-def catalog(session,specs=SPECS):
-    response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+parity.SHEET,
+def catalog(session,specs=SPECS,book=parity.SHEET):
+    if book not in (parity.SHEET,CSS_BOOK) or parity.SHEET!=REPORT_SHEET:
+        fail("CREATION_SOURCE_BOOK")
+    response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+book,
         params={"fields":"spreadsheetId,sheets(properties(title,sheetId,gridProperties))"},timeout=45)
     if not response.ok:
         fail("CREATION_CATALOG_HTTP_"+str(response.status_code))
     body=response.json()
-    if not isinstance(body,dict) or body.get("spreadsheetId")!=parity.SHEET or parity.SHEET!=REPORT_SHEET:
+    if not isinstance(body,dict) or body.get("spreadsheetId")!=book:
         fail("CREATION_SOURCE_BOOK")
     wanted={tab:width for tab,_,width in specs}
     found={}
@@ -131,17 +135,17 @@ def catalog(session,specs=SPECS):
     return found
 
 
-def observe(session,specs=SPECS):
-    before=catalog(session,specs)
+def observe(session,specs=SPECS,book=parity.SHEET):
+    before=catalog(session,specs,book)
     ranges=["'"+tab+"'!A1:"+col+str(before[tab][1]) for tab,col,_ in specs]
     query=up.urlencode([("ranges",r) for r in ranges]+
                        [("majorDimension","ROWS"),("valueRenderOption","FORMATTED_VALUE")])
-    response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+parity.SHEET+
+    response=session.get("https://sheets.googleapis.com/v4/spreadsheets/"+book+
                          "/values:batchGet?"+query,timeout=90)
     if not response.ok:
         fail("CREATION_VALUES_HTTP_"+str(response.status_code))
     body=response.json()
-    if not isinstance(body,dict) or body.get("spreadsheetId")!=parity.SHEET:
+    if not isinstance(body,dict) or body.get("spreadsheetId")!=book:
         fail("CREATION_BATCH_BOOK")
     values=body.get("valueRanges")
     if not isinstance(values,list) or len(values)!=len(specs):
@@ -159,7 +163,7 @@ def observe(session,specs=SPECS):
                 or any(not isinstance(r,list) or len(r)>width for r in rows)):
             fail("CREATION_BATCH_ROWS")
         result.append(rows)
-    if catalog(session,specs)!=before:
+    if catalog(session,specs,book)!=before:
         fail("CREATION_GRID_CHANGED")
     return before,result
 
@@ -340,7 +344,7 @@ def shadow_one_digit_hour(weekly,approvals,detail,audit,headers,baseline):
             "source_writes":0,"target_writes":0}
 
 
-def shadow_explicit_qid(weekly,approvals,detail,audit,headers,baseline):
+def explicit_qid_candidates(approvals,headers):
     """Test explicit approval QID claims without creating authoritative headers.
 
     Only use claims in dedicated approval columns, exact checksum-valid object
@@ -351,7 +355,6 @@ def shadow_explicit_qid(weekly,approvals,detail,audit,headers,baseline):
     chronology and week counts. No Native object/QID relation is certified.
     """
     normalized,changed=normalize_hour_candidates(approvals)
-    hour=summarize(weekly,normalized,detail,audit,headers)
     header_rows,header_cols=rowdict(headers,("AMEA Quotation ID","Salesforce Record ID"))
     ix={k:i for i,k in enumerate(header_cols)}
     existing_objects=set()
@@ -402,6 +405,13 @@ def shadow_explicit_qid(weekly,approvals,detail,audit,headers,baseline):
         candidate[ix["Salesforce Record ID"]]=o
         synthetic.append(candidate)
         states["EXPLICIT_QID_HEADER_CANDIDATE"]+=1
+    return normalized,changed,synthetic,states
+
+
+def shadow_explicit_qid(weekly,approvals,detail,audit,headers,baseline):
+    # Validate source and denominator before preparing any counterfactual.
+    hour=summarize(weekly,normalize_hour_candidates(approvals)[0],detail,audit,headers)
+    normalized,changed,synthetic,states=explicit_qid_candidates(approvals,headers)
     alternative=summarize(weekly,normalized,detail,audit,[list(r) for r in headers]+synthetic)
     if alternative["approval_observations"]!=baseline["approval_observations"]:
         fail("CREATION_SHADOW_DENOMINATOR_CHANGED")
@@ -643,6 +653,115 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
             "source_writes":0,"target_writes":0}
 
 
+def compare_css_creation_sources(weekly,approvals,detail,audit,headers,legacy,auto):
+    """Compare original weekly-writer date evidence to receipt-bound detail.
+
+    This counterfactual never declares either source authoritative for Native
+    CreatedDate. Preserve the exact raw-ID join used by the current writer.
+    Require a complete report-side shadow denominator before interpreting H.
+    No source IDs, date pairs, or proposed write payload are returned.
+    """
+    baseline=summarize(weekly,approvals,detail,audit,headers)
+    normalized,_,synthetic,_=explicit_qid_candidates(approvals,headers)
+    combined=[list(r) for r in headers]+synthetic
+    alternative=summarize(weekly,normalized,detail,audit,combined)
+    n=baseline["approval_observations"]
+    if sum(alternative["approval_states"][k] for k in KNOWN)!=n:
+        fail("CREATION_CSS_COMPARISON_DETAIL_INCOMPLETE")
+    source_dates=defaultdict(set)
+    for table,is_auto in ((legacy,False),(auto,True)):
+        required=["salesforce_record_id","quotation_created_date"]
+        if is_auto:required.append("approval_evidence")
+        rows,_=rowdict(table,required)
+        for row in rows:
+            if is_auto and txt(row["approval_evidence"]) not in (
+                    "APPROVED_TEXT","EXISTS_IN_LEGACY","VERIFIED_LEGACY_RECORD"):
+                continue
+            raw=txt(row["salesforce_record_id"])
+            # Do not treat an invalid date as a usable value.
+            value=day(row["quotation_created_date"])
+            if raw and value is not None:
+                source_dates[raw].add(value)
+    details=defaultdict(set)
+    for row in rowdict(detail,("SFDC Quotation ID","Created Date"))[0]:
+        details[txt(row["SFDC Quotation ID"])].add(day(row["Created Date"]))
+    qids={}
+    for row in rowdict(combined,("AMEA Quotation ID","Salesforce Record ID"))[0]:
+        qids[quote18(txt(row["Salesforce Record ID"]))]=txt(row["AMEA Quotation ID"])
+    synthetic_ids={quote18(txt(row["Salesforce Record ID"])) for row in
+                   rowdict([headers[0]]+synthetic,("AMEA Quotation ID","Salesforce Record ID"))[0]}
+    groups={(txt(row[5])[:10],txt(row[3])) for row in normalized[1:]}
+    if len(groups)!=n:fail("CREATION_CSS_COMPARISON_DENOMINATOR")
+    states=Counter()
+    by_week=defaultdict(Counter)
+    offsets=Counter()
+    cohorts=Counter()
+    for start,raw in groups:
+        first=dt.date.fromisoformat(start)
+        last=first+dt.timedelta(days=6)
+        o=quote18(raw)
+        report=next(iter(details[qids[o]]))
+        css=source_dates[raw]
+        c=by_week[start]
+        c["n"]+=1
+        if len(css)!=1:
+            state="CSS_DATE_MISSING" if not css else "CSS_DATE_CONFLICT"
+        else:
+            before=next(iter(css))
+            if before>last:
+                state="CSS_DATE_AFTER_WEEK"
+            else:
+                state="DATE_EQUAL" if before==report else "DATE_DIFFERENT"
+                c["complete"]+=1
+                css_same=first<=before<=last
+                report_same=first<=report<=last
+                c["css_same"]+=css_same
+                c["report_same"]+=report_same
+                if before!=report:
+                    offsets["PLUS_ONE_DAY" if report-before==dt.timedelta(days=1) else
+                            "MINUS_ONE_DAY" if before-report==dt.timedelta(days=1) else "OTHER"]+=1
+                    c["date_diff"]+=1
+                    c["membership_diff"]+=css_same!=report_same
+        states[state]+=1
+        cohorts[("EXPLICIT_QID_SHADOW:" if o in synthetic_ids else "HEADER:")+state]+=1
+    week_states=Counter()
+    changes=[]
+    week_rows={txt(r[0]):r for r in weekly[1:] if r and txt(r[0])}
+    for start,c in sorted(by_week.items()):
+        if c["n"]!=c["complete"]:
+            week_states["CSS_INCOMPLETE"]+=1
+            continue
+        h=txt(week_rows[start][7] if len(week_rows[start])>7 else "")
+        if not parity.COUNT.fullmatch(h):
+            week_states["H_UNAVAILABLE"]+=1
+        else:
+            week_states["CSS_H_PARITY" if int(h)==c["css_same"] else "CSS_H_MISMATCH"]+=1
+            week_states["REPORT_H_PARITY" if int(h)==c["report_same"] else "REPORT_H_MISMATCH"]+=1
+        if c["date_diff"]:
+            week_states["DATE_CONFLICT_NET_ZERO" if c["css_same"]==c["report_same"] else "DATE_CONFLICT_NET_CHANGE"]+=1
+        if c["css_same"]!=c["report_same"]:
+            changes.append({"week_start":start,"members":c["n"],"css_same_week":c["css_same"],
+                            "report_same_week":c["report_same"],"membership_differences":c["membership_diff"]})
+    return {"approval_observations":n,"source_date_states":dict(sorted(states.items())),
+            "comparison_cohorts":dict(sorted(cohorts.items())),
+            "difference_directions":dict(sorted(offsets.items())),
+            "week_states":dict(sorted(week_states.items())),
+            "individual_membership_differences":sum(c["membership_diff"] for c in by_week.values()),
+            "net_change_weeks":changes,"native_created_date_verified":False,
+            "timezone_cause_certified":False,"official_counts_unchanged":True,
+            "source_writes":0,"target_writes":0}
+
+
+def run_css_creation_preview(session):
+    first=observe(session)
+    css=observe(session,CSS_DATE_SPECS,CSS_BOOK)
+    result=compare_css_creation_sources(*first[1],*css[1])
+    if first!=observe(session) or css!=observe(session,CSS_DATE_SPECS,CSS_BOOK):
+        fail("CREATION_CSS_COMPARISON_SNAPSHOT_CHANGED")
+    result["repeated_snapshots_equal"]=True
+    return result
+
+
 def run_bridge_preview(session):
     first=observe(session,BRIDGE_SPECS)
     result=bridge_preview(*first[1])
@@ -657,6 +776,9 @@ def main():
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session=parity.AuthorizedSession(creds)
+    if sys.argv[1:]==["--css-creation-preview"]:
+        print("QUOTE_CREATED_CSS_COMPARISON_V1 "+json.dumps(run_css_creation_preview(session),sort_keys=True),flush=True)
+        return
     if sys.argv[1:]==["--bridge-preview"]:
         print("QUOTE_BRIDGE_PREVIEW_V1 "+json.dumps(run_bridge_preview(session),sort_keys=True),flush=True)
         return
