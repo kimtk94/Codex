@@ -53,3 +53,7 @@ Run in a scratch directory or keep generated inputs and outputs untracked. The o
 ## Paired benchmark and bulk candidates
 
 `benchmark_bulk_candidates.json` stores metadata-only TF knockdown candidates. GSE329070 and GSE292411 have explicit sample accessions, but are not approved holdout data. `python -m unittest -v test_paired_benchmark` verifies shared-universe paired study-macro MRR, cluster bootstrap, random baseline and null completeness. No scientific performance claim; small-study intervals are descriptive only. See evidence/paired_benchmark_validation_2026-12-07.json.
+
+## Preferred lightweight knowledge candidate
+
+Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is preferred over the full Ensembl mapping for the first acquisition review. No body downloaded; CANDIDATE and global DENY remain. WikiPathways 20260710 human GMT is a separately reviewed alternative (Entrez IDs, not directly compatible with the current exact-ID CLI). See `evidence/fixed_asset_preflight_2026-12-07.json`. Acquisition approval is distinct from analysis approval; HEAD metadata is not a checksum.

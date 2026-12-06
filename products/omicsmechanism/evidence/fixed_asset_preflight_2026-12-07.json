@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-07",
+  "base_commit": "1fdd63c4990b5631bdbd3e007d2d4f7b115f3481",
+  "evidence_class": "PUBLIC_METADATA_AND_HTTP_HEAD_ONLY",
+  "environment": "TH Windows Python urllib",
+  "command": "HTTP HEAD via urllib.request, 4 independent URLs, no body reads",
+  "exit": "completed",
+  "http_head": [
+    {
+      "key": "reactome_98_fixed",
+      "url": "https://download.reactome.org/98/ReactomePathways.gmt.zip",
+      "status": 200,
+      "content_type": "application/zip",
+      "content_length": 300128,
+      "last_modified": "Thu, 22 Oct 2026 03:51:47 GMT",
+      "etag": "\"1f695ad09eb3ad5d0331ddddf7c2372d\""
+    },
+    {
+      "key": "reactome_current",
+      "url": "https://reactome.org/download/current/ReactomePathways.gmt.zip",
+      "status": 200,
+      "content_type": "application/zip",
+      "content_length": 300128,
+      "last_modified": "Mon, 19 Oct 2026 18:46:22 GMT",
+      "etag": "\"49460-65e35ee34e573\""
+    },
+    {
+      "key": "wikipathways_20260710",
+      "url": "https://data.wikipathways.org/20260710/gmt/wikipathways-20260710-gmt-Homo_sapiens.gmt",
+      "status": 200,
+      "content_type": "application/octet-stream",
+      "content_length": 341474,
+      "last_modified": "Fri, 20 Nov 2026 21:03:04 GMT",
+      "etag": "\"6b00b588-535e2\""
+    },
+    {
+      "key": "wikipathways_zenodo",
+      "url": "https://zenodo.org/records/21371950/files/wikipathways-20260710-gmt-Homo_sapiens.gmt",
+      "status": 200,
+      "content_type": "application/octet-stream",
+      "content_length": 341474,
+      "last_modified": "Wed, 15 Jul 2026 09:21:40 GMT",
+      "etag": null
+    }
+  ],
+  "review": {
+    "reactome": {
+      "terms": "https://reactome.org/license/",
+      "release": "https://zenodo.org/records/24067822",
+      "release_doi": "10.5281/zenodo.24067822",
+      "license": "CC0-1.0 for data-derived files",
+      "fixed_url": "https://download.reactome.org/98/ReactomePathways.gmt.zip",
+      "scope": "human pathway GMT",
+      "decision": "preferred candidate; rights and version-addressed URL screened; acquisition approval and hashes pending",
+      "namespace": "gene names documented by upstream release README; exact HGNC status unverified",
+      "format_reference": "https://github.com/reactome/release-download-directory/blob/main/README.md"
+    },
+    "wikipathways": {
+      "terms": "https://sandbox.wikipathways.org/terms.html",
+      "release": "https://zenodo.org/records/21371950",
+      "release_doi": "10.5281/zenodo.21371950",
+      "license": "CC0-1.0",
+      "url": "https://zenodo.org/records/21371950/files/wikipathways-20260710-gmt-Homo_sapiens.gmt",
+      "publisher_md5": "107d75ae9264533a3ef22cdd6a22d0e4",
+      "namespace": "NCBI Entrez Gene",
+      "format_reference": "https://r.wikipathways.org/reference/readPathwayGMT.html",
+      "decision": "alternative candidate, not approved or wired into gate"
+    }
+  },
+  "limitations": [
+    "HEAD success and size/ETag do not establish byte equality, immutable content or SHA256. No body read or asset downloaded. Current and version-addressed Reactome URLs have differing ETags and timestamps; do not infer equivalence from size.",
+    "Zenodo Reactome record is archive-level, not individual GMT hash. WikiPathways publisher MD5 is not a verified local checksum.",
+    "Global external ingestion remains false; no user approval for external acquisition recorded in this batch; no external data analysis or CLI changes."
+  ],
+  "next": [
+    "Obtain explicit approval for bounded local acquisition of Reactome v98 human GMT only; then verify raw SHA256, archive layout, decoded bytes, namespace, row accounting and canonical digest in quarantine before analytical authorization.",
+    "Keep WikiPathways secondary; do not download until reviewed/approved. Preserve GO and Ensembl candidate paths without repeating audits."
+  ]
+}

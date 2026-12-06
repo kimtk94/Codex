@@ -63,13 +63,14 @@
       ],
       "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
       "evidence": "source_inventory.json",
-      "blocker": "Offline gate and synthetic Reactome/GO format adapters tested; 0 approved assets. Need immutable individual release URLs, approved raw bytes and checksums, separate GO mapping asset rights, conversion lineage incl compressed vs decompressed bytes, explicit review, CLI integration. No external acquisition.",
+      "blocker": "Fixed Reactome v98 human GMT URL verified by HEAD 200 (300128 bytes), CC0 data terms reviewed. Asset added as CANDIDATE; explicit acquisition approval, raw/canonical SHA256, verified namespace and external CLI adapter remain. WikiPathways dated GMT alternative has fixed record, MD5, HEAD 200; requires separate review and Entrez ID adapter. Global ingestion remains false.",
       "additional_evidence": [
         "evidence/independent_review_2026-12-07.json",
         "evidence/core_hardening_2026-12-07.json",
         "evidence/source_preflight_2026-12-07.json",
         "evidence/asset_catalog_metadata_2026-12-07.json",
-        "evidence/source_adapter_validation_2026-12-07.json"
+        "evidence/source_adapter_validation_2026-12-07.json",
+        "evidence/fixed_asset_preflight_2026-12-07.json"
       ]
     },
     {

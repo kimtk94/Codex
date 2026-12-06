@@ -89,6 +89,18 @@
       "redistribution_allowed": null,
       "provenance": null,
       "ingestion": "DENY"
+    },
+    {
+      "name": "WikiPathways",
+      "version": "20260710",
+      "terms_url": "https://sandbox.wikipathways.org/terms.html",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "provenance": "https://zenodo.org/records/21371950",
+      "ingestion": "DENY",
+      "scope": "Human GMT membership, NCBI Entrez Gene IDs; candidate alternative only",
+      "license": "CC0-1.0",
+      "asset_review": "CANDIDATE_ONLY_NOT_IN_EXECUTABLE_ALLOWLIST"
     }
   ],
   "notes": "Rights metadata for specified Reactome/GO data classes only; no external asset approved. source_policy.json is deny-by-default offline preflight; asset-specific bytes/checksums and explicit review remain required."

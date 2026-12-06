@@ -46,6 +46,29 @@
       "raw_sha256": null,
       "canonical_sha256": null,
       "review_ref": null
+    },
+    {
+      "asset_id": "reactome-v98-human-gmt",
+      "source": "Reactome",
+      "version": "98",
+      "release_doi": "10.5281/zenodo.24067822",
+      "release_record": "https://zenodo.org/records/24067822",
+      "asset_name": "ReactomePathways.gmt.zip",
+      "catalog_url": "https://reactome.org/download-data/",
+      "terms_url": "https://reactome.org/license/",
+      "license": "CC0-1.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "derivatives_allowed": true,
+      "attribution": "Reactome v98; credit encouraged",
+      "scope": "Only human pathway gene-set membership; no code, diagrams, external interaction databases or causal inference. Actual namespace must be verified before analysis.",
+      "review_status": "CANDIDATE",
+      "download_url": "https://download.reactome.org/98/ReactomePathways.gmt.zip",
+      "raw_sha256": null,
+      "canonical_sha256": null,
+      "review_ref": null,
+      "acquisition_review": "RIGHTS_AND_FIXED_URL_SCREENED_AWAITING_EXPLICIT_ACQUISITION_APPROVAL",
+      "head_content_length": 300128
     }
   ]
 }
