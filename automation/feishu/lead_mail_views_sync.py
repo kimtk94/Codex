@@ -55,23 +55,35 @@ def filter_definition(field_ids, description, mail_class=MAIL_CLASS):
     return {"conjunction": "and", "conditions": conditions}
 
 def filter_matches(observed, wanted):
-    if not isinstance(observed, dict) or observed.get("conjunction") != "and":
-        return False
-    def to_conditions(value):
-        result = set()
-        for item in value.get("conditions") or []:
-            if item.get("operator") != "is":
+    """Compare the exact flat filter contract; malformed or duplicate terms never pass."""
+    def canonical(value):
+        if not isinstance(value, dict) or value.get("conjunction") != "and":
+            return None
+        conditions = value.get("conditions")
+        if not isinstance(conditions, list) or not conditions:
+            return None
+        result = {}
+        for item in conditions:
+            if not isinstance(item, dict) or item.get("operator") != "is":
+                return None
+            field = item.get("field_id")
+            if not isinstance(field, str) or not field or field in result:
+                return None
+            if item.get("conditions") or item.get("children"):
                 return None
             val = item.get("value")
             try:
                 parsed = json.loads(val) if isinstance(val, str) else val
             except (TypeError, ValueError):
                 return None
-            if not isinstance(parsed, list) or len(parsed) != 1:
+            if (not isinstance(parsed, list) or len(parsed) != 1
+                    or not isinstance(parsed[0], str) or not parsed[0]):
                 return None
-            result.add((item.get("field_id"), parsed[0]))
+            result[field] = parsed[0]
         return result
-    return to_conditions(observed) == to_conditions(wanted)
+    expected = canonical(wanted)
+    return expected is not None and canonical(observed) == expected
+
 
 def check_parity(source, feishu):
     if len(source) < 450 or len(source) != len(feishu):

@@ -162,6 +162,25 @@ class ViewTests(unittest.TestCase):
         self.assertFalse(v.filter_matches({"conjunction":"and","conditions":[
           dict(needed["conditions"][0],value='["발송 확인 (Lead 생성 후)"]'), needed["conditions"][1]]},needed))
 
+    def test_filter_contract_rejects_malformed_or_duplicate_terms(self):
+        fields={"연락 구분":"fldMail","Description 있음":"fldDesc",v.age.ELIGIBILITY_FIELD:"fldEligible"}
+        needed=v.filter_definition(fields,"있음")
+        terms=needed["conditions"]
+        self.assertTrue(v.filter_matches({"conjunction":"and","conditions":list(reversed(terms))},needed))
+        self.assertTrue(v.filter_matches({"conjunction":"and","conditions":[
+            dict(t,value=v.json.loads(t["value"])) for t in terms]},needed))
+        for malformed in (
+            terms+[terms[0]], [None]+terms[1:], "not a list",
+            [dict(terms[0],field_id=[])] + terms[1:],
+            [dict(terms[0],value='[{}]')] + terms[1:],
+            [dict(terms[0],conditions=[terms[1]])] + terms[1:],
+            [dict(terms[0],field_id=terms[1]["field_id"])] + terms[1:],
+            [],
+        ):
+            with self.subTest(malformed=malformed):
+                self.assertFalse(v.filter_matches({"conjunction":"and","conditions":malformed},needed))
+        self.assertFalse(v.filter_matches(None,None))
+
     def test_parity_requires_exact_keys_and_values(self):
         source={str(i):row(str(i),"있음") for i in range(450)}
         observed={key:dict(value) for key,value in source.items()}
