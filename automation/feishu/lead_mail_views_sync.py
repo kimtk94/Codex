@@ -54,35 +54,60 @@ def filter_definition(field_ids, description, mail_class=MAIL_CLASS):
         })
     return {"conjunction": "and", "conditions": conditions}
 
-def filter_matches(observed, wanted):
-    """Compare the exact flat filter contract; malformed or duplicate terms never pass."""
+def filter_diagnostics(observed, wanted):
+    """Fixed reason codes and counts only; never log native IDs or values."""
     def canonical(value):
-        if not isinstance(value, dict) or value.get("conjunction") != "and":
-            return None
+        if not isinstance(value, dict):
+            return None, "NOT_OBJECT"
+        if value.get("conjunction") != "and":
+            return None, "CONJUNCTION"
         conditions = value.get("conditions")
         if not isinstance(conditions, list) or not conditions:
-            return None
+            return None, "CONDITIONS_SHAPE"
         result = {}
         for item in conditions:
-            if not isinstance(item, dict) or item.get("operator") != "is":
-                return None
+            if not isinstance(item, dict):
+                return None, "TERM_SHAPE"
+            if item.get("operator") != "is":
+                return None, "OPERATOR"
             field = item.get("field_id")
-            if not isinstance(field, str) or not field or field in result:
-                return None
+            if not isinstance(field, str) or not field:
+                return None, "FIELD_SHAPE"
+            if field in result:
+                return None, "DUPLICATE_FIELD"
             if item.get("conditions") or item.get("children"):
-                return None
+                return None, "NESTED_TERM"
             val = item.get("value")
             try:
                 parsed = json.loads(val) if isinstance(val, str) else val
             except (TypeError, ValueError):
-                return None
+                return None, "VALUE_JSON"
             if (not isinstance(parsed, list) or len(parsed) != 1
                     or not isinstance(parsed[0], str) or not parsed[0]):
-                return None
+                return None, "VALUE_SHAPE"
             result[field] = parsed[0]
+        return result, "VALID"
+
+    expected, expected_state = canonical(wanted)
+    actual, actual_state = canonical(observed)
+    result = {"state": "MATCH", "observed_state": actual_state,
+              "expected_state": expected_state, "missing_fields": None,
+              "extra_fields": None, "value_mismatches": None}
+    if expected is None or actual is None:
+        result["state"] = "INVALID_EXPECTED" if expected is None else "INVALID_OBSERVED"
         return result
-    expected = canonical(wanted)
-    return expected is not None and canonical(observed) == expected
+    result["missing_fields"] = len(expected.keys() - actual.keys())
+    result["extra_fields"] = len(actual.keys() - expected.keys())
+    result["value_mismatches"] = sum(
+        actual[k] != expected[k] for k in actual.keys() & expected.keys())
+    if actual != expected:
+        result["state"] = "CONTRACT_MISMATCH"
+    return result
+
+
+def filter_matches(observed, wanted):
+    """Compare the exact flat filter contract; malformed or duplicate terms never pass."""
+    return filter_diagnostics(observed, wanted)["state"] == "MATCH"
 
 
 def check_parity(source, feishu):
@@ -184,7 +209,9 @@ def main(apply=False, require_verified=False):
         view = get_one_view(root, token, view_id)
         if view.get("view_type") != "grid" or view.get("view_name") != name:
             raise RuntimeError("LEAD_VIEW_TYPE_OR_NAME_CHANGED")
-        if not filter_matches((view.get("property") or {}).get("filter_info"), wanted):
+        diagnostic = filter_diagnostics((view.get("property") or {}).get("filter_info"), wanted)
+        if diagnostic["state"] != "MATCH":
+            print("LEAD_VIEW_FILTER_DIAGNOSTIC=" + json.dumps(diagnostic, sort_keys=True), flush=True)
             if not apply:
                 print("LEAD_VIEW_FILTER_NEEDS_UPDATE=" + name, flush=True)
                 continue

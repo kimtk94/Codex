@@ -181,6 +181,32 @@ class ViewTests(unittest.TestCase):
                 self.assertFalse(v.filter_matches({"conjunction":"and","conditions":malformed},needed))
         self.assertFalse(v.filter_matches(None,None))
 
+    def test_filter_diagnostics_safe_reason_counts(self):
+        wanted = {"conjunction": "and", "conditions": [
+            {"field_id": "private_field_a", "operator": "is", "value": '["private_value_a"]'},
+            {"field_id": "private_field_b", "operator": "is", "value": '["private_value_b"]'}]}
+        observed = {"conjunction": "and", "conditions": [
+            {"field_id": "private_field_a", "operator": "is", "value": '["other_private_value"]'},
+            {"field_id": "private_field_c", "operator": "is", "value": '["private_value_c"]'}]}
+        d = v.filter_diagnostics(observed, wanted)
+        self.assertEqual(d["state"], "CONTRACT_MISMATCH")
+        self.assertEqual((d["missing_fields"], d["extra_fields"], d["value_mismatches"]), (1, 1, 1))
+        self.assertNotIn("private_", v.json.dumps(d))
+        for obs, reason in [(None, "NOT_OBJECT"),
+                ({"conjunction":"or"}, "CONJUNCTION"),
+                ({"conjunction":"and","conditions":[]}, "CONDITIONS_SHAPE"),
+                ({"conjunction":"and","conditions":[None]}, "TERM_SHAPE"),
+                ({"conjunction":"and","conditions":[dict(wanted["conditions"][0],operator="contains")]}, "OPERATOR"),
+                ({"conjunction":"and","conditions":[dict(wanted["conditions"][0],value="not-json")]}, "VALUE_JSON"),
+                ({"conjunction":"and","conditions":[wanted["conditions"][0]]*2}, "DUPLICATE_FIELD")]:
+            with self.subTest(reason=reason):
+                d = v.filter_diagnostics(obs, wanted)
+                self.assertEqual(d["observed_state"], reason)
+                self.assertFalse(v.filter_matches(obs, wanted))
+                self.assertNotIn("private_", v.json.dumps(d))
+        self.assertEqual(v.filter_diagnostics(wanted,wanted)["state"], "MATCH")
+        self.assertEqual(v.filter_diagnostics(wanted,None)["state"], "INVALID_EXPECTED")
+
     def test_parity_requires_exact_keys_and_values(self):
         source={str(i):row(str(i),"있음") for i in range(450)}
         observed={key:dict(value) for key,value in source.items()}
