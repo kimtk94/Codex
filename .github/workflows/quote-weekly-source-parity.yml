@@ -78,6 +78,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Reject incompatible or main-only no-op preview requests
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          REF_NAME: ${{ github.ref }}
+          CSS_PREVIEW: ${{ inputs.css_creation_preview }}
+          BRIDGE_PREVIEW: ${{ inputs.bridge_preview }}
+          DETAIL_AUDIT: ${{ inputs.detail_creation_audit }}
+          REPAIR_PREVIEW: ${{ inputs.repair_preview }}
+        run: |
+          python3 - <<'PY'
+          import os
+          c,b,d,r=[os.environ[k]=="true" for k in
+              ("CSS_PREVIEW","BRIDGE_PREVIEW","DETAIL_AUDIT","REPAIR_PREVIEW")]
+          if (c or b) and os.environ["REF_NAME"]=="refs/heads/main":
+              raise SystemExit("QUOTE_PREVIEW_REQUIRES_NONMAIN")
+          if (c or b) and (d or r):
+              raise SystemExit("QUOTE_PREVIEW_INCOMPATIBLE_MODE")
+          PY
       - name: Install read-only Google Sheet client
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Preview scoped weekly G:H repair without writes
@@ -101,7 +119,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.css_creation_preview == true }}
         run: python3 automation/feishu/quote_weekly_creation_evidence.py --css-creation-preview
       - name: Inspect receipt-bound opportunity bridge without writes
-        if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.bridge_preview == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.bridge_preview == true }}
         run: python3 automation/feishu/quote_weekly_creation_evidence.py --bridge-preview
       - name: Save sanitized Quote coverage evidence
         if: always()
