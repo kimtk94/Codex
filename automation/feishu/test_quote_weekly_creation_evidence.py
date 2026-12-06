@@ -231,7 +231,13 @@ class CreationTests(unittest.TestCase):
         bridge=[["Quotation ID","Opportunity ID","SFDC Stage","Quote Active","Account",
                  "Customer Contact","Quote Created","Match QC"],
                 [Q1,"OPP-1","Closed Won","1","Account A","Contact A","2026-11-26","LINKED"]]
-        return [detail,receipt(detail),opp,verified,review,bridge]
+        audit=receipt(detail)
+        audit.append(["Opportunities","2026-12-02 17:00:08 KST","2026-12-02 17:15:09 KST",
+                      "1","1","0","0",hashlib.sha256(json.dumps([opp[0],opp[1:]],ensure_ascii=False,
+                      separators=(",",":")).encode()).hexdigest(),
+                      "STAGED_NOT_PROMOTED","QQ IMAP"])
+        headers=[["AMEA Quotation ID","Salesforce Record ID"],[Q1,quote18(ID1)]]
+        return [detail,audit,opp,verified,review,bridge,headers]
 
     def test_bridge_preview_keeps_review_and_date_only_separate(self):
         d=self.bridge_fixture()
@@ -240,6 +246,10 @@ class CreationTests(unittest.TestCase):
         self.assertEqual(out["candidate_classes"],{"EXISTING_VERIFIED_DATE_ONLY":1,"MISSING_HOLD":1})
         self.assertEqual(out["field_drift"],{"VERIFIED:Quote Created":1})
         self.assertTrue(out["quote_receipt_hash_verified"])
+        self.assertTrue(out["opportunity_receipt_hash_verified"])
+        self.assertEqual(out["native_object_header_states"],
+                         {"EXISTING_VERIFIED:EXACT_OBJECT_HEADER":1,"MISSING_REVIEW:HEADER_REVIEW":1})
+        self.assertEqual(out["date_period_changes"],{"DATE_CHANGED":1,"WEEK_CHANGED":1})
         self.assertFalse(out["apply_authorized"])
         self.assertEqual(out["target_writes"],0)
         for private in (Q1,Q2,"Contact A","Account B","OPP-1"):
@@ -251,10 +261,31 @@ class CreationTests(unittest.TestCase):
         self.assertEqual(out["candidate_classes"]["EXISTING_OTHER_REVIEW"],1)
         self.assertNotIn("EXISTING_VERIFIED_DATE_ONLY",out["candidate_classes"])
         d=self.bridge_fixture();row=list(d[0][1]);row[-1]="Other Contact";d[0].append(row)
-        d[1]=receipt(d[0]);d[3][1][4]="2"
+        d[1]=receipt(d[0])+[d[1][-1]];d[3][1][4]="2"
         out=c.bridge_preview(*d)
         self.assertEqual(out["field_ambiguity"]["VERIFIED:Customer Contact"],1)
         self.assertNotIn("EXISTING_VERIFIED_DATE_ONLY",out["candidate_classes"])
+
+    def test_bridge_preview_requires_opportunity_receipt_and_unique_object_header(self):
+        for mutation,reason in (
+            (lambda d:d[2][1].__setitem__(1,"Changed Stage"),"RECEIPT_HASH"),
+            (lambda d:d[1].pop(),"RECEIPT_UNIQUE"),
+            (lambda d:d[1][-1].__setitem__(3,"2"),"RECEIPT_COUNTS"),
+            (lambda d:d[1][-1].__setitem__(8,"UNVERIFIED"),"RECEIPT_STATE"),
+            (lambda d:d[1][-1].__setitem__(2,"2026-12-01 17:00:00 KST"),"RECEIPT_TIME")):
+            with self.subTest(reason=reason):
+                d=self.bridge_fixture();mutation(d)
+                with self.assertRaisesRegex(c.CreationAuditError,reason):
+                    c.bridge_preview(*d)
+        d=self.bridge_fixture();d[-1].append([Q2,quote18(ID1)])
+        out=c.bridge_preview(*d)
+        self.assertEqual(out["native_object_header_states"]["EXISTING_VERIFIED:HEADER_REVIEW"],1)
+        self.assertNotIn("EXISTING_VERIFIED_DATE_ONLY",out["candidate_classes"])
+        d=self.bridge_fixture();d[5].pop()
+        d[-1].pop()
+        out=c.bridge_preview(*d)
+        self.assertEqual(out["candidate_classes"]["MISSING_VERIFIED_HEADER_REVIEW"],1)
+        self.assertNotIn("MISSING_VERIFIED_ALL_FIELDS_READY",out["candidate_classes"])
 
     def test_bridge_preview_rejects_bad_receipt_classification_and_old_only(self):
         d=self.bridge_fixture();d[0][1][1]="11/26/2026"

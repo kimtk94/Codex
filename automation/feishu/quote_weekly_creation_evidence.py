@@ -6,6 +6,7 @@ ID / unique QID bridges and consistent dates on every detail line contribute.
 A missing report line never proves zero, missing approval, or inactive status.
 """
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -24,7 +25,7 @@ SPECS=((parity.WEEKLY,"H",8),(parity.APPROVALS,"F",6),
 BRIDGE_SPECS=((LINE_TAB,"Y",25),(AUDIT_TAB,"J",10),
               ("SFDC Email Opportunities Raw","O",15),
               ("SFDC Verified Relations","O",15),("SFDC Quote Link Review","H",8),
-              ("SFDC 3Report Quote Bridge","H",8))
+              ("SFDC 3Report Quote Bridge","H",8),(HEAD_TAB,"O",15))
 ID_STATES=(
     "ID_FORMAT_REVIEW","ID_ALIAS_OR_WEEK_CONFLICT","APPROVAL_DATE_REVIEW",
     "HEADER_ID_MISSING","HEADER_ID_OR_QID_AMBIGUOUS","APPROVAL_QID_CONFLICT",
@@ -349,7 +350,47 @@ def run(session):
     return result
 
 
-def bridge_preview(detail,audit,opportunities,verified,review,bridge):
+def verify_opportunity_receipt(source, audit, now=None):
+    """Verify complete staged Opportunity payload against its unique receipt."""
+    rows,headers=source
+    audit_rows,audit_headers=audit
+    required={"Entity","Source Received KST","Ingest Checked KST","Rows","Unique IDs",
+              "Duplicate IDs","Missing IDs","Content SHA256","State","Source Kind"}
+    if not required.issubset(audit_headers) or not {"Opportunity ID","Stage"}.issubset(headers):
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_SCHEMA")
+    matches=[r for r in audit_rows if r["Entity"]=="Opportunities"]
+    if len(matches)!=1:
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_UNIQUE")
+    record=matches[0]
+    if (record["Source Kind"]!="QQ IMAP" or record["State"] not in
+            {"STAGED_NOT_PROMOTED","PRESERVED_NO_NEW_REPORT"}):
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_STATE")
+    values=[[str(row.get(h,"")) for h in headers] for row in rows]
+    digest=hashlib.sha256(json.dumps([headers,values],ensure_ascii=False,
+                                   separators=(",",":")).encode("utf-8")).hexdigest()
+    if not re.fullmatch(r"[a-f0-9]{64}",txt(record["Content SHA256"])) or digest!=record["Content SHA256"]:
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_HASH")
+    keys=[txt(row["Opportunity ID"]) for row in rows]
+    if not keys or any(not key for key in keys) or len(keys)!=len(set(keys)):
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_KEYS")
+    expected=(len(keys),len(keys),0,0)
+    counters=[txt(record[k]) for k in ("Rows","Unique IDs","Duplicate IDs","Missing IDs")]
+    if any(not re.fullmatch(r"[0-9]+",v) for v in counters) or tuple(map(int,counters))!=expected:
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_COUNTS")
+    try:
+        received=dt.datetime.strptime(record["Source Received KST"],"%Y-%m-%d %H:%M:%S KST").replace(
+            tzinfo=dt.timezone(dt.timedelta(hours=9)))
+        checked=dt.datetime.strptime(record["Ingest Checked KST"],"%Y-%m-%d %H:%M:%S KST").replace(
+            tzinfo=dt.timezone(dt.timedelta(hours=9)))
+    except (TypeError,ValueError):
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_TIME")
+    now=now or dt.datetime.now(dt.timezone.utc)
+    if checked<received or max(received,checked)>now+dt.timedelta(minutes=10):
+        fail("BRIDGE_OPPORTUNITY_RECEIPT_TIME")
+    return received
+
+
+def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
     """Aggregate-only alternative to legacy first-match VLOOKUP.
 
     Every process line must support a group value; review records are never
@@ -359,11 +400,24 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge):
     fields=("SFDC Quotation ID","Opportunity ID","Created Date","Active",
             "Account Name: Account Name","Contact Name: Full Name")
     raw=rowdict(detail,fields)
-    evidence=verify_qq_process_report_audit(raw,rowdict(audit,("Entity","Source Received KST","Content SHA256")))
+    audit_source=rowdict(audit,("Entity","Source Received KST","Content SHA256"))
+    evidence=verify_qq_process_report_audit(raw,audit_source)
     receipt=day(evidence["received_kst"],approval=True)
     if receipt is None:
         fail("BRIDGE_RECEIPT_DATE")
-    opp_rows,_=rowdict(opportunities,("Opportunity ID","Stage"))
+    opp_source=rowdict(opportunities,("Opportunity ID","Stage"))
+    verify_opportunity_receipt(opp_source,audit_source)
+    opp_rows=opp_source[0]
+    header_rows,_=rowdict(headers,("AMEA Quotation ID","Salesforce Record ID"))
+    header_by_qid=defaultdict(list)
+    header_by_object=defaultdict(list)
+    for row in header_rows:
+        key=txt(row["AMEA Quotation ID"])
+        object_id=quote18(txt(row["Salesforce Record ID"]))
+        if key:
+            header_by_qid[key].append(object_id)
+        if object_id:
+            header_by_object[object_id].append(key)
     vr,_=rowdict(verified,("Quotation ID","Opportunity ID","Opportunity Stage",
                           "Quote Active (report only)","Quote Process Rows","Relation State"))
     rr,_=rowdict(review,("Quotation ID","Quote Process Rows","Distinct Opportunity IDs",
@@ -404,6 +458,8 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge):
     drift=Counter()
     date_action=Counter()
     eligible=Counter()
+    header_states=Counter()
+    date_moves=Counter()
     for q,rows in groups.items():
         ids={txt(x["Opportunity ID"]) for x in rows}-{""}
         missing=sum(not txt(x["Opportunity ID"]) for x in rows)
@@ -446,10 +502,16 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge):
             if value is None:
                 ambiguity[label+":"+key]+=1
         previous=old.get(q)
-        populations[("EXISTING_" if previous else "MISSING_")+label]+=1
+        population=("EXISTING_" if previous else "MISSING_")+label
+        populations[population]+=1
+        matches=header_by_qid[q]
+        header_exact=(len(matches)==1 and bool(matches[0])
+                      and header_by_object[matches[0]]==[q])
+        header_states[population+(":EXACT_OBJECT_HEADER" if header_exact else ":HEADER_REVIEW")]+=1
         if previous is None:
             if is_verified and all(x is not None for x in f.values()):
-                eligible["MISSING_VERIFIED_ALL_FIELDS_READY"]+=1
+                eligible["MISSING_VERIFIED_ALL_FIELDS_READY" if header_exact
+                         else "MISSING_VERIFIED_HEADER_REVIEW"]+=1
             else:
                 eligible["MISSING_HOLD"]+=1
             continue
@@ -469,9 +531,24 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge):
                 changes.append(key)
         date_action[label+("_DATE_UNVERIFIED" if f["Quote Created"] is None else
                           "_DATE_CHANGE" if "Quote Created" in changes else "_DATE_EQUAL")]+=1
-        if is_verified and changes==["Quote Created"] and all(x is not None for x in f.values()):
+        if "Quote Created" in changes:
+            before=day(previous["Quote Created"])
+            after=f["Quote Created"]
+            if before is None:
+                date_moves["INVALID_OR_BLANK_PREVIOUS_DATE"]+=1
+            else:
+                def friday(d):
+                    return d-dt.timedelta(days=(d.weekday()-4)%7)
+                date_moves["DATE_CHANGED"]+=1
+                if friday(before)!=friday(after):
+                    date_moves["WEEK_CHANGED"]+=1
+                if (before.year,before.month)!=(after.year,after.month):
+                    date_moves["MONTH_CHANGED"]+=1
+                if before.year!=after.year:
+                    date_moves["YEAR_CHANGED"]+=1
+        if is_verified and header_exact and changes==["Quote Created"] and all(x is not None for x in f.values()):
             eligible["EXISTING_VERIFIED_DATE_ONLY"]+=1
-        elif changes or any(x is None for x in f.values()):
+        elif changes or not header_exact or any(x is None for x in f.values()):
             eligible["EXISTING_OTHER_REVIEW"]+=1
         else:
             eligible["EXISTING_UNCHANGED"]+=1
@@ -483,7 +560,9 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge):
             "field_drift":dict(sorted(drift.items())),
             "date_actions":dict(sorted(date_action.items())),
             "candidate_classes":dict(sorted(eligible.items())),
-            "quote_receipt_hash_verified":True,"opportunity_receipt_hash_verified":False,
+            "native_object_header_states":dict(sorted(header_states.items())),
+            "date_period_changes":dict(sorted(date_moves.items())),
+            "quote_receipt_hash_verified":True,"opportunity_receipt_hash_verified":True,
             "native_sfdc_verified":False,"apply_authorized":False,
             "source_writes":0,"target_writes":0}
 
