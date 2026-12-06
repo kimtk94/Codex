@@ -84,6 +84,23 @@ def policy_formula(kind, timezone="Asia/Seoul"):
             +'ISNA(MATCH(UPPER(TRIM('+ids+')),'+check_ids+',0))),""))')
 
 
+def classify_formula(formula, kind, timezone=None):
+    """Recognize already repaired formulas without generating another write plan."""
+    if kind == "qualified" and formula == policy_formula(kind):
+        return "POLICY_ALREADY_PRESENT", None
+    if kind in {"first", "prior"} and timezone in {"Asia/Seoul", "Etc/GMT", "UTC", "Etc/UTC"}:
+        if formula == policy_formula(kind, timezone):
+            return "POLICY_ALREADY_PRESENT", None
+    # Only recognize the legacy source-only IFERROR shape and exact open
+    # ranges. This does not prove formula semantics or visible ID membership.
+    if isinstance(formula, str) and formula.startswith("=IFERROR("):
+        refs = re.findall(r"'Lead My Sent Audit'![A-T]2:[A-T](?![A-Z0-9])", formula)
+        if (refs and len(refs) == formula.count("'Lead My Sent Audit'!")
+                and "!" not in formula.replace("'Lead My Sent Audit'!", "")):
+            return "OPEN_RANGE_OBSERVED", None
+    return "LEGACY_650_CAP", proposed_formula(formula)
+
+
 def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=None):
     ids = keyed(audit)
     if not raw or "SFDC Lead ID" not in raw[0]:
@@ -126,7 +143,7 @@ def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=No
     results = {}
     for name, (kind, width) in VIEWS.items():
         formula, rows, capacity, columns = views[name]
-        proposed = proposed_formula(formula)
+        formula_state, proposed = classify_formula(formula, kind, timezone)
         actual = keyed(rows)
         target = expected[kind]
         # Contact views also need a policy-aligned formula; a range-only
@@ -137,13 +154,14 @@ def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=No
         # not depend on the NBA pool, decision ledger membership or the date.
         dependencies_ready = kind == "qualified" or (kind in {"first","prior"} and policy_ready)
         results[name] = {
+            "formula_state": formula_state,
             "formula_range_proposal": proposed if not policy_hold and capacity_ok else None,
             "current_count": len(actual), "expected_count": len(target),
             "missing": len(target-actual), "extra": len(actual-target),
             "capacity_ok": capacity_ok,
             "policy_hold": policy_hold,
             "policy_dependencies_ready": dependencies_ready if policy_hold else None,
-            "policy_formula_proposal": policy_formula(kind, timezone) if policy_hold and dependencies_ready and capacity_ok else None,
+            "policy_formula_proposal": policy_formula(kind, timezone) if policy_hold and dependencies_ready and capacity_ok and formula_state != "POLICY_ALREADY_PRESENT" else None,
             "formula_engine_verified": False,
         }
     return {"source_count": len(ids), "first_contact": len(first), "prior_contact": len(prior),

@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from lead_view_range_preview import VIEWS, plan, proposed_formula, policy_formula
+from lead_view_range_preview import VIEWS, plan, proposed_formula, policy_formula, classify_formula
 
 FORMULA = '=IFERROR(FILTER(\'Lead My Sent Audit\'!A2:T650,\'Lead My Sent Audit\'!O2:O650="NO_PERSONAL_OUTBOUND_EVIDENCE"),"")'
 HEAD = ["Lead ID","Created Date","Institution","Customer","Email","Description","Description Class","Lead Status","Opportunity ID","My Sent After Lead","My Sent Before Lead","My Sent Ever","Last Sent After Lead","Last Sent Ever","My Mail Status","QQ Message-ID (Evidence)","To / CC","QQ Source","Latest QQ Outbound Checked","Follow-up Action"]
@@ -26,6 +26,42 @@ class LeadViews(unittest.TestCase):
             proposed_formula(FORMULA.replace("650","649"))
         with self.assertRaises(ValueError):
             proposed_formula(FORMULA.replace('"")','\'Other\'!A1)'))
+    def test_mixed_repaired_and_legacy_views_do_not_abort_or_rewrite(self):
+        a,raw,d,c,v=fixture()
+        for name,(kind,width) in VIEWS.items():
+            if kind in {"first","prior"}:
+                continue
+            f,rows,capacity,columns=v[name]
+            if kind=="qualified":
+                f=policy_formula("qualified")
+            else:
+                f=proposed_formula(f)
+            v[name]=(f,rows,capacity,columns)
+        result=plan(a,raw,d,c,v,dt.date(2026,12,6),timezone="Etc/GMT")
+        for name,(kind,width) in VIEWS.items():
+            out=result["views"][name]
+            if kind in {"first","prior"}:
+                self.assertEqual(out["formula_state"],"LEGACY_650_CAP")
+                self.assertFalse(out["policy_dependencies_ready"])
+            else:
+                self.assertEqual(out["formula_state"],"POLICY_ALREADY_PRESENT" if kind=="qualified" else "OPEN_RANGE_OBSERVED")
+                self.assertIsNone(out["formula_range_proposal"])
+            self.assertIsNone(out["policy_formula_proposal"])
+            self.assertFalse(out["formula_engine_verified"])
+        self.assertEqual(result["target_writes"],0)
+
+    def test_mixed_caps_and_unrelated_sources_fail_closed(self):
+        open_formula=proposed_formula(FORMULA)
+        for formula in (open_formula.replace("A2:T","A2:T650"),
+                        open_formula.replace("A2:T","A2:T649"),
+                        open_formula.replace('"")',"'Other'!A1)")):
+            with self.subTest(formula=formula), self.assertRaises(ValueError):
+                classify_formula(formula,"never")
+        self.assertEqual(classify_formula(policy_formula("first","Etc/GMT"),"first","Etc/GMT"),
+                         ("POLICY_ALREADY_PRESENT",None))
+        with self.assertRaises(ValueError):
+            classify_formula(policy_formula("first","Etc/GMT"),"first","Asia/Seoul")
+
     def test_full_scope_and_policy_hold(self):
         result = plan(*fixture(),dt.date(2026,12,2))
         self.assertEqual(result["source_count"],651)
