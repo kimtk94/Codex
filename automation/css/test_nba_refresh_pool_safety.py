@@ -71,6 +71,52 @@ class FakeAPI:
         return Request(self.capacity,self.reader.sources)
 
 
+class LeadOnlyPreservationTests(unittest.TestCase):
+    def row(self,rank,source,key,score=85,status="NO_PERSONAL_OUTBOUND_EVIDENCE",priority="P0"):
+        return [rank,priority,score,source,key,"","","","","","",status,"","2026-12-06"]
+
+    def fixture(self):
+        old=[target.FIELDS,self.row(1,"CSS","private-css",90),self.row(2,"LEAD","private-old",76,priority="P1"),
+             self.row(3,"QQ_MAIL","private-mail",50,priority="P2")]
+        expected=[self.row(1,"LEAD","private-old",85),self.row(2,"LEAD","private-new-a"),
+                  self.row(3,"LEAD","private-new-b")]
+        return expected,old
+
+    def test_missing_only_preserves_other_fields_and_reports_rank_and_score_drift(self):
+        import copy
+        expected,old=self.fixture()
+        before=copy.deepcopy((expected,old))
+        out=target.lead_only_preservation_preview(expected,old,set(),10)
+        self.assertTrue(out["membership_only_candidate"])
+        self.assertFalse(out["full_refresh_equivalent"])
+        self.assertEqual((out["projected_rows"],out["nonlead_preserved"]),(5,2))
+        self.assertEqual((out["existing_rank_changes"],out["nonlead_rank_changes"]),(2,1))
+        self.assertEqual((out["score_refresh_candidates"],out["priority_refresh_candidates"]),(1,1))
+        self.assertEqual(out["missing_priority_counts"],{"P0":2,"P1":0,"P2":0})
+        self.assertEqual((expected,old),before)
+        self.assertFalse(out["writer_authorized"])
+        self.assertNotIn("private-",str(out))
+
+    def test_missing_only_holds_extra_or_mail_state_drift(self):
+        expected,old=self.fixture()
+        old[2][11]="SENT_BEFORE_LEAD_ONLY"
+        self.assertFalse(target.lead_only_preservation_preview(expected,old,set(),10)["membership_only_candidate"])
+        expected,old=self.fixture()
+        expected.pop(0)
+        self.assertFalse(target.lead_only_preservation_preview(expected,old,set(),10)["membership_only_candidate"])
+
+    def test_missing_only_refuses_blocked_duplicate_invalid_rank_or_capacity(self):
+        for mode in ("blocked","duplicate","rank","capacity"):
+            with self.subTest(mode=mode):
+                expected,old=self.fixture();blocked=set();capacity=10
+                if mode=="blocked":blocked.add(("CSS","PRIVATE-CSS"))
+                if mode=="duplicate":old.append(old[1][:])
+                if mode=="rank":old[2][0]=8
+                if mode=="capacity":capacity=5
+                with self.assertRaisesRegex(ValueError,"NBA_PRESERVATION"):
+                    target.lead_only_preservation_preview(expected,old,blocked,capacity)
+
+
 class LiveDryRunTests(unittest.TestCase):
     def test_kst_business_day_rollover_and_naive_clock_rejected(self):
         before = datetime(2026, 10, 28, 14, 59, 59, tzinfo=timezone.utc)
