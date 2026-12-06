@@ -181,6 +181,25 @@ class ViewTests(unittest.TestCase):
                 self.assertFalse(v.filter_matches({"conjunction":"and","conditions":malformed},needed))
         self.assertFalse(v.filter_matches(None,None))
 
+    def test_final_acceptance_exact_scope_preservation_and_partition(self):
+        names=[x[0] for x in v.VIEWS]
+        records={str(i):{"private":i} for i in range(4)}
+        expected={n:{str(i)} for i,n in enumerate(names)}
+        visible={n:set(x) for n,x in expected.items()}
+        flags={n:True for n in names}
+        result=v.final_view_acceptance(records,records,expected,visible,flags)
+        self.assertEqual((result["records_preserved"],result["views_verified"],result["visible_total"]),(4,4,4))
+        self.assertNotIn("private",str(result))
+        for bad,reason in [
+            ((records,{},expected,visible,flags),"RECORDS_CHANGED"),
+            ((records,records,expected,{n:set() for n in names},flags),"MEMBERSHIP"),
+            ((records,records,expected,visible,{}),"VIEW_SCOPE"),
+            ((records,records,expected,visible,dict(flags,**{names[0]:False})),"MEMBERSHIP"),
+            ((records,records,{n:{"0"} for n in names},{n:{"0"} for n in names},flags),"OVERLAP"),
+        ]:
+            with self.assertRaisesRegex(RuntimeError,reason):
+                v.final_view_acceptance(*bad)
+
     def test_membership_preview_aggregate_only(self):
         d = v.membership_delta({"private_a","private_b"}, {"private_b","private_c"},
                                {"private_a","private_b","private_c"})

@@ -172,6 +172,24 @@ def membership_delta(actual, expected, universe):
             "filter_verified": False, "source_writes": 0, "target_writes": 0}
 
 
+def final_view_acceptance(before, after, expected, visible, filters_verified):
+    """Pure value/record-preservation gate. Exact all-four partition required."""
+    names={x[0] for x in VIEWS}
+    if set(expected)!=names or set(visible)!=names or set(filters_verified)!=names:
+        raise RuntimeError("LEAD_REPAIR_VIEW_SCOPE_HOLD")
+    if before!=after:
+        raise RuntimeError("LEAD_REPAIR_RECORDS_CHANGED")
+    if any(filters_verified[n] is not True or expected[n]!=visible[n] for n in names):
+        raise RuntimeError("LEAD_REPAIR_VIEW_MEMBERSHIP_HOLD")
+    if any(not expected[n]<=set(before) for n in names):
+        raise RuntimeError("LEAD_REPAIR_OUTSIDE_SOURCE")
+    if sum(len(expected[n]) for n in names)!=len(set().union(*expected.values())):
+        raise RuntimeError("LEAD_REPAIR_VIEW_OVERLAP")
+    return {"records_preserved":len(before),"views_verified":len(names),
+            "visible_total":sum(len(x) for x in visible.values()),
+            "record_writes":0,"view_scope_only":True}
+
+
 def main(apply=False, require_verified=False):
     # Google source freshness is checked before ANY Feishu write.
     source = lead.sheets_data()
@@ -261,6 +279,35 @@ def main(apply=False, require_verified=False):
         print("LEAD_VIEW_VERIFIED=" + json.dumps({"view": name, "count": len(expected),
             "url": f"https://ocnz4cb25scn.feishu.cn/base/{BASE}?table={table_id}&view={view_id}"},
             ensure_ascii=False), flush=True)
+    if apply:
+        # Do not certify a partially applied or concurrently changed set.
+        final_source=lead.sheets_data()
+        if final_source!=source or age.today_kst()!=today:
+            raise RuntimeError("LEAD_REPAIR_SOURCE_CHANGED")
+        final_records={}
+        for rec in pages(root+"/records",token):
+            key=lead.norm((rec.get("fields") or {}).get("Lead ID"))
+            if not key or key in final_records or not rec.get("record_id"):
+                raise RuntimeError("LEAD_REPAIR_RECORD_KEY_HOLD")
+            final_records[key]=rec
+        initial_records={lead.norm((r.get("fields") or {}).get("Lead ID")):r for r in originals}
+        final_views=list(pages(root+"/views",token))
+        expected,visible,verified={},{},{}
+        for name,mail_class,description in VIEWS:
+            found=[v for v in final_views if v.get("view_name")==name]
+            if len(found)!=1 or not found[0].get("view_id"):
+                raise RuntimeError("LEAD_REPAIR_VIEW_SCOPE_HOLD")
+            vid=found[0]["view_id"]
+            first=get_one_view(root,token,vid)
+            visible[name]=visible_ids(pages(root+"/records",token,{"view_id":vid}))
+            second=get_one_view(root,token,vid)
+            wanted=filter_definition(ids,description,mail_class)
+            verified[name]=(first==second and first.get("view_type")=="grid"
+                and first.get("view_name")==name
+                and filter_matches((first.get("property") or {}).get("filter_info"),wanted))
+            expected[name]=expected_ids(source,description,mail_class)
+        result=final_view_acceptance(initial_records,final_records,expected,visible,verified)
+        print("LEAD_REPAIR_FINAL_ACCEPTANCE="+json.dumps(result,sort_keys=True),flush=True)
     complete = verified_count == len(VIEWS)
     print(f"LEAD_VIEW_AUDIT_PASS={int(complete)} MODE=" + ("APPLY" if apply else "READ_ONLY"), flush=True)
     print(f"LEAD_VIEW_COUNT_VERIFIED={verified_count}", flush=True)
