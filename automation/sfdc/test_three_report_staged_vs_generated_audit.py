@@ -4,8 +4,11 @@ import datetime as dt
 import pathlib
 import sys
 import unittest
+from unittest.mock import Mock, patch
+import urllib.parse
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import three_report_staged_vs_generated_audit as target
 from three_report_staged_vs_generated_audit import (
     audit_source, compare_readback, evaluate, expected_relation, parse,
 )
@@ -148,6 +151,71 @@ class TestReportStageSinkParity(unittest.TestCase):
         self.assertNotIn("QID-1", verified)
         self.assertEqual(review["QID-1"]["distinct"], 2)
         self.assertEqual(reasons["MULTIPLE_OR_ZERO_OPPORTUNITY_IDS"], 2)
+
+    def grid_payload(self):
+        return {"spreadsheetId":target.SHEET,"sheets":[{"properties":{
+            "sheetId":i,"title":tab,"gridProperties":{"rowCount":2000,"columnCount":35}}}
+            for i,tab in enumerate(target.COLUMNS)]}
+
+    def test_full_grid_read_includes_lead_rows_beyond_old_700_cap(self):
+        payload=self.grid_payload()
+        def response(url, timeout):
+            result=Mock(ok=True)
+            if "?" in url:
+                result.json.return_value=payload
+                return result
+            decoded=urllib.parse.unquote(url)
+            name=next(tab for tab in target.COLUMNS if "'" + tab + "'!" in decoded)
+            self.assertTrue(decoded.endswith("A1:AI2000"))
+            cols=list(target.COLUMNS[name])
+            count=1097 if name=="SFDC Email Leads Raw" else 1
+            result.json.return_value={"values":[cols]+[[str(i)]*len(cols) for i in range(count)]}
+            return result
+        s=Mock()
+        s.get.side_effect=response
+        with patch.object(target,"session",return_value=s):
+            tables=target.load_all()
+        self.assertEqual(len(tables["SFDC Email Leads Raw"]),1097)
+        self.assertEqual(s.get.call_count,len(target.COLUMNS)+2)
+
+    def test_grid_catalog_fails_closed_on_invalid_or_changed_metadata(self):
+        for issue in ("wrong_book","duplicate","missing","overflow","bool_rows","duplicate_id","wide"):
+            payload=self.grid_payload()
+            props=payload["sheets"][0]["properties"]
+            if issue=="wrong_book": payload["spreadsheetId"]="unrelated"
+            elif issue=="duplicate": payload["sheets"].append(payload["sheets"][0])
+            elif issue=="missing": payload["sheets"].pop()
+            elif issue=="overflow": props["gridProperties"]["rowCount"]=10001
+            elif issue=="bool_rows": props["gridProperties"]["rowCount"]=True
+            elif issue=="wide": props["gridProperties"]["columnCount"]=81
+            else: payload["sheets"][1]["properties"]["sheetId"]=props["sheetId"]
+            with self.subTest(issue=issue), self.assertRaisesRegex(ValueError,"SFDC_GRID_"):
+                target.grid_catalog(payload)
+        original=target.grid_catalog(self.grid_payload())
+        changed=dict(original)
+        key=next(iter(changed))
+        ident,rows,cols=changed[key]
+        changed[key]=(ident,rows+1,cols)
+        s=Mock()
+        def response(url,timeout):
+            decoded=urllib.parse.unquote(url)
+            tab=next(x for x in target.COLUMNS if "'" + x + "'!" in decoded)
+            cols=list(target.COLUMNS[tab])
+            result=Mock(ok=True)
+            result.json.return_value={"values":[cols,["x"]*len(cols)]}
+            return result
+        s.get.side_effect=response
+        with patch.object(target,"session",return_value=s), patch.object(
+            target,"get_grid_catalog",side_effect=[original,changed]):
+            with self.assertRaisesRegex(ValueError,"METADATA_CHANGED"):
+                target.load_all()
+
+    def test_safe_reason_is_exact_allowlist(self):
+        allowed="SFDC_STAGE_AUDIT_COUNT_OR_ID_MISMATCH:Leads"
+        self.assertEqual(target.safe_error_reason(ValueError(allowed)),allowed)
+        for exc in (ValueError(allowed+" PRIVATE"), ValueError("PRIVATE"), KeyError(allowed),
+                    ValueError(allowed,"PRIVATE"), ValueError({"private":"data"})):
+            self.assertEqual(target.safe_error_reason(exc),"UNCLASSIFIED")
 
     def test_empty_review_tab_header_is_permitted(self):
         rows = parse([["Quotation ID", "Quote Process Rows", "Distinct Opportunity IDs",
