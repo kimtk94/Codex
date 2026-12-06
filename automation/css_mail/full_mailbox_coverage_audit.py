@@ -136,7 +136,8 @@ def summarize_headers(im, uids, start, end):
     if len(uids) > HEADER_LIMIT:
         return {"candidates": len(uids), "checked": 0, "state": "HEADER_LIMIT_HOLD", "counts": {}}
     counts = Counter(header_observation(im, uid, start, end) for uid in sorted(uids))
-    return {"candidates": len(uids), "checked": len(uids), "state": "OBSERVED",
+    state = "OBSERVED" if all(k.startswith("SUBJECT_") for k in counts) else "HEADER_REVIEW"
+    return {"candidates": len(uids), "checked": len(uids), "state": state,
             "counts": dict(sorted(counts.items()))}
 
 
@@ -203,7 +204,13 @@ def approval_local_audit(im, dates, combined, subjects, negative, start, end, co
     local = summarize_week_headers(im, dates, start, end)
     positive = summarize_headers(im, controls, start, end)
     matched = sum(v for k,v in positive["counts"].items() if k.startswith("SUBJECT_") and k != "SUBJECT_NOT_MATCHED")
-    return {"date_window_total":len(dates), "server_subject_hits_in_window":len(dates & subjects),
+    # A matching server intersection does not validate SUBJECT search when the
+    # negative control also matches. Preserve local counts without promotion.
+    trust = ("NEGATIVE_CONTROL_MATCH_REVIEW" if negative else
+             "POSITIVE_CONTROL_UNVERIFIED" if not controls or matched != len(controls)
+             or controls - subjects else "CONTROLS_OBSERVED_NOT_CERTIFIED")
+    return {"date_window_total":len(dates), "server_subject_search_state":trust,
+            "server_subject_hits_in_window":len(dates & subjects),
             "server_combined_hits":len(combined), "negative_control_hits_in_window":len(dates & negative),
             "negative_control_hits_all":len(negative),
             "local_date_window_headers":local, "historical_positive_control":positive,
