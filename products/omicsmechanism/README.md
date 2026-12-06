@@ -1,6 +1,6 @@
 # OmicsMechanism — research-use interpretation platform (working title)
 
-Status: bootstrap specification only. No validated analytical engine, production deployment, or commercial license clearance yet.
+Status: synthetic technical core tested (OMA-01 to OMA-03). No real-data scientific validation, production deployment, or commercial license clearance yet.
 
 ## Product objective
 Turn already-processed bulk mRNA-seq results into reproducible pathway and regulator hypotheses with traceable evidence, then add standalone microbiome interpretation and matched host–microbiome integration. An independently implemented alternative workflow, not a clone of any proprietary product or knowledge base. Research use only; no clinical diagnosis or treatment recommendation.
@@ -26,3 +26,14 @@ Synthetic fixtures establish correctness only, never scientific efficacy. Freeze
 User discovery/pilot is independent of scientific validation. No commercial or clinical claims until verified.
 
 See TASK_REGISTRY.json and AGENTS.md for Codex execution. Existing unrelated projects, workflows and production systems are out of scope.
+
+## Local bootstrap execution
+
+Python 3.12.10 tested; standard library only. From this directory run `python -m unittest -v test_engine` (9 tests). To create a synthetic example:
+
+```bash
+python -c "import test_engine as t, engine as e; from pathlib import Path; Path('demo_genes.tsv').write_bytes(t.RAW); Path('demo_meta.json').write_bytes(e.canonical(t.META).encode()); Path('demo_sets.json').write_bytes(e.canonical(t.SETS).encode())"
+python engine.py --genes demo_genes.tsv --metadata demo_meta.json --gene-sets demo_sets.json --output demo_output
+```
+
+Run in a scratch directory or keep generated inputs and outputs untracked. The output directory must not exist. ORA tests all, up and down sets with one joint BH family; zero-overlap and out-of-universe pathways remain in the output. Gene IDs must already use the same declared namespace; external ID mapping and raw count analysis are not implemented. The exact integer implementation has not been profiled at production scale. Only synthetic gene sets are accepted, and their classification is caller-declared; no external source is approved. See `source_inventory.json` and `evidence/bootstrap_validation.json`. Next: clear source licenses, benchmark runtime and independent public-data validation before activity/network claims.
