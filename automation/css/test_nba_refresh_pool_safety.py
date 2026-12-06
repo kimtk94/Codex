@@ -72,19 +72,40 @@ class FakeAPI:
 
 
 class LiveDryRunTests(unittest.TestCase):
+    def test_kst_business_day_rollover_and_naive_clock_rejected(self):
+        before = datetime(2026, 10, 28, 14, 59, 59, tzinfo=timezone.utc)
+        after = before + timedelta(seconds=1)
+        self.assertEqual(target.kst_business_date(before), date(2026, 10, 28))
+        self.assertEqual(target.kst_business_date(after), date(2026, 10, 29))
+        with self.assertRaisesRegex(ValueError, "NBA_BUSINESS_CLOCK_UNVERIFIED"):
+            target.kst_business_date(datetime(2026, 10, 29))
+
+    def test_365_day_boundary_agrees_with_kst_preview_without_writes(self):
+        vals = sources()
+        # Exactly 365 days old before KST midnight, 366 days old afterward.
+        vals["Lead My Sent Audit"][2][1] = "2025-10-28"
+        before = datetime(2026, 10, 28, 14, 59, 59, tzinfo=timezone.utc)
+        for clock, expected in ((before, 3), (before + timedelta(seconds=1), 2)):
+            with self.subTest(clock=clock):
+                v = FakeValues(vals)
+                with patch.object(target, "kst_business_date",
+                                  return_value=target.kst_business_date(clock)):
+                    self.assertEqual(target.sync(FakeAPI(v), dry_run=True), expected)
+                self.assertEqual(v.writes, [])
+
     def test_read_all_sources_without_mutation(self):
         v=FakeValues(sources())
         api=FakeAPI(v)
-        with patch.object(target,"date") as mockdate:
-            mockdate.today.return_value=date(2026,10,29)
+        with patch.object(target,"kst_business_date") as mockdate:
+            mockdate.return_value=date(2026,10,29)
             self.assertEqual(target.sync(api,dry_run=True),3)
         self.assertEqual(v.writes,[])
 
     def test_dry_run_reports_missing_lead_without_writing(self):
         vals=sources()
         v=FakeValues(vals)
-        with patch.object(target,"date") as mockdate, patch("builtins.print") as log:
-            mockdate.today.return_value=date(2026,10,29)
+        with patch.object(target,"kst_business_date") as mockdate, patch("builtins.print") as log:
+            mockdate.return_value=date(2026,10,29)
             self.assertEqual(target.sync(FakeAPI(v),dry_run=True),3)
         lines=[str(c.args[0]) for c in log.call_args_list if c.args]
         line=next(x for x in lines if x.startswith("NBA_LEAD_POOL_DRIFT="))
@@ -141,8 +162,8 @@ class LiveDryRunTests(unittest.TestCase):
                  "SENT_AFTER_LEAD_CONFIRMED","PRESENT","RNA","New","",stamp])
             vals["SFDC Email Leads Raw"].append([f"Lead-{i}"])
         v=FakeValues(vals)
-        with patch.object(target,"date") as mockdate:
-            mockdate.today.return_value=date(2026,11,23)
+        with patch.object(target,"kst_business_date") as mockdate:
+            mockdate.return_value=date(2026,11,23)
             self.assertEqual(target.sync(FakeAPI(v),dry_run=True),3)
         self.assertIn("'Lead My Sent Audit'!A1:T1054",v.read_ranges)
         self.assertIn("'SFDC Email Leads Raw'!A1:W1054",v.read_ranges)

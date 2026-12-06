@@ -8,7 +8,7 @@ import os
 import json
 import time
 from googleapiclient.errors import HttpError
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from googleapiclient.discovery import build
 from nba_google_auth import auth
 from today_action_v2 import mail_rows
@@ -142,8 +142,16 @@ def lead_pool_drift(expected, observed):
             "observed_invalid":ai,"observed_duplicates":ad}
 
 
+def kst_business_date(now=None):
+    """Use the same KST business day as the Lead view preview, not runner local time."""
+    clock = datetime.now(timezone.utc) if now is None else now
+    if clock.tzinfo is None or clock.utcoffset() is None:
+        raise ValueError("NBA_BUSINESS_CLOCK_UNVERIFIED")
+    return clock.astimezone(timezone(timedelta(hours=9))).date()
+
+
 def sync(api, dry_run=True):
-    today = date.today()
+    today = kst_business_date()
     metadata = api.get(
         spreadsheetId=BOOK,
         fields="sheets(properties(title,gridProperties(rowCount)))",
