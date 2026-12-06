@@ -147,10 +147,15 @@ class PartialMimeTests(unittest.TestCase):
         self.assertEqual(len(fake.queries),3)
 
     def test_partial_binding_fails_closed(self):
-        for defect in ("uid","offset","literal","short"):
+        for defect,reason in (("uid","UID_MISMATCH_OR_MULTIPLE"),
+                              ("offset","OFFSET_MISMATCH_OR_MULTIPLE"),
+                              ("literal","LITERAL_LENGTH_MISMATCH"),
+                              ("short","PAYLOAD_LENGTH_MISMATCH")):
             fake=self.Fake(b"abcdef",defect);counts=Counter()
             self.assertIsNone(full_body(fake,"123",6,counts))
             self.assertEqual(counts["STATEMENT_PARTIAL_BINDING_REVIEW"],1)
+            self.assertEqual(counts["STATEMENT_PARTIAL_"+reason],1)
+            self.assertNotIn("abcdef",json.dumps(counts))
 
 if __name__=="__main__":
     unittest.main()

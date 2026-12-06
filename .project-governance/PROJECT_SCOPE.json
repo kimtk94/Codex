@@ -1,0 +1,23 @@
+{
+  "projects": [
+    {
+      "id": "feishu-css",
+      "repo": "kimtk94/Codex",
+      "canonical_state": "registered",
+      "required_paths": [
+        "automation/feishu/WORK_INDEX.md",
+        "automation/progress/acceptance_registry.json"
+      ],
+      "boundary": "Feishu/CSS operating index and acceptance registry; no unapproved source/finance writes."
+    },
+    {
+      "id": "mail-manager",
+      "repo": "kimtk94/Codex",
+      "canonical_state": "needs_scope_confirmation",
+      "required_paths": [
+        "automation/feishu/WORK_INDEX.md"
+      ],
+      "boundary": "Identify Mail Manager canonical task scope; do not overlap Feishu/CSS writers."
+    }
+  ]
+}

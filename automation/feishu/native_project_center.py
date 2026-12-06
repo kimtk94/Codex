@@ -2,9 +2,11 @@
 """Provision a project-only native dashboard, without duplicating records.
 
 Plan/verify are read-only. Apply creates missing components only. An existing
-page requires its reviewed ID. Never modify existing blocks, views or records.
+page requires its reviewed ID. Repair-sort can set only the missing sort on
+the reviewed outstanding chart. Source records and views are never written.
 """
 import argparse
+import math
 import os
 import re
 import sys
@@ -18,6 +20,8 @@ from project_data_checks import COVERAGE, CURRENT, CARRYOVER
 TABLE_ID = SOURCE_TABLE_IDS[TABLE]
 
 TITLE = "Novogene 프로젝트 관리 센터"
+OUTSTANDING_CHART = "상태별 미수금 (M KRW)"
+MODES = ("plan", "verify", "apply", "repair-sort", "view-order")
 LEGACY_PAYMENT_TITLES = {
     "내 담당 결제 확인": "결제 관리 건수",
     "내 담당 결제 상태": "결제 상태별 건수",
@@ -95,7 +99,7 @@ def build_specs():
         distribution("자동 이슈 유형", "PM Issue", scope(ACTIVE), 0, 16),
         distribution("진행 중 SIF 상태", "SIF State", scope(ACTIVE), 6, 16, "pie"),
         distribution("결제 상태별 건수", "Payment State", scope(PAYMENT), 0, 23, "pie"),
-        spec("상태별 미수금 (M KRW)", "bar", {
+        spec(OUTSTANDING_CHART, "bar", {
             "table_name": TABLE, "filter": scope(PAYMENT),
             "series": [{"field_name": "Outstanding Balance M KRW", "rollup": "SUM"}],
             "group_by": [{"field_name": "Payment State", "mode": "integrated",
@@ -219,6 +223,23 @@ def readback_config(actual, target):
     return {**actual, "filter": {**rule, "conditions": conditions}}
 
 
+def read_managed_config(runner, ident, bid, listed_name, target):
+    response = runner("+dashboard-block-get", "--base-token", BASE,
+                      "--dashboard-id", ident, "--block-id", bid)
+    blocks = [r["block"] for r in collect(response) if isinstance(r.get("block"), dict)]
+    if len(blocks) != 1 or block_id(blocks[0]) != bid:
+        raise RuntimeError("PROJECT_CENTER_BLOCK_ID_MISMATCH")
+    block = blocks[0]
+    if block.get("name") != listed_name or block.get("type") != target["type"]:
+        raise RuntimeError("PROJECT_CENTER_BLOCK_IDENTITY_CHANGED")
+    current = block.get("data_config")
+    if not isinstance(current, dict):
+        raise RuntimeError("PROJECT_CENTER_CONFIG_UNREADABLE")
+    if target["type"] != "text" and current.get("table_name") != TABLE:
+        raise RuntimeError("PROJECT_CENTER_WRONG_SOURCE")
+    return current
+
+
 def inspect(runner, ident, specs, diagnostics=None):
     data = runner("+dashboard-get", "--base-token", BASE, "--dashboard-id", ident)
     found = response_entity(data, "dashboard")
@@ -235,21 +256,9 @@ def inspect(runner, ident, specs, diagnostics=None):
             missing.append(target)
             continue
         bid = matches[0]
-        response = runner("+dashboard-block-get", "--base-token", BASE,
-                          "--dashboard-id", ident, "--block-id", bid)
-        blocks = [r["block"] for r in collect(response) if isinstance(r.get("block"), dict)]
-        if len(blocks) != 1 or block_id(blocks[0]) != bid:
-            raise RuntimeError("PROJECT_CENTER_BLOCK_ID_MISMATCH")
-        block = blocks[0]
-        if block.get("name") != rows[bid].get("name") or block.get("type") != target["type"]:
-            raise RuntimeError("PROJECT_CENTER_BLOCK_IDENTITY_CHANGED")
-        current = block.get("data_config")
-        if not isinstance(current, dict):
-            raise RuntimeError("PROJECT_CENTER_CONFIG_UNREADABLE")
-        if target["type"] != "text" and current.get("table_name") != TABLE:
-            raise RuntimeError("PROJECT_CENTER_WRONG_SOURCE")
+        current = read_managed_config(runner, ident, bid, rows[bid].get("name"), target)
         changed = config_patch(readback_config(current, target), target["data_config"])
-        if block.get("name") != name or changed:
+        if rows[bid].get("name") != name or changed:
             drift.append(name)
             if diagnostics is not None:
                 from native_revenue_review_pilot import canonical_json, chart_diagnostic
@@ -259,9 +268,42 @@ def inspect(runner, ident, specs, diagnostics=None):
     return rows, managed, missing, drift
 
 
+def observed_order(response):
+    """Summarize the native chart result in server order; only emit counts and status."""
+    data = response.get("data") if isinstance(response, dict) else None
+    if not isinstance(data, dict):
+        raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+    dims, measures, rows = (data.get(k) for k in ("dimensions", "measures", "main_data"))
+    if not (isinstance(dims, list) and isinstance(measures, list) and len(dims) == len(measures) == 1
+            and isinstance(dims[0], dict) and isinstance(measures[0], dict) and isinstance(rows, list)
+            and dims[0].get("field_name") == "Payment State"
+            and measures[0].get("field_name") == "Outstanding Balance M KRW"
+            and measures[0].get("aggregation") == "sum"):
+        raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+    dim, metric = dims[0].get("alias"), measures[0].get("alias")
+    if not (isinstance(dim, str) and dim and isinstance(metric, str) and metric and dim != metric):
+        raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+    values, groups = [], set()
+    for row in rows:
+        if not (isinstance(row, dict) and isinstance(row.get(dim), dict)
+                and "value" in row[dim] and isinstance(row.get(metric), dict)):
+            raise RuntimeError("PROJECT_CENTER_CHART_RESULT_SCHEMA")
+        group, value = encoded(row[dim]["value"]), row[metric].get("value")
+        if group in groups or type(value) not in (float, int) or not math.isfinite(value):
+            raise RuntimeError("PROJECT_CENTER_CHART_RESULT_AMBIGUOUS")
+        groups.add(group)
+        values.append(value)
+    order = "INSUFFICIENT_VARIATION"
+    if len(set(values)) > 1:
+        order = "DESCENDING" if all(a >= b for a, b in zip(values, values[1:])) else "NOT_DESCENDING"
+    return {"groups": len(groups), "observed_order": order}
+
+
 def reconcile(mode="plan", expected_id="", runner=cli):
-    if mode not in {"plan", "verify", "apply"}:
+    if mode not in MODES:
         raise RuntimeError("PROJECT_CENTER_BAD_MODE")
+    if mode in {"repair-sort", "view-order"} and not expected_id:
+        raise RuntimeError("PROJECT_CENTER_REVIEW_EXISTING_ID_FIRST")
     specs = build_specs()
     verify_source_schema(runner, [s for s in specs if s["type"] != "text"])
     ident = locate(runner)
@@ -286,6 +328,30 @@ def reconcile(mode="plan", expected_id="", runner=cli):
         if diagnostics:
             result["drift_details"] = diagnostics
         return result
+    if mode in {"repair-sort", "view-order"}:
+        if missing or (drift and drift != [OUTSTANDING_CHART]):
+            raise RuntimeError("PROJECT_CENTER_CONFIG_REVIEW_REQUIRED")
+        target = next(s for s in specs if s["name"] == OUTSTANDING_CHART)
+        bid = managed[OUTSTANDING_CHART]
+        current = read_managed_config(runner, ident, bid, OUTSTANDING_CHART, target)
+        patch = config_patch(readback_config(current, target), target["data_config"])
+        group = target["data_config"]["group_by"][0]
+        without_sort = [{key: value for key, value in group.items() if key != "sort"}]
+        if patch and (set(patch) != {"group_by"} or current.get("group_by") != without_sort):
+            raise RuntimeError("PROJECT_CENTER_SORT_REPAIR_PRECONDITION")
+        if mode == "view-order":
+            data = runner("+dashboard-block-get-data", "--base-token", BASE, "--block-id", bid)
+            return {"dashboard": ident, "missing": 0, "drift": len(drift), "writes": 0,
+                    "outstanding_chart": observed_order(data)}
+        if not patch:
+            return {"dashboard": ident, "missing": 0, "drift": 0, "writes": 0}
+        runner("+dashboard-block-update", "--base-token", BASE, "--dashboard-id", ident,
+               "--block-id", bid, "--data-config", encoded(patch))
+        after, final_managed, final_missing, final_drift = inspect(runner, ident, specs)
+        if (not set(rows).issubset(after) or managed != final_managed or final_missing
+                or final_drift or locate(runner) != ident):
+            raise RuntimeError("PROJECT_CENTER_SORT_WRITE_SENT_READBACK_FAILED")
+        return {"dashboard": ident, "missing": 0, "drift": 0, "writes": 1}
     if mode == "verify":
         if missing or drift:
             raise RuntimeError("PROJECT_CENTER_CONFIG_REVIEW_REQUIRED")
@@ -334,7 +400,7 @@ def reconcile(mode="plan", expected_id="", runner=cli):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("plan", "verify", "apply"), default="plan")
+    parser.add_argument("--mode", choices=MODES, default="plan")
     parser.add_argument("--expected-dashboard-id", default="")
     args = parser.parse_args()
     if os.environ.get("FEISHU_BASE_APP_TOKEN") != BASE:

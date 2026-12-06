@@ -105,9 +105,21 @@ def full_body(im, uid, size, counts):
         uids = re.findall(rb"\bUID\s+([0-9]+)\b", meta, re.I)
         offsets = re.findall(rb"BODY\[\]<(\d+)>", meta, re.I)
         literal = re.search(rb"\{(\d+)\}\s*$", meta)
-        if (uids != [uid.encode("ascii")] or offsets != [str(offset).encode("ascii")]
-                or not literal or int(literal.group(1)) != length or len(data)!=length):
+        failures = []
+        if uids != [uid.encode("ascii")]:
+            failures.append("UID_ABSENT" if not uids else "UID_MISMATCH_OR_MULTIPLE")
+        if offsets != [str(offset).encode("ascii")]:
+            failures.append("OFFSET_ABSENT" if not offsets else "OFFSET_MISMATCH_OR_MULTIPLE")
+        if not literal:
+            failures.append("LITERAL_LENGTH_ABSENT")
+        elif int(literal.group(1)) != length:
+            failures.append("LITERAL_LENGTH_MISMATCH")
+        if len(data)!=length:
+            failures.append("PAYLOAD_LENGTH_MISMATCH")
+        if failures:
             counts["STATEMENT_PARTIAL_BINDING_REVIEW"] += 1
+            for reason in failures:
+                counts["STATEMENT_PARTIAL_"+reason] += 1
             return None
         chunks.append(data)
     assembled = b"".join(chunks)

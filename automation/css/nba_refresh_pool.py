@@ -6,6 +6,8 @@ Stops safely before writing if candidate count exceeds pool grid capacity.
 """
 import os
 import json
+import time
+from googleapiclient.errors import HttpError
 from datetime import date, datetime, timedelta, timezone
 from googleapiclient.discovery import build
 from nba_google_auth import auth
@@ -21,8 +23,18 @@ FIELDS = ["Rank", "Priority", "Score", "Source", "Record ID", "Institution",
 
 
 def fetch(api, book, tab, bound):
-    result = api.values().get(spreadsheetId=book, range=f"'{tab}'!A1:{bound}",
-                              valueRenderOption="FORMATTED_VALUE").execute()
+    # Retry only idempotent reads and only transient HTTP statuses.
+    for attempt in range(3):
+        try:
+            result = api.values().get(spreadsheetId=book, range=f"'{tab}'!A1:{bound}",
+                                      valueRenderOption="FORMATTED_VALUE").execute()
+            break
+        except HttpError as exc:
+            status = int(exc.resp.status)
+            if status not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise RuntimeError(f"NBA_SOURCE_READ_FAILED status={status} attempts={attempt+1}") from None
+            print(f"NBA_SOURCE_READ_RETRY status={status} attempt={attempt+1}", flush=True)
+            time.sleep(2 ** attempt)
     matrix = result.get("values", [])
     if not matrix:
         raise ValueError(f"Source tab empty: {tab}")
@@ -136,13 +148,10 @@ def sync(api, dry_run=True):
         spreadsheetId=BOOK,
         fields="sheets(properties(title,gridProperties(rowCount)))",
     ).execute()
-    css = fetch(api, BOOK, "BI Followup Unified",
-                "W" + str(source_rows(metadata, "BI Followup Unified")))
     leads = fetch(api, BOOK, "Lead My Sent Audit",
                   "T" + str(source_rows(metadata, "Lead My Sent Audit")))
     sf = fetch(api, BOOK, "SFDC Email Leads Raw",
                "W" + str(source_rows(metadata, "SFDC Email Leads Raw")))
-    mail = fetch(api, MAIL_BOOK, "BI Unanswered Triage", "U1200")
     # Fail closed if the personal audit is stale or does not cover the latest
     # report: avoid publishing false "never contacted" first-email tasks.
     parity = full_lead_id_parity(leads, sf)
@@ -165,6 +174,9 @@ def sync(api, dry_run=True):
         raise ValueError("Personal QQ freshness timestamp malformed") from exc
     if last_qq.tzinfo is None or abs((datetime.now(timezone.utc)-last_qq).total_seconds())>72*3600:
         raise ValueError("Personal QQ outbound audit stale")
+    css = fetch(api, BOOK, "BI Followup Unified",
+                "W" + str(source_rows(metadata, "BI Followup Unified")))
+    mail = fetch(api, MAIL_BOOK, "BI Unanswered Triage", "U1200")
     rows = build_candidates(css, leads, mail, today)
     # Protect durable decisions: NEVER requeue a checked or explicitly
     # excluded record on the next pool refresh.

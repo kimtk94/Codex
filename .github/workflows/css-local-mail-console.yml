@@ -7,6 +7,8 @@ on:
       - 'masteros/web/app/api/css/mail-local/**'
       - 'masteros/web/app/api/css/mail-body-local/**'
       - 'masteros/web/lib/css-mail-local.mjs'
+      - 'masteros/web/lib/css-mail-task-triage.mjs'
+      - 'masteros/web/tests/css-mail-task-triage.test.mjs'
       - 'masteros/web/scripts/css_mail_local.py'
       - 'masteros/web/scripts/test_css_mail_local.py'
       - 'masteros/web/scripts/test_css_mail_body_local.py'
@@ -29,6 +31,8 @@ on:
       - 'masteros/web/app/api/css/mail-local/**'
       - 'masteros/web/app/api/css/mail-body-local/**'
       - 'masteros/web/lib/css-mail-local.mjs'
+      - 'masteros/web/lib/css-mail-task-triage.mjs'
+      - 'masteros/web/tests/css-mail-task-triage.test.mjs'
       - 'masteros/web/scripts/css_mail_local.py'
       - 'masteros/web/scripts/test_css_mail_local.py'
       - 'masteros/web/scripts/test_css_mail_body_local.py'
@@ -72,7 +76,7 @@ jobs:
       - name: Install local-only Next.js dependencies
         run: npm install --no-audit --no-fund
       - name: Verify loopback access and request contracts
-        run: node --test tests/css-mail-local.test.mjs tests/css-mail-dialog.test.mjs tests/css-mail-body-viewer.test.mjs tests/css-lead-outbound-groups.test.mjs tests/css-lead-description-pack.test.mjs
+        run: node --test tests/css-mail-local.test.mjs tests/css-mail-dialog.test.mjs tests/css-mail-body-viewer.test.mjs tests/css-lead-outbound-groups.test.mjs tests/css-lead-description-pack.test.mjs tests/css-mail-task-triage.test.mjs
       - name: Compile local dashboard (no deploy)
         env:
           NEXT_TELEMETRY_DISABLED: '1'

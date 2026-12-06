@@ -29,6 +29,29 @@ ID_STATES=(
 WEEK_STATES=("NO_APPROVAL_EVIDENCE","DETAIL_COVERAGE_INCOMPLETE",
              "H_SOURCE_MISSING","H_SOURCE_INVALID_OR_MISMATCH","H_REPORT_DATE_PARITY")
 KNOWN=set(ID_STATES[-2:])
+APPROVAL_DATE_REASONS=("APPROVAL_DATE_EMPTY","APPROVAL_DATE_NON_ISO_FORMAT",
+    "APPROVAL_DATE_ISO_DATETIME_VARIANT","APPROVAL_DATE_INVALID",
+    "APPROVAL_DATE_OUTSIDE_WEEK")
+
+
+def approval_date_reason(value,first,last):
+    """Classify without exposing date literals or relaxing the parser."""
+    raw=txt(value)
+    parsed=day(value,approval=True)
+    if not raw:
+        return "APPROVAL_DATE_EMPTY"
+    if parsed is not None:
+        return "" if first<=parsed<=last else "APPROVAL_DATE_OUTSIDE_WEEK"
+    if re.fullmatch(r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{2,4}(?:[ T].*)?",raw):
+        return "APPROVAL_DATE_NON_ISO_FORMAT"
+    if re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]",raw):
+        try:
+            dt.datetime.fromisoformat(raw.removesuffix(" KST").replace("Z","+00:00"))
+        except ValueError:
+            return "APPROVAL_DATE_INVALID"
+        return "APPROVAL_DATE_ISO_DATETIME_VARIANT"
+    return "APPROVAL_DATE_INVALID"
+
 
 
 class CreationAuditError(RuntimeError):
@@ -172,6 +195,8 @@ def summarize(weekly,approvals,detail,audit,headers):
 
     by_week=defaultdict(Counter)
     states=Counter()
+    date_reasons=Counter()
+    primary_date_reasons=Counter()
     for (start,raw),rows in groups.items():
         first=dt.date.fromisoformat(start)
         last=first+dt.timedelta(days=6)
@@ -183,6 +208,11 @@ def summarize(weekly,approvals,detail,audit,headers):
             state="ID_ALIAS_OR_WEEK_CONFLICT"
         elif any(d is None or not first<=d<=last for d in dates):
             state="APPROVAL_DATE_REVIEW"
+            reasons={approval_date_reason(row[0],first,last) for row in rows}-{""}
+            if not reasons or reasons-set(APPROVAL_DATE_REASONS):
+                fail("CREATION_DATE_REASON_PARTITION")
+            date_reasons.update(reasons)
+            primary_date_reasons[next(k for k in APPROVAL_DATE_REASONS if k in reasons)]+=1
         elif not h_obj[obj]:
             state="HEADER_ID_MISSING"
         elif len(h_obj[obj])!=1:
@@ -194,7 +224,8 @@ def summarize(weekly,approvals,detail,audit,headers):
             # No join from AMEA project ID, name, or QID-embedded date.
             if len(h_qid[qid])!=1 or h_qid[qid][0] is not header:
                 state="HEADER_ID_OR_QID_AMBIGUOUS"
-            elif any(txt(r[2]).startswith("QID-") and txt(r[2])!=qid for r in rows):
+            elif any(txt(r[i]).startswith("QID-") and txt(r[i])!=qid
+                     for r in rows for i in (1,2)):
                 state="APPROVAL_QID_CONFLICT"
             elif not details[qid]:
                 state="DETAIL_ROWS_MISSING"
@@ -214,9 +245,14 @@ def summarize(weekly,approvals,detail,audit,headers):
         by_week[start][state]+=1
     if sum(states.values())!=len(groups):
         fail("CREATION_ID_PARTITION")
+    if (sum(primary_date_reasons.values())!=states["APPROVAL_DATE_REVIEW"]
+            or any(primary_date_reasons[k]>date_reasons[k] or
+                   date_reasons[k]>states["APPROVAL_DATE_REVIEW"] for k in APPROVAL_DATE_REASONS)):
+        fail("CREATION_DATE_REASON_PARTITION")
 
     week_rows={txt(r[0]):r for r in weekly[1:] if r and txt(r[0])}
     weeks=Counter()
+    mismatch_weeks=[]
     matched_approved=matched_same_week=0
     for w in coverage["weeks"]:
         key=w["week_start"]
@@ -234,6 +270,11 @@ def summarize(weekly,approvals,detail,audit,headers):
             status="H_SOURCE_MISSING"
         elif not parity.COUNT.fullmatch(raw_h) or int(raw_h)!=same:
             status="H_SOURCE_INVALID_OR_MISMATCH"
+            source_h=int(raw_h) if parity.COUNT.fullmatch(raw_h) else None
+            mismatch_weeks.append({"week_start":key,"week_end":w["week_end"],
+                                   "approved_members":n,"report_same_week":same,
+                                   "source_h":source_h,
+                                   "delta_report_minus_h":same-source_h if source_h is not None else None})
         else:
             status="H_REPORT_DATE_PARITY"
             matched_approved+=n
@@ -246,6 +287,9 @@ def summarize(weekly,approvals,detail,audit,headers):
             "report_hash_verified":True,"report_receipt_timestamp_verified":True,
             "approval_states":{k:states[k] for k in ID_STATES},
             "week_states":{k:weeks[k] for k in WEEK_STATES},
+            "approval_date_reasons":{k:date_reasons[k] for k in APPROVAL_DATE_REASONS},
+            "approval_date_primary_reasons":{k:primary_date_reasons[k] for k in APPROVAL_DATE_REASONS},
+            "complete_mismatch_weeks":mismatch_weeks,
             "full_parity_approved_members":matched_approved,
             "full_parity_same_week_members":matched_same_week,
             "report_date_semantics":"CREATED_DATE_IN_QUOTATION_DETAIL_REPORT",
@@ -279,7 +323,20 @@ def main():
           +str(result["full_parity_approved_members"])+" full_parity_same_week_members="
           +str(result["full_parity_same_week_members"])
           +" live_sfdc_created_date_verified=false approval_completeness_proved=false",flush=True)
-    if result["week_states"]["H_SOURCE_INVALID_OR_MISMATCH"]:
+    for tag,key in (("QUOTE_CREATED_DETAIL_APPROVAL_DATE_REASONS_V1","approval_date_reasons"),
+                    ("QUOTE_CREATED_DETAIL_APPROVAL_DATE_PRIMARY_V1","approval_date_primary_reasons")):
+        print(tag+" "+" ".join(f"{k}={v}" for k,v in result[key].items()),flush=True)
+    # Bounded individual aggregate lines. No customer identifiers, raw dates
+    # outside known week boundaries or source record values in logs.
+    mismatches=result["complete_mismatch_weeks"]
+    if len(mismatches)!=result["week_states"]["H_SOURCE_INVALID_OR_MISMATCH"]:
+        fail("CREATION_MISMATCH_PARTITION")
+    for row in mismatches[:100]:
+        print("QUOTE_CREATED_DETAIL_MISMATCH_WEEK_V1 "+" ".join(
+            f"{k}={v if v is not None else 'INVALID'}" for k,v in row.items()),flush=True)
+    if len(mismatches)>100:
+        print("QUOTE_CREATED_DETAIL_MISMATCH_TRUNCATED_V1 omitted="+str(len(mismatches)-100),flush=True)
+    if mismatches:
         fail("CREATION_COMPLETE_WEEK_H_MISMATCH")
 
 
