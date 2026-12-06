@@ -1,0 +1,10 @@
+direction	hit_ids	log_padj	log_pvalue	overlap	padj	padj_underflow	pathway	pathway_size	pvalue	pvalue_underflow	selected_size	universe_size	unmapped_members
+all	"[""A"",""B""]"	-0.7295148247308203	-1.540445040947149	2	0.4821428571428571	false	AB	2	0.21428571428571425	false	4	8	0
+all	"[""C"",""D""]"	-0.7295148247308203	-1.540445040947149	2	0.4821428571428571	false	CD	2	0.21428571428571425	false	4	8	0
+all	[]	0.0	0.0	0	1.0	false	outside	0	1.0	false	4	8	1
+up	"[""A"",""B""]"	-1.8281271133989296	-3.332204510175204	2	0.16071428571428575	false	AB	2	0.03571428571428572	false	2	8	0
+up	[]	0.0	0.0	0	1.0	false	CD	2	1.0	false	2	8	0
+up	[]	0.0	0.0	0	1.0	false	outside	0	1.0	false	2	8	1
+down	[]	0.0	0.0	0	1.0	false	AB	2	1.0	false	2	8	0
+down	"[""C"",""D""]"	-1.8281271133989296	-3.332204510175204	2	0.16071428571428575	false	CD	2	0.03571428571428572	false	2	8	0
+down	[]	0.0	0.0	0	1.0	false	outside	0	1.0	false	2	8	1

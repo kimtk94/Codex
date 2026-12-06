@@ -1,0 +1,4 @@
+bh_q	coverage	es	leading_edge	mapped_members	nes	null_draws	null_mode	pathway	pvalue	reason	same_sign_null	status	total_members
+0.08333333333333333	1.0	-1.0	"[""B"",""A""]"	2	-1.4531649653201835	28	exact	AB	0.07142857142857142		14	TESTED	2
+0.08333333333333333	1.0	1.0	"[""C"",""D""]"	2	1.4520618323032988	28	exact	CD	0.08333333333333333		12	TESTED	2
+null	0.0	null	[]	0	null			outside	null	size_or_coverage		NOT_TESTED	1

@@ -1,0 +1,4 @@
+absolute_es	bh_q	coverage	direction	es	leading_edge	mapped_members	null_draws	null_mode	p_two_sided	pathway	reason	status	total_members
+1.0	0.07142857142857142	1.0	positive	1.0	"[""A"",""B""]"	2	28	exact	0.07142857142857142	AB		TESTED	2
+1.0	0.07142857142857142	1.0	negative	-1.0	"[""C"",""D""]"	2	28	exact	0.07142857142857142	CD		TESTED	2
+null	null	0.0		null	[]	0			null	outside	size_or_coverage	NOT_TESTED	1

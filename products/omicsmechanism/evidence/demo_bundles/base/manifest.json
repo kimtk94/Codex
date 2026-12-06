@@ -1,0 +1,79 @@
+{
+  "authorization": "BUILT_IN_PROJECT_FIXTURES_ONLY",
+  "contrast": {
+    "denominator": "synthetic_control",
+    "numerator": "synthetic_treated",
+    "statistic_type": "wald_z"
+  },
+  "data_class": "PROJECT_AUTHORED_SYNTHETIC_ONLY",
+  "external_ingestion": false,
+  "implementations": {
+    "engine": {
+      "sha256": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+      "version": "0.2.0"
+    },
+    "rank_block": {
+      "sha256": "47792edd81ffbc4ccdc3f769d556794df9cb11439b749e5a31a7895c218a2e18",
+      "version": "0.2.0"
+    },
+    "rank_prototype": {
+      "sha256": "04acbca8c5662a1924b611fa24bd43b17ba469f2c9fa5d4e6d2a12e50fd8c219",
+      "version": "0.1.0"
+    },
+    "signed_null": {
+      "sha256": "00a2c95557a2559d266eb5a8fff6c6609f50ad1c5421484557d6e07c34125c8e",
+      "version": "0.1.0"
+    }
+  },
+  "input_sha256": {
+    "gene_sets.json": "3113fd11467388b0e5367778a81ebcc3bbfa85aec41e6838fb052b60eaea7125",
+    "genes.tsv": "7be338d3e8750baeba58f51554aebb042089b962de39fd6a6ab9fb5cfbf6698a",
+    "metadata.json": "0011d2f9caffd664627ae6a900fa56a29f0d50c40daf8bbb97bc2a1d41546da8",
+    "regulons.json": "03f5376981c7ef10eceb38ed1176e3238890c19048e65f5ce2d468dc879496a8"
+  },
+  "method_notes": {
+    "legacy_prerank": "conditional sign nominal p; no ties",
+    "multiplicity": "separate method families; do not pool or select best p-value",
+    "signed_regulator": "competitive gene-label null, primary BY",
+    "tie_block": "distinct absolute ES statistic, no NES"
+  },
+  "output_sha256": {
+    "gene_sets.json": "3113fd11467388b0e5367778a81ebcc3bbfa85aec41e6838fb052b60eaea7125",
+    "genes.tsv": "7be338d3e8750baeba58f51554aebb042089b962de39fd6a6ab9fb5cfbf6698a",
+    "legacy_prerank.tsv": "ba0a3db44492e8381630f2220655cc27dea578b526f192588d3025faf5f12a72",
+    "metadata.json": "0011d2f9caffd664627ae6a900fa56a29f0d50c40daf8bbb97bc2a1d41546da8",
+    "ora.tsv": "f88c890ab4779926fad189795ccb6b2e745249da578f46b50b97a173d34ad059",
+    "regulons.json": "03f5376981c7ef10eceb38ed1176e3238890c19048e65f5ce2d468dc879496a8",
+    "results.json": "87cc4e91344d568492d8c3ea420df13bf5c72ae01f9f600f4ce2f7ec1b9678c7",
+    "signed_regulator.tsv": "170d31f367f9fc575f30de46c3247ec43cb4eeb8885a2bb82fb86b7899b5a41b",
+    "tie_block.tsv": "1bd37a082f9a4cd4df1dc11f2109492a3678da08d57d0875c00d89774d4eea8c"
+  },
+  "parameters": {
+    "block_seed": 7305,
+    "legacy_seed": 7304,
+    "ora_alpha": 0.05,
+    "ora_min_abs_fc": 0.0,
+    "rank_max_size": 500,
+    "rank_min_coverage": 0.5,
+    "rank_min_size": 2,
+    "rank_permutations": 999,
+    "rank_weight": 1,
+    "signed_min_coverage": 0.5,
+    "signed_min_size": 2,
+    "signed_permutations": 999,
+    "signed_seed": 7306
+  },
+  "pipeline_sha256": "0a61c019c69d70edc5e0719ab8df0045e1200ceea5cf3471fdaedbe3d0355f22",
+  "pipeline_version": "0.1.0",
+  "python_version": "3.12.10",
+  "row_counts": {
+    "legacy_prerank": 3,
+    "ora": 9,
+    "signed_regulator": 4,
+    "tie_block": 3
+  },
+  "scenario": "base",
+  "scientific_validation": "NOT_PERFORMED",
+  "source_policy_sha256": "d288138a6353bd10d73ece6a7f06866853a52492c1909fb35fbdb3cb0160defa",
+  "status": "PASS"
+}

@@ -1,0 +1,19 @@
+{
+  "data_class": "synthetic",
+  "gene_sets": {
+    "AB": [
+      "A",
+      "B"
+    ],
+    "CD": [
+      "C",
+      "D"
+    ],
+    "outside": [
+      "Z"
+    ]
+  },
+  "id_namespace": "HGNC_symbol",
+  "species": "Homo sapiens",
+  "version": "fixture-v1"
+}

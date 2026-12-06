@@ -1,0 +1,19 @@
+{
+  "complete_tested_universe": true,
+  "contrast_definition": "numerator_minus_denominator",
+  "denominator": "synthetic_treated",
+  "id_namespace": "HGNC_symbol",
+  "numerator": "synthetic_control",
+  "species": "Homo sapiens",
+  "statistic_type": "wald_z",
+  "tested_gene_ids": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H"
+  ]
+}
