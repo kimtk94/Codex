@@ -1,5 +1,7 @@
 # Feishu · CSS · Salesforce Work 인덱스
 
+직전 인계 커밋이 있으면 `python automation/ops/feishu_work_index.py --since <commit> --changed-only`로 시작한다. 등록 경로나 해당 업무의 인계 문단이 바뀐 항목만 한 줄씩 나온다. Git 변경 없이 실행된 운영 작업은 Actions와 원본 재조회에서 확인한다.
+
 다음 세션에서는 저장소 루트에서 `python automation/ops/feishu_work_index.py`로 업무 목록을 확인한다. 예를 들어 `python automation/ops/feishu_work_index.py P0.3`은 Weekly Quote에 필요한 경로만 출력한다. `--since <직전에 검증한 커밋>`을 추가하면 해당 업무의 경로 중 변경된 파일을 표시한다. `--check`는 경로와 분류를 검증한다.
 
 12월 6일 KST에 QQ·Lead·Invoice 항목을 재검증했다. 다른 항목은 각 근거의 실행일을 사용한다. `python automation/ops/feishu_work_index.py --brief`는 10개 업무의 확인 결과와 다음 점검을 한 줄씩 출력한다. 업무 번호와 함께 쓰면 한 줄만 조회한다. PR 번호와 Actions 실행 번호는 과거 기록의 조회 키다. 현재 상태는 PR head·main SHA와 해당 워크플로의 최신 운영 실행, 원본·대상 readback에서 확인한다. 경로 변경 검사는 아래에 등재된 파일을 기준으로 한다. 신규 모듈을 추가하는 PR에서 해당 업무의 인덱스도 갱신한다.
@@ -8,7 +10,9 @@
 
 검색어 QQ Mail, CSS, General, IMAP, freshness
 
-인계 UIDVALIDITY 확인 2/2. INBOX 42,620·Sent 5,786. 과거 34,552개는 epoch 근거가 없다. 주간 헤더 실조회 필요.
+인계 주간 INBOX 헤더 144/144 확인, 제목 일치 0. 과거 양성 대조 3/3. 과거 UID 34,552개는 epoch 증빙 필요.
+
+12월 6일 [헤더 실조회](https://github.com/kimtk94/Codex/actions/runs/47625320012)에서 이번 주 후보 144개 모두 제목이 달랐고, 과거 대조 메시지 3개는 대상 제목이지만 해당 주차 밖이었다. 주간 서버 검색은 존재하지 않는 제목에도 같은 144개를 반환했다. 이 검사는 주간 승인 원장의 총건수를 인증하지 않는다.
 
 CSS 원본 수집은 07·37분, General → Feishu는 13·43분에 예약된다. CSS Git Ingest가 Lifecycle의 6시간 게이트에 공급된다. 두 실행에서 마지막 schedule, 실제 추가 수, General의 mail_audit를 따로 조회한다. General schedule 46865181123은 인증 이후 IMAP abort로 실패했다. 일반 sync는 IMAP 사전 인증, Base 인덱스 조회, 새 읽기 전용 IMAP 수집, 저장을 분리하여 연결 유휴 시간을 줄이며 단계별 집계 로그를 출력한다. 일반 sync 복구는 #46928667017과 #47035526838에서 수집·독립 재조회를 확인했다. 12월 2일 감사에서 원본 Inventory 조회는 성공했으나 Canonical 비교의 안전 중단이 발생했다. #1282가 조회 속도 제한과 단계별 진단을 보강했다.
 
@@ -29,7 +33,9 @@ TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS�
 
 검색어 원본, 동기화, readback, lifecycle
 
-인계 QQ 원본 최신성 검사로 중단된 뒤 복구 실행 5단계 통과. Lifecycle 115개·월 3개 재조회, 다른 11개월 보존.
+인계 12월 6일 Unified 예약 실행에서 5개 정규 job 통과. Payment 327, Lifecycle 115, 월 3개 재조회·기존 11개월 보존.
+
+[12월 6일 예약 실행](https://github.com/kimtk94/Codex/actions/runs/47625446461)에서 Payment 원본 날짜는 11월 30일이었다. 프로젝트 보드 재조회 405개, 변경 0개. Lifecycle에서 발행 대기 Statement 3건, 5,373,500원을 확인했다. 월별 실제 매출과 별도 집계한다.
 
 원본 5종의 일자·행 수, 4종의 독립 투영 대조, Payment·Lifecycle·Monthly의 실제 job과 마지막 재조회 결과를 확인한다. 복구 전용 job은 별도 실행 조건이 있다.
 
@@ -63,7 +69,9 @@ Weekly parity reads the allocated Weekly Overview and Quote Approval Dedup grids
 
 검색어 입금, outstanding, prepayments, eTax, QC
 
-인계 Invoice 원본·미러 329, Payment·QC 327. 누락 2건 모두 10월 Outstanding CMS 키·송장금액 일치. 입금 미확정.
+인계 CSS·Revenue Base 329, Quotation Invoice Match·Quote Ledger·Payment·QC 각 327. 누락 2건은 기존 매출에 각각 1회 포함. 입금 미확정.
+
+12월 6일 [읽기 전용 송장 연결 대조](https://github.com/kimtk94/Codex/actions/runs/47658803395)에서 329건을 기존 견적 참조 302건, 공란 후보 21건, 참조 검토 4건, 파생 누락 후보 2건으로 분류했다. 누락 2건 모두 관계·보고서 참조 및 기존 매출 금액·VAT 대조를 통과했다. 독립 Sheets 조회에서도 두 키는 Revenue Base에 각각 1회, 파생 표 4개에는 0회였다. 파생 참조 복구는 승인 검토 가능. 공식 매출 추가와 입금 확인 건수는 0이다.
 
 Unified payment가 원본을 토대로 QC를 갱신한다. 별도 Receipt Evidence 실행이 파생 큐 전체를 재조회한다. 재실행 전 원본 manifest와 QC, Invoice 키를 대조한다. 송금·수금 확정에는 독립 증빙이 필요하다.
 
@@ -101,7 +109,11 @@ Mail-only H/SAM review refines the previous 231 both-reference projects into six
 
 검색어 Workflow, console, health, 최신성, 마지막 성공
 
-인계 650행 제한 보기 6/8 수정·ID 재조회 일치. Lead 원본 1,097, NBA 495 대비 493. Feishu 보기 검증 수를 실측한다.
+인계 Sheets 보기 8/8, NBA Lead 495/495개 원본 ID 일치. Feishu 고유 보기 4개의 필터·표시 ID 대조는 별도 과제.
+
+12월 6일 저녁 Salesforce 미러와 메일 감사의 Lead 1,097개가 양방향 일치했다. [적용 전 검사](https://github.com/kimtk94/Codex/actions/runs/47659103616)에서 예상 911행을 확인하고 승인된 [NBA Writer를 1회 실행](https://github.com/kimtk94/Codex/actions/runs/47659189917)했다. 독립 Sheets 조회에서 전체 풀 894→911개, 추가 41개(Lead 2·QQ 39), 제외 24개(QQ)였다. 첫 연락 457→459, 이전 연락 36개. 기존 체크박스 키 1,223개의 수동 결정과 Lead 결정 원장 478행 및 회신 화면 86개 키의 수동 결정이 보존됐다. 신규 체크박스 41개 모두 미선택이었다.
+
+풀·원본 ID 일치 후 두 Contact 보기 A2의 기존 수식을 각각 한 번 교체했다. 365일·현재 메일 상태·제외 결정·워크북 시간대를 반영했다. First Contact 451→459, Prior Contact 36→36. 두 결과의 누락·초과·중복·계산 오류는 각각 0개. 앞서 수정한 6개도 원본 ID 일치가 유지됐다. [원본 및 생성 보기](https://docs.google.com/spreadsheets/d/1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI/edit#gid=2036102964)
 
 Automation Workflow Runs에서 실제 job 범위와 데이터 최신성을 확인한다. #1245가 General 행을 추가한다. #1263은 소비자의 18행 제한과 상태 인식을 수정한다. CSS QQ Source도 General과 별개로 schedule 및 수집·Canonical append·heartbeat step 실행을 검증한다. 예약 상태·링크는 예약 실행을 가리킨다. 같은 행의 DATA_READBACK은 최근 성공 후보 3회 안에서 실제 수집 출력과 독립 재조회가 함께 확인된 실행의 시각·건수를 표시한다. TH의 별도 복구 작업은 P0.1에서 확인한다.
 
