@@ -1065,6 +1065,22 @@ KOREAN_BINDING_STATES = frozenset({
     "VALUE_UNBOUND", "ID_MISMATCH", "AMOUNT_MISMATCH",
     "ISSUE_DATE_INVALID", "BOUND_FIELDS_CANDIDATE_ONLY",
 })
+# Fixed diagnostic vocabulary: no actual text, number, amount or date.
+KOREAN_UNBOUND_STATES = frozenset({
+    "VALUE_UNBOUND_PREFIX",
+    "VALUE_UNBOUND_NEXT_LINE_MISSING",
+    "VALUE_UNBOUND_SEPARATOR",
+    "VALUE_UNBOUND_EMPTY_OR_LONG",
+    "VALUE_UNBOUND_ID_FORMAT",
+    "VALUE_UNBOUND_GROSS_FORMAT",
+})
+KOREAN_PREFIX_STATES = frozenset({
+    "VALUE_UNBOUND_PREFIX_PIPE_CANDIDATE",
+    "VALUE_UNBOUND_PREFIX_PIPE_HOLD",
+    "VALUE_UNBOUND_PREFIX_MULTI_LABEL",
+    "VALUE_UNBOUND_PREFIX_OTHER",
+})
+KOREAN_BINDING_PROTOCOL_STATES = KOREAN_BINDING_STATES | KOREAN_UNBOUND_STATES | KOREAN_PREFIX_STATES
 KOREAN_BINDING_LABELS = {
     "id": ("세금계산서번호", "계산서번호", "승인번호", "청구서번호"),
     "gross": ("합계금액", "총합계", "총금액", "공급대가", "청구금액"),
@@ -1072,7 +1088,7 @@ KOREAN_BINDING_LABELS = {
 }
 
 
-def classify_korean_label_binding(pages, expected_number, expected_amount):
+def classify_korean_label_binding(pages, expected_number, expected_amount, *, detailed=False):
     """Narrow candidate only: unique explicit label and value on one page.
 
     No title is inferred from the attachment. A written date is not an issue
@@ -1108,33 +1124,36 @@ def classify_korean_label_binding(pages, expected_number, expected_amount):
         locations[key] = found[0]
     if len({v[0] for v in locations.values()}) != 1:
         return "LABEL_SCOPE_UNVERIFIED"
+    def unbound(reason):
+        return "VALUE_UNBOUND_" + reason if detailed else "VALUE_UNBOUND"
+
     values = {}
     for key, (page_index, line_index, start, end) in locations.items():
         lines = normalized[page_index].splitlines()
         line = lines[line_index]
         if line[:start].strip():
-            return "VALUE_UNBOUND"
+            return unbound("PREFIX")
         tail = line[end:]
         # Explicit colon/horizontal whitespace or a stand-alone label
         # followed immediately by a single value line on the same page.
         if tail.strip() in ("", ":"):
             if line_index + 1 >= len(lines):
-                return "VALUE_UNBOUND"
+                return unbound("NEXT_LINE_MISSING")
             value = lines[line_index + 1].strip()
         elif re.match(r"(?:[ \t]*:[ \t]*|[ \t]+)", tail):
             value = re.sub(r"^(?:[ \t]*:[ \t]*|[ \t]+)", "", tail).strip()
         else:
-            return "VALUE_UNBOUND"
+            return unbound("SEPARATOR")
         if not value or len(value) > 64:
-            return "VALUE_UNBOUND"
+            return unbound("EMPTY_OR_LONG")
         values[key] = value
     if not re.fullmatch(r"[0-9]{10,15}", values["id"]):
-        return "VALUE_UNBOUND"
+        return unbound("ID_FORMAT")
     if values["id"] != expected_number:
         return "ID_MISMATCH"
     amount = re.fullmatch(r"([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:[ \t]*원)?", values["gross"])
     if not amount or len(amount.group(1)) > 24:
-        return "VALUE_UNBOUND"
+        return unbound("GROSS_FORMAT")
     if int(amount.group(1).replace(",", "")) != expected_amount:
         return "AMOUNT_MISMATCH"
     date = re.fullmatch(r"2026([./-])([0-9]{1,2})\1([0-9]{1,2})\.?", values["date"])
@@ -1149,18 +1168,112 @@ def classify_korean_label_binding(pages, expected_number, expected_amount):
     return "BOUND_FIELDS_CANDIDATE_ONLY"
 
 
-def korean_pdf_diagnostic_code(plain, layout, binding=None):
+def classify_korean_prefix_boundary(pages, expected_number, expected_amount):
+    """Diagnose explicit pipe-delimited fields, never promote the legacy result.
+
+    Require the original unique, same-page label scope, and three complete
+    inline label-colon-value segments. No inferred spaces, proximity or
+    cross-line joins; the candidate is structural only, not official proof.
+    """
+    import unicodedata
+    baseline = classify_korean_label_binding(
+        pages, expected_number, expected_amount, detailed=True)
+    if baseline != "VALUE_UNBOUND_PREFIX":
+        return baseline
+    patterns = {
+        key: "(?:" + "|".join("[ \\t]*".join(map(re.escape, label))
+                              for label in sorted(labels, key=len, reverse=True)) + ")"
+        for key, labels in KOREAN_BINDING_LABELS.items()
+    }
+    normalized = [unicodedata.normalize("NFKC", page) for page in pages]
+    segments = {}
+    pipe_prefix = False
+    multi_label = False
+    valid = True
+    for page in normalized:
+        for line in page.splitlines():
+            found = [(key, m) for key, pattern in patterns.items()
+                     for m in re.finditer(r"(?<![가-힣])" + pattern + r"(?![가-힣])", line)]
+            multi_label |= len(found) > 1
+            for key, m in found:
+                prefix = line[:m.start()]
+                pipe_prefix |= bool(prefix.strip() and prefix.rstrip().endswith("|"))
+                left = line.rfind("|", 0, m.start()) + 1
+                right = line.find("|", m.end())
+                segment = line[left:right if right >= 0 else len(line)].strip()
+                # Only complete inline segments, never let the strict parser
+                # consume a following segment as a value.
+                match = re.fullmatch(patterns[key] + r"[ \t]*:[ \t]*(\S.{0,63}|\S)", segment)
+                if not match or key in segments:
+                    valid = False
+                else:
+                    segments[key] = segment
+    if pipe_prefix:
+        if valid and set(segments) == set(patterns):
+            candidate = classify_korean_label_binding(
+                ["\n".join(segments[key] for key in patterns)],
+                expected_number, expected_amount)
+            if candidate == "BOUND_FIELDS_CANDIDATE_ONLY":
+                return "VALUE_UNBOUND_PREFIX_PIPE_CANDIDATE"
+        return "VALUE_UNBOUND_PREFIX_PIPE_HOLD"
+    if multi_label:
+        return "VALUE_UNBOUND_PREFIX_MULTI_LABEL"
+    return "VALUE_UNBOUND_PREFIX_OTHER"
+
+
+KOREAN_LAYOUT_FAILURES = frozenset({
+    "LAYOUT_EMPTY_OUTPUT", "LAYOUT_INVALID_TYPE", "LAYOUT_SIZE_LIMIT",
+    "LAYOUT_MEMORY_ERROR", "LAYOUT_TYPE_ERROR", "LAYOUT_NOT_IMPLEMENTED",
+    "LAYOUT_VALUE_ERROR", "LAYOUT_OTHER_EXCEPTION",
+})
+
+
+def korean_layout_shape(reader, expected_number, expected_amount):
+    """Bounded layout-only diagnostics. Never emit text, coordinates or dates."""
+    pages, length = [], 0
+    try:
+        for page in reader.pages:
+            value = page.extract_text(extraction_mode="layout")
+            if not isinstance(value, str):
+                return None, "LAYOUT_INVALID_TYPE"
+            length += len(value)
+            if length > 100000:
+                return None, "LAYOUT_SIZE_LIMIT"
+            pages.append(value)
+        mask = korean_pdf_shape("\n".join(pages), expected_number, expected_amount)
+        return (None, "LAYOUT_EMPTY_OUTPUT") if mask is None else (mask, None)
+    except MemoryError:
+        return None, "LAYOUT_MEMORY_ERROR"
+    except TypeError:
+        return None, "LAYOUT_TYPE_ERROR"
+    except NotImplementedError:
+        return None, "LAYOUT_NOT_IMPLEMENTED"
+    except ValueError:
+        return None, "LAYOUT_VALUE_ERROR"
+    except Exception:
+        return None, "LAYOUT_OTHER_EXCEPTION"
+
+
+def korean_pdf_diagnostic_code(plain, layout, binding=None, layout_failure=None):
     def valid(mask):
         return type(mask) is int and 0 <= mask <= KOREAN_PDF_MASK_MAX
     if not valid(plain):
         return KOREAN_PDF_PREFIX
     code = KOREAN_PDF_PREFIX + ":" + str(plain) + ":" + (str(layout) if valid(layout) else "NA")
-    return code + ":" + binding if binding in KOREAN_BINDING_STATES else code
+    if binding in KOREAN_BINDING_PROTOCOL_STATES:
+        code += ":" + binding
+    if layout is None and layout_failure in KOREAN_LAYOUT_FAILURES:
+        code += ":" + layout_failure
+    return code
 
 
 def decode_korean_pdf_diagnostic(code):
-    if not isinstance(code, str) or len(code) > 100:
+    if not isinstance(code, str) or len(code) > 140:
         return None
+    original = code
+    layout_failure = None
+    if code.rsplit(":", 1)[-1] in KOREAN_LAYOUT_FAILURES:
+        code, layout_failure = code.rsplit(":", 1)
     match = re.fullmatch(re.escape(KOREAN_PDF_PREFIX) + r":([0-9]{1,3}):([0-9]{1,3}|NA)(?::([A-Z_]{1,40}))?", code)
     if not match:
         return None
@@ -1169,9 +1282,9 @@ def decode_korean_pdf_diagnostic(code):
     if plain > KOREAN_PDF_MASK_MAX or (layout is not None and layout > KOREAN_PDF_MASK_MAX):
         return None
     binding = match.group(3)
-    if binding is not None and binding not in KOREAN_BINDING_STATES:
+    if binding is not None and binding not in KOREAN_BINDING_PROTOCOL_STATES:
         return None
-    if code != korean_pdf_diagnostic_code(plain, layout, binding):
+    if original != korean_pdf_diagnostic_code(plain, layout, binding, layout_failure):
         return None
     return plain, layout
 
@@ -1189,8 +1302,16 @@ def accumulate_korean_pdf_shape(totals, code):
         for i, signal in enumerate(KOREAN_PDF_SIGNALS):
             totals["pdf_korean_" + mode + "_" + signal] += int(bool(mask & (1 << i)))
     suffix = code.rsplit(":", 1)[-1]
-    if suffix in KOREAN_BINDING_STATES:
+    if suffix in KOREAN_LAYOUT_FAILURES:
+        totals["pdf_korean_" + suffix.lower()] += 1
+        suffix = code.rsplit(":", 1)[0].rsplit(":", 1)[-1]
+    if suffix in KOREAN_BINDING_PROTOCOL_STATES:
         totals["pdf_korean_binding_" + suffix.lower()] += 1
+        if suffix in KOREAN_UNBOUND_STATES or suffix in KOREAN_PREFIX_STATES:
+            # Preserve the existing parent counters and all fail-closed semantics.
+            totals["pdf_korean_binding_value_unbound"] += 1
+        if suffix in KOREAN_PREFIX_STATES:
+            totals["pdf_korean_binding_value_unbound_prefix"] += 1
     return KOREAN_PDF_PREFIX
 
 
@@ -1231,23 +1352,9 @@ def extract_pdf_document_candidate(pdf, expected_number, expected_amount):
             diagnostic = classify_pdf_layout_diagnostic(text, expected_number)
             if diagnostic == KOREAN_PDF_PREFIX:
                 plain = korean_pdf_shape(text, expected_number, expected_amount)
-                layout = None
-                try:
-                    layout_pages = []
-                    layout_length = 0
-                    for page in reader.pages:
-                        value = page.extract_text(extraction_mode="layout")
-                        if not isinstance(value, str):
-                            raise ValueError()
-                        layout_length += len(value)
-                        if layout_length > 100000:
-                            raise ValueError()
-                        layout_pages.append(value)
-                    layout = korean_pdf_shape("\n".join(layout_pages), expected_number, expected_amount)
-                except Exception:
-                    pass
-                binding = classify_korean_label_binding(pages, expected_number, expected_amount)
-                return korean_pdf_diagnostic_code(plain, layout, binding)
+                layout, layout_failure = korean_layout_shape(reader, expected_number, expected_amount)
+                binding = classify_korean_prefix_boundary(pages, expected_number, expected_amount)
+                return korean_pdf_diagnostic_code(plain, layout, binding, layout_failure)
             return diagnostic
         if result == "DOCUMENT_TEXT_UNAVAILABLE" and not text.strip():
             return "DOCUMENT_LAYOUT_UNVERIFIED_NO_VISIBLE_TEXT"
@@ -1378,8 +1485,10 @@ def check_imap(targets, cursor, ingest, imap_factory, filenames, parser, *, mime
     for state in sorted(PDF_LAYOUT_STATES):
         totals["pdf_result_" + state.lower()] = 0
     totals["pdf_result_document_layout_unverified"] = 0
-    for binding in sorted(KOREAN_BINDING_STATES):
+    for binding in sorted(KOREAN_BINDING_PROTOCOL_STATES):
         totals["pdf_korean_binding_" + binding.lower()] = 0
+    for reason in sorted(KOREAN_LAYOUT_FAILURES):
+        totals["pdf_korean_" + reason.lower()] = 0
     for mode in ("plain", "layout"):
         for signal in ("available", "unavailable") + KOREAN_PDF_SIGNALS:
             totals["pdf_korean_" + mode + "_" + signal] = 0

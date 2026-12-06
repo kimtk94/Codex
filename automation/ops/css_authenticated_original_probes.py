@@ -9,6 +9,8 @@ No customer-level rows, keys or message content are written to logs/artifacts.
 import base64
 import datetime as dt
 import imaplib
+from email.parser import BytesParser
+from email.policy import default
 import json
 import os
 import re
@@ -361,6 +363,129 @@ def missing_arrival_buckets(arrivals, checkpoint, margin_seconds=300):
     return out
 
 
+PERSONAL_SENDER = "taehoon.kim@novogene.com"
+SENT_HEADER_LIMIT = 200
+ADDRESS_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+
+
+def address_set(value):
+    return {x.lower() for x in ADDRESS_RE.findall(str(value or ""))}
+
+
+def sent_header_payload(items, uid):
+    """Require a single complete FETCH frame with UID before or after literal."""
+    if (not isinstance(items, list) or len(items)!=2
+            or not isinstance(items[0],tuple) or len(items[0])!=2
+            or not all(isinstance(v,bytes) for v in (*items[0],items[1]))):
+        raise ValueError("SENT_FETCH_FRAME_UNVERIFIED")
+    (frame,payload),tail=items
+    field=rb"BODY\[HEADER\.FIELDS \(\s*FROM\s+TO\s+CC\s*\)\]\s+\{([0-9]+)\}"
+    first=re.fullmatch(rb"[0-9]+ \(\s*UID\s+([0-9]+)\s+"+field,frame,re.I)
+    last=re.fullmatch(rb"[0-9]+ \(\s*"+field,frame,re.I)
+    if first and re.fullmatch(rb"\s*\)\s*",tail):
+        returned,size=first.groups()
+    elif last:
+        suffix=re.fullmatch(rb"\s*UID\s+([0-9]+)\s*\)\s*",tail,re.I)
+        if not suffix:
+            raise ValueError("SENT_FETCH_UID_UNVERIFIED")
+        returned,size=suffix.group(1),last.group(1)
+    else:
+        raise ValueError("SENT_FETCH_FRAME_UNVERIFIED")
+    if returned!=uid.encode("ascii") or int(size)!=len(payload) or not payload:
+        raise ValueError("SENT_FETCH_LITERAL_UNVERIFIED")
+    return payload
+
+
+def sent_staging_snapshot(session):
+    """Read narrow ranges together; repeated equality is not atomic CAS."""
+    ranges=["'CSS Git Ingest'!A1:A100000","'CSS Git Ingest'!F1:I100000",
+            "'CSS Git Ingest'!P1:P100000"]
+    url="https://sheets.googleapis.com/v4/spreadsheets/"+MAIL_BOOK+"/values:batchGet"
+    response=session.get(url,params=[("ranges",r) for r in ranges]+
+                         [("valueRenderOption","FORMATTED_VALUE")],timeout=60)
+    response.raise_for_status()
+    blocks=response.json().get("valueRanges",[])
+    if len(blocks)!=3:
+        raise ValueError("SENT_STAGING_SNAPSHOT_INCOMPLETE")
+    grids=[v.get("values",[]) for v in blocks]
+    for grid,header in zip(grids,(["ingest_key"],["received_at","from_email","recipient_to","cc"],["direction"])):
+        if not grid or grid[0]!=header:
+            raise ValueError("SENT_STAGING_SCHEMA_UNVERIFIED")
+    if len(grids[0])>=100000 or any(not r or not r[0] for r in grids[0][1:]):
+        raise ValueError("SENT_STAGING_KEY_SCOPE_UNVERIFIED")
+    return grids
+
+
+def recent_sent_header_parity(im, folder, validity, uids, stage_keys, metadata, directions):
+    """Bounded current Sent-window comparison; no bodies, raw headers or writes."""
+    result = {"scope": "CURRENT_SENT_3D_INTERNALDATE_DAY_GRAIN",
+              "status": "HOLD", "source_uids": len(uids),
+              "headers_verified": 0, "header_unverified": 0,
+              "personal_source": 0, "personal_stage": 0,
+              "personal_stage_missing": 0, "personal_metadata_mismatch": 0,
+              "stage_false_personal": 0, "personal_metadata_match": 0,
+              "historical_coverage_proved": False}
+    if len(uids) > SENT_HEADER_LIMIT:
+        result["status"] = "OVER_LIMIT_UNVERIFIED"
+        return result
+    if (len(stage_keys) != len(metadata) or len(stage_keys) != len(directions)
+            or len(stage_keys) != len(set(stage_keys))):
+        result["status"] = "STAGING_ALIGNMENT_UNVERIFIED"
+        return result
+    index = {key: i for i,key in enumerate(stage_keys)}
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", validity) or int(validity)>4294967295:
+        return result
+    for uid in uids:
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", uid) or int(uid)>4294967295:
+            result["header_unverified"] += 1
+            continue
+        try:
+            status, items = im.uid("FETCH", uid, "(UID BODY.PEEK[HEADER.FIELDS (FROM TO CC)])")
+            if status!="OK":
+                raise ValueError()
+            payload=sent_header_payload(items,uid)
+            header=BytesParser(policy=default).parsebytes(payload,headersonly=True)
+            if len(header.get_all("From",[]))!=1:
+                raise ValueError()
+            source_from=address_set(header.get("From"))
+            if len(source_from)!=1:
+                raise ValueError()
+            source_to=address_set(header.get("To"))
+            source_cc=address_set(header.get("Cc"))
+        except (ValueError,TypeError,IndexError,UnicodeError,imaplib.IMAP4.error,OSError):
+            result["header_unverified"] += 1
+            continue
+        result["headers_verified"] += 1
+        personal = source_from == {PERSONAL_SENDER}
+        rownum=index.get(folder+"|"+validity+"|"+uid)
+        if personal:
+            result["personal_source"] += 1
+        if rownum is None:
+            if personal:
+                result["personal_stage_missing"] += 1
+            continue
+        row=metadata[rownum]
+        field=lambda i: row[i] if i<len(row) else ""
+        stage_from=address_set(field(1))
+        stage_personal=stage_from == {PERSONAL_SENDER}
+        if stage_personal:
+            result["personal_stage"] += 1
+        if not personal:
+            if stage_personal:
+                result["stage_false_personal"] += 1
+            continue
+        direction=directions[rownum][0] if directions[rownum] else ""
+        if (stage_personal and str(direction).upper()=="OUTBOUND"
+                and source_to==address_set(field(2)) and source_cc==address_set(field(3))):
+            result["personal_metadata_match"] += 1
+        else:
+            result["personal_metadata_mismatch"] += 1
+    if (result["headers_verified"]==len(uids) and not any(result[k] for k in
+            ("personal_stage_missing","personal_metadata_mismatch","stage_false_personal"))):
+        result["status"]="PASS_CURRENT_WINDOW_METADATA_ONLY"
+    return result
+
+
 def live_mail(session):
     from incremental_sync import folder_names
     rows = read_range(session, MAIL_BOOK, "'CSS Git Ingest'!A1:A100000")
@@ -371,6 +496,7 @@ def live_mail(session):
         read_range(session, MAIL_BOOK, "'CSS Git Ingest'!O1:O100000")
     )
     stage_keys = set(keys)
+    sent_parity = {"status": "UNVERIFIED"}
     missing_arrivals = []
     per_folder_missing = {}
     address = os.environ["CSS_QQ_MAIL_ADDRESS"]
@@ -417,6 +543,25 @@ def live_mail(session):
                 missing_arrivals.append(parse_internaldate(fetch_items))
             results[label] = {"folder": folder, "uidvalidity": validity,
                               "uids": ids, **since}
+            if label == "SENT":
+                try:
+                    if len(since["recent_uids"])>SENT_HEADER_LIMIT:
+                        sent_parity={"status":"OVER_LIMIT_UNVERIFIED",
+                                     "source_uids":len(since["recent_uids"])}
+                    else:
+                        before=sent_staging_snapshot(session)
+                        if before[0]!=rows:
+                            raise ValueError("SENT_STAGING_KEY_SNAPSHOT_CHANGED")
+                        sent_parity=recent_sent_header_parity(
+                            im,folder,validity,since["recent_uids"],keys,before[1][1:],before[2][1:])
+                        after=sent_staging_snapshot(session)
+                        if before!=after:
+                            sent_parity={"status":"STAGING_SNAPSHOT_CHANGED_UNVERIFIED"}
+                        else:
+                            sent_parity["staging_snapshot_equal"]=True
+                            sent_parity["atomic_snapshot_proved"]=False
+                except Exception:
+                    sent_parity={"status":"SOURCE_OR_STAGING_UNVERIFIED"}
         im.logout()
     report = validate_mail_coverage(results, keys)
     bucket = missing_arrival_buckets(missing_arrivals, latest_fetch)
@@ -426,6 +571,7 @@ def live_mail(session):
     report["recent_3d_missing_by_folder"] = per_folder_missing
     report["last_header_fetch_utc"] = latest_fetch.isoformat()
     report["arrival_diagnostic_scope"] = "INTERNALDATE_ONLY_NO_MESSAGE_CONTENT"
+    report["recent_personal_sent_header_parity"] = sent_parity
     return report
 
 
@@ -636,6 +782,7 @@ def main():
     print("CSS_ORIGINAL_SOURCE_PROBES " + json.dumps({
         **safe_counts,
         "qq_source": mail.get("status"),
+        "qq_recent_personal_sent_header_parity": mail.get("recent_personal_sent_header_parity"),
         "qq_uid_coverage": mail.get("uid_coverage_state", "UNVERIFIED"),
         "qq_uid_gap_count": mail.get("missing_uid_count"),
         "qq_recent_3d_uid_gap": mail.get("recent_3d_missing_uid_count"),

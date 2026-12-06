@@ -3,12 +3,14 @@ import datetime as dt
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from css_authenticated_original_probes import (
     compare_feishu_projection, validate_mail_coverage, same_rows, manifest_index,
     latest_ingest_checkpoint, parse_internaldate, missing_arrival_buckets,
     sanitized_gap_counts, summarized_feishu_drift_triage,
+    recent_sent_header_parity, PERSONAL_SENDER, sent_header_payload, sent_staging_snapshot,
 )
 
 
@@ -31,6 +33,60 @@ def feishu_snapshot():
 
 
 class OriginalProbesTests(unittest.TestCase):
+    def test_recent_sent_header_parity_matches_and_detects_metadata_drift(self):
+        im=mock.Mock()
+        payload=("From: "+PERSONAL_SENDER+"\r\nTo: private@example.invalid\r\n\r\n").encode()
+        frame=b"1 (UID 3 BODY[HEADER.FIELDS (FROM TO CC)] {"+str(len(payload)).encode()+b"}"
+        im.uid.return_value=("OK",[(frame,payload),b")"])
+        key=["Sent|512|3"]
+        meta=[["date",PERSONAL_SENDER,"private@example.invalid",""]]
+        for flag, expected in (("OUTBOUND","PASS_CURRENT_WINDOW_METADATA_ONLY"),("INBOUND","HOLD")):
+            out=recent_sent_header_parity(im,"Sent","512",["3"],key,meta,[[flag]])
+            self.assertEqual(out["status"],expected)
+            self.assertEqual(out["personal_source"],1)
+            self.assertEqual(out["personal_metadata_mismatch"],int(flag=="INBOUND"))
+            self.assertNotIn("private",str(out))
+            self.assertFalse(out["historical_coverage_proved"])
+
+    def test_sent_literal_uid_order_and_size(self):
+        payload=b"From: example@example.invalid\r\n\r\n"
+        field=b"BODY[HEADER.FIELDS (FROM TO CC)] {"+str(len(payload)).encode()+b"}"
+        first=b"1 (UID 3 "+field
+        last=b"1 ("+field
+        self.assertEqual(sent_header_payload([(first,payload),b")"],"3"),payload)
+        self.assertEqual(sent_header_payload([(last,payload),b" UID 3)"],"3"),payload)
+        for items in ([(last,payload),b" UID 4)"],
+                      [(first,payload),b" UID 3)"],
+                      [(first,payload[:-1]),b")"],
+                      [(first,payload),b")",b"2 (UID 3)"]):
+            with self.assertRaises(ValueError):
+                sent_header_payload(items,"3")
+
+    def test_sent_snapshot_narrow_ranges_and_schema(self):
+        session=mock.Mock()
+        response=session.get.return_value
+        grids=[[["ingest_key"],["Sent|512|3"]],
+               [["received_at","from_email","recipient_to","cc"],["date","sender","to"]],
+               [["direction"],["OUTBOUND"]]]
+        response.json.return_value={"valueRanges":[{"values":g} for g in grids]}
+        self.assertEqual(sent_staging_snapshot(session),grids)
+        self.assertEqual(session.get.call_count,1)
+        self.assertEqual(len(session.get.call_args.kwargs["params"]),4)
+        response.json.return_value={"valueRanges":[{"values":g} for g in grids[:2]]}
+        with self.assertRaises(ValueError):
+            sent_staging_snapshot(session)
+
+    def test_recent_sent_header_parity_fails_closed_on_uid_or_window(self):
+        im=mock.Mock()
+        im.uid.return_value=("OK",[(b"1 (UID 4",b"From: "+PERSONAL_SENDER.encode()+b"\r\n\r\n")])
+        out=recent_sent_header_parity(im,"Sent","512",["3"],[],[],[])
+        self.assertEqual(out["header_unverified"],1)
+        self.assertEqual(out["status"],"HOLD")
+        im.reset_mock()
+        out=recent_sent_header_parity(im,"Sent","512",[str(i) for i in range(1,202)],[],[],[])
+        self.assertEqual(out["status"],"OVER_LIMIT_UNVERIFIED")
+        im.uid.assert_not_called()
+
     def test_feishu_drift_triage_separates_display_and_business_changes(self):
         header = ["Invoice Number", "Outstanding Amount", "Status", "Note"]
         original = {
