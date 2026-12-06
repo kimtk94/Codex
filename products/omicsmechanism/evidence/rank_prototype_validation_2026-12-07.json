@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "d59a5f2125b459e955e731084b1ef4fca96be2e8",
+  "tested_commit": "be9a5249300a2f454c735212acc752ae3c100a7c",
+  "evidence_class": "SYNTHETIC_NUMERICAL_PROTOTYPE_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -B -m unittest -v test_rank_prototype",
+  "exit_code": 0,
+  "tests": {
+    "passed": 8,
+    "total": 8,
+    "seconds": 0.015
+  },
+  "source_sha256": {
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "rank_prototype.py": "04acbca8c5662a1924b611fa24bd43b17ba469f2c9fa5d4e6d2a12e50fd8c219",
+    "test_rank_prototype.py": "cac473da3eee8b002d61b5d2f7a73694f48459ee13c7a8b20eb7f048a9f6e8e0"
+  },
+  "oracle": {
+    "method": "Independent dense running sum, all nonempty proper subsets for N=3..9, weights 0 and 1",
+    "comparisons": 2004,
+    "assertion_decimal_places": 12
+  },
+  "synthetic_demo": {
+    "ranked_genes": 6,
+    "exact_null_sets": 15,
+    "top": {
+      "es": 1,
+      "nes": 1.47040101845958,
+      "p": 0.125,
+      "bh_q": 0.16666666666666666,
+      "leading_edge": [
+        "A",
+        "B"
+      ]
+    },
+    "bottom": {
+      "es": -1,
+      "nes": -1.3783044667274387,
+      "p": 0.16666666666666666,
+      "bh_q": 0.16666666666666666,
+      "leading_edge": [
+        "E",
+        "F"
+      ]
+    },
+    "unmapped": "NOT_TESTED",
+    "signed_mean": {
+      "R1": 5.5,
+      "R2": -5.5
+    }
+  },
+  "references": [
+    "https://docs.gsea-msigdb.org/GSEA/GSEA_User_Guide/",
+    "https://decoupler.scverse.org/en/stable/notebooks/bulk/rna.html"
+  ],
+  "limitations": [
+    "Independent pure numerical prototype, not integrated with ingestion or CLI. No external data or knowledge assets acquired. Global source policy remains DENY.",
+    "Gene-set null does not preserve biological gene correlation; no sample phenotype permutation. BH across tested nominal p-values is not Broad pooled NES FDR. No external package equivalence or scientific validation asserted.",
+    "Rank ties rejected pending sensitivity policy; exact equal positive/negative extrema return zero. Signed mean is a descriptive baseline only, not ULM or calibrated activity inference. No p-values for regulators.",
+    "Previous 49-test integrated suite retained as prior evidence, not rerun in this batch; 8 new tests executed. No CI, PR, deployment, Drive backup or Codex execution."
+  ],
+  "next": [
+    "Resolve explicit Reactome acquisition and analytical approval; verify source namespace and hashes.",
+    "Validate rank prototype against pinned external implementation with reviewed license and synthetic fixtures; integrate authorized inputs and manifest only after dependency gate.",
+    "Implement tie sensitivity and signed regulator null calibration with separate verified signed priors; keep membership distinct from causal activity."
+  ]
+}

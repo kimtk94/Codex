@@ -61,3 +61,7 @@ Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is pre
 ## Reactome GMT quarantine
 
 `gmt_quarantine.py` is an offline bounded ZIP/GMT converter tested on artificial data only. It validates archive/member shape, CRC and size, counts duplicates, and emits raw, decompressed and canonical SHA256 lineage. It deliberately labels the gene namespace unverified and output NOT_AUTHORIZED; it is not a downloader or approved CLI input. Run `python -B -m unittest discover -v` for the integrated regression suite (49 tests at the recorded audit). See `evidence/gmt_quarantine_regression_2026-12-07.json`. The candidate-count regression in the previous policy test is corrected without relaxing global DENY.
+
+## Synthetic ranked enrichment prototype
+
+`rank_prototype.py` contains an offline numerical prototype of weighted preranked enrichment (exact small or seeded Monte Carlo gene-set null, sign-normalized NES, nominal p and BH over tested pathways) and descriptive signed-mean regulator baseline. `python -B -m unittest -v test_rank_prototype` validates eight synthetic tests, including an independent dense running-sum oracle. It rejects ties pending sensitivity review and is not connected to ingestion/CLI. BH is not Broad pooled NES FDR; no phenotype permutation, regulator significance or biological claim. OMA-05 preparation only; OMA-04 external gate remains DENY. See evidence/rank_prototype_validation_2026-12-07.json.

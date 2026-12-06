@@ -77,12 +77,15 @@
     {
       "id": "OMA-05",
       "priority": "P0",
-      "status": "TODO",
+      "status": "RUNNING",
       "depends_on": [
         "OMA-01",
         "OMA-04"
       ],
-      "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests"
+      "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
+      "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04.",
+      "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
+      "blocker": "Preranked weighted ES, sign-normalized NES, exact/Monte Carlo gene-set null and signed-mean descriptive baseline tested. Need approved knowledge assets, input/CLI integration, tie sensitivity, external method comparison, calibrated regulator inference and real-data validation."
     },
     {
       "id": "OMA-06",
