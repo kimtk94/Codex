@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "status": "METADATA_CANDIDATES_ONLY_NOT_FROZEN_SAMPLE_HOLDOUT",
+  "date": "2026-12-07",
+  "primary_scope": "human bulk RNA-seq; single-cell pseudobulk separately labeled secondary domain",
+  "candidates": [
+    {
+      "id": "PRJNA831566",
+      "url": "https://www.ncbi.nlm.nih.gov/bioproject/PRJNA831566",
+      "context": "RPE1/K562 CRISPRi Perturb-seq",
+      "role": "secondary candidate calibration",
+      "independence": "unverified; prior benchmarks use these data"
+    },
+    {
+      "id": "PRJNA1100571",
+      "url": "https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1100571",
+      "context": "HepG2/Jurkat Perturb-seq",
+      "role": "secondary candidate holdout",
+      "independence": "unverified; prior benchmarks use these data"
+    },
+    {
+      "id": "GSE133344",
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE133344",
+      "context": "CRISPRa single-cell; single-target contrasts only",
+      "role": "secondary activation candidate",
+      "independence": "unverified; prior benchmarks use these data"
+    },
+    {
+      "id": "ENCODE",
+      "url": "https://www.encodeproject.org/",
+      "context": "bulk RNA-seq TF knockdown with matched controls",
+      "role": "primary candidate family; experiment accessions not yet selected",
+      "independence": "unverified; check overlap with KnockTF and source priors"
+    }
+  ],
+  "excluded_primary": [
+    {
+      "id": "KnockTF/KnockTF2",
+      "reason": "known overlap with CollecTRI resource and prior benchmark; not independent without explicit disjoint audit"
+    }
+  ],
+  "references": [
+    "https://doi.org/10.1093/bib/bbag513",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC13575427/",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC10639077/"
+  ],
+  "preregistration": {
+    "unit": "single-target perturbation contrast; group by original study and shared biological control/replicate pools; separate bulk vs single-cell",
+    "freeze_before_scores": [
+      "raw accession and sample/run lists, control matching, biological replicate unit and effect orientation",
+      "source version and evidence PMID/DOI, overlap with prior derivation/benchmark/training, alias normalization",
+      "fixed regulator universe and candidate coverage; split by study, no shared controls across split",
+      "DE design and ranking statistic, data rights and checksums"
+    ],
+    "primary_metric": "study-macro mean reciprocal rank (absolute score, expected value over exact ties), uncovered target scored zero",
+    "secondary_metrics": [
+      "expected top-1/top-5/top-10 under ties",
+      "direction accuracy among covered and unconditional",
+      "target coverage",
+      "paired difference vs same universe baselines",
+      "non-targeting-control any BH q<=0.05 rate; missing tests not counted as pass"
+    ],
+    "baselines": [
+      "absolute target-gene signed statistic (separate self-expression baseline)",
+      "unsigned regulon enrichment with same targets",
+      "signed mean target statistic with identical prior",
+      "random ordering analytic expectation"
+    ],
+    "leakage_controls": [
+      "exclude perturbed gene from all regulon-based method input and priors for that contrast; direct expression baseline separate",
+      "never tune thresholds on holdout; report all failed and missing contrasts",
+      "separate prior evidence overlap, training overlap and shared controls",
+      "no pseudoreplication of cells; require valid replicate design or label descriptive only"
+    ],
+    "provisional_acceptance": "before unblinding, freeze study/sample list and min sample coverage, primary paired confidence interval and null threshold; no scientific PASS from synthetic tests or literature benchmark scores"
+  },
+  "data_acquired": false
+}
