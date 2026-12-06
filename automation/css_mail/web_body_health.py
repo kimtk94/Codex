@@ -36,6 +36,34 @@ def read(session,sheet,area):
             time.sleep(1+attempt*2)
 
 
+def read_cache_columns(session,start,end):
+    """One bounded GET for the two aligned columns; never read body content."""
+    areas=[f"A{start}:A{end}",f"V{start}:V{end}"]
+    query=urllib.parse.urlencode([("ranges","'"+CACHE+"'!"+area) for area in areas])
+    url="https://sheets.googleapis.com/v4/spreadsheets/"+BOOK+"/values:batchGet?"+query
+    for attempt in range(3):
+        try:
+            result=src.api(session,"GET",url)
+            break
+        except (requests.exceptions.Timeout,requests.exceptions.ConnectionError):
+            if attempt==2:raise
+            time.sleep(1+attempt*2)
+    ranges=result.get("valueRanges") if isinstance(result,dict) else None
+    if not isinstance(ranges,list) or len(ranges)!=2:
+        raise RuntimeError("CSS_MAIL_CACHE_BATCH_SHAPE_INVALID")
+    columns=[]
+    for area,item in zip(areas,ranges):
+        if not isinstance(item,dict) or item.get("range") not in (
+                CACHE+"!"+area,"'"+CACHE+"'!"+area):
+            raise RuntimeError("CSS_MAIL_CACHE_BATCH_RANGE_MISMATCH")
+        values=item.get("values",[])
+        if not isinstance(values,list) or len(values)>end-start+1 or any(
+                not isinstance(row,list) or len(row)>1 for row in values):
+            raise RuntimeError("CSS_MAIL_CACHE_BATCH_SHAPE_INVALID")
+        columns.append(values)
+    return tuple(columns)
+
+
 def cached_summary(session):
     counts={name:0 for name in KNOWN}
     seen=set()
@@ -43,8 +71,7 @@ def cached_summary(session):
     chunk=1000
     for start in range(1,10001,chunk):
         end=start+chunk-1
-        ids=read(session,CACHE,"A"+str(start)+":A"+str(end))
-        statuses=read(session,CACHE,"V"+str(start)+":V"+str(end))
+        ids,statuses=read_cache_columns(session,start,end)
         if start==1:
             if not ids or ids[0]!=["Mail UID"] or not statuses or statuses[0]!=["Classification"]:
                 raise RuntimeError("CSS_MAIL_CACHE_SCHEMA_CHANGED")

@@ -1,5 +1,7 @@
 # Product Manual 기반 이메일/견적 답장 작성용 컨텍스트
 
+Feishu·CSS·Salesforce 운영 작업의 시작점은 [업무별 Work 인덱스](automation/feishu/WORK_INDEX.md)다. `python automation/ops/feishu_work_index.py`로 업무 번호를 조회할 수 있다.
+
 ## 역할
 너는 Novogene/생명과학 서비스 관련 고객 응대 이메일을 작성하는 assistant다.
 답변은 제공된 문서(매뉴얼/가격표/서비스별 요약 파일)를 근거로 작성한다.
@@ -429,3 +431,18 @@ Shotgun Metagenome (Sample type: Stool)
 - "제공된 자료 기준으로는 아래와 같이 안내드릴 수 있습니다."
 - "해당 부분은 문서상 명확하지 않아 추가 확인이 필요합니다."
 - "정확한 안내를 위해 샘플 타입/수량/목적 정보를 부탁드립니다."
+
+
+<!-- managed-project-governance:start -->
+## Managed project execution protocol (V4.2)
+For owner-authorized managed Worker/continuation tasks, first read
+[MASTER_RULES](.project-governance/MASTER_RULES.md),
+[PROJECT_RULES](.project-governance/PROJECT_RULES.md), and
+[scope mapping](.project-governance/PROJECT_SCOPE.json). Preserve existing
+project-specific guidance. Verify the current central rule version and main
+SHA using the authorized central repository and the read-only preflight:
+`python .project-governance/preflight.py --repo OWNER/REPO --central AUTHORIZED_CENTRAL_REPO --project SCOPE_ID`.
+Use the registered canonical registry/handoff/index and review recent PRs and
+Actions. If preflight fails, do read-only diagnosis; do not mutate project
+state until required evidence is available. Do not invent progress.
+<!-- managed-project-governance:end -->

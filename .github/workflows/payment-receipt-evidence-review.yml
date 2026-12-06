@@ -51,6 +51,8 @@ jobs:
     env:
       GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
       SFDC_UNIFIED_SHEET_ID: 1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI
+      # Branch dispatch is read-only; preserve existing main behavior.
+      PAYMENT_RECEIPT_PREVIEW: ${{ github.ref != 'refs/heads/main' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -3,7 +3,7 @@ import pathlib
 import sys
 import unittest
 sys.path.insert(0,str(pathlib.Path(__file__).parent))
-from latest_four_schema_audit import header_fingerprint
+from latest_four_schema_audit import header_fingerprint, nontext_header_positions, array_header_evidence, previous_etax_sheet
 
 class HeaderDiagnosticTests(unittest.TestCase):
     def test_duplicates_report_positions_without_values(self):
@@ -63,7 +63,7 @@ class HeaderDiagnosticTests(unittest.TestCase):
         headers={
             "po":["Pay"+str(i) for i in range(1,18)]+["Formula"]*35,
             "pr":["Deposit Date"]+["Repeat"]*51,
-            "et":["eTax"+str(i) for i in range(1,53)],
+            "et":["eTax"]*34+[{"private_key":"private_value"}]+[None]*17,
             "pp":["Prepay"+str(i) for i in range(1,53)],
         }
         def fake_api(path,bearer=None,payload=None):
@@ -88,6 +88,8 @@ class HeaderDiagnosticTests(unittest.TestCase):
         self.assertIn("FORMAT: eTax Invoice",output)
         self.assertIn("SCHEMA_AUDIT: REVIEW_REQUIRED",output)
         self.assertNotIn("Deposit Date",output)
+        self.assertIn('HEADER_NON_TEXT_STRUCTURE: eTax Invoice {"cells": [{"position": 35, "type": "OBJECT"}], "row": 2}',output)
+        self.assertNotIn("private",output)
 
     def test_other_formats_duplicate_always_fail(self):
         from latest_four_schema_audit import validate_header_scope
@@ -130,6 +132,123 @@ class HeaderDiagnosticTests(unittest.TestCase):
         header[32]=None
         with self.assertRaisesRegex(RuntimeError,"column_positions=33"):
             validate_header_scope("eTax Invoice",header,[])
+
+    def test_nontext_positions_use_only_allowlisted_types(self):
+        import json
+        row=["label",None,{"private_key":"private_value"},["private_array"],True,987654,1.25]
+        result=nontext_header_positions(row)
+        self.assertEqual(result,[{"position":3,"type":"OBJECT"},{"position":4,"type":"ARRAY"},
+                                 {"position":5,"type":"BOOLEAN"},{"position":6,"type":"NUMBER"},
+                                 {"position":7,"type":"NUMBER"}])
+        self.assertNotIn("private",json.dumps(result))
+        self.assertNotIn("987654",json.dumps(result))
+        with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):
+            header_fingerprint(row)
+
+    def test_array_shape_comparison_redacted_and_not_certified(self):
+        import json
+        for value in (["private", " label"], [{"type":"text","text":"private label"}]):
+            report=array_header_evidence(value,"private label")
+            self.assertTrue(report["previous_label_match"])
+            self.assertEqual(report["status"],"DIAGNOSTIC_ONLY")
+            self.assertNotIn("private",json.dumps(report))
+            with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):
+                header_fingerprint([value])
+        for value in ([{"type":"link","text":"private label"}],
+                      [{"type":"text","text":"private label","url":"private"}],
+                      [["private label"]],[],["different"]):
+            self.assertFalse(array_header_evidence(value,"private label")["previous_label_match"])
+
+    def test_critical_etax_evidence_runs_despite_unrelated_nontext(self):
+        import json
+        from latest_four_schema_audit import etax_critical_field_evidence
+        header = [None] * 35
+        header[27] = [{"private_key": "private_value"}]
+        header[29] = "Paid? Yes ?"
+        header[30] = "private_changed_label"
+        header[31] = "Status"
+        header[32] = "e-Tax issued?"
+        header[34] = "Status"
+        result = etax_critical_field_evidence(header)
+        self.assertEqual(result, {"status": "DIAGNOSTIC_ONLY", "fields": [
+            {"position": 31, "cell_state": "DIFFERENT_TEXT", "expected_label_positions": [30]},
+            {"position": 32, "cell_state": "EXPECTED_LABEL", "expected_label_positions": [32, 35]},
+            {"position": 33, "cell_state": "EXPECTED_LABEL", "expected_label_positions": [33]},
+        ]})
+        self.assertNotIn("private", json.dumps(result))
+        with self.assertRaisesRegex(RuntimeError, "HEADER_CELL_NON_TEXT_TYPE"):
+            header_fingerprint(header)
+
+    def test_critical_etax_evidence_does_not_coerce_nontext_or_missing(self):
+        from latest_four_schema_audit import etax_critical_field_evidence
+        header = [None] * 31
+        header[30] = {"text": "Paid? Yes ?"}
+        result = etax_critical_field_evidence(header)
+        self.assertEqual([f["cell_state"] for f in result["fields"]],
+                         ["NON_TEXT", "EMPTY_OR_MISSING", "EMPTY_OR_MISSING"])
+        self.assertTrue(all(not f["expected_label_positions"] for f in result["fields"]))
+
+    def test_etax_dated_crosswalk_tracks_removed_and_shifted_fields_without_values(self):
+        import json
+        from latest_four_schema_audit import etax_dated_crosswalk
+        old=["Field"+str(i) for i in range(1,36)]
+        for pos,v in {5:"ERP Invoice Number",6:"CMS Invoice Num",28:"PRIVATE_HEADER",31:"Paid? Yes ?",32:"Status",33:"e-Tax issued?",34:"Remark"}.items():old[pos-1]=v
+        new=list(old);new[27]=[{"type":"link","text":"PRIVATE_HEADER"}];new.pop(30)
+        a=[""]*35;a[4]="12345678901";a[5]="98765432101";a[31]="PRIVATE_STATUS";a[32]="PRIVATE_ISSUE"
+        b=list(a);b.pop(30)
+        result=etax_dated_crosswalk([[],old,a],[[],new,b])
+        self.assertEqual(result["status"],"DIAGNOSTIC_ONLY")
+        self.assertFalse(result["mapping_approved"])
+        self.assertEqual(result["row_overlap"]["shared_unique_keys"],1)
+        fields={x["previous_position"]:x for x in result["changed_or_ambiguous_previous_positions"]}
+        self.assertEqual(fields[31]["latest_exact_label_positions"],[])
+        self.assertEqual(fields[32]["latest_exact_label_positions"],[31])
+        self.assertEqual(fields[33]["latest_exact_label_positions"],[32])
+        self.assertEqual(result["row_overlap"]["field_comparisons"][0]["exact_nonempty_scalar_equal"],1)
+        for sentinel in ("PRIVATE_","12345678901","98765432101"):
+            self.assertNotIn(sentinel,json.dumps(result))
+    def test_etax_dated_crosswalk_ambiguous_keys_and_nontext_not_inferred(self):
+        from latest_four_schema_audit import etax_dated_crosswalk
+        h=["ERP Invoice Number","CMS Invoice Num"]
+        a=["12345678901","98765432101"]
+        result=etax_dated_crosswalk([[],h,a,a],[[],h,a])
+        self.assertEqual(result["row_overlap"]["shared_unique_keys"],0)
+        self.assertEqual(result["row_overlap"]["previous_duplicate_key_groups"],1)
+        result=etax_dated_crosswalk([[],h,a],[[],[{"text":h[0]},h[1]],a])
+        self.assertEqual(result["row_overlap"]["status"],"HOLD")
+        self.assertFalse(result["mapping_approved"])
+        self.assertEqual(etax_dated_crosswalk([[],h,a],[[],h,[0]*53])["status"],"HOLD")
+    def test_etax_identifier_preserves_exact_digits_and_rejects_unsafe_types(self):
+        from latest_four_schema_audit import etax_identifier
+        for v in ("12345678901",12345678901,12345678901.0):
+            self.assertEqual(etax_identifier(v)[0],"12345678901")
+        self.assertEqual(etax_identifier("01234567890")[0],"01234567890")
+        for v in (True,12345678901.5,float("inf"),float("nan"),10**16,"1.2345678901e10",{"text":"12345678901"},["12345678901"],None):
+            self.assertIsNone(etax_identifier(v)[0])
+    def test_etax_independent_identifier_overlap_without_imputing_missing_key(self):
+        import json
+        from latest_four_schema_audit import etax_dated_crosswalk
+        h=["ERP Invoice Number","CMS Invoice Num"]
+        old=[[12345678901,98765432101],[None,"98765432102"],[12345678903,"98765432103"]]
+        new=[["12345678901","98765432101"],[None,98765432102],[12345678904,"98765432103"]]
+        result=etax_dated_crosswalk([[],h]+old,[[],h]+new)
+        self.assertEqual(result["row_overlap"]["shared_unique_keys"],1)
+        erp,cms=result["identifier_evidence"]["independent_keys"]
+        self.assertEqual(erp["shared_unique_keys"],1)
+        self.assertEqual(cms["shared_unique_keys"],3)
+        self.assertEqual(erp["previous_types"]["EMPTY"],1)
+        self.assertEqual(cms["latest_types"]["SAFE_INTEGER"],1)
+        self.assertFalse(result["mapping_approved"])
+        self.assertNotIn("98765432102",json.dumps(result))
+    def test_previous_etax_unique_selection_excludes_current(self):
+        import datetime as dt
+        sheets=[{"title":"eTax - Korea Invoice 11.30","sheet_id":"current"},
+                {"title":"eTax - Korea Invoice 11.23","sheet_id":"prior"},
+                {"title":"eTax - Korea Invoice 11.16","sheet_id":"old"}]
+        today=dt.date(2026,11,30)
+        self.assertEqual(previous_etax_sheet(sheets,today,"2026-11-30"),"prior")
+        self.assertIsNone(previous_etax_sheet(sheets+[dict(sheets[1],sheet_id="duplicate")],
+                                             today,"2026-11-30"))
 
     def test_object_cell_is_not_converted_to_duplicate_repr(self):
         with self.assertRaisesRegex(RuntimeError,"HEADER_CELL_NON_TEXT_TYPE"):

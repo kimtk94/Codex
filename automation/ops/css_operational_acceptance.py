@@ -189,9 +189,10 @@ def build(data,now):
     add("Release","Production READY SHA parity","BLOCK","RELEASE","",
         "NO_PRODUCTION_RELEASE_RECEIPT",
         "Check Vercel routed Production SHA; never auto-promote from CI")
-    blocks=[q for q in result[1:] if q[2]=="BLOCK" and q[3] in ("DATA","RELEASE")]
+    blocks=[q for q in result[1:] if q[2]=="BLOCK"]
     add("Decision","Production acceptance","BLOCK" if blocks else "PASS","RELEASE","",
-        f"release_and_data_blockers={len(blocks)}",
+        f"release_and_data_blockers={sum(q[3] in ('DATA','RELEASE') for q in blocks)};"
+         f"finance_blockers={sum(q[3]=='FINANCE' for q in blocks)};total_blockers={len(blocks)}",
         "No automatic deployment, mail send or SFDC Save")
     return result
 def main():

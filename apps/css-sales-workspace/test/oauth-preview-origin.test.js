@@ -59,9 +59,16 @@ test('preview OAuth is refused when deployment hostname unavailable or request h
  });
  await withEnv({VERCEL_ENV:'preview',VERCEL_URL:PREVIEW},async()=>{
    let r=response();
-   await authorize({method:'GET',headers:{host:'attacker.vercel.app'}},r);
+   await authorize({method:'GET',headers:{host:'attacker.vercel.app','x-forwarded-host':PREVIEW}},r);
    assert.equal(r.statusCode,409);
    assert.equal(r.data.error,'OAUTH_ORIGIN_MISMATCH');
+   assert.equal(r.url,null);
+   assert.equal(r.headers['set-cookie'],undefined);
+   r=response();
+   await authorize({method:'GET',headers:{}},r);
+   assert.equal(r.statusCode,409);
+   assert.equal(r.url,null);
+   assert.equal(r.headers['set-cookie'],undefined);
    r=response();
    await callback({method:'GET',headers:{host:'attacker.vercel.app'},query:{}},r);
    assert.equal(r.statusCode,409);

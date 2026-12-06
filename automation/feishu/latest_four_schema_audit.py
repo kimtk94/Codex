@@ -2,12 +2,71 @@
 """Inspect only header shape of newest four Feishu Sheets tabs; never print cell values."""
 import datetime as dt
 import hashlib
+import json
 import os
 import sys
 import urllib.parse
 from zoneinfo import ZoneInfo
 from sheets_tab_discovery import api, TOKEN
-from latest_four_formats import select
+from latest_four_formats import select, classify
+
+def nontext_header_positions(header):
+    """Allowlisted type and position only; no values, object keys or repr."""
+    result = []
+    for position, cell in enumerate(header, 1):
+        if cell is None or isinstance(cell, str):
+            continue
+        kind = ("BOOLEAN" if isinstance(cell, bool) else
+                "NUMBER" if isinstance(cell, (int, float)) else
+                "OBJECT" if isinstance(cell, dict) else
+                "ARRAY" if isinstance(cell, list) else "OTHER")
+        result.append({"position": position, "type": kind})
+    return result
+
+
+def array_header_evidence(value, previous):
+    """Structure only; no raw value, arbitrary object key or text emitted."""
+    if not isinstance(value, list):
+        return {"status": "NOT_ARRAY"}
+    counts = {}
+    text_segments = []
+    text_only = bool(value)
+    for item in value:
+        kind = ("TEXT" if isinstance(item, str) else
+                "NULL" if item is None else
+                "BOOLEAN" if isinstance(item, bool) else
+                "NUMBER" if isinstance(item, (int, float)) else
+                "OBJECT" if isinstance(item, dict) else
+                "ARRAY" if isinstance(item, list) else "OTHER")
+        counts[kind] = counts.get(kind, 0) + 1
+        if isinstance(item, str):
+            text_segments.append(item)
+        elif (isinstance(item, dict) and set(item).issubset({"type", "text"})
+              and item.get("type") == "text" and isinstance(item.get("text"), str)):
+            text_segments.append(item["text"])
+        else:
+            text_only = False
+    prior_text = isinstance(previous, str) and bool(previous.strip())
+    same = bool(text_only and prior_text and
+                " ".join("".join(text_segments).casefold().split()) ==
+                " ".join(previous.casefold().split()))
+    return {"status":"DIAGNOSTIC_ONLY","element_count":len(value),
+            "element_types":counts,"plain_text_segments_only":text_only,
+            "previous_nonempty_text":prior_text,"previous_label_match":same}
+
+
+def previous_etax_sheet(sheets, today, current_date):
+    candidates = []
+    for sheet in sheets:
+        match = classify(sheet["title"], today)
+        if match and match[0]=="eTax Invoice" and match[1].isoformat()<current_date:
+            candidates.append((match[1],sheet["sheet_id"]))
+    if not candidates:
+        return None
+    newest=max(d for d,_ in candidates)
+    winners=[sid for d,sid in candidates if d==newest]
+    return winners[0] if len(winners)==1 else None
+
 
 def header_fingerprint(header):
     """Return only structural evidence; never disclose raw header labels."""
@@ -47,6 +106,145 @@ ETAX_EXPECTED={
 }
 def canonical_label(label):
     return " ".join(str(label or "").casefold().split())
+
+def etax_critical_field_evidence(header):
+    """Report only position/state for paid, status and issued fields.
+
+    Run independently of the full raw header gate: an unrelated rich-text
+    cell must not mask simultaneous changes in the financial status columns.
+    No raw labels, normalization of objects, or mapping approval.
+    """
+    report = []
+    for pos in (31, 32, 33):
+        expected = canonical_label(ETAX_EXPECTED[pos])
+        matches = [i for i, value in enumerate(header, 1)
+                   if isinstance(value, str) and canonical_label(value) == expected]
+        value = header[pos - 1] if len(header) >= pos else None
+        if value is None or (isinstance(value, str) and not value.strip()):
+            kind = "EMPTY_OR_MISSING"
+        elif not isinstance(value, str):
+            kind = "NON_TEXT"
+        elif canonical_label(value) == expected:
+            kind = "EXPECTED_LABEL"
+        else:
+            kind = "DIFFERENT_TEXT"
+        report.append({"position": pos, "cell_state": kind,
+                       "expected_label_positions": matches})
+    return {"status": "DIAGNOSTIC_ONLY", "fields": report}
+
+
+def etax_identifier(value):
+    """Exact digit identifiers only; numeric conversion is diagnostic, not approval."""
+    import re
+    if value is None or (isinstance(value,str) and not value.strip()):
+        return None,"EMPTY"
+    if isinstance(value,str):
+        v=value.strip()
+        if re.fullmatch(r"[0-9]{10,15}",v):return v,"DIGIT_TEXT"
+        return None,"OTHER_TEXT"
+    if type(value) is int or (type(value) is float and value.is_integer() and 0<=value<=999999999999999):
+        v=str(int(value))
+        if re.fullmatch(r"[0-9]{10,15}",v):return v,"SAFE_INTEGER"
+    if type(value) in (int,float):return None,"UNSAFE_NUMBER"
+    if type(value) is bool:return None,"BOOLEAN"
+    return None,"NONSCALAR"
+
+
+def etax_dated_crosswalk(previous, latest):
+    """Read-only exact header/row diagnostics, not an approved field mapping.
+
+    Inputs are bounded A1:AZ snapshots, with row 2 as the only header.
+    No raw labels, invoice IDs, cell values, or hashes leave this function.
+    """
+    from collections import Counter
+    result={"status":"HOLD","mapping_approved":False,"payment_certified":False,
+            "issuance_certified":False}
+    if any(not isinstance(grid,list) or not 2<=len(grid)<=10000 or
+           any(not isinstance(r,list) or len(r)>52 for r in grid)
+           for grid in (previous,latest)):
+        result["reason"]="ETAX_CROSSWALK_GRID_INVALID"
+        return result
+    old,new=previous[1],latest[1]
+    def label(v):return canonical_label(v) if isinstance(v,str) else ""
+    def index(h):
+        positions={}
+        for pos,v in enumerate(h,1):
+            if label(v):positions.setdefault(label(v),[]).append(pos)
+        return positions
+    oi,ni=index(old),index(new)
+    def nonempty(v):return v is not None and (not isinstance(v,str) or bool(v.strip()))
+    def at(r,p):return r[p-1] if 0<p<=len(r) else None
+    def data(grid):return [r for r in grid[2:] if any(nonempty(v) for v in r)]
+    od,nd=data(previous),data(latest)
+    def occupied(rows,p):return sum(nonempty(at(r,p)) for r in rows)
+    fields=[]
+    for p in range(1,len(old)+1):
+        key=label(old[p-1])
+        matches=ni.get(key,[]) if key else []
+        unique=bool(key and len(oi[key])==1 and len(matches)==1)
+        if unique and matches[0]==p:continue
+        fields.append({"previous_position":p,"previous_label_unique":bool(key and len(oi[key])==1),
+                       "latest_exact_label_positions":matches,
+                       "previous_populated_rows":occupied(od,p),
+                       "latest_same_position_populated_rows":occupied(nd,p),
+                       "unique_exact_label_match":unique})
+    result.update(status="DIAGNOSTIC_ONLY",previous_data_rows=len(od),latest_data_rows=len(nd),
+                  previous_header_width=len(old),latest_header_width=len(new),
+                  changed_or_ambiguous_previous_positions=fields,
+                  latest_unmatched_text_positions=[p for p,v in enumerate(new,1) if label(v) and label(v) not in oi],
+                  latest_nontext_positions=nontext_header_positions(new))
+    # ERP and CMS are independent exact identifiers. Do not pair rows by
+    # customer, row order, amount, or a fuzzy label. Exclude ambiguous keys.
+    key_names=("ERP Invoice Number","CMS Invoice Num")
+    positions=[]
+    for name in key_names:
+        k=canonical_label(name)
+        if len(oi.get(k,[]))!=1 or len(ni.get(k,[]))!=1:
+            result["row_overlap"]={"status":"HOLD","reason":"ETAX_KEY_HEADER_UNVERIFIED"}
+            return result
+        positions.append((oi[k][0],ni[k][0]))
+    def keys(rows,cols):
+        out={}
+        for r in rows:
+            vals=tuple(etax_identifier(at(r,p))[0] for p in cols)
+            if all(v is not None for v in vals):out.setdefault(vals,[]).append(r)
+        return out
+    def profile(rows,p):
+        return dict(Counter(etax_identifier(at(r,p))[1] for r in rows))
+    def overlap(a,b):
+        shared=[k for k in a.keys()&b.keys() if len(a[k])==len(b[k])==1]
+        return {"previous_valid_key_rows":sum(map(len,a.values())),
+                "latest_valid_key_rows":sum(map(len,b.values())),
+                "previous_duplicate_key_groups":sum(len(v)>1 for v in a.values()),
+                "latest_duplicate_key_groups":sum(len(v)>1 for v in b.values()),
+                "shared_unique_keys":len(shared)},shared
+    independent=[]
+    for kind,(op,np) in zip(("ERP","CMS"),positions):
+        report,_=overlap(keys(od,[op]),keys(nd,[np]))
+        independent.append({"key_type":kind,"previous_position":op,"latest_position":np,
+                            "previous_types":profile(od,op),"latest_types":profile(nd,np),**report})
+    result["identifier_evidence"]={"status":"DIAGNOSTIC_ONLY","independent_keys":independent,
+                                   "numeric_conversion_approved":False}
+    a=keys(od,[p for p,_ in positions]);b=keys(nd,[p for _,p in positions])
+    combined,shared=overlap(a,b)
+    comparisons=[]
+    for old_pos in (28,31,32,33,34):
+        k=label(at(old,old_pos))
+        candidates=ni.get(k,[]) if k and len(oi[k])==1 else []
+        if len(candidates)!=1:continue
+        p=candidates[0]
+        pairs=[(at(a[key][0],old_pos),at(b[key][0],p)) for key in shared]
+        comparisons.append({"previous_position":old_pos,"latest_position":p,
+                            "matched_rows":len(pairs),
+                            "exact_nonempty_scalar_equal":sum(isinstance(x,str) and isinstance(y,str) and bool(x.strip()) and x==y for x,y in pairs),
+                            "both_blank":sum(not nonempty(x) and not nonempty(y) for x,y in pairs)})
+    result["row_overlap"]={"status":"EXACT_UNIQUE_KEY_DIAGNOSTIC_ONLY",
+        "previous_valid_key_rows":sum(map(len,a.values())),"latest_valid_key_rows":sum(map(len,b.values())),
+        "previous_duplicate_key_groups":sum(len(v)>1 for v in a.values()),
+        "latest_duplicate_key_groups":sum(len(v)>1 for v in b.values()),
+        "shared_unique_keys":len(shared),"field_comparisons":comparisons}
+    return result
+
 
 def panel_for_position(pos):
     if 1<=pos<=4:return 1
@@ -151,6 +349,59 @@ def main():
             key = "NULL" if cell is None else ("TEXT" if isinstance(cell,str) else "OTHER")
             type_counts[key] = type_counts.get(key,0)+1
         print("FORMAT:",fmt,"HEADER_CELL_TYPES:",type_counts)
+        nontext = nontext_header_positions(header)
+        if nontext:
+            print("HEADER_NON_TEXT_STRUCTURE:",fmt,
+                  json.dumps({"row":header_row,"cells":nontext},sort_keys=True),flush=True)
+        if fmt=="eTax Invoice":
+            print("ETAX_CRITICAL_FIELD_EVIDENCE:",
+                  json.dumps(etax_critical_field_evidence(header),sort_keys=True),flush=True)
+        if fmt=="eTax Invoice" and len(header)>=28 and isinstance(header[27],list):
+            # Only the affected header cell, from the previous dated raw tab.
+            # Comparison cannot approve the current header or mirror.
+            prior=None
+            prior_sid=previous_etax_sheet(sheets,dt.datetime.now(ZoneInfo("Asia/Seoul")).date(),entry["date"])
+            if prior_sid:
+                try:
+                    prior_span=urllib.parse.quote(prior_sid+"!AB2:AB2",safe="!:")
+                    prior_rows=(api(value_root+"/values/"+prior_span,bearer).get("valueRange") or {}).get("values") or []
+                    if len(prior_rows)==1 and len(prior_rows[0])==1:
+                        prior=prior_rows[0][0]
+                except Exception:
+                    pass
+            print("ETAX_AB2_ARRAY_EVIDENCE:",
+                  json.dumps(array_header_evidence(header[27],prior),sort_keys=True),flush=True)
+        if fmt=="eTax Invoice":
+            crosswalk={"status":"HOLD","mapping_approved":False}
+            try:
+                prior_sid=previous_etax_sheet(sheets,dt.datetime.now(ZoneInfo("Asia/Seoul")).date(),entry["date"])
+                def bounded_grid(sid):
+                    matches=[t for t in sheets if t.get("sheet_id")==sid]
+                    if not sid or len(matches)!=1:raise RuntimeError("ETAX_SOURCE_ID_UNVERIFIED")
+                    gp=matches[0].get("grid_properties",{})
+                    height,width=gp.get("row_count"),gp.get("column_count")
+                    if type(height) is not int or type(width) is not int or not 2<=height<=10000 or not 1<=width<=52:
+                        raise RuntimeError("ETAX_SOURCE_BOUNDS_UNVERIFIED")
+                    last=chr(64+width) if width<=26 else "A"+chr(64+width-26)
+                    interval=urllib.parse.quote(sid+"!A1:"+last+str(height),safe="!:")
+                    grid=(api(value_root+"/values/"+interval,bearer).get("valueRange") or {}).get("values")
+                    if not isinstance(grid,list) or not 2<=len(grid)<=height or any(not isinstance(r,list) or len(r)>width for r in grid):
+                        raise RuntimeError("ETAX_GRID_UNVERIFIED")
+                    return grid
+                if prior_sid:
+                    before=bounded_grid(prior_sid)
+                    after=bounded_grid(entry["sheet_id"])
+                    # API may omit trailing empty cells on differently sized reads.
+                    def trim(h):
+                        out=list(h)
+                        while out and out[-1] is None:out.pop()
+                        return out
+                    if trim(after[1])!=trim(header):raise RuntimeError("ETAX_HEADER_READ_DRIFT")
+                    crosswalk=etax_dated_crosswalk(before,after)
+                else:crosswalk["reason"]="ETAX_PREVIOUS_SOURCE_NOT_UNIQUE"
+            except Exception:
+                crosswalk={"status":"HOLD","reason":"ETAX_CROSSWALK_READ_UNVERIFIED","mapping_approved":False}
+            print("ETAX_DATED_CROSSWALK:",json.dumps(crosswalk,sort_keys=True),flush=True)
         try:
             fingerprint,width,duplicates=header_fingerprint(header)
             print("FORMAT:",fmt,"HEADER_COLUMNS:",width,"HEADER_FINGERPRINT:",fingerprint)

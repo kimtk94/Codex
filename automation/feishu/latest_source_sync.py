@@ -37,6 +37,47 @@ def shape(grid):
         headers.append(h if seen[h]==1 else h+' ['+str(seen[h])+']')
     rows=[r+['']*(width-len(r)) for r in grid[index+1:] if any(text(v).strip() for v in r)] if identified else [r+['']*(width-len(r)) for r in grid if any(text(v).strip() for v in r)]
     return headers,rows,'HEADER_MATCHED' if identified else 'RAW_GRID_REVIEW'
+def snapshot_readback_equal(expected, observed):
+    """Compare every generated cell after a Sheets readback, no values logged.
+
+    Sheets values API trims trailing empty cells in returned rows; only those
+    empty cells can be ignored. Differences inside rows, extra nonempty cells,
+    reordered rows and changed field values must fail closed.
+    """
+    if (not isinstance(expected, list) or not isinstance(observed, list)
+            or not expected or len(expected) != len(observed)):
+        return False
+    if not all(isinstance(r, list) for r in expected + observed):
+        return False
+    width = max((len(r) for r in expected), default=0)
+    if width <= 0:
+        return False
+    for source_row, mirror_row in zip(expected, observed):
+        if any(text(v) for v in mirror_row[width:]):
+            return False
+        source = [text(v) for v in source_row[:width]]
+        mirrored = [text(v) for v in mirror_row[:width]]
+        source += [''] * (width - len(source))
+        mirrored += [''] * (width - len(mirrored))
+        if source != mirrored:
+            return False
+    return True
+
+
+def validate_etax_raw_header(grid):
+    """Require the existing independent eTax raw schema before any projection."""
+    from latest_four_schema_audit import header_fingerprint, validate_header_scope
+    if len(grid) < 2 or not isinstance(grid[1], list):
+        raise RuntimeError("ETAX_RAW_HEADER_MISSING")
+    header = grid[1]
+    try:
+        _, _, duplicates = header_fingerprint(header)
+        validate_header_scope("eTax Invoice", header, duplicates)
+    except RuntimeError:
+        # Never echo a raw header or private cell.
+        raise RuntimeError("ETAX_RAW_HEADER_BLOCKED") from None
+
+
 def collect():
     now=dt.datetime.now(ZoneInfo('Asia/Seoul'));stamp=now.isoformat()
     auth=feishu('/open-apis/auth/v3/tenant_access_token/internal',payload={'app_id':require('FEISHU_APP_ID'),'app_secret':require('FEISHU_APP_SECRET')})
@@ -54,7 +95,14 @@ def collect():
         span=urllib.parse.quote(item['sheet_id']+'!A1:AZ'+str(count),safe='!:')
         data=feishu('/open-apis/sheets/v2/spreadsheets/'+TOKEN+'/values/'+span,token)
         grid=(data.get('valueRange') or {}).get('values') or []
+        if fmt == "eTax Invoice":
+            # Reject before text() can erase type evidence, and before publish().
+            validate_etax_raw_header(grid)
         headers,rows,schema=shape([[text(v) for v in r] for r in grid])
+        if fmt == "eTax Invoice":
+            from latest_four_mirror_parity import validate_structure
+            if schema != "HEADER_MATCHED" or validate_structure(fmt, headers) != "MIRROR_STRUCTURAL_MATCH":
+                raise RuntimeError("ETAX_PROJECTED_HEADER_BLOCKED")
         if not rows:raise RuntimeError('EMPTY_SOURCE_REFUSE_OVERWRITE')
         snapshots[fmt]={'title':DESTS[fmt],'headers':headers,'rows':rows,'schema':schema,'source_date':item['date'],'source_id':item['sheet_id'],'synced_at':stamp}
     prefix='/open-apis/bitable/v1/apps/'+urllib.parse.quote(require('FEISHU_BASE_APP_TOKEN'),safe='')
@@ -100,6 +148,9 @@ def publish(session,snapshots):
         addr=urllib.parse.quote("'"+title+"'!A1:AZ"+str(len(rows)),safe='')
         got=api(session,'GET','/values/'+addr).get('values',[])
         if len(got)!=len(rows):raise RuntimeError('READBACK_ROW_COUNT_MISMATCH')
+        if not snapshot_readback_equal(rows,got):
+            # Never log original cells, row identifiers or customer values.
+            raise RuntimeError('READBACK_CONTENT_MISMATCH')
     print('FEISHU_LATEST_SYNC_PASS sources='+str(len(snapshots))+' rows='+str(sum(len(x['rows']) for x in snapshots.values())))
     for fmt,s in snapshots.items(): print('SOURCE',fmt,'DATE',s['source_date'],'ROWS',len(s['rows']),'SCHEMA',s['schema'])
     return snapshots

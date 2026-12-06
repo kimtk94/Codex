@@ -71,4 +71,12 @@ class TransportRetries(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"SHEETS_HTTP_503"):
             api(session2,"POST",":batchUpdate",json={"requests":[{"addSheet":{}}]})
         self.assertEqual(session2.request.call_count,1)
+class SafeDiagnostics(unittest.TestCase):
+    def test_allowlisted_reason_only(self):
+        from project_status_sync import safe_failure_reason
+        self.assertEqual(safe_failure_reason(RuntimeError("ETAX_RAW_HEADER_BLOCKED")),"ETAX_RAW_HEADER_BLOCKED")
+        self.assertEqual(safe_failure_reason(RuntimeError("SHEETS_HTTP_429")),"SHEETS_HTTP_429")
+        self.assertEqual(safe_failure_reason(RuntimeError("private original cell value")),"RuntimeError")
+        self.assertEqual(safe_failure_reason(ValueError("SHEETS_HTTP_429")),"ValueError")
+
 if __name__=="__main__":unittest.main()

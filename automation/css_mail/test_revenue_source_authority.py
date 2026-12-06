@@ -1,6 +1,8 @@
 import datetime as dt
 import unittest
-from revenue_source_authority import build, krw
+from revenue_source_authority import build, krw, verify_written
+from unittest.mock import Mock
+import requests
 
 NOW=dt.datetime(2026,10,30,21,0,tzinfo=dt.timezone(dt.timedelta(hours=9)))
 L=[["Month","Actual Invoice KRW","Pending Verified KRW","Forecast KRW",
@@ -60,6 +62,36 @@ class SourceAuthorityTests(unittest.TestCase):
         self.assertEqual(rows[2][4],0)
         self.assertEqual(rows[2][7],"YES")
         self.assertFalse(any(x[1]=="Revenue 3-Way Audit 2026-10" for x in rows[1:]))
+
+    def test_readback_transport_retry_does_not_rewrite(self):
+        generated=build(L,N,H,Q,C,NOW)
+        getter=Mock(side_effect=[requests.exceptions.ReadTimeout("private"), generated])
+        sleep=Mock()
+        self.assertEqual(verify_written(getter,generated,sleep),generated)
+        self.assertEqual(getter.call_count,2)
+        sleep.assert_called_once_with(5)
+        blocked=Mock(side_effect=requests.exceptions.ConnectionError("private"))
+        delays=Mock()
+        with self.assertRaisesRegex(RuntimeError,"AUTHORITY_READBACK_TRANSPORT_EXHAUSTED"):
+            verify_written(blocked,generated,delays)
+        self.assertEqual(blocked.call_count,3)
+        self.assertEqual([c.args[0] for c in delays.call_args_list],[5,15])
+
+    def test_readback_count_amount_and_schema_conflicts_fail_closed(self):
+        generated=build(L,N,H,Q,C,NOW)
+        for column in (3,4,7):
+            observed=[row.copy() for row in generated]
+            observed[1][column]="DIFFERENT"
+            getter=Mock(return_value=observed)
+            with self.assertRaisesRegex(ValueError,"AUTHORITY_READBACK_ROW_MISMATCH"):
+                verify_written(getter,generated,Mock())
+            getter.assert_called_once()
+        observed=[row.copy() for row in generated]
+        observed[1].pop()
+        with self.assertRaisesRegex(ValueError,"AUTHORITY_READBACK_ROW_MISMATCH"):
+            verify_written(lambda:observed,generated,Mock())
+        observed=[list(map(str,row)) for row in generated]
+        self.assertEqual(verify_written(lambda:observed,generated,Mock()),observed)
 
     def test_gross_vat_excluded_separate_and_strict(self):
         self.assertEqual(krw("₩158,541,900"),158541900)

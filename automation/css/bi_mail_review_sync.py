@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Sync UID-keyed BI review choices with legacy exclusion ledgers (idempotent)."""
-import json, os, sys, datetime
+import json, os, sys, datetime, time
+from googleapiclient.errors import HttpError
 from collections import Counter
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
@@ -21,8 +22,40 @@ def auth():
         import base64
         data=json.loads(base64.b64decode(value))
     return build("sheets","v4",credentials=service_account.Credentials.from_service_account_info(data,scopes=SCOPES),cache_discovery=False).spreadsheets()
-def get(s,name,range_):
-    return s.values().get(spreadsheetId=BOOK,range="'"+name.replace("'","''")+"'!"+range_,valueRenderOption="UNFORMATTED_VALUE").execute().get("values",[])
+def read_inputs(s):
+    """Read the four existing bounded ranges together; retry only read quota failures."""
+    inputs=((REVIEW,"A2:J1250"),(SOURCE,"A2:U1000"),(MAIL,"A2:L5500"),(SENDERS,"A2:F1000"))
+    ranges=["'"+name.replace("'","''")+"'!"+rect for name,rect in inputs]
+    for attempt in range(3):
+        try:
+            payload=s.values().batchGet(spreadsheetId=BOOK,ranges=ranges,
+                valueRenderOption="UNFORMATTED_VALUE").execute()
+            break
+        except HttpError as exc:
+            if exc.resp.status != 429:
+                raise
+            if attempt == 2:
+                raise RuntimeError("BI_MAIL_REVIEW_READ_QUOTA_HOLD") from None
+            # Sheets quota refills every minute. Do not retry write/append calls.
+            print("BI_MAIL_REVIEW_READ_QUOTA_RETRY="+str(attempt+1),flush=True)
+            time.sleep(65)
+    result=payload.get("valueRanges")
+    if not isinstance(result,list) or len(result)!=len(inputs):
+        raise RuntimeError("BI_MAIL_REVIEW_READ_ALIGNMENT_HOLD")
+    rows=[]
+    for item,(name,_) in zip(result,inputs):
+        if not isinstance(item,dict):
+            raise RuntimeError("BI_MAIL_REVIEW_READ_ALIGNMENT_HOLD")
+        actual,sep,_rect=str(item.get("range","")).rpartition("!")
+        if actual.startswith("'") and actual.endswith("'"):
+            actual=actual[1:-1].replace("''","'")
+        if not sep or actual!=name or item.get("majorDimension","ROWS")!="ROWS":
+            raise RuntimeError("BI_MAIL_REVIEW_READ_ALIGNMENT_HOLD")
+        data=item.get("values",[])
+        if not isinstance(data,list) or any(not isinstance(row,list) for row in data):
+            raise RuntimeError("BI_MAIL_REVIEW_READ_ALIGNMENT_HOLD")
+        rows.append(data)
+    return tuple(rows)
 def batch(s, ranges):
     if ranges: s.values().batchUpdate(spreadsheetId=BOOK,body={"valueInputOption":"RAW","data":[{"range":r,"values":[v]} for r,v in ranges]}).execute()
 def append(s, name, entries):
@@ -31,10 +64,7 @@ def col(v):return str(v).strip().lower() in ("true","1","yes")
 def at(row,i):return row[i] if len(row)>i else ""
 def main():
     s=auth();read_only=os.getenv("DRY_RUN","true").lower()!="false"
-    review=get(s,REVIEW,"A2:J1250")
-    source=get(s,SOURCE,"A2:U1000")
-    mail=get(s,MAIL,"A2:L5500")
-    sender=get(s,SENDERS,"A2:F1000")
+    review,source,mail,sender=read_inputs(s)
     source_by_uid={str(at(r,17)):r for r in source if at(r,17)}
     review_uid={str(at(r,4)) for r in review if at(r,4)}
     sender_by_addr={str(at(r,1)).lower():i+2 for i,r in enumerate(sender) if at(r,1)}

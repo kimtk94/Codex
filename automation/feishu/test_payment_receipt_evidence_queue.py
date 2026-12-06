@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Credential-free receipt evidence queue tests; no customer rows and no writes."""
 import unittest
+from unittest.mock import Mock, patch
+import requests
+import payment_receipt_evidence_queue as queue
 from payment_receipt_evidence_queue import (
     HEAD, parse_day, source_snapshot, build, assert_existing_qc,
 )
@@ -148,6 +151,176 @@ class ReceiptQueueTests(unittest.TestCase):
             qc[4][1]=counts["DUPLICATE_REFERENCE_REVIEW"]
             qc[5][1]=counts["RECEIPT_AMOUNT_MISMATCH_REVIEW"]
             assert_existing_qc(qc,rows,counts)
+
+
+class ReceiptTransportTests(unittest.TestCase):
+    def test_transient_read_recovers(self):
+        read = Mock(side_effect=[requests.exceptions.ReadTimeout(),
+                                 requests.exceptions.ConnectionError(), ["OK"]])
+        sleep = Mock()
+        self.assertEqual(queue.read_with_retry(read, "QC", sleep), ["OK"])
+        self.assertEqual(read.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 15])
+
+    def test_nontransport_failure_is_not_retried(self):
+        read = Mock(side_effect=RuntimeError("SHEETS_HTTP_403"))
+        sleep = Mock()
+        with self.assertRaisesRegex(RuntimeError, "SHEETS_HTTP_403"):
+            queue.read_with_retry(read, "QC", sleep)
+        read.assert_called_once()
+        sleep.assert_not_called()
+
+    def fixtures(self):
+        invoices, receipts, outstanding, manifest = ReceiptQueueTests().data()
+        rows, counts = build(invoices, receipts, outstanding, manifest)
+        qc = [
+            ["Invoice records", len(rows)-1],
+            ["Receipt linked invoice IDs", len(rows)-1-counts["NO_RECEIPT_REFERENCE"]],
+            ["Receipt single-ID exact-amount candidates", counts["EXACT_AMOUNT_DATE_RECEIPT_CANDIDATE"]],
+            ["Receipt grouped-allocation review", counts["GROUPED_ALLOCATION_REVIEW"]],
+            ["Receipt duplicate-ID review", counts["DUPLICATE_REFERENCE_REVIEW"]],
+            ["Receipt amount mismatch review", counts["RECEIPT_AMOUNT_MISMATCH_REVIEW"]],
+            ["Invoice-level verified paid count", "UNKNOWN"],
+        ]
+        sources = {
+            "Payment & Tax Invoice": invoices,
+            "Feishu Latest Receipts": receipts,
+            "Feishu Latest Outstanding": outstanding,
+            "Feishu Source Manifest": manifest,
+            "Payment Reconciliation QC": qc,
+            queue.TAB: rows,
+        }
+        metadata = {"sheets":[{"properties":{"title": title}} for title in sources]}
+        return sources, metadata
+
+    def test_exhausted_qc_get_prevents_any_write(self):
+        sources, metadata = self.fixtures()
+        session = Mock()
+        def get(s, title, rng):
+            if title == "Payment Reconciliation QC":
+                raise requests.exceptions.ReadTimeout()
+            return sources[title]
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=get) as reads, \
+             patch.object(queue.time, "sleep") as sleep, \
+             patch.object(queue, "write_once") as write:
+            with self.assertRaisesRegex(RuntimeError, "TRANSPORT_EXHAUSTED_QC"):
+                queue.run_queue(session)
+        self.assertEqual(sum(c.args[1] == "Payment Reconciliation QC"
+                             for c in reads.call_args_list), 3)
+        self.assertEqual(sleep.call_count, 2)
+        write.assert_not_called()
+
+    def test_post_write_timeout_does_not_repeat_put(self):
+        sources, metadata = self.fixtures()
+        session = Mock()
+        def get(s, title, rng):
+            if title == queue.TAB and rng != "A1:O2000":
+                raise requests.exceptions.ReadTimeout()
+            return sources[title]
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=get), \
+             patch.object(queue, "raw_readback", side_effect=requests.exceptions.ReadTimeout()), \
+             patch.object(queue.time, "sleep"), \
+             patch.object(queue, "write_once") as write:
+            with self.assertRaisesRegex(RuntimeError, "TRANSPORT_EXHAUSTED_POST_WRITE"):
+                queue.run_queue(session)
+        write.assert_called_once()
+        self.assertEqual(write.call_args.args[1], "PUT")
+
+    def test_snapshot_drift_prevents_write(self):
+        for tab in ("Feishu Source Manifest", "Payment Reconciliation QC"):
+            with self.subTest(tab=tab):
+                sources, metadata = self.fixtures()
+                seen = 0
+                def get(session, title, rng):
+                    nonlocal seen
+                    if title == tab:
+                        seen += 1
+                        if seen == 2:
+                            return sources[title] + [["changed"]]
+                    return sources[title]
+                with patch.object(queue, "request", return_value=metadata), \
+                     patch.object(queue, "value_range", side_effect=get), \
+                     patch.object(queue, "write_once") as write:
+                    with self.assertRaisesRegex(RuntimeError, "SOURCE_SNAPSHOT_CHANGED"):
+                        queue.run_queue(Mock())
+                write.assert_not_called()
+
+    def test_full_readback_detects_same_class_amount_or_date_corruption(self):
+        sources, metadata = self.fixtures()
+        for col, value in ((3, 999), (4, "2026-10-01"), (13, 0)):
+            with self.subTest(col=col):
+                observed = [list(row) for row in sources[queue.TAB]]
+                observed[1][col] = value
+                with patch.object(queue, "request", return_value=metadata), \
+                     patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+                     patch.object(queue, "raw_readback", return_value=observed), \
+                     patch.object(queue, "write_once") as write:
+                    with self.assertRaisesRegex(RuntimeError, "READBACK_VALUE_FAILED"):
+                        queue.run_queue(Mock())
+                write.assert_called_once()
+
+    def test_full_readback_success_and_trailing_empty(self):
+        sources, metadata = self.fixtures()
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "raw_readback", return_value=sources[queue.TAB]), \
+             patch.object(queue, "write_once") as write:
+            queue.run_queue(Mock())
+        write.assert_called_once()
+        queue.assert_full_readback([[""] * 15], [[]])
+
+    def test_missing_target_does_not_create_sheet(self):
+        sources, metadata = self.fixtures()
+        metadata["sheets"] = [s for s in metadata["sheets"]
+                              if s["properties"]["title"] != queue.TAB]
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "write_once") as write:
+            with self.assertRaisesRegex(RuntimeError, "TARGET_MISSING"):
+                queue.run_queue(Mock())
+        write.assert_not_called()
+
+    def test_preview_never_writes_and_reports_aggregate(self):
+        sources, metadata = self.fixtures()
+        observed = [list(row) for row in sources[queue.TAB]]
+        observed[1][9] = "OLD_CLASS"
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "raw_readback", return_value=observed), \
+             patch.object(queue, "write_once") as write, \
+             patch("builtins.print") as log:
+            queue.run_queue(Mock(), preview=True)
+        write.assert_not_called()
+        payload = log.call_args.args[0]
+        self.assertIn('"class_differences": 1', payload)
+        self.assertIn('"target_writes": 0', payload)
+        self.assertNotIn(observed[1][0], payload)
+
+    def test_preview_missing_identity_holds_without_write(self):
+        sources, metadata = self.fixtures()
+        with patch.object(queue, "request", return_value=metadata), \
+             patch.object(queue, "value_range", side_effect=lambda s,t,r: sources[t]), \
+             patch.object(queue, "raw_readback", return_value=sources[queue.TAB][:-1]), \
+             patch.object(queue, "write_once") as write:
+            with self.assertRaisesRegex(RuntimeError, "PREVIEW_IDENTITY_HOLD"):
+                queue.run_queue(Mock(), preview=True)
+        write.assert_not_called()
+
+    def test_uncertain_write_is_not_retried(self):
+        session = Mock()
+        session.request.side_effect = requests.exceptions.ReadTimeout()
+        with self.assertRaises(requests.exceptions.ReadTimeout):
+            queue.write_once(session, "PUT", "/values/synthetic", json={"values":[]})
+        session.request.assert_called_once()
+
+    def test_http_failure_write_is_not_retried(self):
+        session = Mock()
+        session.request.return_value = Mock(ok=False, status_code=503)
+        with self.assertRaisesRegex(RuntimeError, "RECEIPT_WRITE_HTTP_503"):
+            queue.write_once(session, "POST", ":batchUpdate", json={"requests":[]})
+        session.request.assert_called_once()
 
 if __name__=="__main__":
     unittest.main()

@@ -25,8 +25,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qq-feishu-identity
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || 'qq-feishu-identity' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -55,7 +55,8 @@ jobs:
       FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
       FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
       GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
-      FEISHU_IDENTITY_MODE: ${{ github.event_name == 'schedule' && 'apply' || (github.event_name == 'workflow_dispatch' && inputs.mode || 'plan') }}
+      # Main's schedule applies the guarded diff. Pushes always calculate a plan.
+      FEISHU_IDENTITY_MODE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' && 'apply' || github.event_name == 'workflow_dispatch' && inputs.mode) || 'plan' }}
       FEISHU_IDENTITY_BATCH_LIMIT: '12000'
     steps:
       - uses: actions/checkout@v4

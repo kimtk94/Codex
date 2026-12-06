@@ -15,7 +15,10 @@ on:
       - 'automation/ops/test_central_workflow_health.py'
       - '.github/workflows/css-central-workflow-health.yml'
   workflow_run:
+    branches: [main]
     workflows:
+      - 'CSS QQ Mail Read-only Probe'
+      - 'QQ Mail to Feishu Base'
       - 'SFDC Three Report Mail Digestion'
       - 'Lead Personal Sent Audit (SFDC + QQ)'
       - 'BI Mail Review Sync'
@@ -30,6 +33,7 @@ on:
       - 'CSS Operational Acceptance Evidence'
       - 'Sales Payment Reconciliation QC'
       - 'Feishu Payment Table Audit'
+      - 'Feishu Sources Payment Online Monthly Unified'
     types: [completed]
 
 permissions:

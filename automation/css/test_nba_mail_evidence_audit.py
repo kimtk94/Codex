@@ -28,6 +28,23 @@ class MailEvidenceTests(unittest.TestCase):
         self.assertEqual(summary["duplicate_incoming_rows"],1)
         self.assertEqual(summary["review_required"],1)
 
+    def test_public_reply_log_projection_contains_counts_only(self):
+        from nba_mail_evidence_audit import aggregate_reply_evidence, aggregate_triage_join
+        evidence = {
+            "outgoing_ids": 2, "strict_reply_links": 1,
+            "duplicate_incoming_rows": 0, "review_required": 1,
+            "linked_message_ids": ["<private@example.invalid>"],
+            "linked_incoming_keys": ["INBOX|123|456"],
+            "unexpected": "private text",
+        }
+        self.assertEqual(aggregate_reply_evidence(evidence), {
+            "outgoing_ids": 2, "strict_reply_links": 1,
+            "duplicate_incoming_rows": 0, "review_required": 1})
+        self.assertEqual(aggregate_triage_join(
+            ["inbox:123", "inbox:456"], ["inbox:123"]), {
+                "unique_linked_uids": 2, "triage_matched_uids": 1,
+                "triage_missing_uid_count": 1})
+
     def test_dashboard_does_not_overwrite_manual_decision_column(self):
         from pathlib import Path
         src = Path("nba_mail_evidence_audit.py").read_text(encoding="utf-8")

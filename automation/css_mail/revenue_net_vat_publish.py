@@ -7,6 +7,8 @@ shown separately, never silently treated as net recognized revenue.
 """
 import datetime as dt
 import re
+import time
+import requests
 from decimal import Decimal, ROUND_HALF_UP
 
 from tax_invoice_extract import extract
@@ -131,18 +133,32 @@ def build(invoice_rows, monthly_rows, now):
     return rows
 
 
+def read_with_retry(read, phase, sleep=time.sleep):
+    """Retry only idempotent reads; never repeat a potentially committed write."""
+    for attempt in range(3):
+        try:
+            return read()
+        except (TimeoutError, requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError):
+            if attempt == 2:
+                raise RuntimeError("NET_VAT_READ_TRANSPORT_EXHAUSTED_" + phase) from None
+            delay = (5, 15)[attempt]
+            print(f"NET_VAT_READ_RETRY phase={phase} attempt={attempt+1} wait_seconds={delay}", flush=True)
+            sleep(delay)
+
+
 def main():
     api = css.authorize()
-    invoice = get(api, SRC, "CSS Tax Invoice Extract", "A1:L10000")
-    monthly = get(api, DST, "BI Revenue Lifecycle Monthly", "A1:Q100")
+    invoice = read_with_retry(lambda: get(api, SRC, "CSS Tax Invoice Extract", "A1:L10000"), "INVOICE_SOURCE")
+    monthly = read_with_retry(lambda: get(api, DST, "BI Revenue Lifecycle Monthly", "A1:Q100"), "LIFECYCLE_SOURCE")
     generated = build(invoice, monthly, dt.datetime.now(dt.timezone.utc))
     # Source and derived output are separate; verify readback before heartbeat.
     ensure(api, DST, TAB)
-    existing = get(api, DST, TAB, "A1:I100")
+    existing = read_with_retry(lambda: get(api, DST, TAB, "A1:I100"), "EXISTING")
     if existing and len(existing) > len(generated):
         raise ValueError("REFUSE_TO_SHRINK_NET_REVENUE_AUDIT")
     put(api, DST, TAB, "A1", generated, "RAW")
-    observed = get(api, DST, TAB, "A1:I" + str(len(generated)))
+    observed = read_with_retry(lambda: get(api, DST, TAB, "A1:I" + str(len(generated))), "POST_WRITE")
     if len(observed) != len(generated) or observed[0] != HEAD:
         raise ValueError("REVENUE_NET_VAT_READBACK_SCHEMA_MISMATCH")
     for expected, actual in zip(generated[1:], observed[1:]):
