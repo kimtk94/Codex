@@ -5,10 +5,12 @@ No changes to NBA Decision Checkboxes. Does not send mail or modify SFDC.
 Stops safely before writing if candidate count exceeds pool grid capacity.
 """
 import os
+import sys
+import re
 import json
 import time
 from googleapiclient.errors import HttpError
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from googleapiclient.discovery import build
 from nba_google_auth import auth
 from today_action_v2 import mail_rows
@@ -134,16 +136,226 @@ def lead_pool_drift(expected, observed):
     missing = wanted.keys() - actual.keys()
     extra = actual.keys() - wanted.keys()
     mismatch = sum(wanted[k] != actual[k] for k in wanted.keys() & actual.keys())
+    # Aggregate cohort attribution only: never log Lead identifiers or infer a cause.
+    missing_by_status = {status: sum(wanted[k] == status for k in missing)
+                         for status in sorted(valid)}
+    extra_by_status = {status: sum(actual[k] == status for k in extra)
+                       for status in sorted(valid)}
     equal = not any((missing, extra, mismatch, ei, ed, ai, ad))
     return {"state":"MATCH_OBSERVED" if equal else "DRIFT_REVIEW",
             "expected_lead_ids":len(wanted),"observed_lead_ids":len(actual),
             "missing":len(missing),"extra":len(extra),"mail_status_mismatch":mismatch,
+            "missing_by_mail_status":missing_by_status,"extra_by_mail_status":extra_by_status,
             "expected_invalid":ei,"expected_duplicates":ed,
             "observed_invalid":ai,"observed_duplicates":ad}
 
 
+def lead_only_preservation_preview(expected, observed, blocked, capacity):
+    """Missing-only counterfactual; never return row payloads or authorize writes.
+
+    Existing business fields remain untouched, even when the current score
+    differs from fresh eligibility. Rank movement is explicitly reported.
+    """
+    if not observed or observed[0][:14]!=FIELDS:
+        raise ValueError("NBA_PRESERVATION_SCHEMA")
+    def key(row):
+        return (str(row[3]).strip().upper(),str(row[4]).strip().upper())
+    def score(row):
+        value=str(row[2]).strip()
+        if not re.fullmatch(r"[0-9]+",value):
+            raise ValueError("NBA_PRESERVATION_SCORE")
+        return int(value)
+    old={}
+    rows=[]
+    for row in observed[1:]:
+        if not any(str(v if v is not None else "").strip() for v in row[:14]):
+            continue
+        if len(row)<14:
+            raise ValueError("NBA_PRESERVATION_ROW_SHAPE")
+        row=list(row[:14])
+        k=key(row)
+        if not all(k) or k in old or k in blocked:
+            raise ValueError("NBA_PRESERVATION_KEY_OR_DECISION")
+        if str(row[0]).strip()!=str(len(rows)+1):
+            raise ValueError("NBA_PRESERVATION_RANK")
+        score(row)
+        old[k]=row
+        rows.append(row)
+    if not rows:
+        raise ValueError("NBA_PRESERVATION_EMPTY")
+    wanted={}
+    for row in expected:
+        if len(row)!=14 or key(row)[0]!="LEAD" or not key(row)[1] or key(row) in wanted or key(row) in blocked:
+            raise ValueError("NBA_PRESERVATION_EXPECTED_KEY")
+        score(row)
+        if row[11] not in {"NO_PERSONAL_OUTBOUND_EVIDENCE","SENT_BEFORE_LEAD_ONLY"}:
+            raise ValueError("NBA_PRESERVATION_EXPECTED_STATUS")
+        wanted[key(row)]=row
+    existing_leads={k for k in old if k[0]=="LEAD"}
+    missing=set(wanted)-existing_leads
+    extra=existing_leads-set(wanted)
+    common=existing_leads&set(wanted)
+    status_diff=sum(old[k][11]!=wanted[k][11] for k in common)
+    score_diff=sum(score(old[k])!=score(wanted[k]) for k in common)
+    priority_diff=sum(old[k][1]!=wanted[k][1] for k in common)
+    # Do not reorder old ties or repair old business fields implicitly.
+    if any(score(a)<score(b) for a,b in zip(rows,rows[1:])):
+        raise ValueError("NBA_PRESERVATION_SCORE_ORDER")
+    additions=sorted((list(wanted[k]) for k in missing),
+                     key=lambda r:(-score(r),str(r[3]),str(r[4])))
+    # Stable merge by score: for existing ties, preserve their relative order;
+    # order a new item by the normal source/ID tie break where possible.
+    def order(r):return (-score(r),str(r[3]),str(r[4]))
+    proposed=list(rows)
+    for addition in additions:
+        pos=next((i for i,row in enumerate(proposed) if order(addition)<order(row)),len(proposed))
+        proposed.insert(pos,addition)
+    if len(proposed)+1>capacity:
+        raise ValueError("NBA_PRESERVATION_CAPACITY")
+    newkeys=[key(r) for r in proposed]
+    if [k for k in newkeys if k in old]!=list(old):
+        raise ValueError("NBA_PRESERVATION_EXISTING_ORDER")
+    rank_changes=sum(str(old[k][0]).strip()!=str(i) for i,k in enumerate(newkeys,1) if k in old)
+    nonlead_rank_changes=sum(str(old[k][0]).strip()!=str(i) for i,k in enumerate(newkeys,1) if k in old and k[0]!="LEAD")
+    return {"existing_rows":len(rows),"projected_rows":len(proposed),
+            "expected_leads":len(wanted),"existing_leads":len(existing_leads),
+            "missing":len(missing),"extra":len(extra),"mail_status_changes":status_diff,
+            "score_refresh_candidates":score_diff,"priority_refresh_candidates":priority_diff,
+            "existing_rank_changes":rank_changes,"nonlead_rank_changes":nonlead_rank_changes,
+            "nonlead_preserved":sum(k[0]!="LEAD" for k in old),
+            "existing_relative_order_preserved":True,
+            "missing_priority_counts":{p:sum(wanted[k][1]==p for k in missing) for p in ("P0","P1","P2")},
+            "membership_only_candidate":len(missing)==2 and not extra and not status_diff,
+            "full_refresh_equivalent":not any((extra,status_diff,score_diff,priority_diff)),
+            "writer_authorized":False,"formula_engine_verified":False,"source_writes":0,"target_writes":0}
+
+
+def preview_decision_keys(checks,decisions):
+    """Ignore only unbound FALSE/default padding, never a checked orphan."""
+    def up(v):return str(v if v is not None else "").strip().upper()
+    seen=set()
+    blocked=set()
+    padding=0
+    for r in checks:
+        k=(up(r["Source"]),up(r["Record ID"]))
+        state=up(r["완료 체크"])
+        if not any(k) and state in {"","FALSE","0"}:
+            padding+=1
+            continue
+        if not all(k) or k in seen:
+            raise ValueError("NBA_PRESERVATION_DECISION_KEY")
+        if state not in {"","FALSE","0","TRUE","1","DONE","YES"}:
+            raise ValueError("NBA_PRESERVATION_DECISION_STATE")
+        seen.add(k)
+        if state in {"TRUE","1","DONE","YES"}:blocked.add(k)
+    for r in decisions:
+        ident=up(r["Lead ID"])
+        if up(r["Decision"]) in {"DONE","CLOSED","EXCLUDED","SKIP","RESOLVED"}:
+            if not ident:raise ValueError("NBA_PRESERVATION_DECISION_KEY")
+            blocked.add(("LEAD",ident))
+    return blocked,{"populated_checkbox_keys":len(seen),"unbound_false_padding":padding}
+
+
+def preview_pool_formulas(matrix,rows,checkbox_capacity):
+    """Confirm existing O:P row-relative formula pattern; no engine attestation."""
+    if not matrix or matrix[0][:2]!=["완료 체크","출처별 남은 순번"]:
+        raise ValueError("NBA_PRESERVATION_FORMULA_SCHEMA")
+    if len(matrix)<rows+1:
+        raise ValueError("NBA_PRESERVATION_FORMULA_RANGE")
+    caps=set()
+    for r in range(2,rows+2):
+        values=matrix[r-1]
+        if len(values)!=2:raise ValueError("NBA_PRESERVATION_FORMULA_RANGE")
+        o,p=values
+        pattern=(r'=IF\(E'+str(r)+r'="","",COUNTIFS\(\'NBA Decision Checkboxes\'!\$A\$2:\$A\$(\d+),D'+str(r)
+                 +r',\'NBA Decision Checkboxes\'!\$B\$2:\$B\$\1,E'+str(r)
+                 +r',\'NBA Decision Checkboxes\'!\$C\$2:\$C\$\1,TRUE\)>0\)')
+        match=re.fullmatch(pattern,o) if isinstance(o,str) else None
+        expected=f'=IF(E{r}="","",IF(O{r},9999,COUNTIFS($D$2:D{r},D{r},$O$2:O{r},FALSE)))'
+        if not match or int(match[1])<checkbox_capacity or p!=expected:
+            raise ValueError("NBA_PRESERVATION_FORMULA_PATTERN")
+        caps.add(int(match[1]))
+    if len(caps)!=1:raise ValueError("NBA_PRESERVATION_FORMULA_PATTERN")
+    return {"projected_formula_rows":rows,"checkbox_formula_bound":next(iter(caps)),
+            "row_relative_pattern_verified":True,"formula_engine_verified":False}
+
+
+def preview_lead_only(api):
+    """Dedicated read-only path; no CSS/Mail candidate rebuild or write API."""
+    def snapshot():
+        meta=api.get(spreadsheetId=BOOK,fields="spreadsheetId,sheets(properties(title,gridProperties(rowCount)))").execute()
+        if meta.get("spreadsheetId")!=BOOK:
+            raise ValueError("NBA_PRESERVATION_BOOK")
+        ranges={"Lead My Sent Audit":"T","SFDC Email Leads Raw":"W","NBA Action Pool":"P",
+                "NBA Decision Checkboxes":"C","Lead Decision Ledger":"G",
+                "Automation Health":"D","Lead My First Contact":"A","Lead My Prior Contact":"A"}
+        data={}
+        for name,last in ranges.items():
+            bound=source_rows(meta,name)
+            rows=api.values().get(spreadsheetId=BOOK,range=f"'{name}'!A1:{last}{bound}",
+                valueRenderOption="FORMATTED_VALUE").execute().get("values",[])
+            if len(rows)>bound or not rows or any(len(r)>ord(last)-64 for r in rows):
+                raise ValueError("NBA_PRESERVATION_BOUNDS")
+            data[name]=rows
+        data["POOL_FORMULAS"]=api.values().get(spreadsheetId=BOOK,
+            range=f"'NBA Action Pool'!O1:P{source_rows(meta,'NBA Action Pool')}",
+            valueRenderOption="FORMULA").execute().get("values",[])
+        return meta,data
+    meta,data=snapshot()
+    today=kst_business_date()
+    def dicts(name,required):
+        table=data[name]
+        if len(set(table[0]))!=len(table[0]) or not set(required)<=set(table[0]):
+            raise ValueError("NBA_PRESERVATION_SCHEMA")
+        return [dict(zip(table[0],list(r)+[""]*len(table[0]))) for r in table[1:] if any(str(v or "").strip() for v in r)]
+    leads=dicts("Lead My Sent Audit",("Lead ID","Latest QQ Outbound Checked"))
+    sf=dicts("SFDC Email Leads Raw",("SFDC Lead ID",))
+    if not full_lead_id_parity(leads,sf)["valid"]:
+        raise ValueError("NBA_PRESERVATION_SOURCE_PARITY")
+    health=[r for r in data["Automation Health"][1:] if r and r[0]=="Lead My Sent Audit"]
+    if len(health)!=1 or len(health[0])<3 or health[0][2]!="PASS_VERIFIED":
+        raise ValueError("NBA_PRESERVATION_HEALTH")
+    stamps={str(r["Latest QQ Outbound Checked"]).strip() for r in leads}
+    if len(stamps)!=1:
+        raise ValueError("NBA_PRESERVATION_FRESHNESS")
+    stamp=datetime.fromisoformat(next(iter(stamps)).replace("Z","+00:00"))
+    if stamp.tzinfo is None or abs((datetime.now(timezone.utc)-stamp).total_seconds())>72*3600:
+        raise ValueError("NBA_PRESERVATION_FRESHNESS")
+    checks=dicts("NBA Decision Checkboxes",("Source","Record ID","완료 체크"))
+    decisions=dicts("Lead Decision Ledger",("Lead ID","Decision"))
+    def up(v):return str(v).strip().upper()
+    blocked,decision_summary=preview_decision_keys(checks,decisions)
+    expected=[r for r in build_candidates([],leads,[],today) if (up(r[3]),up(r[4])) not in blocked]
+    report=lead_only_preservation_preview(expected,data["NBA Action Pool"],blocked,source_rows(meta,"NBA Action Pool"))
+    report["decision_summary"]=decision_summary
+    report["formula_pattern"]=preview_pool_formulas(data["POOL_FORMULAS"],report["projected_rows"],
+                                                    source_rows(meta,"NBA Decision Checkboxes"))
+    for label,tab,state in (("first","Lead My First Contact","NO_PERSONAL_OUTBOUND_EVIDENCE"),
+                           ("prior","Lead My Prior Contact","SENT_BEFORE_LEAD_ONLY")):
+        observed=dicts(tab,("Lead ID",))
+        ids=[up(r["Lead ID"]) for r in observed]
+        if not all(ids) or len(ids)!=len(set(ids)):raise ValueError("NBA_PRESERVATION_VIEW_KEY")
+        want={up(r[4]) for r in expected if r[11]==state}
+        report[label+"_view"]={"current":len(ids),"expected_after_membership_repair":len(want),
+                "missing":len(want-set(ids)),"extra":len(set(ids)-want),
+                "capacity_ok":len(want)+1<=source_rows(meta,tab),
+                "formula_engine_verified":False}
+    if (meta,data)!=snapshot() or today!=kst_business_date():
+        raise ValueError("NBA_PRESERVATION_SNAPSHOT_CHANGED")
+    report["repeated_snapshots_equal"]=True
+    return report
+
+
+def kst_business_date(now=None):
+    """Use the same KST business day as the Lead view preview, not runner local time."""
+    clock = datetime.now(timezone.utc) if now is None else now
+    if clock.tzinfo is None or clock.utcoffset() is None:
+        raise ValueError("NBA_BUSINESS_CLOCK_UNVERIFIED")
+    return clock.astimezone(timezone(timedelta(hours=9))).date()
+
+
 def sync(api, dry_run=True):
-    today = date.today()
+    today = kst_business_date()
     metadata = api.get(
         spreadsheetId=BOOK,
         fields="sheets(properties(title,gridProperties(rowCount)))",
@@ -250,6 +462,22 @@ def sync(api, dry_run=True):
 
 
 def main():
+    if sys.argv[1:]==["--lead-only-preview"]:
+        from google.oauth2 import service_account
+        import base64
+        raw=os.environ["NBA_GOOGLE_SERVICE_ACCOUNT_JSON"]
+        try:cfg=json.loads(raw)
+        except ValueError:cfg=json.loads(base64.b64decode(raw))
+        api=build("sheets","v4",credentials=service_account.Credentials.from_service_account_info(
+            cfg,scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"]),
+            cache_discovery=False).spreadsheets()
+        try:
+            print("NBA_LEAD_ONLY_PREVIEW="+json.dumps(preview_lead_only(api),sort_keys=True),flush=True)
+        except Exception as exc:
+            print("NBA_LEAD_ONLY_PREVIEW_HOLD="+type(exc).__name__,flush=True)
+            raise SystemExit(2) from None
+        return
+    if sys.argv[1:]:raise ValueError("NBA_UNSUPPORTED_ARGUMENT")
     sync(auth(), dry_run=os.getenv("NBA_DRY_RUN", "true").lower() != "false")
 
 

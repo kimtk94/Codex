@@ -71,20 +71,114 @@ class FakeAPI:
         return Request(self.capacity,self.reader.sources)
 
 
+class LeadOnlyPreservationTests(unittest.TestCase):
+    def row(self,rank,source,key,score=85,status="NO_PERSONAL_OUTBOUND_EVIDENCE",priority="P0"):
+        return [rank,priority,score,source,key,"","","","","","",status,"","2026-12-06"]
+
+    def fixture(self):
+        old=[target.FIELDS,self.row(1,"CSS","private-css",90),self.row(2,"LEAD","private-old",76,priority="P1"),
+             self.row(3,"QQ_MAIL","private-mail",50,priority="P2")]
+        expected=[self.row(1,"LEAD","private-old",85),self.row(2,"LEAD","private-new-a"),
+                  self.row(3,"LEAD","private-new-b")]
+        return expected,old
+
+    def test_missing_only_preserves_other_fields_and_reports_rank_and_score_drift(self):
+        import copy
+        expected,old=self.fixture()
+        before=copy.deepcopy((expected,old))
+        out=target.lead_only_preservation_preview(expected,old,set(),10)
+        self.assertTrue(out["membership_only_candidate"])
+        self.assertFalse(out["full_refresh_equivalent"])
+        self.assertEqual((out["projected_rows"],out["nonlead_preserved"]),(5,2))
+        self.assertEqual((out["existing_rank_changes"],out["nonlead_rank_changes"]),(2,1))
+        self.assertEqual((out["score_refresh_candidates"],out["priority_refresh_candidates"]),(1,1))
+        self.assertEqual(out["missing_priority_counts"],{"P0":2,"P1":0,"P2":0})
+        self.assertEqual((expected,old),before)
+        self.assertFalse(out["writer_authorized"])
+        self.assertNotIn("private-",str(out))
+
+    def test_missing_only_holds_extra_or_mail_state_drift(self):
+        expected,old=self.fixture()
+        old[2][11]="SENT_BEFORE_LEAD_ONLY"
+        self.assertFalse(target.lead_only_preservation_preview(expected,old,set(),10)["membership_only_candidate"])
+        expected,old=self.fixture()
+        expected.pop(0)
+        self.assertFalse(target.lead_only_preservation_preview(expected,old,set(),10)["membership_only_candidate"])
+
+    def test_decision_padding_is_not_a_record_but_checked_or_partial_orphan_holds(self):
+        row=lambda s,k,v:{"Source":s,"Record ID":k,"완료 체크":v}
+        blocked,out=target.preview_decision_keys([row("","","FALSE"),row("","",""),
+                  row("LEAD","private-1","TRUE"),row("CSS","private-2","FALSE")],[])
+        self.assertEqual(blocked,{("LEAD","PRIVATE-1")})
+        self.assertEqual(out,{"populated_checkbox_keys":2,"unbound_false_padding":2})
+        for bad in (row("","","TRUE"),row("LEAD","","FALSE"),row("","private","FALSE"),
+                    row("LEAD","private","MAYBE")):
+            with self.assertRaisesRegex(ValueError,"NBA_PRESERVATION_DECISION"):
+                target.preview_decision_keys([bad],[])
+
+    def test_formula_pattern_covers_new_rows_and_refuses_stale_bound(self):
+        matrix=[["완료 체크","출처별 남은 순번"]]
+        for r in range(2,5):
+            matrix.append([f'=IF(E{r}="","",COUNTIFS(\'NBA Decision Checkboxes\'!$A$2:$A$6544,D{r},\'NBA Decision Checkboxes\'!$B$2:$B$6544,E{r},\'NBA Decision Checkboxes\'!$C$2:$C$6544,TRUE)>0)',
+                           f'=IF(E{r}="","",IF(O{r},9999,COUNTIFS($D$2:D{r},D{r},$O$2:O{r},FALSE)))'])
+        out=target.preview_pool_formulas(matrix,3,3573)
+        self.assertTrue(out["row_relative_pattern_verified"])
+        self.assertFalse(out["formula_engine_verified"])
+        with self.assertRaisesRegex(ValueError,"FORMULA_PATTERN"):
+            target.preview_pool_formulas(matrix,3,7000)
+        with self.assertRaisesRegex(ValueError,"FORMULA_RANGE"):
+            target.preview_pool_formulas(matrix,4,3573)
+        matrix[-1][1]="=FALSE"
+        with self.assertRaisesRegex(ValueError,"FORMULA_PATTERN"):
+            target.preview_pool_formulas(matrix,3,3573)
+
+    def test_missing_only_refuses_blocked_duplicate_invalid_rank_or_capacity(self):
+        for mode in ("blocked","duplicate","rank","capacity"):
+            with self.subTest(mode=mode):
+                expected,old=self.fixture();blocked=set();capacity=10
+                if mode=="blocked":blocked.add(("CSS","PRIVATE-CSS"))
+                if mode=="duplicate":old.append(old[1][:])
+                if mode=="rank":old[2][0]=8
+                if mode=="capacity":capacity=5
+                with self.assertRaisesRegex(ValueError,"NBA_PRESERVATION"):
+                    target.lead_only_preservation_preview(expected,old,blocked,capacity)
+
+
 class LiveDryRunTests(unittest.TestCase):
+    def test_kst_business_day_rollover_and_naive_clock_rejected(self):
+        before = datetime(2026, 10, 28, 14, 59, 59, tzinfo=timezone.utc)
+        after = before + timedelta(seconds=1)
+        self.assertEqual(target.kst_business_date(before), date(2026, 10, 28))
+        self.assertEqual(target.kst_business_date(after), date(2026, 10, 29))
+        with self.assertRaisesRegex(ValueError, "NBA_BUSINESS_CLOCK_UNVERIFIED"):
+            target.kst_business_date(datetime(2026, 10, 29))
+
+    def test_365_day_boundary_agrees_with_kst_preview_without_writes(self):
+        vals = sources()
+        # Exactly 365 days old before KST midnight, 366 days old afterward.
+        vals["Lead My Sent Audit"][2][1] = "2025-10-28"
+        before = datetime(2026, 10, 28, 14, 59, 59, tzinfo=timezone.utc)
+        for clock, expected in ((before, 3), (before + timedelta(seconds=1), 2)):
+            with self.subTest(clock=clock):
+                v = FakeValues(vals)
+                with patch.object(target, "kst_business_date",
+                                  return_value=target.kst_business_date(clock)):
+                    self.assertEqual(target.sync(FakeAPI(v), dry_run=True), expected)
+                self.assertEqual(v.writes, [])
+
     def test_read_all_sources_without_mutation(self):
         v=FakeValues(sources())
         api=FakeAPI(v)
-        with patch.object(target,"date") as mockdate:
-            mockdate.today.return_value=date(2026,10,29)
+        with patch.object(target,"kst_business_date") as mockdate:
+            mockdate.return_value=date(2026,10,29)
             self.assertEqual(target.sync(api,dry_run=True),3)
         self.assertEqual(v.writes,[])
 
     def test_dry_run_reports_missing_lead_without_writing(self):
         vals=sources()
         v=FakeValues(vals)
-        with patch.object(target,"date") as mockdate, patch("builtins.print") as log:
-            mockdate.today.return_value=date(2026,10,29)
+        with patch.object(target,"kst_business_date") as mockdate, patch("builtins.print") as log:
+            mockdate.return_value=date(2026,10,29)
             self.assertEqual(target.sync(FakeAPI(v),dry_run=True),3)
         lines=[str(c.args[0]) for c in log.call_args_list if c.args]
         line=next(x for x in lines if x.startswith("NBA_LEAD_POOL_DRIFT="))
@@ -110,6 +204,25 @@ class LiveDryRunTests(unittest.TestCase):
         self.assertNotIn("private-",str(data))
         self.assertEqual(target.lead_pool_drift(expected,[]),
                          {"state":"POOL_SCHEMA_UNVERIFIED"})
+
+    def test_pool_drift_partitions_missing_and_extra_without_identifiers(self):
+        first="NO_PERSONAL_OUTBOUND_EVIDENCE"
+        prior="SENT_BEFORE_LEAD_ONLY"
+        def candidate(key,status):
+            return ["","","","LEAD",key,"","","","","","",status]
+        def existing(key,status):
+            return ["LEAD",key,"","","","","","",status]
+        expected=[candidate("private-a",first),candidate("private-b",prior),
+                  candidate("private-c",prior)]
+        observed=[target.FIELDS[3:12],existing("private-c",prior),
+                  existing("private-d",first)]
+        data=target.lead_pool_drift(expected,observed)
+        self.assertEqual(data["missing_by_mail_status"],{first:1,prior:1})
+        self.assertEqual(data["extra_by_mail_status"],{first:1,prior:0})
+        self.assertEqual(sum(data["missing_by_mail_status"].values()),data["missing"])
+        self.assertEqual(sum(data["extra_by_mail_status"].values()),data["extra"])
+        self.assertNotIn("private-",str(data))
+        self.assertEqual(data["state"],"DRIFT_REVIEW")
 
     def test_overflow_refuses_write(self):
         v=FakeValues(sources())
@@ -141,8 +254,8 @@ class LiveDryRunTests(unittest.TestCase):
                  "SENT_AFTER_LEAD_CONFIRMED","PRESENT","RNA","New","",stamp])
             vals["SFDC Email Leads Raw"].append([f"Lead-{i}"])
         v=FakeValues(vals)
-        with patch.object(target,"date") as mockdate:
-            mockdate.today.return_value=date(2026,11,23)
+        with patch.object(target,"kst_business_date") as mockdate:
+            mockdate.return_value=date(2026,11,23)
             self.assertEqual(target.sync(FakeAPI(v),dry_run=True),3)
         self.assertIn("'Lead My Sent Audit'!A1:T1054",v.read_ranges)
         self.assertIn("'SFDC Email Leads Raw'!A1:W1054",v.read_ranges)
