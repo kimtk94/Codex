@@ -1,0 +1,167 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-08",
+  "base": "72bebfd46b11d8ae7907b228c3fd40445355c83f",
+  "status": "SYNTHETIC_SENSITIVITY_AUDIT_PASS_PRODUCTION_DA_HOLD",
+  "scope": "Two synthetic multinomial audits, not an established DA method comparison.",
+  "commands": [
+    "python evidence/sparse_audit/audit.py",
+    "OPENBLAS_NUM_THREADS=1 python evidence/sparse_audit/depth_diagnostic.py"
+  ],
+  "exit_codes": [
+    0,
+    0
+  ],
+  "versions": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0"
+  },
+  "design": {
+    "seeds": [
+      12070828,
+      12070829
+    ],
+    "replicates_per_scenario": 300,
+    "scenarios": 6,
+    "replicates_total": 1800,
+    "samples_total": 36000,
+    "n_per_group": 10,
+    "permutations": 399,
+    "alpha": 0.05,
+    "fisher_oracle_cases": 5
+  },
+  "primary": {
+    "method_order": [
+      "A_0.5",
+      "A_1",
+      "A_5",
+      "B_0.5",
+      "B_1",
+      "B_5"
+    ],
+    "balanced_null": {
+      "detection": [
+        0.09766666666666667,
+        0.095
+      ],
+      "fisher_rejections": 0,
+      "logratio_rejections": [
+        13,
+        11,
+        9,
+        6,
+        7,
+        18
+      ],
+      "reference_disagreement": 18,
+      "pseudocount_disagreement_A": 12
+    },
+    "depth_imbalance_absolute_null": {
+      "detection": [
+        0.095,
+        0.643
+      ],
+      "fisher_rejections": 171,
+      "logratio_rejections": [
+        300,
+        300,
+        300,
+        300,
+        300,
+        300
+      ],
+      "reference_disagreement": 0,
+      "pseudocount_disagreement_A": 0
+    },
+    "target_4x": {
+      "detection": [
+        0.10333333333333333,
+        0.33466666666666667
+      ],
+      "fisher_rejections": 23,
+      "logratio_rejections": [
+        61,
+        53,
+        24,
+        60,
+        55,
+        33
+      ],
+      "reference_disagreement": 66,
+      "pseudocount_disagreement_A": 49
+    },
+    "reference_A_4x_target_unchanged": {
+      "detection": [
+        0.098,
+        0.08366666666666667
+      ],
+      "fisher_rejections": 0,
+      "logratio_rejections": [
+        300,
+        300,
+        300,
+        21,
+        24,
+        28
+      ],
+      "reference_disagreement": 276,
+      "pseudocount_disagreement_A": 0
+    }
+  },
+  "common_depth_diagnostic": {
+    "absolute_null": {
+      "original": {
+        "logratio_rejections": 300,
+        "fisher_rejections": 160,
+        "median_effect": -1.78429039315667
+      },
+      "common_depth": {
+        "logratio_rejections": 10,
+        "fisher_rejections": 0,
+        "median_effect": 0.0033001582109615235,
+        "logratio_ci95": [
+          0.016098167562616676,
+          0.06044532220126554
+        ]
+      }
+    },
+    "target_4x": {
+      "original": {
+        "logratio_rejections": 300,
+        "fisher_rejections": 298,
+        "median_effect": -0.8362326184323439
+      },
+      "common_depth": {
+        "logratio_rejections": 51,
+        "fisher_rejections": 20,
+        "median_effect": 0.19336770278058646,
+        "logratio_ci95": [
+          0.1292731282931007,
+          0.21738515967062352
+        ]
+      }
+    }
+  },
+  "sha256": {
+    "audit.py": "35c10608b4644077b288c187b6ef6acbf20db5b1084b190d6e84a7e93a84fdb8",
+    "audit.json": "7a4040032e26e554ddffd7933c956d2ce0fc2a9db8fe0fb2363ddd7183781cdc",
+    "depth_diagnostic.py": "f71676f8638a16ba96fa23fb928a214b0d2f259870523ecad10187a37bef1219",
+    "depth_diagnostic.json": "fb5f367514b6c4b862b282b11fa4b7857aef2d49614bfb5c87421ce058c337fe"
+  },
+  "decisions": [
+    "Fail closed on naive depth-confounded inference; detection is distinct from biological absence.",
+    "Reference changes alter the estimand; target/A signal is not a false positive for that ratio.",
+    "Use common-depth subsampling only as sensitivity diagnostic, not default production normalization.",
+    "Next: compare established zero-aware DA methods and covariate designs; preserve negative results."
+  ],
+  "limitations": [
+    "Synthetic independent single-target simulations only; no empirical biological results, covariates, multiplicity, structural-zero inference or established package comparison.",
+    "Raw full JSON records remain local; scripts and summary committed. No change to engine, registry, source policy, CI, Codex, Drive, deployment."
+  ],
+  "gates": {
+    "scientific": "HOLD",
+    "external_ingestion": "DENY",
+    "production_da": "HOLD"
+  }
+}
