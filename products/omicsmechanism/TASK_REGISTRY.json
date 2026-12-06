@@ -83,9 +83,9 @@
         "OMA-04"
       ],
       "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
-      "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04. Sample-level exact randomization synthetic calibration and multiplicity audits completed; structural preflight prototype tested, not significance authorization.",
+      "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04. Sample-level exact randomization synthetic calibration and multiplicity audits completed; structural preflight prototype tested, not significance authorization. Bounded synthetic exact randomization linked to input preflight; 27 combined preflight/integration tests pass.",
       "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
-      "blocker": "SCIENTIFIC CALIBRATION FAIL under correlated synthetic global null: regulator competitive gene-label test rejection 13/300 at rho=0, 102/300 at rho=.3, 165/300 at rho=.7 (nominal alpha=.05). No scientific significance claims; retain descriptive scores and labeled prototype only. Need correlation-aware sample-level design/permutation or validated alternative, independent comparator, approved real data and source. New sample-level alternative limited synthetic calibration only; independent ROAST/CAMERA comparator, covariate handling, robust input/resource limits and integrated regression remain open.",
+      "blocker": "SCIENTIFIC CALIBRATION FAIL under correlated synthetic global null: regulator competitive gene-label test rejection 13/300 at rho=0, 102/300 at rho=.3, 165/300 at rho=.7 (nominal alpha=.05). No scientific significance claims; retain descriptive scores and labeled prototype only. Need correlation-aware sample-level design/permutation or validated alternative, independent comparator, approved real data and source. New sample-level alternative limited synthetic calibration only; independent ROAST/CAMERA comparator, covariate handling, robust input/resource limits and integrated regression remain open. Exact synthetic single-regulator execution implemented; numerical stress, multiple-regulator integration, independent comparator and full regression pending.",
       "additional_evidence": [
         "evidence/rank_block_validation_2026-12-07.json",
         "evidence/signed_null_validation_2026-12-07.json",
@@ -94,7 +94,8 @@
         "evidence/correlated_null_audit_2026-12-07.json",
         "evidence/sample_randomization_audit_summary_2026-12-07.json",
         "evidence/design_multiplicity_audit_summary_2026-12-07.json",
-        "evidence/input_preflight_validation_2026-12-07.json"
+        "evidence/input_preflight_validation_2026-12-07.json",
+        "evidence/integration_preflight_validation_2026-12-07.json"
       ]
     },
     {
@@ -143,12 +144,15 @@
     {
       "id": "OMA-09",
       "priority": "P1",
-      "status": "TODO",
+      "status": "RUNNING",
       "depends_on": [
         "OMA-06",
         "OMA-08"
       ],
-      "acceptance": "Matched host–microbe integration design and tests, reject unmatched statistical integration, separate functional predictions"
+      "acceptance": "Matched host–microbe integration design and tests, reject unmatched statistical integration, separate functional predictions",
+      "scope": "Independent synthetic matched metadata contract only; dependent biological integration remains blocked by OMA-06/08.",
+      "evidence": "evidence/integration_preflight_validation_2026-12-07.json",
+      "blocker": "Exact subject/timepoint matching and rejection of unmatched or repeated subjects tested. Matrix join, covariate-aware association, repeated-measures design, functional prediction separation and real-data validation remain open."
     },
     {
       "id": "OMA-10",
