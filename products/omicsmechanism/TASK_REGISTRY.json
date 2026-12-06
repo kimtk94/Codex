@@ -63,7 +63,7 @@
       ],
       "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
       "evidence": "source_inventory.json",
-      "blocker": "Fixed Reactome v98 GMT HEAD verified; bounded offline ZIP/GMT quarantine converter and full regression suite pass on synthetic fixtures. Explicit external acquisition approval, actual archive layout/checksums, gene namespace verification, analytical approval and CLI integration still required; global external ingestion remains DENY.",
+      "blocker": "Fixed Reactome v98 GMT HEAD verified; bounded offline ZIP/GMT quarantine converter and full regression suite pass on synthetic fixtures. Explicit external acquisition approval, actual archive layout/checksums, gene namespace verification, analytical approval and CLI integration still required; global external ingestion remains DENY. Asset-specific acquisition request OMA-ACQ-REACTOME-V98-GMT-01 prepared; no approval received, policy unchanged.",
       "additional_evidence": [
         "evidence/independent_review_2026-12-07.json",
         "evidence/core_hardening_2026-12-07.json",
@@ -71,7 +71,8 @@
         "evidence/asset_catalog_metadata_2026-12-07.json",
         "evidence/source_adapter_validation_2026-12-07.json",
         "evidence/fixed_asset_preflight_2026-12-07.json",
-        "evidence/gmt_quarantine_regression_2026-12-07.json"
+        "evidence/gmt_quarantine_regression_2026-12-07.json",
+        "evidence/real_validation_transition_2026-12-07.json"
       ]
     },
     {
@@ -127,13 +128,14 @@
       "acceptance": "Frozen public perturbation holdout and baseline comparison with actual result artifacts, null controls and limitations",
       "scope": "Independent metadata/protocol and synthetic metric preparation only; dependent biological benchmark still blocked by OMA-04/06.",
       "evidence": "evidence/benchmark_preparation_2026-12-07.json",
-      "blocker": "43 contrast candidate sample IDs across five series / four study groups; zero approved cases. HIF1A GSE272860 new priority candidate (2 guides x 3 biological replicates, no pseudoreplication); AHR GSE52036 prior overlap unresolved; GSE292415 label conflict unresolved. Asset rights, run identity, design and prior independence pending. HIF1A article confirms three biological donors and two gRNAs per condition; individual sample donor/guide mapping remains unverified.",
+      "blocker": "37/43 previous candidate sample IDs condition labels independently rechecked against four GEO Series; six GSE292415 IDs unresolved. Four study groups remain candidates, zero approved. HIF1A donor/guide mapping, AHR prior overlap, all rights and run/matrix identity unresolved. AHR historical published IPA comparator identified, no actual benchmark.",
       "additional_evidence": [
         "evidence/paired_benchmark_validation_2026-12-07.json",
         "benchmark_bulk_candidates.json",
         "evidence/full_regression_and_benchmark_preflight_2026-12-07.json",
         "evidence/limma_comparator_2026-12-07.json",
-        "evidence/python_r_crosscheck_2026-12-07.json"
+        "evidence/python_r_crosscheck_2026-12-07.json",
+        "evidence/real_validation_transition_2026-12-07.json"
       ]
     },
     {
@@ -197,7 +199,12 @@
         "OMA-07",
         "OMA-10"
       ],
-      "acceptance": "Authorized external pilot and documented willingness to pay; independent commercial/IP review before launch"
+      "acceptance": "Authorized external pilot and documented willingness to pay; independent commercial/IP review before launch",
+      "additional_evidence": [
+        "evidence/real_validation_transition_2026-12-07.json"
+      ],
+      "scope": "Public product documentation comparison only: IPA, decoupler/CollecTRI, MicrobiomeAnalyst and OmicsNet 2.0. No comparative execution or market validation.",
+      "blocker": "No approved actual biological benchmark, pilot, willingness-to-pay, commercial/IP review or deployment. Existing competitors already offer major features; proposed differentiation reproducible evidence/guardrails, not validated."
     }
   ]
 }

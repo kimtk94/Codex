@@ -1,0 +1,244 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-04",
+    "OMA-07",
+    "OMA-11"
+  ],
+  "base": "48881ed24f289780bb4bc525436b8b5127221d6f",
+  "scope": "Public metadata and product documentation review; no data bodies, package or remote execution",
+  "actual": {
+    "candidate_records": 5,
+    "series_rechecked_full": 4,
+    "series_sample_labels_verified": 37,
+    "previous_candidate_ids": 43,
+    "unresolved": 6,
+    "approved_cases": 0,
+    "matching": [
+      {
+        "accession": "GSE272860",
+        "control_match": true,
+        "treated_match": true,
+        "n": 12
+      },
+      {
+        "accession": "GSE52036",
+        "control_match": true,
+        "treated_match": true,
+        "n": 11
+      },
+      {
+        "accession": "GSE329070",
+        "control_match": true,
+        "treated_match": true,
+        "n": 8
+      },
+      {
+        "accession": "GSE292411",
+        "control_match": true,
+        "treated_match": true,
+        "n": 6
+      }
+    ],
+    "distinct_study_groups": 4
+  },
+  "records": [
+    {
+      "accession": "GSE272860",
+      "control": [
+        "GSM8413736",
+        "GSM8413737",
+        "GSM8413738",
+        "GSM8413739",
+        "GSM8413740",
+        "GSM8413741"
+      ],
+      "treated": [
+        "GSM8413742",
+        "GSM8413743",
+        "GSM8413744",
+        "GSM8413745",
+        "GSM8413746",
+        "GSM8413747"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
+      "source_location": "Series sample list and design",
+      "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7618356/",
+      "design": "3 biological donors and 2 gRNAs per condition; donor/guide-to-GSM mapping and randomization not established",
+      "data_file": "GSE272860_salmon.merged.gene_counts.csv.gz",
+      "listed_size": "862.2 Kb",
+      "conditional_design": "three complete paired donors, only if pairing and valid exchangeability established",
+      "allocations": 8,
+      "lower_bound": 0.25,
+      "use": "rank/direction, no nominal exact .05 under conditional paired design",
+      "decision": "HOLD"
+    },
+    {
+      "accession": "GSE52036",
+      "control": [
+        "GSM1257874",
+        "GSM1257875",
+        "GSM1257876",
+        "GSM1257877",
+        "GSM1257878",
+        "GSM1257879"
+      ],
+      "treated": [
+        "GSM1257869",
+        "GSM1257870",
+        "GSM1257871",
+        "GSM1257872",
+        "GSM1257873"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE52036",
+      "source_location": "Series sample list and design",
+      "design": "6 control, 5 knockdown libraries; experimental independence and batch unresolved",
+      "data_file": "GSE52036_counts.txt.gz",
+      "listed_size": "826.2 Kb",
+      "conditional_design": "11 independent exchangeable units, 5 treated",
+      "allocations": 462,
+      "lower_bound": 0.0021645021645021645,
+      "use": "historical reported IPA comparison only; original study used IPA and reported downstream TNF hypothesis with follow-up evidence. Not direct commercial head-to-head; prior/training overlap unresolved",
+      "decision": "HOLD"
+    },
+    {
+      "accession": "GSE329070",
+      "control": [
+        "GSM9696626",
+        "GSM9696627",
+        "GSM9696628",
+        "GSM9696629"
+      ],
+      "treated": [
+        "GSM9696630",
+        "GSM9696631",
+        "GSM9696632",
+        "GSM9696633"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE329070",
+      "source_location": "Series sample list and design",
+      "design": "4 biological replicates per condition, donor pairing unknown",
+      "data_file": "GSE329070_gene_TPM.txt.gz",
+      "listed_size": "241 b",
+      "conditional_design": "8 independent exchangeable units, 4 treated",
+      "allocations": 70,
+      "lower_bound": 0.02857142857142857,
+      "use": "raw SRA likely needed for count-based DE; supplement not inspected; if 4 paired donors minimum two-sided p>=2/16",
+      "decision": "HOLD"
+    },
+    {
+      "accession": "GSE292411",
+      "control": [
+        "GSM8858583",
+        "GSM8858584",
+        "GSM8858585"
+      ],
+      "treated": [
+        "GSM8858586",
+        "GSM8858587",
+        "GSM8858588"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292411",
+      "source_location": "Series donor labels and sample list",
+      "design": "3 donors paired by labels, sample/matrix/run lineage and assignment not verified",
+      "data_file": "GSE292411_ME-HESC_raw_counts.csv.gz",
+      "listed_size": "565.1 Kb",
+      "conditional_design": "3 complete pairs with exchangeability",
+      "allocations": 8,
+      "lower_bound": 0.25,
+      "use": "rank/direction only for nominal .05 exact test; same parent study as GSE292415",
+      "decision": "HOLD"
+    }
+  ],
+  "unresolved": {
+    "accession": "GSE292415",
+    "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292415",
+    "observation": "Full Series page unavailable in this review. Indexed snippet identifies GSM8858608 as SRF-prefixed but siNT; retain all six previous candidate IDs as unresolved. No treatment assignment or independent study count."
+  },
+  "acquisition_request": {
+    "request_id": "OMA-ACQ-REACTOME-V98-GMT-01",
+    "asset_id": "reactome-v98-human-gmt",
+    "version": "98",
+    "url": "https://download.reactome.org/98/ReactomePathways.gmt.zip",
+    "expected_content_length_from_prior_HEAD": 300128,
+    "rights_screen": "Reactome official data license and v98 release announcement identify derived annotation data as CC0; code, graphics and dumps excluded",
+    "rights_urls": [
+      "https://reactome.org/license",
+      "https://reactome.org/about/news/299-version-98-released"
+    ],
+    "status": "AWAITING_EXPLICIT_USER_APPROVAL",
+    "allowed_if_approved": [
+      "download only the named versioned archive to private quarantine",
+      "record response and SHA256, check ZIP member layout and bounded decompression",
+      "validate human membership and namespace; preserve rejected entries and mapping losses"
+    ],
+    "not_authorized": [
+      "other assets",
+      "any external data ingestion or CLI enablement",
+      "public redistribution",
+      "clinical/causal use",
+      "analysis approval or scientific PASS"
+    ],
+    "completion_gate": [
+      "raw and canonical hashes",
+      "archive safety",
+      "actual gene namespace and mapping",
+      "separate analytical approval"
+    ]
+  },
+  "competitors": [
+    {
+      "product": "QIAGEN IPA / IPA Interpret",
+      "source": "https://qiagen.my.salesforce-sites.com/KnowledgeBase/articles/Knowledge/Upstream-Regulator-Analysis",
+      "observed": "Literature-derived signed regulatory relationships and upstream regulator inference",
+      "gap": "No licensed biological signed knowledge base or validated parity in OmicsMechanism",
+      "benchmark": "Compare identical gene universe/contrast and report recovery/direction; only use authorized commercial output or published qualitative findings."
+    },
+    {
+      "product": "decoupler + CollecTRI",
+      "source": "https://decoupler.scverse.org/en/latest/notebooks/bench/rna.html",
+      "additional_source": "https://academic.oup.com/nar/article/51/20/10934/7318114",
+      "observed": "Open methodological comparator for TF activity; KnockTF-based perturbation benchmarks; published CollecTRI benchmark 388 experiments/234 TFs after filtering",
+      "gap": "Current 0 approved biological experiments; identical prior and held-out dataset overlap need review",
+      "benchmark": "ULM and signed score on same frozen admissible prior; paired study-macro recovery and coverage, preserve failures."
+    },
+    {
+      "product": "MicrobiomeAnalyst",
+      "source": "https://www.microbiomeanalyst.ca/",
+      "observed": "Community diversity, differential analysis, functional prediction, microbiome/metabolomics integration",
+      "gap": "No evidence of superior workflow or analysis; current DA positive counts only",
+      "benchmark": "Compare matched sample metadata and analysis outputs on same eligible fixture; document zero handling and covariate limitations."
+    },
+    {
+      "product": "OmicsNet 2.0",
+      "source": "https://www.omicsnet.ca/faces/docs/FaqView.xhtml",
+      "additional_source": "https://doi.org/10.1093/nar/gkac376",
+      "observed": "Multiple omics including microbial taxa, 2D/3D network exploration, reproducibility support",
+      "gap": "Multi-omics network combination not unique; current explorer is static disclosure panels",
+      "benchmark": "Measure provenance completeness, time to interpretable hypothesis and reproducibility, not presumed superior network features."
+    }
+  ],
+  "rights": "NCBI GEO disclaimer does not grant unrestricted rights held by depositors; dataset-specific review remains required: https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html",
+  "benchmark_protocol_proposal": {
+    "status": "PROPOSED_NOT_FROZEN",
+    "eligibility": [
+      "asset-specific rights/acquisition approval",
+      "complete metadata and count-matrix/run lineage",
+      "independent biological units, exact design and contrast",
+      "prior version, source overlap and duplicate study audit",
+      "predeclare target direction and candidate universe"
+    ],
+    "metrics": [
+      "study-macro signed target rank and MRR, including unavailable targets as failures",
+      "top-k, direction, coverage, null-control calibration",
+      "same universe and prior for algorithm comparison; separate knowledge coverage comparison"
+    ],
+    "commercial": "No external pilot, outreach, willingness-to-pay, PMF or commercial IP approval; product documentation comparison only."
+  },
+  "limitations": [
+    "Series titles confirm condition labels not sample-to-donor mapping, raw count identity, run accessions, assignment mechanism or rights.",
+    "Conditional permutation lower bounds are arithmetic not actual p-values. No donor pseudoreplication. Multiple testing may prevent nominal significance.",
+    "AHR source used IPA; independence from KnockTF and priors not established. Newer dataset dates alone cannot establish independence.",
+    "Metadata review does not authorize acquisition. No change to source_policy.json. No current CI or PR, no remote TH usage, no Drive, no Codex or deployment."
+  ]
+}

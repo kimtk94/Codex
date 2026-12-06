@@ -1,0 +1,31 @@
+{
+  "request_id": "OMA-ACQ-REACTOME-V98-GMT-01",
+  "asset_id": "reactome-v98-human-gmt",
+  "version": "98",
+  "url": "https://download.reactome.org/98/ReactomePathways.gmt.zip",
+  "expected_content_length_from_prior_HEAD": 300128,
+  "rights_screen": "Reactome official data license and v98 release announcement identify derived annotation data as CC0; code, graphics and dumps excluded",
+  "rights_urls": [
+    "https://reactome.org/license",
+    "https://reactome.org/about/news/299-version-98-released"
+  ],
+  "status": "AWAITING_EXPLICIT_USER_APPROVAL",
+  "allowed_if_approved": [
+    "download only the named versioned archive to private quarantine",
+    "record response and SHA256, check ZIP member layout and bounded decompression",
+    "validate human membership and namespace; preserve rejected entries and mapping losses"
+  ],
+  "not_authorized": [
+    "other assets",
+    "any external data ingestion or CLI enablement",
+    "public redistribution",
+    "clinical/causal use",
+    "analysis approval or scientific PASS"
+  ],
+  "completion_gate": [
+    "raw and canonical hashes",
+    "archive safety",
+    "actual gene namespace and mapping",
+    "separate analytical approval"
+  ]
+}

@@ -26,7 +26,12 @@
       ],
       "design": "4 biological replicates each; donor pairing unknown",
       "data": "raw SRA listed; TPM supplement not suitable for count-based DE",
-      "decision": "HOLD: rights, run IDs, donor structure, prior overlap; 241-byte TPM supplement as listed is not a verified full count matrix. If independent balanced 4v4, exact two-sided p floor 2/70."
+      "decision": "HOLD: rights, run IDs, donor structure, prior overlap; 241-byte TPM supplement as listed is not a verified full count matrix. If independent balanced 4v4, exact two-sided p floor 2/70.",
+      "series_condition_labels": "RECHECKED_MATCH",
+      "series_label_source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE329070",
+      "conditional_exact_allocation_count": 70,
+      "conditional_two_sided_p_lower_bound": 0.02857142857142857,
+      "conditional_design": "8 independent exchangeable units, 4 treated"
     },
     {
       "accession": "GSE292411",
@@ -64,7 +69,12 @@
       ],
       "design": "GEO series explicitly reports three distinct donors each treated with siNT or siSRF; paired labels NT49/SRF49, NT50/SRF50, NT74/SRF74. Metadata supports pairing; matrix identity, run lineage and assignment mechanism not verified.",
       "data": "raw count CSV and raw SRA listed",
-      "decision": "HOLD: dataset rights, run IDs, matrix identity, prior overlap, and assignment mechanism. Ranked recovery candidate; exact paired two-sided p floor 2/8=0.25."
+      "decision": "HOLD: dataset rights, run IDs, matrix identity, prior overlap, and assignment mechanism. Ranked recovery candidate; exact paired two-sided p floor 2/8=0.25.",
+      "series_condition_labels": "RECHECKED_MATCH",
+      "series_label_source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292411",
+      "conditional_exact_allocation_count": 8,
+      "conditional_two_sided_p_lower_bound": 0.25,
+      "conditional_design": "3 complete pairs with exchangeability"
     },
     {
       "accession": "GSE292415",
@@ -87,7 +97,8 @@
         "GSM8858610"
       ],
       "metadata_conflict": "Series sample titles of all three SRF-prefixed candidates display siNT. Do not assign treatment from the prefix; individual GSM access was unavailable in this review.",
-      "data": "Raw-count CSV gzip listed 551.7 Kb; SRA experiments listed 6. No file read."
+      "data": "Raw-count CSV gzip listed 551.7 Kb; SRA experiments listed 6. No file read.",
+      "series_condition_labels": "UNRESOLVED_CONFLICT_FULL_PAGE_UNAVAILABLE"
     },
     {
       "accession": "GSE272860",
@@ -119,7 +130,12 @@
       "data": "GSE272860_salmon.merged.gene_counts.csv.gz listed (862.2 Kb), raw SRA listed; not downloaded",
       "decision": "HOLD: three-donor design confirmed in publication; sample donor/guide mapping, rights, run identity, assignment mechanism and prior overlap pending.",
       "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7618356/",
-      "article_license": "CC BY 4.0 manuscript notice; dataset-specific rights unverified."
+      "article_license": "CC BY 4.0 manuscript notice; dataset-specific rights unverified.",
+      "series_condition_labels": "RECHECKED_MATCH",
+      "series_label_source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
+      "conditional_exact_allocation_count": 8,
+      "conditional_two_sided_p_lower_bound": 0.25,
+      "conditional_design": "three complete paired donors, only if pairing and valid exchangeability established"
     },
     {
       "accession": "GSE52036",
@@ -148,7 +164,13 @@
       ],
       "design": "6 control, 5 treatment; independence and batch not verified",
       "data": "counts.txt.gz listed (826.2 Kb), raw SRA listed; not downloaded",
-      "decision": "HOLD: prior/KnockTF benchmark overlap unresolved, rights, run identities and replicate design pending"
+      "decision": "HOLD: prior/KnockTF benchmark overlap unresolved, rights, run identities and replicate design pending",
+      "series_condition_labels": "RECHECKED_MATCH",
+      "series_label_source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE52036",
+      "conditional_exact_allocation_count": 462,
+      "conditional_two_sided_p_lower_bound": 0.0021645021645021645,
+      "conditional_design": "11 independent exchangeable units, 5 treated",
+      "published_comparator": "Original study used IPA; historical reported result comparison only; no direct head-to-head or overlap clearance."
     }
   ],
   "excluded": [
@@ -184,6 +206,14 @@
       "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
       "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE52036",
       "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE50588"
-    ]
+    ],
+    "series_label_recheck": {
+      "date": "2026-12-07",
+      "verified_series": 4,
+      "verified_sample_ids": 37,
+      "unresolved_sample_ids": 6,
+      "evidence": "evidence/real_validation_transition_2026-12-07.json",
+      "scope": "series labels only, not run mapping or approval"
+    }
   }
 }
