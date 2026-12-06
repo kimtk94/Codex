@@ -1,0 +1,92 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-04",
+    "OMA-05",
+    "OMA-07",
+    "OMA-10"
+  ],
+  "tested_commit": "a5c78d67fbeb89c83bce01b6d1d78b9e0db4effc",
+  "environment": "Windows isolated sparse checkout, Python 3.12.10",
+  "commands": [
+    "git clone --depth 1 --filter=blob:none --sparse --single-branch --branch product/omicsmechanism-ai",
+    "git sparse-checkout set products/omicsmechanism",
+    "python -B -m unittest discover -v",
+    "git -c core.autocrlf=false checkout-index -f -- <bundle paths>",
+    "binary git show HEAD:<path> restored 33 pinned files in disposable checkout",
+    "python -B -m unittest discover -q",
+    "git -c core.autocrlf=true checkout-index --prefix=<new temp dir> -f -- <pinned paths>"
+  ],
+  "first_run": {
+    "tests": 127,
+    "pass": 124,
+    "fail": 1,
+    "error": 2,
+    "exit_code": 1,
+    "failures": [
+      "test_local_report.test_cli_no_overwrite_or_input",
+      "test_local_report.test_reproducible",
+      "test_local_report.test_structure"
+    ],
+    "cause": "Manifest SHA mismatch caused by core.autocrlf=true converting 33 tracked pinned files from LF to CRLF."
+  },
+  "attempts": "Initial checkout-index stdin attempt failed due CRLF path delimiter; second attempt without attribute did not change worktree bytes; both retained as non-successful recovery attempts. Exact binary Git blob restore used instead.",
+  "recovered_run": {
+    "tests": 127,
+    "pass": 127,
+    "fail": 0,
+    "error": 0,
+    "exit_code": 0,
+    "seconds": 2.449,
+    "byte_match": 33,
+    "base_manifest_sha256": "9bed6ce4c8b1f6edf645f55586895dd32b30b5de8593f49522c19741ece8515f"
+  },
+  "attribute_preflight": {
+    "scope": "products/omicsmechanism/evidence/demo_bundles/** and evidence/synthetic_report.html only",
+    "checkout_autocrlf": true,
+    "git_check_attr": "text unset",
+    "byte_match": 33,
+    "exit_code": 0,
+    "scope_note": "Tested proposed .gitattributes in disposable worktree; fresh checkout of final committed change still requires verification."
+  },
+  "benchmark": {
+    "sample_ids_screened": 20,
+    "study_groups": 2,
+    "approved_cases": 0,
+    "third_series_metadata_conflict": "GSE292415 three SRF-prefixed sample titles also display siNT",
+    "sr_pairs_metadata": "GSE292411 explicit 3 donors and corresponding treatment labels",
+    "exact_two_sided_p_floor": [
+      {
+        "design": "independent balanced 4+4",
+        "allocations": 70,
+        "floor": 0.02857142857142857
+      },
+      {
+        "design": "independent balanced 3+3",
+        "allocations": 20,
+        "floor": 0.1
+      },
+      {
+        "design": "paired 3",
+        "allocations": 8,
+        "floor": 0.25
+      }
+    ],
+    "limitations": "Floors assume equal stratum-weighted absolute statistic and complementary assignments with fixed allocation counts; observed p may be larger. No biological data downloaded or analyzed."
+  },
+  "source_policy": "Unchanged global DENY; Reactome v98 candidate already rights-screened, explicit bounded acquisition approval required. No dataset acquisition or authorization.",
+  "other_blockers": [
+    "Rscript not on PATH; ROAST/CAMERA not run.",
+    "No CI, Codex, deployment or main merge.",
+    "Full raw test logs are not embedded in this summary; no Drive upload verified for this run."
+  ],
+  "references": [
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292415",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292411",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE294753",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE329070",
+    "https://www.ncbi.nlm.nih.gov/bioproject/1238336",
+    "https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html",
+    "https://pubmed.ncbi.nlm.nih.gov/41150713/"
+  ]
+}

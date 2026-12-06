@@ -85,7 +85,7 @@
       "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
       "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04. Sample-level exact randomization synthetic calibration and multiplicity audits completed; structural preflight prototype tested, not significance authorization. Bounded synthetic exact randomization linked to input preflight; 27 combined preflight/integration tests pass. Legacy absolute-offset tolerance defect corrected in synthetic sample-level exact adapter; family BH/BY prototype retained, targeted regression 37/37.",
       "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
-      "blocker": "SCIENTIFIC CALIBRATION FAIL under correlated synthetic global null: regulator competitive gene-label test rejection 13/300 at rho=0, 102/300 at rho=.3, 165/300 at rho=.7 (nominal alpha=.05). No scientific significance claims; retain descriptive scores and labeled prototype only. Need correlation-aware sample-level design/permutation or validated alternative, independent comparator, approved real data and source. New sample-level alternative limited synthetic calibration only; independent ROAST/CAMERA comparator, covariate handling, robust input/resource limits and integrated regression remain open. Exact synthetic single-regulator execution implemented; numerical stress, multiple-regulator integration, independent comparator and full regression pending. Offset numerical defect resolved within synthetic adapter only; independent comparator, real data and full regression remain open.",
+      "blocker": "SCIENTIFIC CALIBRATION FAIL under correlated synthetic global null: regulator competitive gene-label test rejection 13/300 at rho=0, 102/300 at rho=.3, 165/300 at rho=.7 (nominal alpha=.05). No scientific significance claims; retain descriptive scores and labeled prototype only. Need correlation-aware sample-level design/permutation or validated alternative, independent comparator, approved real data and source. New sample-level alternative limited synthetic calibration only; independent ROAST/CAMERA comparator, covariate handling, robust input/resource limits and integrated regression remain open. Exact synthetic single-regulator execution implemented; numerical stress, multiple-regulator integration, independent comparator and full regression pending. Offset numerical defect resolved within synthetic adapter only; independent comparator, real data and full regression remain open. Entire 127-test suite passed after exact pinned evidence byte restoration in disposable Windows checkout; independent R comparator and biological validation remain open.",
       "additional_evidence": [
         "evidence/rank_block_validation_2026-12-07.json",
         "evidence/signed_null_validation_2026-12-07.json",
@@ -97,7 +97,8 @@
         "evidence/input_preflight_validation_2026-12-07.json",
         "evidence/integration_preflight_validation_2026-12-07.json",
         "evidence/numerical_stability_audit_2026-12-07.json",
-        "evidence/offset_fix_validation_2026-12-07.json"
+        "evidence/offset_fix_validation_2026-12-07.json",
+        "evidence/full_regression_and_benchmark_preflight_2026-12-07.json"
       ]
     },
     {
@@ -124,10 +125,11 @@
       "acceptance": "Frozen public perturbation holdout and baseline comparison with actual result artifacts, null controls and limitations",
       "scope": "Independent metadata/protocol and synthetic metric preparation only; dependent biological benchmark still blocked by OMA-04/06.",
       "evidence": "evidence/benchmark_preparation_2026-12-07.json",
-      "blocker": "Two bulk RNA-seq series with 14 sample accessions screened, third related series pending; zero approved independent contrasts. Rights, run IDs, pairing and prior overlap remain open. Paired metric implementation validated on synthetic cases; scientific evaluation blocked by OMA-04/06.",
+      "blocker": "20 candidate sample accessions across 3 series / 2 study groups; GSE292415 three SRF-prefixed titles say siNT, treatment labels unresolved. GSE292411 donor pairing supported by metadata. Zero approved contrasts; dataset-specific rights, matrix/run identity, prior overlap and assignment mechanism pending. Exact small-sample significance resolution limited; rank-recovery benchmark only until validated.",
       "additional_evidence": [
         "evidence/paired_benchmark_validation_2026-12-07.json",
-        "benchmark_bulk_candidates.json"
+        "benchmark_bulk_candidates.json",
+        "evidence/full_regression_and_benchmark_preflight_2026-12-07.json"
       ]
     },
     {
@@ -170,9 +172,10 @@
       "acceptance": "Local report and interactive network prototype with traceable evidence, no deployment",
       "scope": "Local offline synthetic report preparation only; no production or pilot readiness; OMA-07 dependency remains open.",
       "evidence": "evidence/local_report_validation_2026-12-07.json",
-      "blocker": "Offline HTML headless Edge PNG generation succeeded (1280x900; screenshot hash recorded, bytes not retained); visual inspection, accessibility, interactive graph UX and scientific readiness remain pending.",
+      "blocker": "Offline HTML headless Edge PNG generation succeeded (1280x900; screenshot hash recorded, bytes not retained); visual inspection, accessibility, interactive graph UX and scientific readiness remain pending. Windows checkout line-ending corruption detected; scoped byte-preservation attributes preflight 33/33; fresh committed checkout and visual/accessibility validation pending.",
       "additional_evidence": [
-        "evidence/correlated_null_audit_2026-12-07.json"
+        "evidence/correlated_null_audit_2026-12-07.json",
+        "evidence/full_regression_and_benchmark_preflight_2026-12-07.json"
       ]
     },
     {

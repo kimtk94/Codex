@@ -26,7 +26,7 @@
       ],
       "design": "4 biological replicates each; donor pairing unknown",
       "data": "raw SRA listed; TPM supplement not suitable for count-based DE",
-      "decision": "HOLD: rights, run IDs, pairing and prior overlap"
+      "decision": "HOLD: rights, run IDs, donor structure, prior overlap; 241-byte TPM supplement as listed is not a verified full count matrix. If independent balanced 4v4, exact two-sided p floor 2/70."
     },
     {
       "accession": "GSE292411",
@@ -62,17 +62,32 @@
           "GSM8858588"
         ]
       ],
-      "design": "3 donors matched by public sample labels; confirm pairing before DE",
+      "design": "GEO series explicitly reports three distinct donors each treated with siNT or siSRF; paired labels NT49/SRF49, NT50/SRF50, NT74/SRF74. Metadata supports pairing; matrix identity, run lineage and assignment mechanism not verified.",
       "data": "raw count CSV and raw SRA listed",
-      "decision": "HOLD: rights, run IDs, verified pairing and prior overlap"
+      "decision": "HOLD: dataset rights, run IDs, matrix identity, prior overlap, and assignment mechanism. Ranked recovery candidate; exact paired two-sided p floor 2/8=0.25."
     },
     {
       "accession": "GSE292415",
       "target": "SRF",
-      "study_group": "SRF-related GSE294753 candidate; confirm parent",
+      "study_group": "GSE294753",
       "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292415",
-      "context": "immortalized human stromal cells; siRNA triplicates per series search metadata",
-      "decision": "HOLD: exact samples not read; do not count as independent from GSE292411"
+      "context": "hTERT-immortalized human endometrial stromal cells; series design reports siNT and siSRF triplicates",
+      "decision": "HOLD: conflicting treatment labels, experimental unit and pairing, rights, run IDs, prior overlap. Same study group as GSE292411; not an independent study.",
+      "bioproject": "PRJNA1238336",
+      "pmid": "41150713",
+      "public_date": "2025-09-30",
+      "control_candidates": [
+        "GSM8858605",
+        "GSM8858606",
+        "GSM8858607"
+      ],
+      "treated_candidates_unresolved": [
+        "GSM8858608",
+        "GSM8858609",
+        "GSM8858610"
+      ],
+      "metadata_conflict": "Series sample titles of all three SRF-prefixed candidates display siNT. Do not assign treatment from the prefix; individual GSM access was unavailable in this review.",
+      "data": "Raw-count CSV gzip listed 551.7 Kb; SRA experiments listed 6. No file read."
     }
   ],
   "excluded": [
@@ -86,5 +101,21 @@
     }
   ],
   "data_downloaded": false,
-  "approved_cases": 0
+  "approved_cases": 0,
+  "metadata_review": {
+    "date": "2026-12-07",
+    "candidate_sample_ids": 20,
+    "study_groups": 2,
+    "approved_cases": 0,
+    "rights": "GEO repository itself imposes no restriction but cannot grant rights held by submitters or third parties. Dataset-specific review and explicit acquisition approval required. Article license must not be assumed to grant data rights.",
+    "sources": [
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292415",
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292411",
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE294753",
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE329070",
+      "https://www.ncbi.nlm.nih.gov/bioproject/1238336",
+      "https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html",
+      "https://pubmed.ncbi.nlm.nih.gov/41150713/"
+    ]
+  }
 }

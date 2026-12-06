@@ -1,0 +1,3 @@
+# Preserve SHA256-pinned synthetic evidence bytes on every checkout.
+evidence/demo_bundles/** -text
+evidence/synthetic_report.html -text
