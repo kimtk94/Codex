@@ -74,6 +74,9 @@ def audit_scopes(today, role):
 KST = dt.timezone(dt.timedelta(hours=9))
 APPROVAL_SUBJECT = re.compile(r"for\s+approval\s+quotation\s+alert", re.I)
 HEADER_LIMIT = 100
+WEEK_HEADER_LIMIT = 512
+HEADER_BATCH = 25
+HEADER_FETCH = "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE SUBJECT)])"
 
 
 def search_intersection_counts(combined, dates, subjects):
@@ -86,13 +89,16 @@ def search_intersection_counts(combined, dates, subjects):
 
 def header_observation(im, uid, start, end):
     """Read only Date and Subject, never log headers or identifiers."""
-    status, rows = im.uid("FETCH", uid, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE SUBJECT)])")
+    status, rows = im.uid("FETCH", uid, HEADER_FETCH)
     if status != "OK" or not isinstance(rows, (list, tuple)):
         return "FETCH_UNAVAILABLE"
     literals = [r for r in rows if isinstance(r, tuple)]
     if len(literals) != 1 or len(literals[0]) != 2:
         return "FETCH_SHAPE_REVIEW"
-    meta, raw = literals[0]
+    return classify_header(uid, *literals[0], start, end)
+
+
+def classify_header(uid, meta, raw, start, end):
     if not isinstance(meta, bytes) or not isinstance(raw, bytes) or len(raw) > 32768:
         return "FETCH_SHAPE_REVIEW"
     bound = re.findall(rb"\bUID ([1-9][0-9]*)\b", meta)
@@ -134,6 +140,38 @@ def summarize_headers(im, uids, start, end):
             "counts": dict(sorted(counts.items()))}
 
 
+def summarize_week_headers(im, uids, start, end):
+    """Cover a known weekly UID set in bounded, read-only requests."""
+    if len(uids) <= HEADER_LIMIT:
+        return summarize_headers(im, uids, start, end)
+    if len(uids) > WEEK_HEADER_LIMIT:
+        return {"candidates": len(uids), "checked": 0, "state": "HEADER_LIMIT_HOLD", "counts": {}}
+    ordered = sorted(uids, key=int)
+    counts = Counter()
+    for offset in range(0, len(ordered), HEADER_BATCH):
+        batch = ordered[offset:offset + HEADER_BATCH]
+        status, rows = im.uid("FETCH", b",".join(batch), HEADER_FETCH)
+        if status != "OK" or not isinstance(rows, (list, tuple)):
+            raise RuntimeError("WEEK_HEADER_BATCH_UNAVAILABLE")
+        observed = {}
+        for item in rows:
+            if isinstance(item, bytes) and item.strip() in (b")", b""):
+                continue
+            if not isinstance(item, tuple) or len(item) != 2 or not isinstance(item[0], bytes):
+                raise RuntimeError("WEEK_HEADER_BATCH_SHAPE")
+            meta, raw = item
+            ids = re.findall(rb"\bUID ([1-9][0-9]*)\b", meta)
+            if len(ids) != 1 or ids[0] not in batch or ids[0] in observed:
+                raise RuntimeError("WEEK_HEADER_BATCH_IDENTITY")
+            observed[ids[0]] = classify_header(ids[0], meta, raw, start, end)
+        if set(observed) != set(batch):
+            raise RuntimeError("WEEK_HEADER_BATCH_INCOMPLETE")
+        counts.update(observed.values())
+    state = "OBSERVED" if all(k.startswith("SUBJECT_") for k in counts) else "HEADER_REVIEW"
+    return {"candidates": len(uids), "checked": sum(counts.values()), "state": state,
+            "counts": dict(sorted(counts.items()))}
+
+
 def unmatched_uids(uids, folder, epoch, keys, legacy_uids):
     return {u for u in uids if folder+"|"+epoch+"|"+u.decode("ascii") not in keys
             and u.decode("ascii") not in legacy_uids}
@@ -162,7 +200,7 @@ def historical_control_uids(uids, folder, epoch, positive_keys, dates):
 
 
 def approval_local_audit(im, dates, combined, subjects, negative, start, end, controls):
-    local = summarize_headers(im, dates, start, end)
+    local = summarize_week_headers(im, dates, start, end)
     positive = summarize_headers(im, controls, start, end)
     matched = sum(v for k,v in positive["counts"].items() if k.startswith("SUBJECT_") and k != "SUBJECT_NOT_MATCHED")
     return {"date_window_total":len(dates), "server_subject_hits_in_window":len(dates & subjects),
