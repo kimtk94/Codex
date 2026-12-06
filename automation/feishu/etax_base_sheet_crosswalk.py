@@ -89,13 +89,21 @@ def crosswalk(base,sheet,snapshot,now):
     for j,item in enumerate(sheet):
         for kind in index:
             if item.get(kind):index[kind][item[kind]].append(j)
-    used=set()
-    results=[]
+    # Reverse incidence must include all contenders, even rows that will
+    # later be held for conflicting keys or amounts. Never choose a winner.
+    by_base=[]
+    reverse=collections.Counter()
+    base_keys=collections.Counter((kind,b[kind]) for b in base for kind in index if b.get(kind))
     for b in base:
         candidates=set()
         for kind in index:
             key=b.get(kind)
             if key:candidates.update(index[kind].get(key,[]))
+        by_base.append(candidates)
+        reverse.update(candidates)
+    used=set()
+    results=[]
+    for b,candidates in zip(base,by_base):
         qualified=[(k,b[k]) for k in ("CMS","ERP") if b.get(k)]
         keytype,keyval=qualified[0] if qualified else ("UNVERIFIED","")
         exact_sheet_amount=""
@@ -107,11 +115,9 @@ def crosswalk(base,sheet,snapshot,now):
             s=sheet[idx]
             # A matched row must not conflict on a second populated shared ID.
             disagreement=any(b.get(k) and s.get(k) and b[k]!=s[k] for k in ("CMS","ERP"))
-            sibling=sum(1 for other in base if any(
-                other is not b and other.get(k) and other[k]==b.get(k)
-                for k in ("CMS","ERP") if b.get(k)))
+            sibling=any(base_keys[(k,b[k])]>1 for k in index if b.get(k))
             exact_sheet_amount=s.get("AMOUNT") if s.get("AMOUNT") is not None else ""
-            if sibling or disagreement:
+            if sibling or disagreement or reverse[idx]!=1:
                 state="DUPLICATE_OR_CONFLICTING_ID_REVIEW"
             elif b.get("AMOUNT") is None or s.get("AMOUNT") is None:
                 state="AMOUNT_NOT_COMPARABLE"
@@ -136,6 +142,8 @@ def crosswalk(base,sheet,snapshot,now):
             state,snapshot.isoformat(),age,"NOT_VERIFIED",
             "No current-month issuance, owner or payment certification",
             now.strftime("%Y-%m-%d %H:%M:%S KST"),""])
+    if counts["ID_AND_AMOUNT_MATCHED_SNAPSHOT_ONLY"]!=len(used):
+        raise ValueError("CROSSWALK_NOT_ONE_TO_ONE")
     return results,{"base_records":len(base),"dated_rows":len(sheet),"source_age_days":age,
                     "exact_matches":counts["ID_AND_AMOUNT_MATCHED_SNAPSHOT_ONLY"],
                     "states":dict(sorted(counts.items())),"payment_certified":0,
