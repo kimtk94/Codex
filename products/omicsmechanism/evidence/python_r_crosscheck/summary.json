@@ -1,0 +1,48 @@
+{
+  "cases": 120,
+  "rows": 360,
+  "seed": 731610,
+  "summary": {
+    "independent": {
+      "rows": 120,
+      "allocation_mismatch": 0,
+      "extreme_mismatch": 0,
+      "max_abs_error": {
+        "effect": 3.552713678800501e-15,
+        "p": 4.440892098500626e-16,
+        "bh": 4.440892098500626e-16,
+        "by": 4.440892098500626e-16
+      }
+    },
+    "paired": {
+      "rows": 120,
+      "allocation_mismatch": 0,
+      "extreme_mismatch": 0,
+      "max_abs_error": {
+        "effect": 3.552713678800501e-15,
+        "p": 0.0,
+        "bh": 0.0,
+        "by": 3.3306690738754696e-16
+      }
+    },
+    "blocked": {
+      "rows": 120,
+      "allocation_mismatch": 0,
+      "extreme_mismatch": 0,
+      "max_abs_error": {
+        "effect": 4.884981308350689e-15,
+        "p": 4.440892098500626e-16,
+        "bh": 4.440892098500626e-16,
+        "by": 4.996003610813204e-16
+      }
+    }
+  },
+  "sha256": {
+    "audit.py": "a5159cd30a318e4188dc074b7f7837e2effaa61a72230bbea0fc5119684c9986",
+    "oracle.R": "2d56dac198775cf7b1536244de28d5157a3b8c9fe67fa9f8ae307153a4fbcaef",
+    "fixtures.csv": "488fb7db3d519b502c48a527dbdf9f68537bea8f768dd942ef4b6b146d66da71",
+    "python.csv": "21059d5e42fbfebfbe819e3860a382045ce76383480df8e614e73cd82d652928",
+    "r.csv": "75c84b9ec72ca32948f97e1e34370eebc0e657c3c9da9b2dbffb5ac50711c372",
+    "comparison.csv": "e1473580c6c6b420520f119a3f0dd45a6b0af5cda6af8bc562e557e93d4c114e"
+  }
+}

@@ -4,3 +4,6 @@ evidence/synthetic_report.html -text
 
 # Preserve independent comparator's canonical LF bytes.
 evidence/limma_comparator/** -text
+
+# Preserve cross-language audit evidence bytes.
+evidence/python_r_crosscheck/** -text

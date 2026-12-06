@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07"
+  ],
+  "tested_commit": "d1b551876a75fcc980eed53ebb2eb347d6a0873a",
+  "source_blob": "51c956cedffd66804194b2f478b4d04ae0aded28",
+  "execution": {
+    "environment": "isolated TH Windows sparse checkout; Python and R 4.6.2",
+    "commands": [
+      "python -B audit.py generate",
+      "Rscript --vanilla oracle.R",
+      "python -B audit.py compare"
+    ],
+    "exit_code": 0,
+    "seed": 731610,
+    "designs": [
+      "independent 4+4",
+      "paired 4",
+      "blocked sizes 3,4,5; treated counts 1,2,3"
+    ],
+    "case_count": 120,
+    "regulator_rows": 360,
+    "scope": "identical generated quarter-increment input, three fixed mixed-sign regulons, shuffled sample order, ties and gene-specific 1e14 offsets",
+    "results": {
+      "independent": {
+        "rows": 120,
+        "allocation_mismatch": 0,
+        "extreme_mismatch": 0,
+        "max_abs_error": {
+          "effect": 3.552713678800501e-15,
+          "p": 4.440892098500626e-16,
+          "bh": 4.440892098500626e-16,
+          "by": 4.440892098500626e-16
+        }
+      },
+      "paired": {
+        "rows": 120,
+        "allocation_mismatch": 0,
+        "extreme_mismatch": 0,
+        "max_abs_error": {
+          "effect": 3.552713678800501e-15,
+          "p": 0,
+          "bh": 0,
+          "by": 3.3306690738754696e-16
+        }
+      },
+      "blocked": {
+        "rows": 120,
+        "allocation_mismatch": 0,
+        "extreme_mismatch": 0,
+        "max_abs_error": {
+          "effect": 4.884981308350689e-15,
+          "p": 4.440892098500626e-16,
+          "bh": 4.440892098500626e-16,
+          "by": 4.996003610813204e-16
+        }
+      }
+    }
+  },
+  "hashes": {
+    "audit.py": "a5159cd30a318e4188dc074b7f7837e2effaa61a72230bbea0fc5119684c9986",
+    "oracle.R": "2d56dac198775cf7b1536244de28d5157a3b8c9fe67fa9f8ae307153a4fbcaef",
+    "fixtures.csv": "488fb7db3d519b502c48a527dbdf9f68537bea8f768dd942ef4b6b146d66da71",
+    "python.csv": "21059d5e42fbfebfbe819e3860a382045ce76383480df8e614e73cd82d652928",
+    "r.csv": "75c84b9ec72ca32948f97e1e34370eebc0e657c3c9da9b2dbffb5ac50711c372",
+    "comparison.csv": "e1473580c6c6b420520f119a3f0dd45a6b0af5cda6af8bc562e557e93d4c114e"
+  },
+  "canonical_git_blobs": {
+    "audit.py": "ba4cb390f0e798d52b89fc44786f7b9fea9883b7",
+    "oracle.R": "46fef085c04efdeb4b1aaa55c6be21872e0f03f5",
+    "comparison.csv": "cf50d8dd62f3d5198a33ee33841e8ecbc9cfb043",
+    "summary.json": "0a48ae2285f128f470e738449b21986ce6ff48ed"
+  },
+  "benchmark": {
+    "accession": "GSE272860",
+    "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
+    "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7618356/",
+    "doi": "10.1016/j.stem.2025.09.007",
+    "new_evidence": "Figure 4D and text explicitly report 3 biological donors and 2 different NTC/HIF1A gRNAs per condition, day 9. Manuscript CC BY 4.0 notice is not dataset-specific rights approval. Four attempted individual GSM pages unavailable. No donor-to-GSM or guide-to-GSM mapping proven.",
+    "decision": "HOLD: no six-independent-donor claim, assignment, donor/guide mapping, prior overlap, run lineage and asset approval pending."
+  },
+  "limitations": [
+    "Synthetic direct numerical comparison only; quarter-increment data permits exact integer contrast scaling in R, not arbitrary continuous floating values.",
+    "No biological data acquired, external ingestion DENY. No new ROAST/CAMERA run, CI, main merge, Codex or deployment.",
+    "All 360 compared rows, source and summary preserved; source fixture generator and fixture hash provided; full standalone fixtures/python.csv/r.csv remain on isolated TH temp folder, not committed or Drive verified.",
+    "R raw CSV CRLF original hash differs from LF canonical hash; canonical r.csv SHA256 dd1f7a4402185d26834861894d749a1998c4b0112dcaeec488573c6a6131abd6."
+  ]
+}

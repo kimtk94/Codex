@@ -115,9 +115,11 @@
         "GSM8413746",
         "GSM8413747"
       ],
-      "design": "2 guide RNA replicates x 3 biological replicates per condition; do not assume six independent units; confirm donor/guide/batch model",
+      "design": "GEO and Cell Stem Cell Fig 4D report three biological donors and two different gRNAs per condition (day 9). Do not treat 6 libraries as 6 independent donors; donor/guide-to-GSM mapping not verified.",
       "data": "GSE272860_salmon.merged.gene_counts.csv.gz listed (862.2 Kb), raw SRA listed; not downloaded",
-      "decision": "HOLD: priority metadata candidate; rights, sample/run identity, biological replicate structure, prior overlap pending"
+      "decision": "HOLD: three-donor design confirmed in publication; sample donor/guide mapping, rights, run identity, assignment mechanism and prior overlap pending.",
+      "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7618356/",
+      "article_license": "CC BY 4.0 manuscript notice; dataset-specific rights unverified."
     },
     {
       "accession": "GSE52036",
