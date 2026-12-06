@@ -95,12 +95,15 @@
     {
       "id": "OMA-07",
       "priority": "P1",
-      "status": "TODO",
+      "status": "RUNNING",
       "depends_on": [
         "OMA-03",
         "OMA-06"
       ],
-      "acceptance": "Frozen public perturbation holdout and baseline comparison with actual result artifacts, null controls and limitations"
+      "acceptance": "Frozen public perturbation holdout and baseline comparison with actual result artifacts, null controls and limitations",
+      "scope": "Independent metadata/protocol and synthetic metric preparation only; dependent biological benchmark still blocked by OMA-04/06.",
+      "evidence": "evidence/benchmark_preparation_2026-12-07.json",
+      "blocker": "No licensed prior or eligible sample-level frozen holdout. Bulk RNA-seq accessions, study/control overlap, rights, minimum coverage and paired CI criteria remain to freeze; single-cell candidates secondary only."
     },
     {
       "id": "OMA-08",

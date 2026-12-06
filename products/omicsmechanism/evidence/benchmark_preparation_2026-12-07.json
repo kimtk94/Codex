@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-07",
+  "tested_commit": "9f283e7d4946bb16ae93144f853879dc1a21e63e",
+  "evidence_class": "SYNTHETIC_METRICS_AND_PUBLIC_METADATA_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -m unittest -v test_benchmark_metrics",
+  "exit_code": 0,
+  "tests": {
+    "passed": 7,
+    "total": 7
+  },
+  "source_sha256": {
+    "benchmark_metrics.py": "cd2cbd7cca43dedb28db01337ffa64aeb78e1b9a4c829c3be01181b1e412424d",
+    "test_benchmark_metrics.py": "8ba10e5a084604acf19246c1994613e55aa32a8217744b73583e62abfea626d9",
+    "benchmark_protocol.json": "e23b86d4a254dc4ec972e1fd04856f6d43cd23150a5b3b18208f116efd54680c"
+  },
+  "synthetic_demo": {
+    "studies": 2,
+    "contrasts": 3,
+    "covered_contrasts": 2,
+    "direction_among_covered": 1,
+    "study_macro": {
+      "covered": 0.5,
+      "direction_correct": 0.5,
+      "mrr": 0.4375,
+      "top1": 0.375,
+      "top5": 0.5,
+      "top10": 0.5
+    }
+  },
+  "candidate_metadata": [
+    "PRJNA831566",
+    "PRJNA1100571",
+    "GSE133344",
+    "ENCODE bulk candidate family (not specific accessions)"
+  ],
+  "source_references": [
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC13575427/",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC10639077/",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE133344"
+  ],
+  "limitations": [
+    "Synthetic values are evaluator checks, not biological performance. No external expression data or knowledge assets downloaded.",
+    "Candidate studies are not frozen eligible holdout; previous use in published benchmarks and prior derivation overlap requires audit.",
+    "Metrics are per-method helpers, not a full paired comparison runner. Fixed universe equality across methods, uncertainty, random baseline and complete benchmark manifest need implementation.",
+    "Split check catches exact shared identifiers only; aliases, derived samples, donors and literature overlap need independent audit.",
+    "No CI, Vercel, Drive backup or Codex execution."
+  ],
+  "next": [
+    "Select primary bulk RNA-seq sample-level accessions and controls; freeze eligibility and disjoint provenance before scoring.",
+    "Implement paired study-level comparisons and confidence intervals, null completeness threshold and random baseline.",
+    "Resolve OMA-04 and OMA-06 gates before external biological scoring."
+  ]
+}

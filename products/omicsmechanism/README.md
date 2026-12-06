@@ -45,3 +45,7 @@ Run in a scratch directory or keep generated inputs and outputs untracked. The o
 ## Offline source-format adapters
 
 `python -m unittest -v test_source_adapters` exercises artificial Reactome six-column and GO GAF 2.2 fixtures. `source_adapters.py` records row accounting, canonical hashes, and GO mapping hashes. It retains exact human Ensembl gene IDs only; no implicit version stripping, gene symbol mapping or ontology ancestor propagation. Adapter output is NOT_AUTHORIZED and is rejected by the existing synthetic CLI. GO raw hash is for decompressed bytes; approved acquisition must separately track archive bytes. Reactome full-file memory is unmeasured. See evidence/asset_catalog_metadata_2026-12-07.json and evidence/source_adapter_validation_2026-12-07.json.
+
+## Independent benchmark preparation
+
+`benchmark_protocol.json` records metadata-only candidates, preliminary metrics and leakage controls. `python -m unittest -v test_benchmark_metrics` tests recovery ranking with ties, missing-target penalty, study-macro aggregation, null test completeness and exact split-ID overlap. No biological benchmark or eligible frozen sample holdout yet. Primary bulk RNA-seq and secondary single-cell/pseudobulk must remain separate. See evidence/benchmark_preparation_2026-12-07.json.
