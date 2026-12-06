@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "30569abbad685e3cd5eaf716728146bd57973f00",
+  "tested_commit": "d5894bc2d01cc11410efd1eda91c93ca3bdef819",
+  "evidence_class": "SYNTHETIC_NUMERICAL_PROTOTYPE_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "command": "python -B -m unittest -v test_signed_null",
+  "exit_code": 0,
+  "tests": {
+    "passed": 9,
+    "total": 9,
+    "seconds": 0.005
+  },
+  "source_sha256": {
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "signed_null.py": "00a2c95557a2559d266eb5a8fff6c6609f50ad1c5421484557d6e07c34125c8e",
+    "test_signed_null.py": "160d320819bd7fb54bade0979af21aa475ffa71ee905dd679a575f2eca9e6925"
+  },
+  "oracle": {
+    "method": "independent ordered permutation enumeration on five genes; fixed positive and negative counts (1,1),(2,1),(0,2),(2,0)",
+    "comparisons": 120,
+    "decimal_places": 12
+  },
+  "demo": {
+    "synthetic_genes": 8,
+    "primary_adjustment": "BY",
+    "rows": [
+      {
+        "regulator": "R1",
+        "raw_signed_mean": 6.5,
+        "centered_scaled_score": 0.8125,
+        "exact_assignments": 420,
+        "p": 0.004761904761904762,
+        "bh_q": 0.0071428571428571435,
+        "by_q": 0.013095238095238096
+      },
+      {
+        "regulator": "R2",
+        "raw_signed_mean": -6.5,
+        "centered_scaled_score": -0.8125,
+        "exact_assignments": 420,
+        "p": 0.004761904761904762,
+        "bh_q": 0.0071428571428571435,
+        "by_q": 0.013095238095238096
+      },
+      {
+        "regulator": "R3",
+        "raw_signed_mean": 1,
+        "centered_scaled_score": 0.125,
+        "exact_assignments": 56,
+        "p": 1,
+        "bh_q": 1,
+        "by_q": 1
+      }
+    ]
+  },
+  "limitations": [
+    "No biological data or signed knowledge source acquired; global ingestion DENY unchanged. Pure numerical prototype not wired into CLI.",
+    "Fixed sign-composition random gene-label competitive null assumes gene exchangeability; BY correction cannot cure invalid marginal p-values from correlation or biased targets. Centered direction is relative target concordance, not causal activation.",
+    "Scale-normalized score is not a calibrated cross-regulator activity effect. External package equivalence, realistic performance, power and biological validation pending.",
+    "Previous 66 tests are retained historical successful records; nine new tests executed separately. No CI, PR, deployment, Drive backup or Codex execution."
+  ],
+  "next": [
+    "Resolve explicit Reactome V98 acquisition approval; separately review signed source before use.",
+    "Implement integrated synthetic-only pipeline and verify failure paths, keeping external inputs denied.",
+    "Compare with independent reference methods and evaluate statistical validity under correlated gene statistics before any scientific claim."
+  ]
+}

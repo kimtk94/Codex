@@ -69,3 +69,7 @@ Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is pre
 ## Tie-block absolute ES prototype
 
 `rank_block.py` is a separate offline prototype that evaluates running sums only at equal-statistic block boundaries and uses an unconditional absolute ES permutation p-value (exact small null or seeded Monte Carlo). It preserves ambiguous direction separately from absolute deviation. This statistic is not standard Broad GSEA and provides no NES; legacy `rank_prototype.py` remains unchanged. `python -B -m unittest -v test_rank_block` checks nine synthetic tests. See `evidence/rank_block_validation_2026-12-07.json`. No external ingestion authorization or biological performance claim.
+
+## Signed competitive null prototype
+
+`signed_null.py` implements fixed mapped sign-composition gene-label permutation, centered relative concordance, two-sided p-values and BH/BY corrections, with regulator/self and explicit contrast-target exclusions in both observed and null pools. It is an offline synthetic numerical prototype, not causal activity inference or a biological replicate null. `python -B -m unittest -v test_signed_null` checks nine tests. See `evidence/signed_null_validation_2026-12-07.json`.
