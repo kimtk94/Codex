@@ -1,6 +1,17 @@
 name: QQ Historical Tax Invoice Backfill 2025
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/qq-2025-invoice-backfill.yml'
+      - 'automation/css_mail/qq_historical_invoice_backfill.py'
+      - 'automation/css_mail/qq_historical_invoice_backfill_2026_safe.py'
+      - 'automation/css_mail/qq_cursor_checkpoint_policy.py'
+      - 'automation/css_mail/qq_safe_backfill_ingest.py'
+      - 'automation/css_mail/tax_invoice_extract.py'
+      - 'automation/css_mail/qq_2025_bi_sync.py'
+      - 'automation/css_mail/test_qq_writer_integration.py'
+      - 'automation/css_mail/test_qq_2025_bi_sync.py'
   schedule:
     - cron: '20 3 * * *'
   push:
@@ -11,10 +22,28 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qq-historical-invoice-backfill-shared-2025
+  group: ${{ github.event_name == 'pull_request' && format('qq-2025-offline-pr-{0}', github.event.pull_request.number) || 'qq-historical-invoice-backfill-shared-2025' }}
   cancel-in-progress: false
 jobs:
+  offline-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install isolated fake-client test dependencies
+        run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Verify legacy 2025 cursor, evidence and failure safety without live clients
+        run: python3 automation/css_mail/test_qq_writer_integration.py -v Legacy2025CursorRegressionTests
+      - name: Verify 2025 BI sync evidence policy offline
+        run: python3 -m unittest discover -s automation/css_mail -p 'test_qq_2025_bi_sync.py' -v
   backfill:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 45
