@@ -332,6 +332,21 @@ class CreationTests(unittest.TestCase):
         for private in (Q1,Q2,"Contact A","Account B","OPP-1"):
             self.assertNotIn(private,json.dumps(out))
 
+    def test_date_change_diagnostics_distinguish_swap_day_and_qid(self):
+        from datetime import date
+        a=date(2026,3,8);b=date(2026,8,3)
+        self.assertEqual(c.date_change_reason(a,b),"MONTH_DAY_SWAP_CANDIDATE")
+        self.assertEqual(c.date_change_reason(a,date(2026,3,9)),"PLUS_ONE_DAY")
+        self.assertEqual(c.date_change_reason(b,a),"MONTH_DAY_SWAP_CANDIDATE")
+        self.assertEqual(c.date_change_reason(None,b),"PREVIOUS_INVALID")
+        self.assertEqual(c.date_change_reason(a,date(2026,7,1)),"OTHER_FORWARD")
+        self.assertEqual(c.qid_date_alignment(a,b,"QID-2026-03-08-123456"),"PREVIOUS_ONLY")
+        self.assertEqual(c.qid_date_alignment(a,b,"QID-2026-08-03-123456"),"REPORT_ONLY")
+        self.assertEqual(c.qid_date_alignment(a,b,"QID-2026-02-30-123456"),"QID_DAY_UNAVAILABLE")
+        out=c.bridge_preview(*self.bridge_fixture())
+        self.assertEqual(sum(out["date_change_reasons"].values()),1)
+        self.assertEqual(sum(out["date_qid_alignment"].values()),1)
+
     def test_bridge_preview_holds_non_date_drift_and_ambiguous_group(self):
         d=self.bridge_fixture();d[5][1][2]="Old Stage"
         out=c.bridge_preview(*d)

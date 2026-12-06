@@ -476,6 +476,28 @@ def verify_opportunity_receipt(source, audit, now=None):
     return received
 
 
+def date_change_reason(before,after):
+    """Fixed aggregate diagnostics, never certify a native timestamp."""
+    if before is None:return "PREVIOUS_INVALID"
+    if before==after:return "EQUAL"
+    delta=(after-before).days
+    if abs(delta)==1:return "PLUS_ONE_DAY" if delta>0 else "MINUS_ONE_DAY"
+    if before.year==after.year and before.month==after.day and before.day==after.month:
+        return "MONTH_DAY_SWAP_CANDIDATE"
+    return "OTHER_FORWARD" if delta>0 else "OTHER_BACKWARD"
+
+
+def qid_date_alignment(before,after,qid):
+    m=re.fullmatch(r"QID-(\d{4}-\d{2}-\d{2})-[0-9]+",qid)
+    if not m:return "QID_DAY_UNAVAILABLE"
+    qday=day(m[1])
+    if qday is None:return "QID_DAY_UNAVAILABLE"
+    if qday==before and qday==after:return "BOTH_MATCH"
+    if qday==before:return "PREVIOUS_ONLY"
+    if qday==after:return "REPORT_ONLY"
+    return "NEITHER_MATCH"
+
+
 def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
     """Aggregate-only alternative to legacy first-match VLOOKUP.
 
@@ -546,6 +568,8 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
     eligible=Counter()
     header_states=Counter()
     date_moves=Counter()
+    date_reasons=Counter()
+    qid_alignment=Counter()
     for q,rows in groups.items():
         ids={txt(x["Opportunity ID"]) for x in rows}-{""}
         missing=sum(not txt(x["Opportunity ID"]) for x in rows)
@@ -620,6 +644,8 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
         if "Quote Created" in changes:
             before=day(previous["Quote Created"])
             after=f["Quote Created"]
+            date_reasons[label+":"+date_change_reason(before,after)]+=1
+            qid_alignment[label+":"+qid_date_alignment(before,after,q)]+=1
             if before is None:
                 date_moves["INVALID_OR_BLANK_PREVIOUS_DATE"]+=1
             else:
@@ -648,6 +674,8 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
             "candidate_classes":dict(sorted(eligible.items())),
             "native_object_header_states":dict(sorted(header_states.items())),
             "date_period_changes":dict(sorted(date_moves.items())),
+            "date_change_reasons":dict(sorted(date_reasons.items())),
+            "date_qid_alignment":dict(sorted(qid_alignment.items())),
             "quote_receipt_hash_verified":True,"opportunity_receipt_hash_verified":True,
             "native_sfdc_verified":False,"apply_authorized":False,
             "source_writes":0,"target_writes":0}
