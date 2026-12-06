@@ -1,0 +1,46 @@
+{
+  "base": "1efe7779f3cf1d786bc74debfd207ab26d0912cb",
+  "scope": "New standalone synthetic preflight only; original engine direct import not performed (network unavailable), no CLI integration or real data.",
+  "python": "3.13.5",
+  "scipy": "1.17.0",
+  "statsmodels": "0.14.6",
+  "command": "python -B -m unittest -v test_production_contract_prototype",
+  "exit_code": 0,
+  "tests": 13,
+  "independent_comparator": [
+    {
+      "n": 10,
+      "seconds": 0.000292,
+      "input_bytes": 1004,
+      "status": "SYNTHETIC_CONTRACT_PASS"
+    },
+    {
+      "n": 100,
+      "seconds": 0.000645,
+      "input_bytes": 9820,
+      "status": "SYNTHETIC_CONTRACT_PASS"
+    },
+    {
+      "n": 1000,
+      "seconds": 0.006508,
+      "input_bytes": 97574,
+      "status": "SYNTHETIC_CONTRACT_PASS"
+    },
+    {
+      "n": 20000,
+      "seconds": 0.154204,
+      "input_bytes": 1952943,
+      "status": "SYNTHETIC_CONTRACT_PASS"
+    }
+  ],
+  "comparator_total_rows": 21110,
+  "seed": 9127,
+  "source_sha256": {
+    "production_contract_prototype.py": "0c2b28e74d9b248740bb828a13f6ecf5ebaaa9abfc5f9218f6e71bce24dcf537",
+    "test_production_contract_prototype.py": "14ef3140f717f403495d9a7f77afb3ea91e6df08b103476c393a9b57e065309c"
+  },
+  "limitations": [
+    "Narrow unshrunk two-sided Wald z and BH all-tested family only; rejects versioned IDs and extreme tails below 1e-300; no authoritative mapping or independent upstream provenance authentication.",
+    "Caller-provided digest is not a security boundary. No external ingestion or full regression."
+  ]
+}
