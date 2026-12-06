@@ -5,6 +5,7 @@ Observation of identifiers in a source row is not certification of a business
 relationship, current status, delivery, invoice issue or payment. No writes.
 """
 from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 import argparse
 import os
 from pathlib import Path
@@ -1361,11 +1362,238 @@ def read_sources(session,specs=SOURCES):
     return result
 
 
+# Separate opt-in scope; do not expand the existing project/mail audit inputs.
+INVOICE_QUOTE_PREVIEW_SPECS = {
+    name: ("UNIFIED", 5000, "INVOICE_QUOTE_PREVIEW", dict.fromkeys(fields, "REFERENCE"))
+    for name, fields in {
+        "CSS Tax Invoices": ("invoice_number", "project_id", "amount_krw"),
+        "Revenue Invoice Base": ("Invoice No", "Revenue KRW (Tax Invoice)",
+                                 "Net Revenue KRW (VAT excl; per invoice)"),
+        "CSS Invoice Legacy Key Bridge": ("Invoice No", "QQ Original Gross KRW (VAT incl)",
+                                           "QQ Original Net KRW (VAT excl)", "Legacy CSS Gross KRW",
+                                           "Key Classification", "Exact Amount Match", "Revenue Treatment"),
+        "Feishu Latest Outstanding": ("CMS Invoice Number", "Quotation Number", "Invoice Amount"),
+        "Quote Invoice Ledger": ("Invoice Number", "AMEA Project / Quote ID", "Salesforce Quote ID"),
+        "Payment & Tax Invoice": ("Invoice Number", "AMEA Project ID", "SFDC Quote ID"),
+        "Quote Portfolio": ("Approved AMEA ID", "Salesforce Quote ID (18)", "Quote QID", "Opportunity ID", "Active"),
+        "SFDC Quote Export": ("Salesforce Record ID", "AMEA Quotation ID", "Opportunity ID", "IsActive"),
+        "Quote Approval Dedup": ("AMEA Quotation ID", "SFDC Record ID", "Approved AND Active"),
+        "Quotation Invoice Match": ("invoice_number", "quotation_id", "matched_project_id"),
+        "SFDC Verified Relations": ("Quotation ID", "Opportunity ID"),
+        "SFDC Email Opportunities Raw": ("Opportunity ID",),
+        "SFDC 3Report Quote Bridge": ("Quotation ID", "Opportunity ID"),
+    }.items()
+}
+
+
+def preview_krw(raw):
+    """Parse only explicit numeric KRW values; no currency conversion or zero default."""
+    raw = str(raw).strip()
+    if raw.startswith("₩"):
+        raw = raw[1:].strip()
+    raw = re.sub(r"\s*(?:KRW|원)$", "", raw).strip()
+    if not re.fullmatch(r"-?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?", raw):
+        return None
+    try:
+        return Decimal(raw.replace(",", ""))
+    except InvalidOperation:
+        return None
+
+
+def missing_invoice_finance_state(source, revenue, legacy, outstanding):
+    """Existing revenue membership is mandatory; never infer ownership or payment."""
+    if len(revenue) != 1 or len(legacy) != 1 or len(outstanding) != 1:
+        return "FINANCE_KEY_REVIEW"
+    r, b, o = revenue[0], legacy[0], outstanding[0]
+    # An exact invoice key and amount cannot prove a matching project parent.
+    if (not value(source, "project_id")
+            or value(o, "Quotation Number") != value(source, "project_id")):
+        return "OUTSTANDING_PARENT_REVIEW"
+    if (value(b, "Key Classification") != "MATCHED_LEGACY"
+            or value(b, "Exact Amount Match") != "EXACT"
+            or value(b, "Revenue Treatment") != "CANONICAL_ALREADY_COUNTED;DO_NOT_ADD_AGAIN"):
+        return "REVENUE_TREATMENT_REVIEW"
+    amounts = [preview_krw(value(row, field)) for row, field in (
+        (source, "amount_krw"), (r, "Revenue KRW (Tax Invoice)"),
+        (b, "QQ Original Gross KRW (VAT incl)"), (b, "Legacy CSS Gross KRW"),
+        (o, "Invoice Amount"), (r, "Net Revenue KRW (VAT excl; per invoice)"),
+        (b, "QQ Original Net KRW (VAT excl)"))]
+    if any(a is None for a in amounts):
+        return "AMOUNT_FORMAT_REVIEW"
+    gross, revenue_gross, qq_gross, legacy_gross, outstanding_gross, net, qq_net = amounts
+    if (gross <= 0 or net <= 0 or qq_net <= 0
+            or any(a != gross for a in (revenue_gross, qq_gross, legacy_gross, outstanding_gross))
+            or abs(net - qq_net) > Decimal(1)
+            or abs(net * Decimal("1.1") - gross) > Decimal("1.1")
+            or abs(qq_net * Decimal("1.1") - gross) > Decimal("1.1")):
+        return "AMOUNT_OR_VAT_REVIEW"
+    return "EXISTING_REVENUE_EXACT_NO_ADD"
+
+
+def invoice_quote_repair_preview(sources):
+    """Aggregate candidate plan only. No target rows, native active or payment certification."""
+    if set(sources) != set(INVOICE_QUOTE_PREVIEW_SPECS):
+        raise CoverageError("INVOICE_QUOTE_PREVIEW_SOURCE_SET")
+    for name, (_, _, _, schema) in INVOICE_QUOTE_PREVIEW_SPECS.items():
+        if any(not set(schema) <= row.keys() for row in sources[name]):
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_SCHEMA")
+    def index(name, field, normal=lambda x: x):
+        out = defaultdict(list)
+        for row in sources[name]:
+            key = normal(value(row, field))
+            if key:
+                out[key].append(row)
+        return out
+    def unique_docs(name, field):
+        out = index(name, field)
+        if len(out) != len(sources[name]) or any(len(v) != 1 for v in out.values()):
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_DOCUMENT_KEY")
+        return out
+    css = unique_docs("CSS Tax Invoices", "invoice_number")
+    ledger = unique_docs("Quote Invoice Ledger", "Invoice Number")
+    payment = unique_docs("Payment & Tax Invoice", "Invoice Number")
+    if not css:
+        raise CoverageError("INVOICE_QUOTE_PREVIEW_EMPTY_CSS")
+    portfolio = index("Quote Portfolio", "Approved AMEA ID")
+    p_obj = index("Quote Portfolio", "Salesforce Quote ID (18)", quote18)
+    p_qid = index("Quote Portfolio", "Quote QID")
+    e_obj = index("SFDC Quote Export", "Salesforce Record ID", quote18)
+    e_qid = index("SFDC Quote Export", "AMEA Quotation ID")
+    approval = index("Quote Approval Dedup", "AMEA Quotation ID")
+    approval_objects = index("Quote Approval Dedup", "SFDC Record ID", quote18)
+    invoice_match = index("Quotation Invoice Match", "invoice_number")
+    # Missing-only restoration must not conceal unrelated scope drift or duplicate match keys.
+    match_scope_exact = (set(invoice_match) == set(ledger) == set(payment)
+                         and len(invoice_match) == len(sources["Quotation Invoice Match"])
+                         and all(len(rows) == 1 for rows in invoice_match.values()))
+    reports = index("SFDC Verified Relations", "Quotation ID")
+    opportunities = index("SFDC Email Opportunities Raw", "Opportunity ID")
+    bridges = index("SFDC 3Report Quote Bridge", "Quotation ID")
+    def active(row, field):
+        return value(row, field).upper() in {"ACTIVE", "TRUE", "YES", "1"}
+    def recognized_activity(row, field):
+        return value(row, field).upper() in {"ACTIVE", "TRUE", "YES", "1", "INACTIVE", "FALSE", "NO", "0"}
+    counts, report_counts = Counter(), Counter()
+    missing_report, missing_finance = Counter(), Counter()
+    revenue = index("Revenue Invoice Base", "Invoice No")
+    legacy = index("CSS Invoice Legacy Key Bridge", "Invoice No")
+    outstanding = index("Feishu Latest Outstanding", "CMS Invoice Number")
+    missing_ids = set(css) - (set(ledger) | set(payment))
+    for inv, source in css.items():
+        project = value(source[0], "project_id")
+        l, pay = ledger.get(inv, []), payment.get(inv, [])
+        if bool(l) != bool(pay):
+            counts["DERIVED_SCOPE_DISAGREEMENT"] += 1
+            continue
+        if l:
+            row, pr = l[0], pay[0]
+            if value(row, "AMEA Project / Quote ID") != project or value(pr, "AMEA Project ID") != project:
+                counts["DOCUMENT_PARENT_REVIEW"] += 1
+                continue
+            existing, existing_pay = value(row, "Salesforce Quote ID"), value(pr, "SFDC Quote ID")
+            if existing or existing_pay:
+                if quote18(existing) and quote18(existing) == quote18(existing_pay):
+                    counts["EXISTING_OBJECT_REFERENCE"] += 1
+                else:
+                    counts["EXISTING_OBJECT_CONFLICT"] += 1
+                continue
+            match = invoice_match.get(inv, [])
+            if (len(match) != 1 or value(match[0], "quotation_id") != project
+                    or value(match[0], "matched_project_id") != project):
+                counts["INVOICE_MATCH_REFERENCE_REVIEW"] += 1
+                continue
+        elif invoice_match.get(inv):
+            counts["MISSING_DERIVED_WITH_MATCH_REVIEW"] += 1
+            continue
+        if not re.fullmatch(FORMATS["AMEA"], project):
+            counts["PROJECT_FORMAT_REVIEW"] += 1
+            continue
+        pp, aa = portfolio.get(project, []), approval.get(project, [])
+        if not pp or not aa:
+            counts["NO_EXPLICIT_APPROVAL_CANDIDATE"] += 1
+            continue
+        if (any(not recognized_activity(r, "Active") for r in pp)
+                or any(not recognized_activity(r, "Approved AND Active") for r in aa)):
+            counts["ACTIVITY_UNKNOWN_REVIEW"] += 1
+            continue
+        pp = [r for r in pp if active(r, "Active")]
+        aa = [r for r in aa if active(r, "Approved AND Active")]
+        if len(pp) != 1 or len(aa) != 1:
+            counts["ACTIVE_APPROVAL_AMBIGUOUS"] += 1
+            continue
+        q = quote18(value(pp[0], "Salesforce Quote ID (18)"))
+        qid, opp = value(pp[0], "Quote QID"), value(pp[0], "Opportunity ID")
+        if (not q or q != quote18(value(aa[0], "SFDC Record ID"))
+                or not re.fullmatch(FORMATS["QID"], qid)
+                or not re.fullmatch(FORMATS["OPP_REF"], opp.upper())
+                or any(value(r, "AMEA Quotation ID") != project for r in approval_objects[q])
+                or len(p_obj[q]) != 1 or len(p_qid[qid]) != 1
+                or len(e_obj[q]) != 1 or len(e_qid[qid]) != 1
+                or e_obj[q][0] is not e_qid[qid][0]
+                or not active(e_obj[q][0], "IsActive")
+                or value(e_obj[q][0], "Opportunity ID") != opp):
+            counts["QUOTE_IDENTITY_REVIEW"] += 1
+            continue
+        br = bridges.get(qid, [])
+        if len(br) != 1 or value(br[0], "Opportunity ID") != opp:
+            counts["BRIDGE_REFERENCE_REVIEW"] += 1
+            continue
+        counts["BLANK_QUOTE_CANDIDATE" if l else "MISSING_DERIVED_CANDIDATE"] += 1
+        rr = reports.get(qid, [])
+        report_state = ("REPORT_REFERENCE_EXACT" if len(rr) == 1
+                        and value(rr[0], "Opportunity ID") == opp
+                        and len(opportunities.get(opp, [])) == 1 else "REPORT_REFERENCE_REVIEW")
+        report_counts[report_state] += 1
+        if inv in missing_ids:
+            missing_report[report_state] += 1
+            missing_finance[missing_invoice_finance_state(
+                source[0], revenue.get(inv, []), legacy.get(inv, []),
+                outstanding.get(inv, []))] += 1
+    if sum(counts.values()) != len(css):
+        raise CoverageError("INVOICE_QUOTE_PREVIEW_PARTITION")
+    return {"css_documents": len(css), "ledger_documents": len(ledger),
+            "payment_documents": len(payment), "ledger_only": len(set(ledger)-set(css)),
+            "payment_only": len(set(payment)-set(css)), "states": dict(counts),
+            "candidate_report_states": dict(report_counts),
+            "missing_only_plan": {
+                "expected_count": 2, "observed_missing_both": len(missing_ids),
+                "relation_candidates": counts["MISSING_DERIVED_CANDIDATE"],
+                "existing_match_scope_exact": match_scope_exact,
+                "match_only_count": len(set(invoice_match) - set(ledger)),
+                "derived_without_match_count": len(set(ledger) - set(invoice_match)),
+                "match_duplicate_or_blank_rows": len(sources["Quotation Invoice Match"]) - len(invoice_match),
+                "report_states": dict(missing_report), "finance_states": dict(missing_finance),
+                "ready_for_approval_review": (
+                    len(missing_ids) == 2 and match_scope_exact
+                    and not (set(ledger) - set(css))
+                    and counts["MISSING_DERIVED_CANDIDATE"] == 2
+                    and missing_report == Counter({"REPORT_REFERENCE_EXACT": 2})
+                    and missing_finance == Counter({"EXISTING_REVENUE_EXACT_NO_ADD": 2})),
+                "revenue_add_authorized": False, "payment_change_authorized": False,
+                "writer_authorized": False, "approval_required": True,
+                "scope": "MISSING_DERIVED_ONLY"
+            }, "business_writes": 0,
+            "owner_verified": False, "native_active_verified": False,
+            "issuance_verified": False, "paid_verified": False,
+            "approval_required": True, "preview_only": True}
+
+
 def main():
     from sales_metrics_sync import sheets_session
     parser = argparse.ArgumentParser()
     parser.add_argument("--private-project-report", default="")
+    parser.add_argument("--invoice-quote-preview", action="store_true")
     args = parser.parse_args()
+    if args.invoice_quote_preview:
+        if args.private_project_report:
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_PRIVATE_REPORT_FORBIDDEN")
+        session = sheets_session()
+        first = read_sources(session, INVOICE_QUOTE_PREVIEW_SPECS)
+        second = read_sources(session, INVOICE_QUOTE_PREVIEW_SPECS)
+        if first != second:
+            raise CoverageError("INVOICE_QUOTE_PREVIEW_SNAPSHOT_CHANGED")
+        print("INVOICE_QUOTE_REPAIR_PREVIEW " + json.dumps(invoice_quote_repair_preview(first), sort_keys=True))
+        return
     if args.private_project_report and os.environ.get("GITHUB_ACTIONS"):
         raise CoverageError("GLOBAL_PRIVATE_REPORT_FORBIDDEN_IN_CI")
     started = dt.datetime.now(ZoneInfo("Asia/Seoul")).isoformat()

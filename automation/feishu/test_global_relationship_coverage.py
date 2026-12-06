@@ -685,5 +685,182 @@ class RegistryReferenceTests(unittest.TestCase):
         with self.assertRaisesRegex(g.CoverageError,"REGISTRY_LINK_KEY_INVALID_OR_DUPLICATE"):
             g.registry_reference_audit(s,e)
 
+class InvoiceQuoteRepairPreviewTests(unittest.TestCase):
+    def fixture(self):
+        s = {name: [] for name in g.INVOICE_QUOTE_PREVIEW_SPECS}
+        q = g.quote18(QUOTE)
+        s["CSS Tax Invoices"] = [{"invoice_number": CMS, "project_id": P, "amount_krw": "1,100원"}]
+        s["Revenue Invoice Base"] = [{"Invoice No": CMS, "Revenue KRW (Tax Invoice)": "1100",
+                                      "Net Revenue KRW (VAT excl; per invoice)": "1000"}]
+        s["CSS Invoice Legacy Key Bridge"] = [{"Invoice No": CMS, "QQ Original Gross KRW (VAT incl)": "1100",
+            "QQ Original Net KRW (VAT excl)": "1000", "Legacy CSS Gross KRW": "1100",
+            "Key Classification": "MATCHED_LEGACY", "Exact Amount Match": "EXACT",
+            "Revenue Treatment": "CANONICAL_ALREADY_COUNTED;DO_NOT_ADD_AGAIN"}]
+        s["Feishu Latest Outstanding"] = [{"CMS Invoice Number": CMS, "Quotation Number": P,
+                                             "Invoice Amount": "₩1,100"}]
+        s["Quote Invoice Ledger"] = [{"Invoice Number": CMS, "AMEA Project / Quote ID": P, "Salesforce Quote ID": ""}]
+        s["Payment & Tax Invoice"] = [{"Invoice Number": CMS, "AMEA Project ID": P, "SFDC Quote ID": ""}]
+        s["Quotation Invoice Match"] = [{"invoice_number": CMS, "quotation_id": P, "matched_project_id": P}]
+        s["Quote Portfolio"] = [{"Approved AMEA ID": P, "Salesforce Quote ID (18)": q,
+                                 "Quote QID": QID, "Opportunity ID": OPP, "Active": "ACTIVE"}]
+        s["Quote Approval Dedup"] = [{"AMEA Quotation ID": P, "SFDC Record ID": QUOTE, "Approved AND Active": "TRUE"}]
+        s["SFDC Quote Export"] = [{"Salesforce Record ID": q, "AMEA Quotation ID": QID,
+                                    "Opportunity ID": OPP, "IsActive": "TRUE"}]
+        s["SFDC Verified Relations"] = [{"Quotation ID": QID, "Opportunity ID": OPP}]
+        s["SFDC Email Opportunities Raw"] = [{"Opportunity ID": OPP}]
+        s["SFDC 3Report Quote Bridge"] = [{"Quotation ID": QID, "Opportunity ID": OPP}]
+        return s
+
+    def test_candidate_is_aggregate_and_never_certified(self):
+        out = g.invoice_quote_repair_preview(self.fixture())
+        self.assertEqual(out["states"], {"BLANK_QUOTE_CANDIDATE": 1})
+        self.assertEqual(out["candidate_report_states"], {"REPORT_REFERENCE_EXACT": 1})
+        self.assertNotIn(CMS, json.dumps(out))
+        self.assertNotIn(QUOTE, json.dumps(out))
+        self.assertFalse(out["paid_verified"])
+        self.assertFalse(out["native_active_verified"])
+        self.assertEqual(out["business_writes"], 0)
+
+    def test_missing_derived_and_report_scope_separate(self):
+        s = self.fixture()
+        for name in ("Quote Invoice Ledger", "Payment & Tax Invoice", "Quotation Invoice Match", "SFDC Verified Relations"):
+            s[name] = []
+        out = g.invoice_quote_repair_preview(s)
+        self.assertEqual(out["states"], {"MISSING_DERIVED_CANDIDATE": 1})
+        self.assertEqual(out["candidate_report_states"], {"REPORT_REFERENCE_REVIEW": 1})
+
+    def two_missing_fixture(self):
+        s = self.fixture()
+        for name in ("Quote Invoice Ledger", "Payment & Tax Invoice", "Quotation Invoice Match"):
+            s[name] = []
+        for name, field in (("CSS Tax Invoices", "invoice_number"), ("Revenue Invoice Base", "Invoice No"),
+                            ("CSS Invoice Legacy Key Bridge", "Invoice No"),
+                            ("Feishu Latest Outstanding", "CMS Invoice Number")):
+            row = s[name][0].copy()
+            row[field] = "9999999999999"
+            s[name].append(row)
+        return s
+
+    def test_two_missing_only_review_no_revenue_add_or_payment_change(self):
+        out = g.invoice_quote_repair_preview(self.two_missing_fixture())
+        plan = out["missing_only_plan"]
+        self.assertTrue(plan["ready_for_approval_review"])
+        self.assertEqual(plan["finance_states"], {"EXISTING_REVENUE_EXACT_NO_ADD": 2})
+        self.assertEqual(plan["report_states"], {"REPORT_REFERENCE_EXACT": 2})
+        self.assertFalse(plan["revenue_add_authorized"])
+        self.assertFalse(plan["payment_change_authorized"])
+        self.assertFalse(plan["writer_authorized"])
+        self.assertFalse(out["paid_verified"])
+        self.assertEqual(out["business_writes"], 0)
+        self.assertNotIn(CMS, json.dumps(out))
+
+    def test_missing_finance_or_report_conflict_blocks_review(self):
+        for name, field, changed, expected in (
+            ("Revenue Invoice Base", "Revenue KRW (Tax Invoice)", "1200", "AMOUNT_OR_VAT_REVIEW"),
+            ("Revenue Invoice Base", "Net Revenue KRW (VAT excl; per invoice)", "bad", "AMOUNT_FORMAT_REVIEW"),
+            ("CSS Invoice Legacy Key Bridge", "Revenue Treatment", "ADD", "REVENUE_TREATMENT_REVIEW"),
+            ("Feishu Latest Outstanding", "Invoice Amount", "1000", "AMOUNT_OR_VAT_REVIEW"),
+        ):
+            with self.subTest(name=name, field=field):
+                s = self.two_missing_fixture()
+                s[name][0][field] = changed
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertFalse(plan["ready_for_approval_review"])
+                self.assertEqual(plan["finance_states"][expected], 1)
+        s = self.two_missing_fixture()
+        s["Revenue Invoice Base"].append(s["Revenue Invoice Base"][0].copy())
+        self.assertFalse(g.invoice_quote_repair_preview(s)["missing_only_plan"]["ready_for_approval_review"])
+        s = self.two_missing_fixture()
+        s["SFDC Verified Relations"] = []
+        self.assertFalse(g.invoice_quote_repair_preview(s)["missing_only_plan"]["ready_for_approval_review"])
+        s = self.two_missing_fixture()
+        s["CSS Tax Invoices"].pop()
+        self.assertFalse(g.invoice_quote_repair_preview(s)["missing_only_plan"]["ready_for_approval_review"])
+
+    def test_missing_only_review_requires_exact_outstanding_parent(self):
+        for parent in ("", "AMEA9999999999"):
+            with self.subTest(parent=parent):
+                s = self.two_missing_fixture()
+                s["Feishu Latest Outstanding"][0]["Quotation Number"] = parent
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertEqual(plan["finance_states"]["OUTSTANDING_PARENT_REVIEW"], 1)
+                self.assertFalse(plan["ready_for_approval_review"])
+                self.assertFalse(plan["writer_authorized"])
+
+    def test_positive_gross_cannot_certify_zero_or_negative_net(self):
+        # A gross of one won fits the old absolute VAT tolerance with zero net.
+        for net in ("0", "-0.01"):
+            with self.subTest(net=net):
+                s = self.two_missing_fixture()
+                s["CSS Tax Invoices"][0]["amount_krw"] = "1"
+                s["Revenue Invoice Base"][0]["Revenue KRW (Tax Invoice)"] = "1"
+                s["Revenue Invoice Base"][0]["Net Revenue KRW (VAT excl; per invoice)"] = net
+                s["CSS Invoice Legacy Key Bridge"][0]["QQ Original Gross KRW (VAT incl)"] = "1"
+                s["CSS Invoice Legacy Key Bridge"][0]["Legacy CSS Gross KRW"] = "1"
+                s["CSS Invoice Legacy Key Bridge"][0]["QQ Original Net KRW (VAT excl)"] = net
+                s["Feishu Latest Outstanding"][0]["Invoice Amount"] = "1"
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertEqual(plan["finance_states"]["AMOUNT_OR_VAT_REVIEW"], 1)
+                self.assertFalse(plan["ready_for_approval_review"])
+
+    def test_missing_only_review_rejects_unrelated_match_scope_drift(self):
+        for mode in ("extra", "duplicate", "blank", "missing"):
+            with self.subTest(mode=mode):
+                s = self.two_missing_fixture()
+                other = "8888888888888"
+                source = self.fixture()
+                for name, field in (("CSS Tax Invoices", "invoice_number"),
+                                    ("Quote Invoice Ledger", "Invoice Number"),
+                                    ("Payment & Tax Invoice", "Invoice Number"),
+                                    ("Quotation Invoice Match", "invoice_number")):
+                    row = source[name][0].copy()
+                    row[field] = other
+                    s[name].append(row)
+                if mode == "extra":
+                    s["Quotation Invoice Match"].append(dict(
+                        s["Quotation Invoice Match"][0], invoice_number="7777777777777"))
+                elif mode == "duplicate":
+                    s["Quotation Invoice Match"].append(s["Quotation Invoice Match"][0].copy())
+                elif mode == "blank":
+                    s["Quotation Invoice Match"].append(dict(
+                        s["Quotation Invoice Match"][0], invoice_number=""))
+                else:
+                    s["Quotation Invoice Match"] = []
+                plan = g.invoice_quote_repair_preview(s)["missing_only_plan"]
+                self.assertFalse(plan["existing_match_scope_exact"])
+                self.assertFalse(plan["ready_for_approval_review"])
+                self.assertFalse(plan["writer_authorized"])
+
+    def test_normalized_approval_object_cannot_bind_multiple_projects(self):
+        s = self.two_missing_fixture()
+        conflict = s["Quote Approval Dedup"][0].copy()
+        conflict["AMEA Quotation ID"] = "AMEA9999999999"
+        conflict["SFDC Record ID"] = g.quote18(conflict["SFDC Record ID"])
+        s["Quote Approval Dedup"].append(conflict)
+        out = g.invoice_quote_repair_preview(s)
+        self.assertEqual(out["states"], {"QUOTE_IDENTITY_REVIEW": 2})
+        self.assertFalse(out["missing_only_plan"]["ready_for_approval_review"])
+        self.assertEqual(out["business_writes"], 0)
+
+    def test_conflicts_and_ambiguity_never_promote(self):
+        for name, field, value, expected in (
+            ("Quote Approval Dedup", "Approved AND Active", "", "ACTIVITY_UNKNOWN_REVIEW"),
+            ("SFDC Quote Export", "Opportunity ID", "different", "QUOTE_IDENTITY_REVIEW"),
+            ("SFDC 3Report Quote Bridge", "Opportunity ID", "different", "BRIDGE_REFERENCE_REVIEW"),
+            ("Quotation Invoice Match", "quotation_id", "", "INVOICE_MATCH_REFERENCE_REVIEW"),
+        ):
+            with self.subTest(name=name):
+                s = self.fixture()
+                s[name][0][field] = value
+                self.assertEqual(g.invoice_quote_repair_preview(s)["states"], {expected: 1})
+        s = self.fixture()
+        s["Quote Portfolio"].append(s["Quote Portfolio"][0].copy())
+        self.assertEqual(g.invoice_quote_repair_preview(s)["states"], {"ACTIVE_APPROVAL_AMBIGUOUS": 1})
+        s = self.fixture()
+        s["CSS Tax Invoices"].append(s["CSS Tax Invoices"][0].copy())
+        with self.assertRaisesRegex(g.CoverageError, "INVOICE_QUOTE_PREVIEW_DOCUMENT_KEY"):
+            g.invoice_quote_repair_preview(s)
+
+
 if __name__=="__main__":
     unittest.main()
