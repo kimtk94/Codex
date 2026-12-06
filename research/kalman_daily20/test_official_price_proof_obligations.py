@@ -77,7 +77,7 @@ def fixture():
         })
         if not index:
             actions["symbols"].append({
-                "symbol": name, "status": "RESEARCH_UNCERTIFIED",
+                "symbol": name, "status": "PARTIAL_REFERENCE_RESEARCH_HOLD",
                 "factor_independently_certified": False,
             })
     return spec, source, bridge, actions, gaps
@@ -196,6 +196,55 @@ class ProofMatrixTest(unittest.TestCase):
             self.assertTrue(all(item["factor_certified"] is False
                                 for item in again["rows"] if item["symbol"] != "^VIX"))
 
+
+
+class StrictInputRegressionTest(unittest.TestCase):
+    def test_strict_input_contract(self):
+        def hashboth(d,v):
+            d[1]["symbols"][0]["source_parquet_sha256"]=v
+            d[2]["rows"][0]["model_parquet_sha256"]=v
+        def session(d,v):
+            for x in d[1:4]: x["session"]=v
+            for x in d[1]["symbols"]+d[2]["rows"]: x["session"]=v
+        mutations=[
+            ("nonhex",lambda d:hashboth(d,"z"*64)),
+            ("short_hash",lambda d:hashboth(d,"a"*63)),
+            ("long_hash",lambda d:hashboth(d,"a"*65)),
+            ("invalid_day",lambda d:session(d,"2026-02-30")),
+            ("nondate",lambda d:session(d,"abcdefghij")),
+            ("bool_count",lambda d:d[1].update(verified=False)),
+            ("float_count",lambda d:d[1].update(verified=0.0)),
+            ("negative_price",lambda d:d[2]["rows"][0].update(raw_primary_M_auction_price=-1)),
+            ("zero_price",lambda d:d[2]["rows"][0].update(raw_primary_M_auction_price=0)),
+            ("text_price",lambda d:d[2]["rows"][0].update(raw_primary_M_auction_price="invalid")),
+            ("negative_factor",lambda d:d[2]["rows"][0].update(vendor_unrepaired_adj_over_close=-1)),
+            ("text_factor",lambda d:d[2]["rows"][0].update(vendor_unrepaired_adj_over_close="invalid")),
+            ("wrong_group",lambda d:d[2]["rows"][0].update(group="CONTEXT_6")),
+            ("nonbool_research",lambda d:d[1].update(research_only=1)),
+            ("nonbool_production",lambda d:d[2].update(production_writes=0)),
+            ("unknown_action",lambda d:d[3]["symbols"][0].update(status="BOGUS")),
+            ("nan_price",lambda d:d[2]["rows"][0].update(raw_primary_M_auction_price=float("nan"))),
+            ("inf_factor",lambda d:d[2]["rows"][0].update(vendor_unrepaired_adj_over_close=float("inf"))),
+            ("bool_price",lambda d:d[2]["rows"][0].update(raw_primary_M_auction_price=True)),
+            ("negative_reference",lambda d:d[1]["symbols"][0].update(reference_price=-1)),
+        ]
+        hashes={x:"a"*64 for x in ("config","source","bridge","actions","gaps")}
+        for label,mutation in mutations:
+            with self.subTest(case=label):
+                d=fixture()
+                mutation(d)
+                with self.assertRaises(ValueError):
+                    build(*d,input_sha256=hashes)
+        for field,metric in (("raw_primary_M_auction_price","primary_M_observed"),
+                             ("vendor_unrepaired_adj_over_close","vendor_traces_observed")):
+            with self.subTest(missing=field):
+                d=fixture()
+                d[2]["rows"][0][field]=None
+                r=build(*d,input_sha256=hashes)
+                self.assertEqual(r[metric],24)
+                self.assertEqual(r["official_close_certified"],0)
+                self.assertEqual(r["independent_factor_certified"],0)
+                self.assertIs(r["production_writes"],False)
 
 if __name__ == "__main__":
     unittest.main()

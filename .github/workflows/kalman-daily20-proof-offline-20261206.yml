@@ -1,0 +1,64 @@
+name: KALMAN Proof Offline Isolated 20261206
+on:
+  push:
+    branches: [research/kalman-daily20-proof-offline-20261206]
+permissions:
+  contents: read
+jobs:
+  proof-offline:
+    if: github.ref == 'refs/heads/research/kalman-daily20-proof-offline-20261206' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run isolated standard-library proof contracts
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, socket, sys, unittest
+          def deny(*a, **k):
+              raise RuntimeError("NETWORK_DISABLED")
+          socket.socket.connect = deny
+          socket.socket.connect_ex = deny
+          socket.create_connection = deny
+          socket.getaddrinfo = deny
+          root = pathlib.Path("research/kalman_daily20")
+          expected = {
+              "official_price_proof_obligations.py": "cd68a11a92cde04038547ce4d9b2e3fa9bb0f1c63e73f552ee49f09165ff379b",
+              "test_official_price_proof_obligations.py": "732b178643d64715815ec5e1ef994cf5bcf0bddbc8941e6124615fb03aa8d64a",
+          }
+          actual = {k: hashlib.sha256((root/k).read_bytes()).hexdigest() for k in expected}
+          assert actual == expected
+          sys.path.insert(0, str(root))
+          import test_official_price_proof_obligations as t
+          class Result(unittest.TextTestResult):
+              def __init__(self, *a, **k):
+                  super().__init__(*a, **k)
+                  self.subtests = 0
+              def addSubTest(self, test, subtest, err):
+                  self.subtests += 1
+                  super().addSubTest(test, subtest, err)
+          r = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(unittest.defaultTestLoader.loadTestsFromModule(t))
+          out = {"commit": os.environ["GITHUB_SHA"], "source_sha256": actual,
+                 "methods": r.testsRun, "subtests": r.subtests, "failures": len(r.failures),
+                 "errors": len(r.errors), "skips": len(r.skipped), "network_disabled": True,
+                 "production_writes": False, "provider_access": False,
+                 "status": "PASS" if r.wasSuccessful() and r.testsRun == 13 and r.subtests == 22 and not r.skipped else "FAIL"}
+          p = pathlib.Path("proof-offline-evidence.json")
+          p.write_text(json.dumps(out, sort_keys=True, indent=2)+"\n", encoding="utf-8")
+          print(json.dumps(out, sort_keys=True))
+          if out["status"] != "PASS":
+              sys.exit(1)
+          PY
+      - name: Preserve proof-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-proof-offline-evidence-20261206
+          path: proof-offline-evidence.json
+          if-no-files-found: error
+          retention-days: 14
