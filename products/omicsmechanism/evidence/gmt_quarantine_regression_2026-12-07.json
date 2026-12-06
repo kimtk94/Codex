@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-07",
+  "base_commit": "943302f64ada0269046a2fd1d466b4cf27aef681",
+  "tested_commit": "09d9ce18bc234af952fc8ffacdb5e35b76896db3",
+  "evidence_class": "SYNTHETIC_QUARANTINE_AND_REGRESSION_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "baseline": {
+    "command": "python -B -m unittest -v test_source_gate.GateTests.test_repository_denies_all",
+    "exit_code": 1,
+    "tests": 1,
+    "failures": 1,
+    "assertion": "3 != 2",
+    "cause": "Stale exact candidate count after GMT candidate addition; no observed authorization bypass."
+  },
+  "candidate": {
+    "command": "python -B -m unittest discover -v",
+    "exit_code": 0,
+    "tests": {
+      "passed": 49,
+      "total": 49,
+      "seconds": 0.747,
+      "new_gmt_tests": 8
+    },
+    "modules": {
+      "engine": 12,
+      "source_gate": 9,
+      "source_adapters": 7,
+      "benchmark_metrics": 7,
+      "paired_benchmark": 6,
+      "gmt_quarantine": 8
+    }
+  },
+  "source_sha256": {
+    "test_source_gate.py": "3cd559273685381497cf4ba8549807684adf7e7a00b7c96c83ddc5bc1c058b5f",
+    "source_policy.json": "d288138a6353bd10d73ece6a7f06866853a52492c1909fb35fbdb3cb0160defa",
+    "gmt_quarantine.py": "3afd918522679836827a7f257c5b2d70ba30fd8bc77607566fee0e20fe39a6ce",
+    "test_gmt_quarantine.py": "66d3fa342d09a54e1f2d71294642abd21477523906425510a21108196e9d368e"
+  },
+  "limits": {
+    "archive_bytes": 2097152,
+    "decoded_bytes": 16777216,
+    "member": "ReactomePathways.gmt"
+  },
+  "checks": [
+    "raw/decompressed/canonical SHA256 lineage",
+    "deterministic row ordering",
+    "path traversal and unexpected ZIP member rejection",
+    "symlink and unsupported compression rejection",
+    "size bounds",
+    "CRC failure",
+    "invalid UTF8 and malformed rows",
+    "duplicate pathway ID rejected, duplicate membership counted",
+    "unverified namespace and NOT_AUTHORIZED output rejected by current engine",
+    "all current repository candidate IDs denied"
+  ],
+  "limitations": [
+    "No external asset body downloaded. No acquisition approval inferred from continuation request.",
+    "Actual upstream ZIP member name, size, token alphabet, namespace and ID mapping remain unverified against bytes. Strict quarantine rules may reject real file and require reviewed adapter changes.",
+    "No external CLI integration, actual biological benchmark, CI, deployment or Drive backup. No Codex execution. Source code downloaded only from pinned public repository commits for tests."
+  ],
+  "next": [
+    "Obtain scoped explicit acquisition approval for Reactome v98 GMT; download only into quarantine, verify exact archive bytes and manifest; do not enable analytical ingestion before review.",
+    "No further repetitive metadata or synthetic regression without new need. Other independent synthetic work may proceed within existing dependency gates."
+  ]
+}

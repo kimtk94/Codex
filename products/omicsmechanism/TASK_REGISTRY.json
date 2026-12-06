@@ -63,14 +63,15 @@
       ],
       "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
       "evidence": "source_inventory.json",
-      "blocker": "Fixed Reactome v98 human GMT URL verified by HEAD 200 (300128 bytes), CC0 data terms reviewed. Asset added as CANDIDATE; explicit acquisition approval, raw/canonical SHA256, verified namespace and external CLI adapter remain. WikiPathways dated GMT alternative has fixed record, MD5, HEAD 200; requires separate review and Entrez ID adapter. Global ingestion remains false.",
+      "blocker": "Fixed Reactome v98 GMT HEAD verified; bounded offline ZIP/GMT quarantine converter and full regression suite pass on synthetic fixtures. Explicit external acquisition approval, actual archive layout/checksums, gene namespace verification, analytical approval and CLI integration still required; global external ingestion remains DENY.",
       "additional_evidence": [
         "evidence/independent_review_2026-12-07.json",
         "evidence/core_hardening_2026-12-07.json",
         "evidence/source_preflight_2026-12-07.json",
         "evidence/asset_catalog_metadata_2026-12-07.json",
         "evidence/source_adapter_validation_2026-12-07.json",
-        "evidence/fixed_asset_preflight_2026-12-07.json"
+        "evidence/fixed_asset_preflight_2026-12-07.json",
+        "evidence/gmt_quarantine_regression_2026-12-07.json"
       ]
     },
     {

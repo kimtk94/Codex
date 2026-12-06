@@ -57,3 +57,7 @@ Run in a scratch directory or keep generated inputs and outputs untracked. The o
 ## Preferred lightweight knowledge candidate
 
 Reactome v98 human GMT (300128 bytes on HTTP HEAD, version-addressed URL) is preferred over the full Ensembl mapping for the first acquisition review. No body downloaded; CANDIDATE and global DENY remain. WikiPathways 20260710 human GMT is a separately reviewed alternative (Entrez IDs, not directly compatible with the current exact-ID CLI). See `evidence/fixed_asset_preflight_2026-12-07.json`. Acquisition approval is distinct from analysis approval; HEAD metadata is not a checksum.
+
+## Reactome GMT quarantine
+
+`gmt_quarantine.py` is an offline bounded ZIP/GMT converter tested on artificial data only. It validates archive/member shape, CRC and size, counts duplicates, and emits raw, decompressed and canonical SHA256 lineage. It deliberately labels the gene namespace unverified and output NOT_AUTHORIZED; it is not a downloader or approved CLI input. Run `python -B -m unittest discover -v` for the integrated regression suite (49 tests at the recorded audit). See `evidence/gmt_quarantine_regression_2026-12-07.json`. The candidate-count regression in the previous policy test is corrected without relaxing global DENY.
