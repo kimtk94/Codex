@@ -151,6 +151,27 @@ def get_one_view(root, token, view_id):
         raise RuntimeError("LEAD_VIEW_READBACK_ID_MISMATCH")
     return view
 
+def visible_ids(records):
+    """Return unique visible Lead keys; never emit keys in diagnostic output."""
+    actual = set()
+    for record in records:
+        key = lead.norm((record.get("fields") or {}).get("Lead ID"))
+        if not key or key in actual:
+            raise RuntimeError("LEAD_VIEW_DUPLICATE_OR_MISSING_KEY")
+        actual.add(key)
+    return actual
+
+
+def membership_delta(actual, expected, universe):
+    """Counts only. A preview cannot certify an incorrect filter."""
+    if not actual <= universe or not expected <= universe:
+        raise RuntimeError("LEAD_VIEW_PREVIEW_OUTSIDE_SOURCE")
+    return {"visible": len(actual), "expected": len(expected),
+            "matched": len(actual & expected),
+            "extra": len(actual - expected), "missing": len(expected - actual),
+            "filter_verified": False, "source_writes": 0, "target_writes": 0}
+
+
 def main(apply=False, require_verified=False):
     # Google source freshness is checked before ANY Feishu write.
     source = lead.sheets_data()
@@ -214,6 +235,13 @@ def main(apply=False, require_verified=False):
             print("LEAD_VIEW_FILTER_DIAGNOSTIC=" + json.dumps(diagnostic, sort_keys=True), flush=True)
             if not apply:
                 print("LEAD_VIEW_FILTER_NEEDS_UPDATE=" + name, flush=True)
+                before = (view.get("property") or {}).get("filter_info")
+                actual = visible_ids(pages(root + "/records", token, {"view_id": view_id}))
+                after = get_one_view(root, token, view_id)
+                if (after.get("property") or {}).get("filter_info") != before:
+                    raise RuntimeError("LEAD_VIEW_PREVIEW_FILTER_CHANGED")
+                delta = membership_delta(actual, expected_ids(source, description, mail_class), set(source))
+                print("LEAD_VIEW_MEMBERSHIP_PREVIEW=" + json.dumps(delta, sort_keys=True), flush=True)
                 continue
             view_call("PATCH_FILTER", root + "/views/" + view_id,
                 token, body={"property": {"filter_info": wanted}})

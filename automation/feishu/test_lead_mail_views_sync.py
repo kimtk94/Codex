@@ -181,6 +181,21 @@ class ViewTests(unittest.TestCase):
                 self.assertFalse(v.filter_matches({"conjunction":"and","conditions":malformed},needed))
         self.assertFalse(v.filter_matches(None,None))
 
+    def test_membership_preview_aggregate_only(self):
+        d = v.membership_delta({"private_a","private_b"}, {"private_b","private_c"},
+                               {"private_a","private_b","private_c"})
+        self.assertEqual((d["visible"],d["expected"],d["matched"],d["extra"],d["missing"]),
+                         (2,2,1,1,1))
+        self.assertFalse(d["filter_verified"])
+        self.assertEqual(d["source_writes"]+d["target_writes"],0)
+        self.assertNotIn("private_",v.json.dumps(d))
+        with self.assertRaisesRegex(RuntimeError,"PREVIEW_OUTSIDE_SOURCE"):
+            v.membership_delta({"unmapped"},set(),{"known"})
+        self.assertEqual(v.visible_ids([{"fields":{"Lead ID":"private_a"}}]),{"private_a"})
+        for rows in ([{"fields":{"Lead ID":"private_a"}}]*2,[{"fields":{}}]):
+            with self.assertRaisesRegex(RuntimeError,"DUPLICATE_OR_MISSING_KEY"):
+                v.visible_ids(rows)
+
     def test_filter_diagnostics_safe_reason_counts(self):
         wanted = {"conjunction": "and", "conditions": [
             {"field_id": "private_field_a", "operator": "is", "value": '["private_value_a"]'},
