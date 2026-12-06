@@ -112,6 +112,20 @@ class GapTests(unittest.TestCase):
         self.assertEqual(metrics["REVIEW_REASON_CONFLICTING_CONVERTED_LEAD_IDS"],1)
         self.assertNotIn("STATE_LINKED",metrics)
 
+    def test_body_cross_evidence_all_tokens_and_exact_contact(self):
+        idx,source=rows()
+        mail=dict(source[1]["fields"])
+        self.assertEqual(audit.body_cross_evidence(mail,idx),"EXACT_PARTICIPANT_UNVERIFIED")
+        self.assertEqual(audit.body_cross_evidence(dict(mail, **{"Body Excerpt":"AMEA2026042239 AMEA2026049999"}),idx),
+                         "TOKEN_UNRESOLVED_OR_AMBIGUOUS")
+        # Synthetic reference with explicitly known contact representation.
+        idx["contacts"]["someone@univ.example"]=[{"name":"??","account":"??"}]
+        mail["From"]="someone@univ.example"
+        self.assertEqual(audit.body_cross_evidence(mail,idx),"BODY_CONTACT_PROJECT_REVIEW_ONLY")
+        idx["contacts"]["someone@univ.example"].append({"name":"??","account":"??"})
+        self.assertEqual(audit.body_cross_evidence(mail,idx),"EXACT_PARTICIPANT_UNVERIFIED")
+        self.assertEqual(audit.body_cross_evidence(dict(mail, **{"Body Excerpt":""}),idx),"NO_BODY_TOKEN")
+
     def test_duplicate_mail_key_fails(self):
         idx,rs=rows()
         with self.assertRaisesRegex(Exception,"AUDIT_BAD_OR_DUPLICATE_MAIL_KEY"):

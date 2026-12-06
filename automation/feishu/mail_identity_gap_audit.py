@@ -128,6 +128,49 @@ def parent_cross_evidence(child, parent_mail, parent_relation, idx):
     return "THREE_CHECKS_REVIEW_ONLY"
 
 
+def body_cross_evidence(mail, idx):
+    """Review-only body evidence: every token must resolve to one project,
+    then require an exact customer participant and reference consistency.
+    Never treat body text (including quoted content) as an authoritative link."""
+    body=(mail.get("Body Excerpt") or "").upper()
+    tokens=set(PROJECT_RE.findall(body))|set(H_RE.findall(body))
+    if not tokens:return "NO_BODY_TOKEN"
+    targets=set()
+    references=[]
+    for ident in tokens:
+        rows=idx["projects"].get(ident,[]) if ident.startswith("AMEA") else idx["h_ids"].get(ident,[])
+        ids={str(x.get("project_id") or "").strip().upper() for x in rows}
+        if len(ids)!=1 or "" in ids:return "TOKEN_UNRESOLVED_OR_AMBIGUOUS"
+        targets.update(ids)
+        references.extend(rows)
+    if len(targets)!=1:return "MULTIPLE_PROJECTS"
+    target=next(iter(targets))
+    canonical=idx["projects"].get(target,[])
+    if not canonical:return "CANONICAL_PROJECT_MISSING"
+    # Distinct reference rows must not silently disagree on customer or account.
+    identity={(str(x.get("customer_name") or "").strip().casefold(),
+               str(x.get("institution") or "").strip().casefold()) for x in canonical+references}
+    if len(identity)!=1:return "PROJECT_REFERENCE_CONFLICT"
+    customer,institution=next(iter(identity))
+    if not customer or not institution:return "PROJECT_CUSTOMER_UNVERIFIED"
+    direction=mail.get("Direction")
+    if direction not in DIRECTION:return "DIRECTION_UNVERIFIED"
+    candidates=email_set(mail.get("From")) if direction=="INBOUND" else email_set(mail.get("To"))|email_set(mail.get("CC"))
+    candidates=candidates&external_participants(mail)
+    matches=[]
+    for address in candidates:
+        contacts=idx["contacts"].get(address,[])
+        if len(contacts)!=1:continue
+        contact=contacts[0]
+        # No name-only or domain-only acceptance; require exact contact
+        # email reference AND exact name and institution text.
+        if (str(contact.get("name") or "").strip().casefold()==customer
+                and str(contact.get("account") or "").strip().casefold()==institution):
+            matches.append(address)
+    if len(matches)!=1:return "EXACT_PARTICIPANT_UNVERIFIED"
+    return "BODY_CONTACT_PROJECT_REVIEW_ONLY"
+
+
 def summarize(src, idx):
     counter = collections.Counter()
     linked_by_message_id = collections.defaultdict(list)
@@ -242,6 +285,8 @@ def summarize(src, idx):
         tier = ("PARENT_REVIEW" if parent else "BODY_ONE_PROJECT_REVIEW" if one_body
                 else "DOMAIN_ONLY_REVIEW" if len(candidates)==1 else "NO_STRONG_HINT")
         counter["UNMATCHED_TRIAGE_"+tier]+=1
+        if tier=="BODY_ONE_PROJECT_REVIEW":
+            counter["UNMATCHED_BODY_CROSS_"+body_cross_evidence(mail,idx)]+=1
     return dict(sorted(counter.items()))
 
 
