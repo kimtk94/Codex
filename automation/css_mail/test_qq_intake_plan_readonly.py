@@ -138,6 +138,27 @@ class MessageIdDiagnosticTests(unittest.TestCase):
         ]:
             self.assertEqual(self.parse(raw)[1],expected)
 
+    def test_review_disposition_never_repairs_or_certifies(self):
+        from email.parser import BytesParser
+        from email.policy import default
+        cases=[
+            (b"Message-ID: <Ab.c@example.invalid>\r\n\r\n","EXACT_SYNTAX_CANDIDATE_ONLY"),
+            (b"Subject: test\r\n\r\n","PRESERVE_MISSING"),
+            (b"Message-ID: \r\n\r\n","PRESERVE_MISSING"),
+            (b"Message-ID: <AAAAAAAAAAAAAAAAAAAAAAAAAA tail@example.invalid>\r\n\r\n","MALFORMED_OR_TRUNCATED_REVIEW"),
+            (b"Message-ID: <a@example.invalid>\r\nMessage-ID: <b@example.invalid>\r\n\r\n","MALFORMED_OR_TRUNCATED_REVIEW"),
+            (b"Message-ID: <a@example.invalid> extra\r\n\r\n","SYNTAX_OR_RAW_DIFFERENCE_REVIEW"),
+        ]
+        for raw,wanted in cases:
+            with self.subTest(wanted=wanted):
+                msg=BytesParser(policy=default).parsebytes(raw,headersonly=True)
+                parsed=str(msg.get("Message-ID",""))
+                got=sync.message_id_review_disposition(msg,parsed)
+                if wanted=="SYNTAX_OR_RAW_DIFFERENCE_REVIEW":
+                    self.assertIn(got,(wanted,"MALFORMED_OR_TRUNCATED_REVIEW"))
+                else:self.assertEqual(got,wanted)
+                self.assertNotIn("example.invalid",got)
+
     def test_length_cap_is_not_prefix_loss(self):
         value="A"*310+"@example.invalid"
         parsed,state=self.parse(("Message-ID: <"+value+">\r\n\r\n").encode())

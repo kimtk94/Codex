@@ -157,6 +157,24 @@ def message_id_diagnostic(msg, parsed):
     return "NO_OBSERVED_LOSS"
 
 
+def message_id_review_disposition(msg, parsed):
+    """Review-only conservative syntax eligibility, never synthesize an ID."""
+    reason=message_id_diagnostic(msg,parsed)
+    if reason in ("MISSING_HEADER","EMPTY_HEADER"):
+        return "PRESERVE_MISSING"
+    if reason!="NO_OBSERVED_LOSS" or getattr(msg,"defects",()):
+        return "MALFORMED_OR_TRUNCATED_REVIEW"
+    raw=[v for k,v in msg.raw_items() if k.lower()=="message-id"]
+    # Conservative ASCII subset; other valid RFC forms may require review.
+    atom=r"[A-Za-z0-9!#$%&'*+/=?^_|~-]+"
+    local=atom+r"(?:\."+atom+r")*"
+    domain=r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    pattern=r"<"+local+"@"+domain+r"(?:\."+domain+r")*>"
+    if len(raw)!=1 or raw[0].strip()!=parsed or not re.fullmatch(pattern,parsed):
+        return "SYNTAX_OR_RAW_DIFFERENCE_REVIEW"
+    return "EXACT_SYNTAX_CANDIDATE_ONLY"
+
+
 def collect(im, folder, direction, seen, limit):
     status,_=im.select('"'+folder.replace('"','')+'"',readonly=True)
     if status!="OK": raise RuntimeError("IMAP folder select failed")
@@ -194,6 +212,7 @@ def collect(im, folder, direction, seen, limit):
           " historical="+str(len(historical)),flush=True)
     output=[]
     diagnostic_counts={}
+    disposition_counts={}
     observe_headers=ingest_mode()=="plan"
     for uid in selected:
         key=folder+"|"+uidvalidity+"|"+uid.decode("ascii")
@@ -208,6 +227,8 @@ def collect(im, folder, direction, seen, limit):
         if observe_headers:
             reason=message_id_diagnostic(msg,parsed_id)
             diagnostic_counts[reason]=diagnostic_counts.get(reason,0)+1
+            disposition=message_id_review_disposition(msg,parsed_id)
+            disposition_counts[disposition]=disposition_counts.get(disposition,0)+1
         row=[key,parsed_id[:300],uid.decode("ascii"),folder,uidvalidity,
              date_str(msg.get("Date")) ,decode_address(msg.get("From")),
              decode_address(msg.get("To")),decode_address(msg.get("Cc")),subject,
@@ -218,7 +239,8 @@ def collect(im, folder, direction, seen, limit):
     if observe_headers:
         print("CSS_MESSAGE_ID_DIAGNOSTIC "+json.dumps({"direction":direction,
               "observed_headers":len(output),"counts":diagnostic_counts,
-              "scope":"NEW_SELECTED_HEADERS_ONLY","identity_certified":False},
+              "scope":"NEW_SELECTED_HEADERS_ONLY","identity_certified":False,
+              "review_dispositions":disposition_counts},
               sort_keys=True),flush=True)
     return output
 
