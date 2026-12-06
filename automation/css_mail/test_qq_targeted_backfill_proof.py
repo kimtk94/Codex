@@ -558,6 +558,48 @@ class PdfLayoutDiagnosticTests(unittest.TestCase):
                          "DOCUMENT_LAYOUT_UNVERIFIED_ENGLISH_TAX_TITLE_VARIANT")
 
 
+class LayoutFailureDiagnosticsTests(unittest.TestCase):
+    def test_fixed_layout_failure_reasons(self):
+        for exc, reason in ((MemoryError, "LAYOUT_MEMORY_ERROR"),
+                            (TypeError, "LAYOUT_TYPE_ERROR"),
+                            (NotImplementedError, "LAYOUT_NOT_IMPLEMENTED"),
+                            (ValueError, "LAYOUT_VALUE_ERROR"),
+                            (RuntimeError, "LAYOUT_OTHER_EXCEPTION")):
+            page = mock.Mock()
+            page.extract_text.side_effect = exc("synthetic-private-data")
+            reader = mock.Mock(pages=[page])
+            self.assertEqual(proof.korean_layout_shape(reader, "209126000001", 1100),
+                             (None, reason))
+        for value, reason in ((None, "LAYOUT_INVALID_TYPE"),
+                              ("", "LAYOUT_EMPTY_OUTPUT"),
+                              ("x"*100001, "LAYOUT_SIZE_LIMIT")):
+            page = mock.Mock()
+            page.extract_text.return_value = value
+            self.assertEqual(proof.korean_layout_shape(mock.Mock(pages=[page]), "209126000001", 1100),
+                             (None, reason))
+
+    def test_layout_success_keeps_original_mask(self):
+        page = mock.Mock()
+        page.extract_text.return_value = "발급일자 2026-11-02"
+        mask, reason = proof.korean_layout_shape(mock.Mock(pages=[page]), "209126000001", 1100)
+        self.assertIsNone(reason)
+        self.assertEqual(mask, proof.korean_pdf_shape(page.extract_text.return_value, "209126000001", 1100))
+
+    def test_layout_protocol_conservation_and_nonpromotion(self):
+        from collections import Counter
+        for reason in proof.KOREAN_LAYOUT_FAILURES:
+            code = proof.korean_pdf_diagnostic_code(254, None, "VALUE_UNBOUND_PREFIX_OTHER", reason)
+            self.assertEqual(proof.decode_korean_pdf_diagnostic(code), (254, None))
+            totals = Counter()
+            self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+            self.assertEqual(totals["pdf_korean_layout_unavailable"], 1)
+            self.assertEqual(totals["pdf_korean_binding_value_unbound"], 1)
+            self.assertEqual(totals["pdf_korean_" + reason.lower()], 1)
+            self.assertIsNone(proof.decode_korean_pdf_diagnostic(code + ":PRIVATE"))
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(proof.KOREAN_PDF_PREFIX + ":1:2:LAYOUT_MEMORY_ERROR"))
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(proof.KOREAN_PDF_PREFIX + ":1:NA:LAYOUT_UNKNOWN"))
+
+
 class KoreanPdfShapeTests(unittest.TestCase):
     def test_labels_and_values_are_only_independent_signals(self):
         text = ("전자 세금 계산서\n승인번호 209126000001\n작성일자 2026년 11월 2일\n"
@@ -642,6 +684,79 @@ class KoreanPdfLabelBindingTests(unittest.TestCase):
         self.assertEqual(self.classify([base.replace("1100","1200")]), "AMOUNT_MISMATCH")
         for value in ("2026-02-30","2025-11-02","2026-11/02","2026-11-02 2026-11-03"):
             self.assertEqual(self.classify([base.replace("2026-11-02",value)]), "ISSUE_DATE_INVALID")
+
+    def test_unbound_subtypes_preserve_strict_legacy_decision(self):
+        base = "승인번호: 209126000001\n합계금액: 1100\n발급일자: 2026-11-02"
+        for page, reason in (
+            (base.replace("합계금액", "자료 합계금액"), "PREFIX"),
+            (base.replace("발급일자: 2026-11-02", "발급일자"), "NEXT_LINE_MISSING"),
+            (base.replace("합계금액: 1100", "합계금액=1100"), "SEPARATOR"),
+            (base.replace("합계금액: 1100", "합계금액\n\n1100"), "EMPTY_OR_LONG"),
+            (base.replace(self.number, "209126000001 209126000002"), "ID_FORMAT"),
+            (base.replace("1100", "1100 2200"), "GROSS_FORMAT"),
+        ):
+            with self.subTest(reason=reason):
+                self.assertEqual(self.classify([page]), "VALUE_UNBOUND")
+                self.assertEqual(proof.classify_korean_label_binding(
+                    [page], self.number, self.amount, detailed=True),
+                    "VALUE_UNBOUND_" + reason)
+
+    def test_unbound_subtype_protocol_parent_conservation(self):
+        from collections import Counter
+        totals = Counter()
+        for state in proof.KOREAN_UNBOUND_STATES:
+            code = proof.korean_pdf_diagnostic_code(254, None, state)
+            self.assertEqual(proof.decode_korean_pdf_diagnostic(code), (254, None))
+            self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+            self.assertEqual(totals["pdf_korean_binding_" + state.lower()], 1)
+            self.assertNotIn(self.number, code)
+        self.assertEqual(totals["pdf_korean_binding_value_unbound"], len(proof.KOREAN_UNBOUND_STATES))
+        self.assertEqual(totals["original_invoice_issue_date_proved"], 0)
+        self.assertIsNone(proof.decode_korean_pdf_diagnostic(
+            proof.KOREAN_PDF_PREFIX + ":254:NA:VALUE_UNBOUND_PRIVATE"))
+
+    def test_explicit_pipe_boundary_candidate_never_promotes(self):
+        page = "기타 | 승인번호: 209126000001 | 합계금액: 1100 | 발급일자: 2026-11-02"
+        self.assertEqual(self.classify([page]), "VALUE_UNBOUND")
+        state = proof.classify_korean_prefix_boundary([page], self.number, self.amount)
+        self.assertEqual(state, "VALUE_UNBOUND_PREFIX_PIPE_CANDIDATE")
+        from collections import Counter
+        totals = Counter()
+        code = proof.korean_pdf_diagnostic_code(254, None, state)
+        self.assertEqual(proof.accumulate_korean_pdf_shape(totals, code), proof.KOREAN_PDF_PREFIX)
+        self.assertEqual(totals["pdf_korean_binding_value_unbound"], 1)
+        self.assertEqual(totals["pdf_korean_binding_value_unbound_prefix"], 1)
+        self.assertEqual(totals["pdf_korean_binding_bound_fields_candidate_only"], 0)
+        self.assertEqual(totals["original_invoice_issue_date_proved"], 0)
+        self.assertNotIn(self.number, code)
+
+    def test_pipe_boundary_rejects_conflicts_and_incomplete_fields(self):
+        base = "기타 | 승인번호: 209126000001 | 합계금액: 1100 | 발급일자: 2026-11-02"
+        for page in (
+            base.replace(self.number, "209126000002"),
+            base.replace("1100", "1200"),
+            base.replace("2026-11-02", "2026-02-30"),
+            base.replace("합계금액: 1100", "합계금액: | 1100"),
+            base.replace("합계금액: 1100", "합계금액 1100"),
+            base.replace("합계금액: 1100", "합계금액: 1100 기타"),
+        ):
+            self.assertEqual(proof.classify_korean_prefix_boundary(
+                [page], self.number, self.amount), "VALUE_UNBOUND_PREFIX_PIPE_HOLD")
+        for pages, expected in (
+            ([base + "\n발급일: 2026-11-03"], "LABEL_AMBIGUOUS"),
+            ([base.replace("발급일자", "작성일자")], "LABEL_MISSING"),
+            ([base.rsplit("|", 1)[0], "발급일자: 2026-11-02"], "LABEL_SCOPE_UNVERIFIED"),
+        ):
+            self.assertEqual(proof.classify_korean_prefix_boundary(
+                pages, self.number, self.amount), expected)
+
+    def test_non_pipe_prefix_is_diagnostic_only(self):
+        for page, suffix in (
+            ("기타 승인번호: 209126000001 합계금액: 1100 발급일자: 2026-11-02", "MULTI_LABEL"),
+            ("기타 승인번호: 209126000001\n합계금액: 1100\n발급일자: 2026-11-02", "OTHER"),
+        ):
+            self.assertEqual(proof.classify_korean_prefix_boundary(
+                [page], self.number, self.amount), "VALUE_UNBOUND_PREFIX_" + suffix)
 
     def test_candidate_only_protocol_does_not_promote_legacy_result(self):
         from collections import Counter

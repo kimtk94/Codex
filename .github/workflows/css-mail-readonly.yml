@@ -1,19 +1,12 @@
 name: CSS QQ Mail Read-only Probe
 
 on:
-  push:
-    branches: [main]
+  # Production writers must not run on code-only pushes.
+  # Existing scheduled and explicitly dispatched ingestion are preserved.
+  pull_request:
     paths:
-      - 'automation/css_mail/**'
-      # These read-only audits have their own push/schedule workflow and are
-      # not imported by the mail writer. Do not run full ingestion for them.
-      - '!automation/css_mail/october_revenue_completeness_audit.py'
-      - '!automation/css_mail/test_october_revenue_completeness_audit.py'
-      - '!automation/css_mail/annual_gap_membership_audit.py'
-      - '!automation/css_mail/test_annual_gap_membership_audit.py'
-      - '!automation/css_mail/qq_gap_original_metadata_audit.py'
-      - '!automation/css_mail/test_qq_gap_original_metadata_audit.py'
       - '.github/workflows/css-mail-readonly.yml'
+      - 'automation/ops/test_css_mail_writer_trigger.py'
   workflow_dispatch:
   schedule:
     # Manual re-sync checkpoint 2026-10-23; keep normal 30-minute schedule.
@@ -23,11 +16,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: css-qq-mail-readonly
+  group: ${{ github.event_name == 'pull_request' && format('css-qq-writer-policy-pr-{0}', github.event.pull_request.number) || 'css-qq-mail-readonly' }}
   cancel-in-progress: false
 
 jobs:
+  offline-trigger-policy:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'PyYAML>=6,<7'
+      - run: python -m unittest discover -s automation/ops -p 'test_css_mail_writer_trigger.py' -v
   css-mail:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 24
