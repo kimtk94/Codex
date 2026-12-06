@@ -1,0 +1,78 @@
+{
+  "task": "OMA-05",
+  "base_commit": "43fa43dc71a7bfdea72639a24d19c3297e2fab04",
+  "status": "SYNTHETIC_CALIBRATION_LIMITED_PASS_REGISTRY_RUNNING",
+  "method": "Exact two-sided self-contained signed sample score randomization, balanced 6v6 or paired 8 differences. Five positive and five negative targets; fixed signed prior.",
+  "seed": 731607,
+  "trials": 6000,
+  "alpha": 0.05,
+  "rho": [
+    0,
+    0.3,
+    0.7
+  ],
+  "effect_per_target": 0.8,
+  "per_cell": 500,
+  "results": [
+    {
+      "design": "balanced_6v6",
+      "assignments": 924,
+      "null_reject": [
+        23,
+        23,
+        26
+      ],
+      "alternative_reject": [
+        485,
+        273,
+        152
+      ]
+    },
+    {
+      "design": "paired_8",
+      "assignments": 256,
+      "null_reject": [
+        31,
+        24,
+        18
+      ],
+      "alternative_reject": [
+        500,
+        441,
+        296
+      ]
+    }
+  ],
+  "null_rate_range": [
+    0.036,
+    0.062
+  ],
+  "wilson95_contains_nominal": "6/6 individual intervals",
+  "command": "OPENBLAS_NUM_THREADS=1 python -B audit_sample_randomization.py > sample_randomization_audit_2026-12-07.json",
+  "exit_code": 0,
+  "numpy": "2.3.5",
+  "checks": {
+    "direct_enumeration": 6,
+    "direction_reversal": 2,
+    "zero": 2,
+    "invalid_input": 3
+  },
+  "source_sha256": "fdd91b05bcab04b23fd397b8e750dbde3dccc1585c9d4d0b6a9070e7f7e5945e",
+  "full_output_sha256": "3b80bef3ec93ec0cc9721fe61a68d172dbe54e3411cd6cce9ecfa2ccb886e0e2",
+  "reproduction": "NumPy default_rng(731607); for each design in order draw standard-normal latent (500,n,1) then error (500,n,10). Signed noise sqrt(rho)*latent+sqrt(1-rho)*error, same noise across rho and effects. Add 0.8 to first half of independent samples or all paired differences in signed orientation. Mean signed score across targets; inclusive exact two-sided p from enumerated balanced label assignments or paired sign flips.",
+  "limitations": [
+    "Full source and 6000 p-values are session artifacts, not in this Git summary.",
+    "Distinct self-contained null; no same-data comparison to previous competitive test.",
+    "Single fixed regulon; no covariates, batch, adaptive selection or real-data validation. Paired differences require symmetry or randomization.",
+    "No external asset clearance, CLI integration, CI, deployment or Codex invocation."
+  ],
+  "next": [
+    "Compare ROAST/CAMERA on matched synthetic designs, add multi-regulator and design-aware stress tests.",
+    "Sample-level contract; keep DEG-only regulator significance disabled and source gate DENY.",
+    "Preserve full source and output in durable storage."
+  ],
+  "references": [
+    "https://doi.org/10.1093/bioinformatics/btq401",
+    "https://academic.oup.com/nar/article/40/17/e133/2411151"
+  ]
+}
