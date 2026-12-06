@@ -347,6 +347,39 @@ class CreationTests(unittest.TestCase):
         self.assertEqual(sum(out["date_change_reasons"].values()),1)
         self.assertEqual(sum(out["date_qid_alignment"].values()),1)
 
+    def test_date_only_readback_requires_native_evidence_and_exact_preservation(self):
+        d=self.bridge_fixture()
+        q="QID-2026-03-08-000001"
+        for table in d:
+            for row in table:
+                for i,value in enumerate(row):
+                    if value==Q1:row[i]=q
+        d[0][1][1]="03/08/2026"
+        d[1]=receipt(d[0])+[d[1][-1]]
+        d[5][1][6]="2026-08-03"
+        after=copy.deepcopy(d)
+        after[5][1][6]="2026-03-08"
+        native=[["Quotation ID","Salesforce Record ID","CreatedDate UTC"],
+                [q,quote18(ID1),"2026-03-07T18:00:00Z"]]
+        out=c.verify_bridge_date_only_readback(d,after,native,1)
+        self.assertEqual(out["changed_dates"],1)
+        self.assertFalse(out["native_source_authenticated"])
+        self.assertFalse(out["formula_preservation_verified"])
+        for mutation,reason in (
+            (lambda a,n:a[5][1].__setitem__(2,"Changed Stage"),"NONDATE_CHANGED"),
+            (lambda a,n:a[5][1].__setitem__(6,"2026-03-09"),"WRONG_DATE"),
+            (lambda a,n:a[5].pop(),"ROW_SHAPE"),
+            (lambda a,n:a[0][1].__setitem__(3,"0"),"REFERENCE_CHANGED"),
+            (lambda a,n:n.pop(),"NATIVE_INCOMPLETE"),
+            (lambda a,n:n.append(n[-1][:]),"NATIVE_SCOPE"),
+            (lambda a,n:n[1].__setitem__(1,quote18(ID2)),"NATIVE_ID_OR_TIME"),
+            (lambda a,n:n[1].__setitem__(2,"2026-03-08T18:00:00Z"),"NATIVE_KST_MISMATCH")):
+            a,n=copy.deepcopy(after),copy.deepcopy(native)
+            mutation(a,n)
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(c.CreationAuditError,reason):
+                    c.verify_bridge_date_only_readback(d,a,n,1)
+
     def test_bridge_preview_holds_non_date_drift_and_ambiguous_group(self):
         d=self.bridge_fixture();d[5][1][2]="Old Stage"
         out=c.bridge_preview(*d)

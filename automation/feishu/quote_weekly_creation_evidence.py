@@ -498,7 +498,7 @@ def qid_date_alignment(before,after,qid):
     return "NEITHER_MATCH"
 
 
-def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
+def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers,*,_date_candidates=None):
     """Aggregate-only alternative to legacy first-match VLOOKUP.
 
     Every process line must support a group value; review records are never
@@ -660,6 +660,9 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
                     date_moves["YEAR_CHANGED"]+=1
         if is_verified and header_exact and changes==["Quote Created"] and all(x is not None for x in f.values()):
             eligible["EXISTING_VERIFIED_DATE_ONLY"]+=1
+            if (_date_candidates is not None and date_change_reason(before,after)=="MONTH_DAY_SWAP_CANDIDATE"
+                    and qid_date_alignment(before,after,q)=="REPORT_ONLY"):
+                _date_candidates[q]=(matches[0],after.isoformat())
         elif changes or not header_exact or any(x is None for x in f.values()):
             eligible["EXISTING_OTHER_REVIEW"]+=1
         else:
@@ -679,6 +682,62 @@ def bridge_preview(detail,audit,opportunities,verified,review,bridge,headers):
             "quote_receipt_hash_verified":True,"opportunity_receipt_hash_verified":True,
             "native_sfdc_verified":False,"apply_authorized":False,
             "source_writes":0,"target_writes":0}
+
+
+def verify_bridge_date_only_readback(before,after,native_rows,expected_count):
+    """Pure acceptance gate: not a writer, no native-source authentication.
+    Native rows must be acquired independently by an authorized operator.
+    Exact value snapshots do not establish formula preservation or permissions.
+    """
+    if type(expected_count) is not int or expected_count<=0 or len(before)!=7 or len(after)!=7:
+        fail("BRIDGE_REPAIR_SCOPE")
+    candidates={}
+    bridge_preview(*before,_date_candidates=candidates)
+    if len(candidates)!=expected_count:
+        fail("BRIDGE_REPAIR_CANDIDATE_COUNT")
+    if any(before[i]!=after[i] for i in range(7) if i!=5):
+        fail("BRIDGE_REPAIR_REFERENCE_CHANGED")
+    native,_=rowdict(native_rows,("Quotation ID","Salesforce Record ID","CreatedDate UTC"))
+    observed={}
+    for row in native:
+        q=txt(row["Quotation ID"])
+        if q not in candidates or q in observed:fail("BRIDGE_REPAIR_NATIVE_SCOPE")
+        oid,wanted=candidates[q]
+        stamp=txt(row["CreatedDate UTC"])
+        if (quote18(txt(row["Salesforce Record ID"]))!=oid or
+                not re.fullmatch(r"2026-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z",stamp)):
+            fail("BRIDGE_REPAIR_NATIVE_ID_OR_TIME")
+        try:utc=dt.datetime.fromisoformat(stamp.replace("Z","+00:00"))
+        except ValueError:fail("BRIDGE_REPAIR_NATIVE_ID_OR_TIME")
+        if (utc+dt.timedelta(hours=9)).date().isoformat()!=wanted:
+            fail("BRIDGE_REPAIR_NATIVE_KST_MISMATCH")
+        observed[q]=wanted
+    if set(observed)!=set(candidates):fail("BRIDGE_REPAIR_NATIVE_INCOMPLETE")
+    b,a=before[5],after[5]
+    if not b or not a or b[0]!=a[0] or len(b)!=len(a):
+        fail("BRIDGE_REPAIR_ROW_SHAPE")
+    cols=b[0]
+    if cols.count("Quotation ID")!=1 or cols.count("Quote Created")!=1:
+        fail("BRIDGE_REPAIR_SCHEMA")
+    qi,di=cols.index("Quotation ID"),cols.index("Quote Created")
+    changed=set()
+    for old,new in zip(b[1:],a[1:]):
+        if old==new:continue
+        if len(old)!=len(new) or len(old)<=max(qi,di):
+            fail("BRIDGE_REPAIR_ROW_SHAPE")
+        q=txt(old[qi])
+        if q not in candidates or q in changed:
+            fail("BRIDGE_REPAIR_OUTSIDE_SCOPE")
+        if old[:di]+old[di+1:]!=new[:di]+new[di+1:]:
+            fail("BRIDGE_REPAIR_NONDATE_CHANGED")
+        if new[di]!=observed[q]:fail("BRIDGE_REPAIR_WRONG_DATE")
+        changed.add(q)
+    if changed!=set(candidates):fail("BRIDGE_REPAIR_INCOMPLETE")
+    bridge_preview(*after)
+    return {"status":"VALUE_SNAPSHOT_DATE_ONLY_PASS","changed_dates":len(changed),
+            "bridge_rows_preserved":len(b)-1,"native_input_date_parity":True,
+            "native_source_authenticated":False,"formula_preservation_verified":False,
+            "apply_authorized":False,"source_writes":0,"target_writes":0}
 
 
 def compare_css_creation_sources(weekly,approvals,detail,audit,headers,legacy,auto):
