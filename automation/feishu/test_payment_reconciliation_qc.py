@@ -94,6 +94,23 @@ class InvoicePreservationTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"DOCUMENT_KEY"):
             qc.invoice_preservation_preview(tables)
 
+    def test_revenue_project_and_issue_date_drift_blocks_preservation(self):
+        for row in (1,2,3):
+            for col,value in ((1,"different-project"),(2,"2026-12-03"),(2,"invalid")):
+                with self.subTest(row=row,col=col,value=value):
+                    tables=self.fixture()
+                    tables["Revenue Invoice Base"][row][col]=value
+                    result=qc.invoice_preservation_preview(tables)
+                    self.assertEqual(result["states"]["REVENUE_GROSS_NET_MATCH"],3)
+                    self.assertEqual(result["states"]["REVENUE_CORE_EXACT"],2)
+                    self.assertEqual(result["states"]["REVENUE_CORE_REVIEW"],1)
+                    self.assertFalse(result["missing_only_preservation_candidate"])
+                    self.assertFalse(result["revenue_add_authorized"])
+                    self.assertEqual(result["states"]["MISSING_ALREADY_COUNTED"],2 if row==1 else 1)
+        good=qc.invoice_preservation_preview(self.fixture())
+        self.assertEqual(good["states"]["REVENUE_CORE_EXACT"],3)
+        self.assertTrue(good["missing_only_preservation_candidate"])
+
     def test_money_parser_rejects_ambiguous_formats(self):
         for raw in ("1,00 KRW","1,100 USD","1.2","KRW 100","NaN","1 100"):
             self.assertIsNone(qc.preservation_krw(raw))

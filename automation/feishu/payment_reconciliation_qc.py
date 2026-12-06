@@ -120,10 +120,13 @@ def invoice_preservation_preview(tables):
         revenue_ok=(r is not None and preservation_krw(r[2])==g
                     and net is not None and abs(11*net-10*g)<=11)
         counts["REVENUE_GROSS_NET_MATCH" if revenue_ok else "REVENUE_REVIEW"]+=1
+        # Gross/net equality does not establish the document's project or issue date.
+        revenue_core_ok=(revenue_ok and r[0]==project and preservation_day(r[1])==d)
+        counts["REVENUE_CORE_EXACT" if revenue_core_ok else "REVENUE_CORE_REVIEW"]+=1
         if not any(x is not None for x in copies):
             counts["MISSING_ALL_THREE"]+=1
             gross["missing"]+=g
-            if revenue_ok and g>0 and net>0:
+            if revenue_core_ok and g>0 and net>0:
                 counts["MISSING_ALREADY_COUNTED"]+=1
                 gross["missing_net"]+=net
             continue
@@ -141,6 +144,7 @@ def invoice_preservation_preview(tables):
     candidate=(counts["MISSING_ALL_THREE"]==2 and counts["MISSING_ALREADY_COUNTED"]==2
                and counts["EXISTING_CORE_EXACT"]==len(css)-2
                and counts["REVENUE_GROSS_NET_MATCH"]==len(css)
+               and counts["REVENUE_CORE_EXACT"]==len(css)
                and not any(extras.values())
                and all(gross[k]+gross["missing"]==gross["source"] for k in ("ledger","payment","match")))
     return {"source_documents":len(css),"states":dict(counts),"gross_krw":dict(gross),
