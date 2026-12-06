@@ -9,7 +9,10 @@ import platform
 import sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+SIGNED_STATISTICS = {"wald_z", "t", "z"}
+# Trusted, project-authored fixture only; canonical JSON asset digest is pinned in code.
+APPROVED_SYNTHETIC = {"fixture-v1": "3113fd11467388b0e5367778a81ebcc3bbfa85aec41e6838fb052b60eaea7125"}
 FIELDS = ("gene_id", "log2fc", "statistic", "pvalue", "padj")
 
 
@@ -49,6 +52,7 @@ def load_genes(raw, metadata):
     require(numerator != denominator, "contrast groups must differ")
     require(metadata.get("contrast_definition") == "numerator_minus_denominator", "ambiguous contrast")
     require(metadata.get("complete_tested_universe") is True, "complete tested universe required")
+    require(metadata.get("statistic_type") in SIGNED_STATISTICS, "explicit signed statistic type required (wald_z, t, z)")
     universe = unique_ids(metadata.get("tested_gene_ids"))
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8")), delimiter="\t")
     require(reader.fieldnames == list(FIELDS), "unexpected TSV schema")
@@ -59,6 +63,9 @@ def load_genes(raw, metadata):
         require(gene not in genes, "duplicate gene")
         numbers = {k: finite(row[k]) for k in FIELDS[1:]}
         require(all(0 <= numbers[k] <= 1 for k in ("pvalue", "padj")), "p-value outside [0,1]")
+        effect, statistic = numbers["log2fc"], numbers["statistic"]
+        require((effect > 0) == (statistic > 0) and (effect < 0) == (statistic < 0),
+                "effect and signed statistic direction mismatch")
         genes[gene] = numbers
     require(set(genes) == universe, "rows differ from declared tested universe")
     return genes
@@ -69,19 +76,54 @@ def load_sets(obj, metadata):
     require(obj.get("data_class") == "synthetic", "only synthetic gene sets authorized in bootstrap")
     require(obj.get("species") == metadata["species"], "gene-set species mismatch")
     require(obj.get("id_namespace") == metadata["id_namespace"], "gene-set namespace mismatch")
-    identifier(obj.get("version"))
+    version = identifier(obj.get("version"))
+    require(APPROVED_SYNTHETIC.get(version) == sha(canonical(obj).encode("utf-8")),
+            "unapproved synthetic asset/version/checksum")
     sets = obj.get("gene_sets")
     require(isinstance(sets, dict) and sets, "missing gene sets")
     return {identifier(name): unique_ids(ids) for name, ids in sets.items()}
 
 
-def hypergeom_tail(N, K, n, k):
+def hypergeom_log_tail(N, K, n, k):
+    """Natural log P[X >= k]; preserve positive tails below float range."""
     require(all(type(x) is int for x in (N, K, n, k)), "integer counts required")
     require(N > 0 and 0 <= K <= N and 0 <= n <= N and 0 <= k <= min(K, n), "invalid counts")
-    lower = max(0, n - (N - K), k)
-    upper = min(K, n)
-    denominator = math.comb(N, n)
-    return sum(math.comb(K, x) * math.comb(N-K, n-x) for x in range(lower, upper+1)) / denominator
+    lo, hi = max(0, n - (N - K)), min(K, n)
+    if k <= lo:
+        return 0.0
+    if N <= 512:
+        numerator = sum(math.comb(K, x) * math.comb(N-K, n-x) for x in range(k, hi+1))
+        denominator = math.comb(N, n)
+        return math.log(numerator / denominator)
+    def logchoose(a, b):
+        return math.lgamma(a+1) - math.lgamma(b+1) - math.lgamma(a-b+1)
+    first = logchoose(K, k) + logchoose(N-K, n-k) - logchoose(N, n)
+    # Accumulate the relative PMF recurrence in log space; no giant integer
+    # combinations and no overflow even when starting below the mode.
+    relative, total = 0.0, 0.0
+    for x in range(k, hi):
+        relative += (math.log(K-x) + math.log(n-x)
+                     - math.log(x+1) - math.log(N-K-n+x+1))
+        high, low = max(total, relative), min(total, relative)
+        total = high + math.log1p(math.exp(low-high))
+    return min(0.0, first + total)
+
+
+def hypergeom_tail(N, K, n, k):
+    return math.exp(hypergeom_log_tail(N, K, n, k))
+
+
+def bh_log(log_values):
+    """Joint BH adjustment in natural-log space, including extreme tails."""
+    m = len(log_values)
+    out = [0.0] * m
+    running = 0.0
+    order = sorted(range(m), key=lambda i: log_values[i])
+    for rank in range(m, 0, -1):
+        i = order[rank-1]
+        running = min(running, log_values[i] + math.log(m/rank))
+        out[i] = running
+    return out
 
 
 def bh(values):
@@ -110,9 +152,13 @@ def ora(genes, sets, alpha=0.05, min_abs_fc=0.0):
             rows.append(dict(direction=direction, pathway=name, universe_size=len(universe),
                              selected_size=len(query), pathway_size=len(mapped),
                              unmapped_members=len(members-mapped), overlap=len(hits),
-                             hit_ids=sorted(hits), pvalue=hypergeom_tail(len(universe), len(mapped), len(query), len(hits))))
-    for row, adjusted in zip(rows, bh([r["pvalue"] for r in rows])):
-        row["padj"] = adjusted
+                             hit_ids=sorted(hits), log_pvalue=hypergeom_log_tail(len(universe), len(mapped), len(query), len(hits))))
+    for row, adjusted in zip(rows, bh_log([r["log_pvalue"] for r in rows])):
+        row["log_padj"] = adjusted
+        row["pvalue"] = math.exp(row["log_pvalue"])
+        row["padj"] = math.exp(adjusted)
+        row["pvalue_underflow"] = row["pvalue"] == 0.0
+        row["padj_underflow"] = row["padj"] == 0.0
     return rows
 
 
@@ -151,7 +197,9 @@ def run(genes_path, metadata_path, sets_path, output, alpha=0.05, min_abs_fc=0.0
     manifest = {"status": "PASS", "scientific_validation": "NOT_PERFORMED", "engine_version": VERSION,
                 "python_version": platform.python_version(), "implementation_sha256": sha(Path(__file__).read_bytes()),
                 "parameters": {"alpha": alpha, "min_abs_fc": min_abs_fc, "bh_family": "all directions and pathways"},
-                "gene_set_version": source["version"], "input_sha256": {k: sha(v) for k,v in raw.items()},
+                "gene_set_version": source["version"], "gene_set_canonical_sha256": sha(canonical(source).encode("utf-8")),
+                "gene_set_authorization": "PINNED_PROJECT_SYNTHETIC_ONLY",
+                "statistic_type": meta["statistic_type"], "input_sha256": {k: sha(v) for k,v in raw.items()},
                 "output_sha256": {k: sha(v) for k,v in outputs.items()}, "random_seed": None,
                 "contrast": {"numerator": meta["numerator"], "denominator": meta["denominator"]}}
     # Exclusive output directory: never overwrite prior evidence.

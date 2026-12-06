@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "review_status": "UNREVIEWED_METADATA_ONLY",
+  "review_status": "CANDIDATE_METADATA_REVIEW_ONLY_EXTERNAL_DENIED",
   "default_ingestion": "DENY",
   "sources": [
     {
@@ -85,5 +85,5 @@
       "ingestion": "DENY"
     }
   ],
-  "notes": "Candidate names only; verify official terms per data version. No external data bundled or authorized."
+  "notes": "External sources remain DENY. The executable bootstrap allowlist pins the project-authored fixture-v1 canonical JSON SHA256; no external data bundled or authorized. See evidence/independent_review_2026-12-07.json for candidate terms review."
 }

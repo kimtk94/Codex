@@ -11,7 +11,7 @@ import engine
 HEADER = "gene_id\tlog2fc\tstatistic\tpvalue\tpadj\n"
 RAW = (HEADER + "A\t2\t4\t0.001\t0.01\nB\t-1\t-3\t0.002\t0.02\nC\t0\t0\t1\t1\nD\t1\t1\t0.4\t0.5\n").encode()
 META = dict(species="Homo sapiens", id_namespace="HGNC_symbol", numerator="treated", denominator="control",
-            contrast_definition="numerator_minus_denominator", complete_tested_universe=True, tested_gene_ids=list("ABCD"))
+            contrast_definition="numerator_minus_denominator", statistic_type="wald_z", complete_tested_universe=True, tested_gene_ids=list("ABCD"))
 SETS = dict(data_class="synthetic", species="Homo sapiens", id_namespace="HGNC_symbol", version="fixture-v1", gene_sets={"AB": ["A","B"], "CD": ["C","D"], "outside": ["Z"]})
 
 class TestEngine(unittest.TestCase):
@@ -35,6 +35,35 @@ class TestEngine(unittest.TestCase):
             engine.load_sets({**SETS, "id_namespace":"Ensembl_gene"}, META)
         with self.assertRaises(ValueError):
             engine.load_sets({**SETS, "gene_sets":{"bad":["A","A"]}}, META)
+
+    def test_signed_contract(self):
+        for raw in (RAW.replace(b"2\t4", b"2\t-4"), RAW.replace(b"2\t4", b"2\t0"), RAW.replace(b"0\t0", b"0\t1")):
+            with self.assertRaises(ValueError):
+                engine.load_genes(raw, META)
+        for kind in (None, "unsigned_f", "chi_squared", "unknown"):
+            with self.assertRaises(ValueError):
+                engine.load_genes(RAW, {**META, "statistic_type": kind})
+
+    def test_pinned_source(self):
+        self.assertTrue(engine.load_sets(SETS, META))
+        for changed in ({**SETS, "version":"unverified"},
+                        {**SETS, "gene_sets":{**SETS["gene_sets"], "AB":["A","C"]}},
+                        {**SETS, "source":"external"}):
+            with self.assertRaises(ValueError):
+                engine.load_sets(changed, META)
+
+    def test_extreme_tail_and_bh(self):
+        logp = engine.hypergeom_log_tail(20000,1000,1000,1000)
+        expected = -math.log(math.comb(20000,1000))
+        self.assertAlmostEqual(logp, expected, places=8)
+        self.assertEqual(math.exp(logp), 0.0)
+        self.assertAlmostEqual(engine.bh_log([logp, math.log(.1)])[0], logp+math.log(2), places=10)
+        genes={f"G{i}":{"padj":.01 if i<300 else 1., "log2fc":1.} for i in range(2000)}
+        rows=engine.ora(genes, {"extreme":set(f"G{i}" for i in range(300))})
+        self.assertTrue(rows[0]["pvalue_underflow"])
+        self.assertTrue(rows[0]["padj_underflow"])
+        self.assertTrue(math.isfinite(rows[0]["log_pvalue"]))
+        self.assertTrue(rows[0]["log_padj"] >= rows[0]["log_pvalue"])
 
     def test_hypergeom_exhaustive(self):
         for N in range(1,9):
@@ -77,6 +106,8 @@ class TestEngine(unittest.TestCase):
             for name in ("results.json","results.tsv","manifest.json"):
                 self.assertEqual((p/"one"/name).read_bytes(),(p/"two"/name).read_bytes())
             manifest=json.loads((p/"one"/"manifest.json").read_text())
+            self.assertEqual(manifest["gene_set_canonical_sha256"], engine.APPROVED_SYNTHETIC["fixture-v1"])
+            self.assertEqual(manifest["statistic_type"], "wald_z")
             for name,digest in manifest["output_sha256"].items():
                 self.assertEqual(engine.sha((p/"one"/name).read_bytes()),digest)
             self.assertNotEqual(subprocess.run(base+[str(p/"one")],capture_output=True).returncode,0)

@@ -29,11 +29,11 @@ See TASK_REGISTRY.json and AGENTS.md for Codex execution. Existing unrelated pro
 
 ## Local bootstrap execution
 
-Python 3.12.10 tested; standard library only. From this directory run `python -m unittest -v test_engine` (9 tests). To create a synthetic example:
+Python 3.12.10 tested; standard library only. From this directory run `python -m unittest -v test_engine` (12 tests). To create a synthetic example:
 
 ```bash
 python -c "import test_engine as t, engine as e; from pathlib import Path; Path('demo_genes.tsv').write_bytes(t.RAW); Path('demo_meta.json').write_bytes(e.canonical(t.META).encode()); Path('demo_sets.json').write_bytes(e.canonical(t.SETS).encode())"
 python engine.py --genes demo_genes.tsv --metadata demo_meta.json --gene-sets demo_sets.json --output demo_output
 ```
 
-Run in a scratch directory or keep generated inputs and outputs untracked. The output directory must not exist. ORA tests all, up and down sets with one joint BH family; zero-overlap and out-of-universe pathways remain in the output. Gene IDs must already use the same declared namespace; external ID mapping and raw count analysis are not implemented. The exact integer implementation has not been profiled at production scale. Only synthetic gene sets are accepted, and their classification is caller-declared; no external source is approved. See `source_inventory.json` and `evidence/bootstrap_validation.json`. Next: clear source licenses, benchmark runtime and independent public-data validation before activity/network claims.
+Run in a scratch directory or keep generated inputs and outputs untracked. The output directory must not exist. ORA tests all, up and down sets with one joint BH family; zero-overlap and out-of-universe pathways remain in the output. Gene IDs must already use the same declared namespace; external ID mapping and raw count analysis are not implemented. Version 0.2.0 requires an explicit signed statistic type (wald_z, t, or z) and matching effect/statistic signs, including zero. This strict bootstrap contract is for unshrunk effects corresponding to the signed test; other statistics and shrunken/rounded effects require a separately validated adapter. ORA and joint BH use natural-log tails, with log_pvalue/log_padj and explicit float-underflow flags; a numeric zero flagged as underflow is not mathematical zero. Only the project-authored fixture-v1 canonical JSON SHA256 is accepted by CLI ingestion; no external source is approved. The internal pure ORA function is for programmatic computation and does not itself authorize data. See `source_inventory.json` and `evidence/bootstrap_validation.json`. Next: clear source licenses, benchmark runtime and independent public-data validation before activity/network claims.
