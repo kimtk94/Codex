@@ -19,8 +19,9 @@ def handoff(section):
     return lines[0]
 
 
-def load_topics():
-    source = INDEX.read_text(encoding="utf-8")
+def load_topics(source=None):
+    if source is None:
+        source = INDEX.read_text(encoding="utf-8")
     headings = list(HEADING.finditer(source))
     topics = {}
     for i, match in enumerate(headings):
@@ -34,6 +35,24 @@ def load_topics():
     return topics
 
 
+def changed_topics(base, topics):
+    index_path = INDEX.relative_to(ROOT).as_posix()
+    changed = set(subprocess.check_output(
+        ["git", "diff", "--no-renames", "--name-only", "-z", base, "HEAD"],
+        cwd=ROOT).decode("utf-8", errors="surrogateescape").split("\0"))
+    previous = {}
+    if index_path in changed:
+        exists = subprocess.check_output(["git", "ls-tree", base, "--", index_path], cwd=ROOT)
+        if exists:
+            previous = load_topics(subprocess.check_output(
+                ["git", "show", f"{base}:{index_path}"], cwd=ROOT, encoding="utf-8"))
+    return {
+        key for key, (_, _, section, paths) in topics.items()
+        if changed.intersection(paths)
+        or (index_path in changed and (key not in previous or previous[key][2] != section))
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("topic", nargs="?", help="Topic ID or a title/alias substring")
@@ -41,8 +60,17 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Check all registered paths and handoff notes")
     mode.add_argument("--brief", action="store_true", help="Print one verified checkpoint and next check per topic")
+    mode.add_argument("--changed-only", action="store_true",
+                      help="With --since, print one handoff line per changed topic")
     args = parser.parse_args()
-    topics = load_topics()
+    if args.changed_only and not args.since:
+        parser.error("--changed-only requires --since REV")
+    if args.changed_only:
+        index_path = INDEX.relative_to(ROOT).as_posix()
+        topics = load_topics(subprocess.check_output(
+            ["git", "show", f"HEAD:{index_path}"], cwd=ROOT, encoding="utf-8"))
+    else:
+        topics = load_topics()
     if args.check:
         for _, _, section, _ in topics.values():
             handoff(section)
@@ -75,6 +103,14 @@ def main():
         if result.returncode:
             parser.exit(2, "Base commit unavailable in this checkout. Fetch the requested history.\n")
         base = result.stdout.strip()
+    if args.changed_only:
+        changed = changed_topics(base, topics)
+        for key, (title, _, section, _) in selected.items():
+            if key in changed:
+                print(f"{key}  {title} | {handoff(section)}")
+        if not changed.intersection(selected):
+            print("No selected topic changed.")
+        return
     for key, (title, _, section, paths) in selected.items():
         if args.brief:
             print(f"{key}  {title} | {handoff(section)}")
