@@ -163,9 +163,12 @@
         "OMA-08"
       ],
       "acceptance": "Matched host–microbe integration design and tests, reject unmatched statistical integration, separate functional predictions",
-      "scope": "Independent synthetic matched metadata contract only; dependent biological integration remains blocked by OMA-06/08.",
+      "scope": "Independent synthetic matched metadata contract only; dependent biological integration remains blocked by OMA-06/08. Synthetic matched sample-major matrices, strict row IDs and numeric covariate residual association; predicted functional evidence excluded; 147 tests, 540 association rows independently compared.",
       "evidence": "evidence/integration_preflight_validation_2026-12-07.json",
-      "blocker": "Exact subject/timepoint matching and rejection of unmatched or repeated subjects tested. Matrix join, covariate-aware association, repeated-measures design, functional prediction separation and real-data validation remain open."
+      "blocker": "Synthetic strict matrix join and descriptive partial correlation verified: 147 tests, 90 conditions, 540 Python/R rows. Repeated measures, broader rank/continuous covariate stability, actual measured vs predicted functional evidence integration, scientific inference and approved biological validation remain open; dependencies OMA-06/08 not complete.",
+      "additional_evidence": [
+        "evidence/matched_matrix_validation_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-10",

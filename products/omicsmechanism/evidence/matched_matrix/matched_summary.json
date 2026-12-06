@@ -1,0 +1,20 @@
+{
+  "cases": 90,
+  "rows": 540,
+  "undefined_fields": 360,
+  "max_absolute_error": {
+    "pearson": 6.661338147750939e-16,
+    "partial": 1.0547118733938987e-15
+  },
+  "sha256": {
+    "matched_matrix.py": "0b0ff51f995fc11321e2e140399282b492ed284f1e580aa285cb6123b807b1bf",
+    "test_matched_matrix.py": "0bea5d6434479a8f59fa28fa7c4582e42a74f145266c0d3515e5347c01f643b2",
+    "matched_audit.py": "9cabc47674da6b0bae2656961b44f3c85596743358b495d9ccab3a46d2bc6e65",
+    "matched_oracle.R": "798020d7820887274cbcde59a1111794bffd4b4b84dd1f598d5d9ac6746bcba9",
+    "matched_compare.py": "73de1d99768bcf60f666b677f3abda5bea04e285839ae0e4ed5a6535be962183",
+    "matched_fixtures.csv": "fa474666bb8ed530bf3d87174bfb0aac911e0a8c1c906285d13cbc540a363de7",
+    "matched_python.csv": "32d1e5d40afa8ce73f0eb7ccdf1bbb6011feb4698f016a5bc6088dba3a150857",
+    "matched_r.csv": "d8c5c21f76cd508a85560ac00395039fe46cdcd640c16e7a66aa09bdd4f02e87",
+    "matched_comparison.csv": "4b5dc710e52263df10a94f4e46f300866a38e7fcfb68936c7cb0199b874398dd"
+  }
+}

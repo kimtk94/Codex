@@ -10,3 +10,6 @@ evidence/python_r_crosscheck/** -text
 
 # Preserve synthetic microbiome numerical audit evidence bytes.
 evidence/microbiome_randomization/** -text
+
+# Preserve synthetic matched matrix audit evidence bytes.
+evidence/matched_matrix/** -text

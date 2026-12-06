@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-09",
+  "tested_base": "d81bc54e5db7dc58cb199f234637f3ce1cd8d62d",
+  "execution": {
+    "environment": "TH isolated Windows checkout, Python, R 4.6.2",
+    "commands": [
+      "python -B -m unittest discover -q",
+      "python -B matched_audit.py",
+      "Rscript --vanilla matched_oracle.R",
+      "python -B matched_compare.py"
+    ],
+    "initial_run": {
+      "tests": 147,
+      "failures": 1,
+      "exit_code": 1,
+      "reason": "Redundant normalization without covariates changed correlation by 5.55e-17. Corrected by reusing original normalized vectors."
+    },
+    "final_exit_code": 0,
+    "tests": 147,
+    "new_tests": 11,
+    "seed": 731612,
+    "results": {
+      "cases": 90,
+      "rows": 540,
+      "undefined_fields": 360,
+      "max_absolute_error": {
+        "pearson": 6.661338147750939e-16,
+        "partial": 1.0547118733938987e-15
+      },
+      "sha256": {
+        "matched_matrix.py": "0b0ff51f995fc11321e2e140399282b492ed284f1e580aa285cb6123b807b1bf",
+        "test_matched_matrix.py": "0bea5d6434479a8f59fa28fa7c4582e42a74f145266c0d3515e5347c01f643b2",
+        "matched_audit.py": "9cabc47674da6b0bae2656961b44f3c85596743358b495d9ccab3a46d2bc6e65",
+        "matched_oracle.R": "798020d7820887274cbcde59a1111794bffd4b4b84dd1f598d5d9ac6746bcba9",
+        "matched_compare.py": "73de1d99768bcf60f666b677f3abda5bea04e285839ae0e4ed5a6535be962183",
+        "matched_fixtures.csv": "fa474666bb8ed530bf3d87174bfb0aac911e0a8c1c906285d13cbc540a363de7",
+        "matched_python.csv": "32d1e5d40afa8ce73f0eb7ccdf1bbb6011feb4698f016a5bc6088dba3a150857",
+        "matched_r.csv": "d8c5c21f76cd508a85560ac00395039fe46cdcd640c16e7a66aa09bdd4f02e87",
+        "matched_comparison.csv": "4b5dc710e52263df10a94f4e46f300866a38e7fcfb68936c7cb0199b874398dd"
+      }
+    }
+  },
+  "examples": {
+    "confounded": {
+      "raw": 0.8999999999999999,
+      "partial": 0
+    },
+    "remaining_association": {
+      "raw": 0.316227766016838,
+      "partial": 1
+    }
+  },
+  "scope": "Synthetic-only exact subject/timepoint and row-ID matrix join, CLR relative zero replacement, Pearson and descriptive partial correlation using reorthogonalized basis. Numeric covariates declared before analysis; reject rank deficiency, missing matches, repeated subjects and predicted functional evidence.",
+  "limitations": [
+    "No p-values, multiple-testing inference, causal inference or biological validation; real data DENY.",
+    "Single timepoint per unique subject; no longitudinal or nonlinear modeling, missing data handling or measurement-error adjustment.",
+    "R oracle uses base QR, not validated real-world integration package. Small synthetic matrices with two orthogonal covariates; no broad near-collinearity stress or independent benchmark.",
+    "Partial correlation on CLR coordinates is compositional association, not absolute abundance or mechanism. Zero mass sensitivity remains.",
+    "Combined comparison preserves both methods' coefficients; individual output CSV files remain on isolated temporary TH checkout and are reproducible from saved fixtures/scripts. R CSV original CRLF SHA in summary; canonical LF SHA 6256aef7ce4b8ee1f1d80afcbb368f06cf812f4a64f05906fd4c0923904ce1b3. No Drive or CI verification.",
+    "First storage preflight compared UTF-16 string length to UTF-8 bytes; no write; corrected length check with exact Git blob verification required."
+  ],
+  "reproduction": "Use disposable product root at tested_base plus matched_matrix.py and test_matched_matrix.py; copy three audit scripts into that root; run recorded commands without overwriting archived results."
+}
