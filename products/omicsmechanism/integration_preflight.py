@@ -1,40 +1,15 @@
 """Bounded offline synthetic prototypes. No external acquisition or inference authorization."""
-import math
-from itertools import combinations, product
-from input_preflight import sample_preflight, ids, require
+from input_preflight import ids, require
+from stable_prototypes import exact_family
 
 
 def exact_signed(meta, expression, targets):
-    """Equal-stratum weighted signed-score sharp-null randomization."""
-    require(type(meta) is dict and type(expression) is list, 'invalid input')
-    require(type(meta.get('samples')) is list and type(meta.get('genes')) is list, 'invalid dimensions')
-    n, g = len(meta['samples']), len(meta['genes'])
-    require(4 <= n <= 24 and 1 <= g <= 10000 and n*g <= 240000, 'dimension cap')
-    try:
-        gate = sample_preflight(meta, expression)
-    except (TypeError, KeyError, OverflowError) as exc:
-        raise ValueError('malformed input') from exc
-    require(gate['allocations'] <= 50000, 'exact allocation cap')
-    require(type(targets) is dict and targets and len(targets) <= g, 'invalid targets')
-    require(all(k in meta['genes'] and type(v) is int and v in (-1,1) for k,v in targets.items()), 'unmapped or invalid signed target')
-    index = {k:i for i,k in enumerate(meta['genes'])}
-    scores = [math.fsum(sign*expression[index[k]][j] for k,sign in targets.items())/len(targets) for j in range(n)]
-    groups = {}
-    for i,s in enumerate(meta['samples']):
-        key = s['subject'] if meta['design']=='paired' else s.get('block','all')
-        groups.setdefault(key,[]).append(i)
-    strata = list(groups.values())
-    observed = [tuple(i for i in st if meta['samples'][i]['group']==meta['numerator']) for st in strata]
-    def statistic(assignment):
-        return math.fsum(math.fsum(scores[i] for i in a)/len(a)-math.fsum(scores[i] for i in st if i not in a)/(len(st)-len(a)) for st,a in zip(strata,assignment))/len(strata)
-    effect = statistic(observed)
-    tol = 1e-12 * max(abs(s) for s in scores)
-    extreme = total = 0
-    for a in product(*(combinations(st,len(obs)) for st,obs in zip(strata,observed))):
-        total += 1
-        extreme += abs(statistic(a)) >= abs(effect)-tol
-    require(total == gate['allocations'], 'allocation mismatch')
-    return dict(status='SYNTHETIC_ONLY',effect=effect,p_exact=extreme/total,extreme=extreme,allocations=total,scientific_significance_authorized=False)
+    """Single-regulator adapter; exact comparison of represented numeric inputs."""
+    result = exact_family(meta, expression, {'single': targets})
+    row = result['rows'][0]
+    return dict(status='SYNTHETIC_ONLY', effect=row['effect'], p_exact=row['p'],
+                extreme=row['extreme'], allocations=result['allocations'],
+                scientific_significance_authorized=False)
 
 
 def matched_contract(host, microbe):

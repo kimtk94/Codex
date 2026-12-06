@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-08"
+  ],
+  "base_commit": "12d2662afc60af21886398cdd2d6c31d3c34073a",
+  "scope": "synthetic numerical defect correction; no scientific validation",
+  "command": "python -B -m unittest -v test_input_preflight test_integration_preflight test_stable_prototypes",
+  "python": "3.13.5",
+  "exit_code": 0,
+  "tests": {
+    "passed": 37,
+    "total": 37,
+    "new_methods": 2,
+    "prior_oracle_cases_reused": 100,
+    "new_unequal_block_oracle_cases": 100,
+    "offset_regression_cases": 5
+  },
+  "expected_tested_blobs": {
+    "integration_preflight.py": "7d0199742b09e0f4b62118f40b78d9eeaa45af49",
+    "stable_prototypes.py": "51c956cedffd66804194b2f478b4d04ae0aded28",
+    "test_stable_prototypes.py": "b12a92b307ee64a3b0e71a5c4ede99ff4e0e8579"
+  },
+  "results": {
+    "offsets": [
+      0,
+      10000000000,
+      1000000000000,
+      100000000000000,
+      1000000000000000
+    ],
+    "corrected_public_p": [
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333
+    ],
+    "effect": 2,
+    "unequal_block_sizes": [
+      3,
+      4
+    ],
+    "allocations": 18,
+    "oracle_match": 100
+  },
+  "archive": {
+    "name": "OMA_offset_fix_20261207.zip",
+    "bytes": 9608,
+    "sha256": "2af16c2121d0b068f4e2e928559179fb811f5aa2964894a3420e150524fcb727",
+    "local_crc": "PASS",
+    "member_sha256": "7/7 PASS"
+  },
+  "limitations": [
+    "Exactness refers to represented numeric inputs; upstream rounding cannot be reversed.",
+    "Existing competitive gene-label scientific calibration failure unaffected; no approved biological input or data source.",
+    "Full repository checkout blocked by DNS (git ls-remote exit 128); only targeted regression executed. No Rscript, ROAST/CAMERA, CI, deployment or main merge.",
+    "Relative zero replacement is sensitivity-only, not DA or structural zero model. Performance and continuous covariates not verified."
+  ]
+}
