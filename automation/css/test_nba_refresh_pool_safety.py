@@ -132,6 +132,25 @@ class LiveDryRunTests(unittest.TestCase):
         self.assertEqual(target.lead_pool_drift(expected,[]),
                          {"state":"POOL_SCHEMA_UNVERIFIED"})
 
+    def test_pool_drift_partitions_missing_and_extra_without_identifiers(self):
+        first="NO_PERSONAL_OUTBOUND_EVIDENCE"
+        prior="SENT_BEFORE_LEAD_ONLY"
+        def candidate(key,status):
+            return ["","","","LEAD",key,"","","","","","",status]
+        def existing(key,status):
+            return ["LEAD",key,"","","","","","",status]
+        expected=[candidate("private-a",first),candidate("private-b",prior),
+                  candidate("private-c",prior)]
+        observed=[target.FIELDS[3:12],existing("private-c",prior),
+                  existing("private-d",first)]
+        data=target.lead_pool_drift(expected,observed)
+        self.assertEqual(data["missing_by_mail_status"],{first:1,prior:1})
+        self.assertEqual(data["extra_by_mail_status"],{first:1,prior:0})
+        self.assertEqual(sum(data["missing_by_mail_status"].values()),data["missing"])
+        self.assertEqual(sum(data["extra_by_mail_status"].values()),data["extra"])
+        self.assertNotIn("private-",str(data))
+        self.assertEqual(data["state"],"DRIFT_REVIEW")
+
     def test_overflow_refuses_write(self):
         v=FakeValues(sources())
         with self.assertRaisesRegex(ValueError,"exceeds pool capacity"):

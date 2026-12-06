@@ -134,10 +134,16 @@ def lead_pool_drift(expected, observed):
     missing = wanted.keys() - actual.keys()
     extra = actual.keys() - wanted.keys()
     mismatch = sum(wanted[k] != actual[k] for k in wanted.keys() & actual.keys())
+    # Aggregate cohort attribution only: never log Lead identifiers or infer a cause.
+    missing_by_status = {status: sum(wanted[k] == status for k in missing)
+                         for status in sorted(valid)}
+    extra_by_status = {status: sum(actual[k] == status for k in extra)
+                       for status in sorted(valid)}
     equal = not any((missing, extra, mismatch, ei, ed, ai, ad))
     return {"state":"MATCH_OBSERVED" if equal else "DRIFT_REVIEW",
             "expected_lead_ids":len(wanted),"observed_lead_ids":len(actual),
             "missing":len(missing),"extra":len(extra),"mail_status_mismatch":mismatch,
+            "missing_by_mail_status":missing_by_status,"extra_by_mail_status":extra_by_status,
             "expected_invalid":ei,"expected_duplicates":ed,
             "observed_invalid":ai,"observed_duplicates":ad}
 
