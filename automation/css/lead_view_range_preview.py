@@ -53,9 +53,6 @@ def policy_formula(kind, timezone="Asia/Seoul"):
     Requires source/pool parity and approved, independently tested Sheets
     calculation/readback before use. A stale NBA pool can omit new candidates.
     """
-    if timezone not in {"Asia/Seoul", "Etc/GMT", "UTC", "Etc/UTC"}:
-        raise ValueError("WORKBOOK_TIMEZONE_HOLD")
-    kst_today = "TODAY()" if timezone == "Asia/Seoul" else "INT(NOW()+9/24)"
     a = "'Lead My Sent Audit'!"
     ids = a+"A2:A"
     status = a+"O2:O"
@@ -65,6 +62,9 @@ def policy_formula(kind, timezone="Asia/Seoul"):
         return '=ARRAYFORMULA(IFNA(FILTER('+a+'A2:T,'+ids+'<>"",'+status+'<>"SENT_AFTER_LEAD_CONFIRMED",('+closed+')+('+opp+')>0),""))'
     if kind not in {"first","prior"}:
         raise ValueError("POLICY_KIND_HOLD")
+    if timezone not in {"Asia/Seoul", "Etc/GMT", "UTC", "Etc/UTC"}:
+        raise ValueError("WORKBOOK_TIMEZONE_HOLD")
+    kst_today = "TODAY()" if timezone == "Asia/Seoul" else "INT(NOW()+9/24)"
     state = "NO_PERSONAL_OUTBOUND_EVIDENCE" if kind == "first" else "SENT_BEFORE_LEAD_ONLY"
     # Match only LEAD rows with the corresponding mail evidence. Use exact
     # normalized IDs, not email or customer-name similarity. Persisted user
@@ -132,13 +132,18 @@ def plan(audit, raw, decisions, checkboxes, views, today, pool=None, timezone=No
         # Contact views also need a policy-aligned formula; a range-only
         # replacement would not implement the NBA 365-day / decision rules.
         policy_hold = kind in {"first", "prior", "qualified"}
+        capacity_ok = capacity >= len(target)+1 and columns >= width
+        # Qualified exclusion is source-only: unlike contact membership it does
+        # not depend on the NBA pool, decision ledger membership or the date.
+        dependencies_ready = kind == "qualified" or (kind in {"first","prior"} and policy_ready)
         results[name] = {
-            "formula_range_proposal": proposed if not policy_hold else None,
+            "formula_range_proposal": proposed if not policy_hold and capacity_ok else None,
             "current_count": len(actual), "expected_count": len(target),
             "missing": len(target-actual), "extra": len(actual-target),
-            "capacity_ok": capacity >= len(target)+1 and columns >= width,
+            "capacity_ok": capacity_ok,
             "policy_hold": policy_hold,
-            "policy_formula_proposal": policy_formula(kind, timezone) if policy_hold and policy_ready else None,
+            "policy_dependencies_ready": dependencies_ready if policy_hold else None,
+            "policy_formula_proposal": policy_formula(kind, timezone) if policy_hold and dependencies_ready and capacity_ok else None,
             "formula_engine_verified": False,
         }
     return {"source_count": len(ids), "first_contact": len(first), "prior_contact": len(prior),

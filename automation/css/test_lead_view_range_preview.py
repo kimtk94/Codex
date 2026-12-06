@@ -47,6 +47,33 @@ class LeadViews(unittest.TestCase):
         v[name]=(f,r,650,w)
         self.assertFalse(plan(a,raw,d,c,v,dt.date(2026,12,2))["views"][name]["capacity_ok"])
 
+    def test_qualified_exclusion_independent_of_pool_and_timezone(self):
+        result = plan(*fixture(), dt.date(2026,12,2), timezone=None)
+        qualified = result["views"]["Lead My Qualified Excluded"]
+        self.assertFalse(result["nba_pool_parity"])
+        self.assertFalse(result["workbook_timezone_verified"])
+        self.assertEqual(qualified["expected_count"], 1)
+        self.assertTrue(qualified["policy_dependencies_ready"])
+        self.assertIsNotNone(qualified["policy_formula_proposal"])
+        self.assertFalse(qualified["formula_engine_verified"])
+        for name in ("Lead My First Contact", "Lead My Prior Contact"):
+            self.assertFalse(result["views"][name]["policy_dependencies_ready"])
+            self.assertIsNone(result["views"][name]["policy_formula_proposal"])
+        self.assertEqual(result["target_writes"], 0)
+
+    def test_insufficient_capacity_withholds_raw_and_qualified_proposals(self):
+        a,raw,d,c,v = fixture()
+        for name in ("Lead My Never Sent", "Lead My Qualified Excluded"):
+            f,r,_,w = v[name]
+            v[name] = (f,r,1,w)
+        result = plan(a,raw,d,c,v,dt.date(2026,12,2))
+        for name in ("Lead My Never Sent", "Lead My Qualified Excluded"):
+            view = result["views"][name]
+            self.assertFalse(view["capacity_ok"])
+            self.assertIsNone(view["formula_range_proposal"])
+            self.assertIsNone(view["policy_formula_proposal"])
+        self.assertEqual(result["target_writes"], 0)
+
     def test_policy_proposal_requires_pool_parity_and_kst(self):
         a,raw,d,c,v=fixture()
         header=["Rank","Priority","Score","Source","Record ID","Institution","Customer","Project ID","Issue","Next Action","Due/Event Date","Verification"]
