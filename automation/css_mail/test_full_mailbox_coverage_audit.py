@@ -156,6 +156,19 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(unmatched_uids({b"1",b"2",b"3"},"INBOX","7",{"INBOX|7|1"},{"2"}),{b"3"})
 
 
+    def test_small_header_failures_are_review_not_observed(self):
+        import full_mailbox_coverage_audit as audit
+        from unittest.mock import patch
+        start,end=dt.date(2026,12,4),dt.date(2026,12,11)
+        for state in ("FETCH_UNAVAILABLE","FETCH_IDENTITY_REVIEW",
+                      "HEADER_MISSING_OR_DUPLICATE","HEADER_DATE_UNVERIFIED"):
+            with self.subTest(state=state):
+                with patch.object(audit,"header_observation",side_effect=["SUBJECT_NOT_MATCHED",state]):
+                    result=audit.summarize_week_headers(Mock(),{b"1",b"2"},start,end)
+                self.assertEqual(result["state"],"HEADER_REVIEW")
+                self.assertEqual(result["checked"],2)
+                self.assertEqual(sum(result["counts"].values()),2)
+
     def test_week_headers_use_exact_bounded_peek_batches(self):
         import full_mailbox_coverage_audit as audit
         start, end = dt.date(2026,12,4), dt.date(2026,12,11)
@@ -207,6 +220,25 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(result["negative_control_hits_in_window"],2)
         self.assertEqual(result["historical_positive_matched"],1)
         self.assertEqual(result["approval_events_certified"],0)
+        self.assertEqual(result["server_subject_search_state"],"NEGATIVE_CONTROL_MATCH_REVIEW")
+
+    def test_server_search_control_state_never_promotes_approval(self):
+        from unittest.mock import patch
+        local={"candidates":1,"checked":1,"state":"OBSERVED","counts":{"SUBJECT_NOT_MATCHED":1}}
+        positive={"candidates":1,"checked":1,"state":"OBSERVED","counts":{"SUBJECT_OUTSIDE_WEEK":1}}
+        empty={"candidates":0,"checked":0,"state":"OBSERVED","counts":{}}
+        for controls,subjects,negative,control,expected in (
+            ({b"3"},{b"3"},set(),positive,"CONTROLS_OBSERVED_NOT_CERTIFIED"),
+            ({b"3"},set(),set(),positive,"POSITIVE_CONTROL_UNVERIFIED"),
+            (set(),set(),set(),empty,"POSITIVE_CONTROL_UNVERIFIED"),
+            ({b"3"},{b"3"},{b"9"},positive,"NEGATIVE_CONTROL_MATCH_REVIEW"),
+        ):
+            with self.subTest(expected=expected):
+                with patch("full_mailbox_coverage_audit.summarize_headers",side_effect=[local,control]):
+                    result=approval_local_audit(Mock(),{b"1"},set(),subjects,negative,
+                        dt.date(2026,12,4),dt.date(2026,12,11),controls)
+                self.assertEqual(result["server_subject_search_state"],expected)
+                self.assertEqual(result["approval_events_certified"],0)
 
 
 if __name__ == "__main__":
