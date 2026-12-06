@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-07",
+  "tested_commit": "21bcf9064ec2ccf44ad0f73418ed358ec9ec188d",
+  "evidence_class": "LICENSE_METADATA_AND_SYNTHETIC_PREFLIGHT_ONLY",
+  "environment": "Windows Python 3.12.10",
+  "commands": [
+    {
+      "command": "python -m unittest -v test_source_gate",
+      "exit_code": 0,
+      "passed": 9,
+      "total": 9,
+      "seconds": 0.034
+    },
+    {
+      "command": "python source_gate.py",
+      "exit_code": 0,
+      "result": {
+        "approved_assets": 0,
+        "candidate_assets": 2,
+        "external_ingestion_enabled": false,
+        "network_access": false,
+        "policy_sha256": "1c900c719ab98c081d8507c2c7f70c95918e3d59079989fff5ea6aea2ae5c2db"
+      }
+    }
+  ],
+  "source_sha256": {
+    "source_gate.py": "d3150df2f923bed10fe67f2bbf19dc8ee4ecc560168dd66a2604fbb9526acfe7",
+    "test_source_gate.py": "8253588790fa8a24a8b1883e288acdb8c21d33918884ca375d04816f30f57291",
+    "source_policy.json": "1c900c719ab98c081d8507c2c7f70c95918e3d59079989fff5ea6aea2ae5c2db",
+    "source_inventory.json": "40d47acf4fb11f8290071d716e411ca4cec7f91c0a6b2f8316166aee44150817"
+  },
+  "metadata": [
+    {
+      "source": "Reactome",
+      "version": "98",
+      "release": "https://zenodo.org/records/24067822",
+      "terms": "https://reactome.org/license/",
+      "catalog": "https://reactome.org/download-data",
+      "asset": "Ensembl2Reactome_All_Levels.txt",
+      "decision": "CANDIDATE; tabular data CC0; archive-level md5 is not individual asset SHA256; do not apply to code/dumps/graphics or mixed-source FI"
+    },
+    {
+      "source": "GO",
+      "version": "2024-01-17",
+      "release": "https://zenodo.org/records/10536401",
+      "terms": "https://geneontology.org/docs/go-citation-policy/",
+      "catalog": "https://geneontology.org/docs/download-go-annotations/",
+      "asset": "goa_human.gaf.gz",
+      "decision": "CANDIDATE; CC BY 4.0 with attribution/release DOI/changes; choose older fixed example, not latest; exact file URL and namespace unverified"
+    }
+  ],
+  "limitations": [
+    "No source data retrieved or used. No asset-level checksums, external approval or acquisition. Candidate metadata is not approval.",
+    "Offline preflight verifies both raw and canonical checksums against repository-owned policy. Pure helper accepts policy for tests; untrusted callers must never supply it. No external CLI integration yet.",
+    "The positive control uses synthetic bytes and a mock approval record, not real data.",
+    "No CI, PR, scientific validation, or deployment."
+  ],
+  "next": [
+    "Confirm release-specific individual asset URLs and source rights including annotation provider terms and any license discrepancies; approve acquisition scope explicitly before download.",
+    "Implement deterministic conversion and record raw and canonical hashes, provenance and attribution; only then review external CLI integration.",
+    "Freeze perturbation benchmark metadata separately; do not run OMA-05 with external resources until OMA-04 clears."
+  ]
+}

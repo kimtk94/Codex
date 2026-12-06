@@ -63,10 +63,11 @@
       ],
       "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
       "evidence": "source_inventory.json",
-      "blocker": "Pinned project-authored synthetic asset and deny-by-default CLI ingestion verified; external versioned asset rights, provenance, commercial/redistribution approval and external allowlist still unverified.",
+      "blocker": "Reactome v98 and GO 2024-01-17 release/rights metadata reviewed; offline policy preflight tested. Global external gate disabled, 0 approved assets; release-specific asset URL, raw and canonical SHA256, explicit review and CLI adapter still required.",
       "additional_evidence": [
         "evidence/independent_review_2026-12-07.json",
-        "evidence/core_hardening_2026-12-07.json"
+        "evidence/core_hardening_2026-12-07.json",
+        "evidence/source_preflight_2026-12-07.json"
       ]
     },
     {
