@@ -13,3 +13,6 @@ evidence/microbiome_randomization/** -text
 
 # Preserve synthetic matched matrix audit evidence bytes.
 evidence/matched_matrix/** -text
+
+# Preserve fixed-reference synthetic DA audit evidence bytes.
+evidence/reference_da/** -text

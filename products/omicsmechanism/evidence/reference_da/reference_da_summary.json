@@ -1,0 +1,22 @@
+{
+  "cases": 120,
+  "rows": 240,
+  "count_mismatches": 0,
+  "max_absolute_error": {
+    "effect_log2_ratio": 4.884981308350689e-15,
+    "p_exact": 4.440892098500626e-16,
+    "bh": 4.440892098500626e-16,
+    "by": 4.440892098500626e-16
+  },
+  "sha256": {
+    "microbiome_reference_da.py": "b43a03ca8cecca67d31f21109c4d6088e5d503587ce68370945e3d39f3d4d4d5",
+    "test_microbiome_reference_da.py": "fd11a194bd8d4dc75571fba5bc49fb6c0fcccdf63ada9005eefa613927209ea4",
+    "reference_da_audit.py": "625b1c3203374661d81b4dd1777f1d175d644aac876c421c6eef59602b4fea39",
+    "reference_da_oracle.R": "c207008853c44f44b2fbbbc5a769003bdaaf2086e7c4f2a7eb8c25a0fb8a863a",
+    "reference_da_compare.py": "33f02c53e8aff0aa74512629d5c37bf5496d00bc47746d185cc12575b39a12ec",
+    "reference_da_fixtures.csv": "eab449d2a9f247709f34f2676cda2dd0d3847ade5409b7e742ce5776b581756c",
+    "reference_da_python.csv": "8304f989226f9ba6ed37fab2e19126b8b2f366874e15706e07a538aa6ec316f8",
+    "reference_da_r.csv": "da07c4ed7d3d897da99c8e2ed8baeff3f4d013ead3ca8df5a6540b577aa0929f",
+    "reference_da_comparison.csv": "170e8a1cff52c5c7ffc9e94bc7885cb1b849175a301df25ac3868c63fa20ec26"
+  }
+}

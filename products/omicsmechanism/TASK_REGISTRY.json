@@ -145,13 +145,14 @@
         "OMA-04"
       ],
       "acceptance": "Standalone microbiome input/QC, diversity and compositional differential abundance validated with fixtures",
-      "scope": "Independent offline synthetic descriptive QC preparation only; dependent external analysis remains blocked by OMA-04. Relative zero-mass CLR sensitivity prototype added; no DA or biological validation. Synthetic CLR partial PERMANOVA with exact stratified allocations and balanced-independent centroid-distance contrast; 136 full tests, 108 R crosschecks.",
+      "scope": "Independent offline synthetic descriptive QC preparation only; dependent external analysis remains blocked by OMA-04. Relative zero-mass CLR sensitivity prototype added; no DA or biological validation. Synthetic CLR partial PERMANOVA with exact stratified allocations and balanced-independent centroid-distance contrast; 136 full tests, 108 R crosschecks. Synthetic fixed-reference positive-count log-ratio family with stratified exact permutation, BH/BY, 157 tests and 240 R feature comparisons.",
       "evidence": "evidence/input_preflight_validation_2026-12-07.json",
-      "blocker": "16S ASV and shotgun species synthetic QC tests pass; pseudocount CLR depth sensitivity confirmed. Design-aware PERMANOVA, dispersion, compositional DA, zero handling and approved real-data validation remain open. Design-aware synthetic CLR permutation and centroid dispersion contrast implemented; 108 independent R numerical comparisons and 136 tests pass. Pure equal-dispersion inference, validated compositional DA, broader calibration and approved real-data validation remain open.",
+      "blocker": "Synthetic CLR partial PERMANOVA and fixed-reference positive-count relative DA now implemented; 157 full tests, 108 CLR R cases and 240 DA feature comparisons pass. Sparse zero-aware DA, reference stability, pure dispersion inference, independent established package comparison, broader calibration and approved biological data validation remain open. OMA-04 external asset gate remains DENY.",
       "additional_evidence": [
         "evidence/numerical_stability_audit_2026-12-07.json",
         "evidence/offset_fix_validation_2026-12-07.json",
-        "evidence/microbiome_randomization_validation_2026-12-07.json"
+        "evidence/microbiome_randomization_validation_2026-12-07.json",
+        "evidence/reference_da_validation_2026-12-07.json"
       ]
     },
     {
