@@ -1,0 +1,56 @@
+{
+  "base": "4d8fe9506b7f88a32d3a56934ba1fd0e3559f9e6",
+  "scope": "synthetic mask and policy contract only; no real data or ORA execution",
+  "unit_tests": 12,
+  "unit_test_exit": 0,
+  "command": "python -B -m unittest -v test_deseq2_mask_prototype; python -B audit_masks.py",
+  "seed": 1207,
+  "versions": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "statsmodels": "0.14.6"
+  },
+  "results": [
+    {
+      "n": 100,
+      "rank": 84,
+      "bh": 60,
+      "selected": 4,
+      "excluded": 16,
+      "seconds": 0.00040116300033332664,
+      "checks": 5
+    },
+    {
+      "n": 1000,
+      "rank": 865,
+      "bh": 671,
+      "selected": 121,
+      "excluded": 135,
+      "seconds": 0.0037945149997540284,
+      "checks": 5
+    },
+    {
+      "n": 20000,
+      "rank": 16904,
+      "bh": 12934,
+      "selected": 2469,
+      "excluded": 3096,
+      "seconds": 0.11932144299998981,
+      "checks": 5
+    }
+  ],
+  "rows_total": 21100,
+  "checks": 15,
+  "source_sha256": {
+    "deseq2_mask_prototype.py": "a22e022ef8c609ecb8caa5d8c0b181b131363258cc488cc2dfa0fb2acb19fb20",
+    "test_deseq2_mask_prototype.py": "3d9cdf6e3e24be739a384226ecd77887aaf02f76858cf2d6ffb2dd081b2b525e",
+    "audit_masks.py": "ab2f47bb25096b2f13d88f637ba8a08518df395cd801eb15d00c8c9b42aad8ec"
+  },
+  "limitations": [
+    "Explicit missing reasons are caller assertions, not authenticated DESeq2 lineage. No actual DESeq2 run.",
+    "No ORA calculation; background and correction family are declared policies only. No ranking enrichment or integration.",
+    "Narrow unshrunk two-sided Wald zero null, BH, unversioned Ensembl, positive p/q; rejects extreme tails.",
+    "No external ingestion, full regression, deployment, or scientific claim."
+  ]
+}
