@@ -2,7 +2,7 @@
   "version": 1,
   "project": "OmicsMechanism",
   "phase": "BOOTSTRAP",
-  "status": "SPECIFICATION_ONLY",
+  "status": "SYNTHETIC_CORE_TESTED",
   "tasks": [
     {
       "id": "OMA-00",
@@ -14,39 +14,47 @@
     {
       "id": "OMA-01",
       "priority": "P0",
-      "status": "TODO",
+      "status": "PASS",
       "depends_on": [
         "OMA-00"
       ],
-      "acceptance": "Validate signed gene statistics, tested universe, species, contrast, duplicates and nonfinite values; positive/negative fixtures pass"
+      "acceptance": "Validate signed gene statistics, tested universe, species, contrast, duplicates and nonfinite values; positive/negative fixtures pass",
+      "evidence": "evidence/bootstrap_validation.json",
+      "scope": "Bootstrap synthetic exact-ID contract and numerical/CLI tests only; no scientific validation."
     },
     {
       "id": "OMA-02",
       "priority": "P0",
-      "status": "TODO",
+      "status": "PASS",
       "depends_on": [
         "OMA-01"
       ],
-      "acceptance": "ORA exact hypergeometric tail, explicit universe, BH correction and independently computed fixtures; preserve all tests"
+      "acceptance": "ORA exact hypergeometric tail, explicit universe, BH correction and independently computed fixtures; preserve all tests",
+      "evidence": "evidence/bootstrap_validation.json",
+      "scope": "Bootstrap synthetic exact-ID contract and numerical/CLI tests only; no scientific validation."
     },
     {
       "id": "OMA-03",
       "priority": "P0",
-      "status": "TODO",
+      "status": "PASS",
       "depends_on": [
         "OMA-01",
         "OMA-02"
       ],
-      "acceptance": "Local CLI outputs JSON/TSV and reproducible manifest; integration test actually runs"
+      "acceptance": "Local CLI outputs JSON/TSV and reproducible manifest; integration test actually runs",
+      "evidence": "evidence/bootstrap_validation.json",
+      "scope": "Bootstrap synthetic exact-ID contract and numerical/CLI tests only; no scientific validation."
     },
     {
       "id": "OMA-04",
       "priority": "P0",
-      "status": "TODO",
+      "status": "HOLD",
       "depends_on": [
         "OMA-00"
       ],
-      "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate"
+      "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
+      "evidence": "source_inventory.json",
+      "blocker": "Candidate inventory and synthetic-only gate implemented; source terms, version, provenance and commercial/redistribution rights not verified."
     },
     {
       "id": "OMA-05",
