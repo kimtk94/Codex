@@ -119,10 +119,12 @@ class GapTests(unittest.TestCase):
         self.assertEqual(audit.body_cross_evidence(dict(mail, **{"Body Excerpt":"AMEA2026042239 AMEA2026049999"}),idx),
                          "TOKEN_UNRESOLVED_OR_AMBIGUOUS")
         # Synthetic reference with explicitly known contact representation.
-        idx["contacts"]["someone@univ.example"]=[{"name":"??","account":"??"}]
+        project=idx["projects"]["AMEA2026042239"][0]
+        contact={"name":project["customer_name"],"account":project["institution"]}
+        idx["contacts"]["someone@univ.example"]=[contact]
         mail["From"]="someone@univ.example"
         self.assertEqual(audit.body_cross_evidence(mail,idx),"BODY_CONTACT_PROJECT_REVIEW_ONLY")
-        idx["contacts"]["someone@univ.example"].append({"name":"??","account":"??"})
+        idx["contacts"]["someone@univ.example"].append(dict(contact))
         self.assertEqual(audit.body_cross_evidence(mail,idx),"EXACT_PARTICIPANT_UNVERIFIED")
         self.assertEqual(audit.body_cross_evidence(dict(mail, **{"Body Excerpt":""}),idx),"NO_BODY_TOKEN")
 
