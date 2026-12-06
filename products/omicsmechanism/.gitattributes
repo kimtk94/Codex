@@ -1,3 +1,6 @@
 # Preserve SHA256-pinned synthetic evidence bytes on every checkout.
 evidence/demo_bundles/** -text
 evidence/synthetic_report.html -text
+
+# Preserve independent comparator's canonical LF bytes.
+evidence/limma_comparator/** -text

@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07"
+  ],
+  "base_commit": "5c501d9fb174a2ae794eb7c54c48aeb505b77d0e",
+  "scope": "synthetic only; external biological assets DENY",
+  "environment": {
+    "R": "4.6.2",
+    "limma": "4.0.0",
+    "statmod": "1.5.2",
+    "Bioconductor": "3.24",
+    "platform": "Windows x64",
+    "library": "isolated temporary directory; not packaged in product",
+    "license": "GPL >=2; comparator only; no integration/distribution of dependency"
+  },
+  "command": "Rscript --vanilla compare.R",
+  "initial_attempt": {
+    "exit_code": 1,
+    "error": "ROAST returns a list; incorrect number of dimensions",
+    "corrected": "a$p.value['UpOrDown','P.Value']"
+  },
+  "final": {
+    "exit_code": 0,
+    "seed": 731609,
+    "conditions": 6,
+    "trials_per_condition": 100,
+    "total_trials": 600,
+    "p_values": 1800,
+    "genes": 100,
+    "targets": 10,
+    "design": "independent 6 vs 6; fixed all-positive targets; common data per method",
+    "allocations": 924,
+    "roast_rotations": 199,
+    "camera": "inter.gene.cor=NA",
+    "counts": {
+      "0/0": {
+        "n": 100,
+        "reject": [
+          5,
+          5,
+          4
+        ]
+      },
+      "0/0.8": {
+        "n": 100,
+        "reject": [
+          96,
+          95,
+          96
+        ]
+      },
+      "0.3/0": {
+        "n": 100,
+        "reject": [
+          5,
+          4,
+          4
+        ]
+      },
+      "0.3/0.8": {
+        "n": 100,
+        "reject": [
+          55,
+          54,
+          53
+        ]
+      },
+      "0.7/0": {
+        "n": 100,
+        "reject": [
+          6,
+          6,
+          2
+        ]
+      },
+      "0.7/0.8": {
+        "n": 100,
+        "reject": [
+          30,
+          28,
+          36
+        ]
+      }
+    }
+  },
+  "files": {
+    "compare.R": {
+      "sha256": "05a2a6424a03ac639bfac8c03ea95fe64c24b46c22cf47b80bb964712202d66b",
+      "git_blob": "345da334678b4d6905384c00e35aa444e65c0aac"
+    },
+    "comparison.csv": {
+      "original_windows_sha256": "d3247be8ff813cc104b4d177334f7a43cd4e8a21a8ee39e2e96e0e552c482e5f",
+      "canonical_lf_sha256": "456648d565506282c1d2da18696b0f003ff2471e59a9a4a07a7f467d8e6c96be",
+      "git_blob": "241eeb261f46f6b25737e6b4fa7548568ea6a5e5"
+    }
+  },
+  "limitations": [
+    "Exact comparator independently implemented in R on continuous simulated inputs, not a direct invocation of Python exact_family; no numerical equivalence claim.",
+    "ROAST self-contained directional test, CAMERA competitive null, not identical estimands. 100 trials per cell only, no general calibration proof.",
+    "All-positive fixed targets only, no mixed signs, blocks, covariates or multiple testing in this comparison. No real data or approved priors.",
+    "R package used for isolated comparator only; no GPL code copied to product, no package redistribution, no product licensing conclusion.",
+    "No CI or deployment; source/CSV saved to Git after exact canonical byte verification; Drive not verified for this run."
+  ],
+  "references": [
+    "https://bioconductor.org/packages/release/bioc/html/limma.html",
+    "https://bioconductor.org/install/",
+    "https://rdrr.io/bioc/limma/man/roast.html",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE52036",
+    "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE50588"
+  ]
+}

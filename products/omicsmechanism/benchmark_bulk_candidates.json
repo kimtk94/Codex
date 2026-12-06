@@ -88,6 +88,65 @@
       ],
       "metadata_conflict": "Series sample titles of all three SRF-prefixed candidates display siNT. Do not assign treatment from the prefix; individual GSM access was unavailable in this review.",
       "data": "Raw-count CSV gzip listed 551.7 Kb; SRA experiments listed 6. No file read."
+    },
+    {
+      "accession": "GSE272860",
+      "bioproject": "PRJNA1139139",
+      "pmid": "41075787",
+      "target": "HIF1A",
+      "expected_sign": -1,
+      "study_group": "GSE272860",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
+      "public_date": "2025-07-31",
+      "context": "human lung progenitor organoids, hypoxia CRISPRi",
+      "control": [
+        "GSM8413736",
+        "GSM8413737",
+        "GSM8413738",
+        "GSM8413739",
+        "GSM8413740",
+        "GSM8413741"
+      ],
+      "treated": [
+        "GSM8413742",
+        "GSM8413743",
+        "GSM8413744",
+        "GSM8413745",
+        "GSM8413746",
+        "GSM8413747"
+      ],
+      "design": "2 guide RNA replicates x 3 biological replicates per condition; do not assume six independent units; confirm donor/guide/batch model",
+      "data": "GSE272860_salmon.merged.gene_counts.csv.gz listed (862.2 Kb), raw SRA listed; not downloaded",
+      "decision": "HOLD: priority metadata candidate; rights, sample/run identity, biological replicate structure, prior overlap pending"
+    },
+    {
+      "accession": "GSE52036",
+      "bioproject": "PRJNA226275",
+      "pmid": "24971714",
+      "target": "AHR",
+      "expected_sign": -1,
+      "study_group": "GSE52036",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE52036",
+      "public_date": "2014-06-20",
+      "context": "MCF-7, AHR siRNA",
+      "control": [
+        "GSM1257874",
+        "GSM1257875",
+        "GSM1257876",
+        "GSM1257877",
+        "GSM1257878",
+        "GSM1257879"
+      ],
+      "treated": [
+        "GSM1257869",
+        "GSM1257870",
+        "GSM1257871",
+        "GSM1257872",
+        "GSM1257873"
+      ],
+      "design": "6 control, 5 treatment; independence and batch not verified",
+      "data": "counts.txt.gz listed (826.2 Kb), raw SRA listed; not downloaded",
+      "decision": "HOLD: prior/KnockTF benchmark overlap unresolved, rights, run identities and replicate design pending"
     }
   ],
   "excluded": [
@@ -98,14 +157,18 @@
     {
       "accession": "GSE304266",
       "reason": "CCND1/CDK4/CDK6 not primary TF perturbation"
+    },
+    {
+      "accession": "GSE50588",
+      "reason": "Illumina expression beadchip, outside bulk RNA-seq primary scope"
     }
   ],
   "data_downloaded": false,
   "approved_cases": 0,
   "metadata_review": {
     "date": "2026-12-07",
-    "candidate_sample_ids": 20,
-    "study_groups": 2,
+    "candidate_sample_ids": 43,
+    "study_groups": 4,
     "approved_cases": 0,
     "rights": "GEO repository itself imposes no restriction but cannot grant rights held by submitters or third parties. Dataset-specific review and explicit acquisition approval required. Article license must not be assumed to grant data rights.",
     "sources": [
@@ -115,7 +178,10 @@
       "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE329070",
       "https://www.ncbi.nlm.nih.gov/bioproject/1238336",
       "https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html",
-      "https://pubmed.ncbi.nlm.nih.gov/41150713/"
+      "https://pubmed.ncbi.nlm.nih.gov/41150713/",
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE272860",
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE52036",
+      "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE50588"
     ]
   }
 }
