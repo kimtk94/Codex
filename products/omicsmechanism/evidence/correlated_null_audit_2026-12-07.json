@@ -960,5 +960,32 @@
     "width": 1280,
     "height": 900
   },
-  "browser_limit": "Screenshot existence/dimensions/hash only; screenshot not preserved or visually inspected. No visual/accessibility or interactive UX PASS."
+  "browser_limit": "Screenshot existence/dimensions/hash only; screenshot not preserved or visually inspected. No visual/accessibility or interactive UX PASS.",
+  "date": "2026-12-07",
+  "base_commit": "a7e706602e8c4545fa925a9da67a16064fc2c8f7",
+  "artifact_commit": "6263782b2155676f7ed539e24afc190fa24391cb",
+  "scientific_status": "FAIL_CORRELATED_SYNTHETIC_NULL",
+  "command": "python -B audit_correlated_null.py (audit script copied alongside engine.py and signed_null.py in isolated temporary directory; from repo product directory use python -B -m evidence.audit_correlated_null)",
+  "source_review": {
+    "status": "METADATA_ONLY_NO_APPROVAL",
+    "references": [
+      "https://academic.oup.com/nar/article/51/20/10934/7318114",
+      "https://github.com/saezlab/CollecTRI",
+      "https://r.omnipathdb.org/reference/collectri.html",
+      "https://omnipathdb.org/terms-of-use.html",
+      "https://saezlab.github.io/dorothea/",
+      "https://decoupler.readthedocs.io/en/latest/notebooks/omnipath/licenses.html"
+    ],
+    "decision": "CollecTRI candidate; commercial filter alone is not redistribution or derivative clearance, individual resource terms and pinned edge provenance required. DoRothEA full source not approved for commercial product."
+  },
+  "limitations": [
+    "Synthetic global-null simulation with fixed positively signed same-block regulon, common random numbers across rho, 300 independent replicates per rho; no general error-rate claim beyond tested design. Competitive gene-label exchangeability not satisfied under this design. No biological data or external knowledge asset acquired.",
+    "Single regulator so BY equals nominal p; dependence correction cannot repair invalid marginal p-values. Retain previous numerical tests; no new unit-test suite executed.",
+    "Headless local render generated PNG but not visually inspected or preserved. No CI, PR, Drive upload, Codex or deployment."
+  ],
+  "next": [
+    "Prioritize sample-level replicate-aware null for regulator tests with design-aware permutations or validated correlation-aware alternative; compare against existing competitive null on fixed synthetic designs before scientific claim.",
+    "Explicit Reactome acquisition approval and separate signed source asset review still required; no changes to global DENY.",
+    "Do not expand synthetic UI or repeat source metadata audit as a substitute for scientific progress."
+  ]
 }

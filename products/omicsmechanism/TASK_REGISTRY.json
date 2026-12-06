@@ -85,12 +85,13 @@
       "acceptance": "Preranked enrichment and signed activity inference with documented coverage and direction tests",
       "scope": "Synthetic-only independent numerical prototype; dependent external-source analysis remains blocked by OMA-04.",
       "evidence": "evidence/rank_prototype_validation_2026-12-07.json",
-      "blocker": "Integrated synthetic demo bundles preserved and independently verified on Git readback. External source approval, real-input integration, reference method comparison and biological validity remain pending.",
+      "blocker": "SCIENTIFIC CALIBRATION FAIL under correlated synthetic global null: regulator competitive gene-label test rejection 13/300 at rho=0, 102/300 at rho=.3, 165/300 at rho=.7 (nominal alpha=.05). No scientific significance claims; retain descriptive scores and labeled prototype only. Need correlation-aware sample-level design/permutation or validated alternative, independent comparator, approved real data and source.",
       "additional_evidence": [
         "evidence/rank_block_validation_2026-12-07.json",
         "evidence/signed_null_validation_2026-12-07.json",
         "evidence/synthetic_pipeline_validation_2026-12-07.json",
-        "evidence/bundle_network_validation_2026-12-07.json"
+        "evidence/bundle_network_validation_2026-12-07.json",
+        "evidence/correlated_null_audit_2026-12-07.json"
       ]
     },
     {
@@ -104,7 +105,7 @@
       "acceptance": "Context-aware signed network and verified evidence references; distinguish inference from observation",
       "scope": "Synthetic evidence-separated graph preparation only; no biological signed prior or real network validation.",
       "evidence": "evidence/bundle_network_validation_2026-12-07.json",
-      "blocker": "Synthetic graph with provenance, measured input versus inference, discordance and missing targets implemented. Actual signed evidence source rights, context and verified references, contradiction handling and biological validation remain blocked by OMA-04/05."
+      "blocker": "Synthetic graph with provenance, measured input versus inference, discordance and missing targets implemented. Actual signed evidence source rights, context and verified references, contradiction handling and biological validation remain blocked by OMA-04/05. CollecTRI upstream integrated source licenses and commercial filter documented; no signed asset approved. Regulator scientific calibration FAIL under correlated synthetic null."
     },
     {
       "id": "OMA-07",
@@ -153,7 +154,10 @@
       "acceptance": "Local report and interactive network prototype with traceable evidence, no deployment",
       "scope": "Local offline synthetic report preparation only; no production or pilot readiness; OMA-07 dependency remains open.",
       "evidence": "evidence/local_report_validation_2026-12-07.json",
-      "blocker": "Deterministic read-only HTML generated from three pinned synthetic bundles, graph and evidence tables, native expandable details, no external content; actual browser rendering and UX testing, interactive graph exploration, scientific validation and real input readiness pending."
+      "blocker": "Offline HTML headless Edge PNG generation succeeded (1280x900; screenshot hash recorded, bytes not retained); visual inspection, accessibility, interactive graph UX and scientific readiness remain pending.",
+      "additional_evidence": [
+        "evidence/correlated_null_audit_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-11",
