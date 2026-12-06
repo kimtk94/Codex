@@ -143,7 +143,10 @@ def main():
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     now=dt.datetime.now(ZoneInfo("Asia/Seoul"))
-    if not os.getenv("CKD_DRIVE_SA_JSON") or not os.getenv("GITHUB_RUN_ID","").isdigit():
+    preview = sys.argv[1:] == ["--read-only-preview"]
+    if sys.argv[1:] and not preview:
+        raise RuntimeError("PREVIEW_ARGUMENT_INVALID")
+    if (not preview and not os.getenv("CKD_DRIVE_SA_JSON")) or not os.getenv("GITHUB_RUN_ID","").isdigit():
         raise RuntimeError("GITHUB_EVIDENCE_AUTH_MISSING")
     if os.getenv("GITHUB_REPOSITORY")!="kimtk94/Codex":raise RuntimeError("REPO_SCOPE_INVALID")
     auth=request("POST","/open-apis/auth/v3/tenant_access_token/internal",
@@ -191,6 +194,10 @@ def main():
     dated=[r for r in dated if any(r.get(k) for k in ("CMS","ERP"))]
     output,stats=crosswalk(base,dated,date,now)
     if len(output)>5000:raise RuntimeError("CROSSWALK_TOO_LARGE")
+    if preview:
+        print("FEISHU_ETAX_CROSSWALK_PREVIEW="+json.dumps(dict(stats,target_write_count=0,
+              writer_authorized=False),sort_keys=True),flush=True)
+        return
     service=service_account.Credentials.from_service_account_info(
         json.loads(os.environ["CKD_DRIVE_SA_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets"])
@@ -220,6 +227,7 @@ def main():
 # Only locally defined, exact error codes are safe for public logs.
 SAFE_RUNTIME_FAILURES=frozenset({
     "GITHUB_EVIDENCE_AUTH_MISSING",
+    "PREVIEW_ARGUMENT_INVALID",
     "REPO_SCOPE_INVALID",
     "FEISHU_AUTH_FAILED",
     "BASE_ETAX_GENERIC_NOT_UNIQUE",
