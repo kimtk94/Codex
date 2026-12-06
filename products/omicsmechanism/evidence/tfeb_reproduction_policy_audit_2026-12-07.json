@@ -1,0 +1,159 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-01",
+    "OMA-02",
+    "OMA-07"
+  ],
+  "base": "963276fc555a4e1047c5511b5f027a6d2d57b9c4",
+  "scope": "Public article/indexed sample metadata plus executed synthetic policy sensitivity; no external count body or original engine execution.",
+  "historical_reproduction": {
+    "accession": "GSE290476",
+    "doi": "10.1111/acel.70083",
+    "pmid": "40312996",
+    "article": "https://onlinelibrary.wiley.com/doi/full/10.1111/acel.70083",
+    "geo": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE290476",
+    "method": "DESeq2; adjusted p strictly below .05; abs log2FC strictly above .36; ReactomePA ORA",
+    "contrast": "TFEB-KD minus SCR, oxidative stress day 4; replicate exchangeability not confirmed",
+    "listed_asset": "GSE290476_raw_counts.tsv.gz",
+    "listed_size": "898.8 Kb",
+    "column_labels_verified": [
+      {
+        "gsm": "GSM8815070",
+        "column": "SCR.tBHP.d4r1",
+        "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8815070"
+      },
+      {
+        "gsm": "GSM8815073",
+        "column": "TFEB.KD.tBHP.d4r1",
+        "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8815073"
+      }
+    ],
+    "column_labels_unverified": [
+      "GSM8815071",
+      "GSM8815072",
+      "GSM8815074",
+      "GSM8815075"
+    ],
+    "unknown": [
+      "original DESeq2/ReactomePA versions",
+      "original independent filtering and contrast design",
+      "Reactome release, gene mapping, ORA universe and adjustment family",
+      "matrix body, biological units, rights, run lineage"
+    ]
+  },
+  "execution": {
+    "command": "python audit.py",
+    "exit_code": 0,
+    "assertions": 4,
+    "versions": {
+      "python": "3.13.5",
+      "scipy": "1.17.0",
+      "statsmodels": "0.14.6"
+    },
+    "local_json_sha256": "49240fdb3c0fc8fdd55a861f58afd6710539cd6681aed096b9b0a75a48476257",
+    "local_script_sha256": "e31bc720d6e4a92f7520e4be9c6fbceb6c30a132c65154fa9130b4f9515aeb90",
+    "strict_selected": [
+      "C",
+      "D"
+    ],
+    "inclusive_selected": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E"
+    ],
+    "independent_filtering": {
+      "p": [
+        0.001,
+        0.01,
+        0.02,
+        0.03,
+        0.04,
+        0.05,
+        0.06,
+        0.07,
+        0.08,
+        0.09
+      ],
+      "eligible_indices": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "BH_all_first5": [
+        0.01,
+        0.05,
+        0.06666666666666667,
+        0.075,
+        0.08
+      ],
+      "BH_filtered": [
+        0.005,
+        0.025,
+        0.03333333333333333,
+        0.0375,
+        0.04
+      ]
+    },
+    "ora_background": {
+      "N_full": 1000,
+      "N_annotated": 500,
+      "K": 30,
+      "n": 20,
+      "k": 4,
+      "p_full": 0.002287650547919107,
+      "p_annotated": 0.026041335140361617
+    },
+    "bh_family": {
+      "raw": [
+        [
+          0.01,
+          0.08,
+          0.3,
+          1
+        ],
+        [
+          0.012,
+          0.6,
+          0.7,
+          1
+        ],
+        [
+          0.2,
+          0.3,
+          0.4,
+          1
+        ]
+      ],
+      "joint_first": 0.07200000000000001,
+      "separate_first": 0.04
+    }
+  },
+  "decision": "Keep historical reproduction and fixed product policy separate. Do not silently include threshold boundary, fill missing q with numeric values, or use full raw-p family in place of independently filtered BH. Track raw-p ranking eligibility, DEG selection eligibility and explicit ORA universe separately.",
+  "codex_acceptance": [
+    "Add explicitly declared comparison operators without altering existing default or fixture outputs.",
+    "Support nullable p/q with explicit reason and independent filtering mask; preserve each gene and provenance; reject incomplete ranked universe masquerading as full ranking.",
+    "Require predeclared ORA background and correction family; compare matched inputs with ReactomePA only after approved assets; record exact original versions if obtainable, otherwise label historical qualitative concordance.",
+    "Add synthetic boundary, filtered-family, universe and multiplicity regression; execute original module and full suite before integration."
+  ],
+  "sources": [
+    "https://www.bioconductor.org/packages/release/bioc/vignettes/DESeq2/inst/doc/DESeq2.html",
+    "https://pubmed.ncbi.nlm.nih.gov/40312996/"
+  ],
+  "ui_review": "Read existing offline explorer and report CSS only. Chromium reproduction of pinned report and actual keyboard/pointer test not executed; existing 390px FAIL remains.",
+  "gates": {
+    "external_ingestion": "DENY",
+    "scientific": "HOLD",
+    "registry_change": false,
+    "deployment": false
+  },
+  "limitations": [
+    "PMC direct open returned browser verification; publisher indexed methods used. No bypass.",
+    "Article public availability does not clear dataset rights. No asset acquisition or actual reproduction.",
+    "Synthetic sensitivity choices are illustrative, not claims about the original ReactomePA settings. No original engine import, full regression, CI, Codex, or Drive."
+  ]
+}
