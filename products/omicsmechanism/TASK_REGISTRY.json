@@ -103,7 +103,11 @@
       "acceptance": "Frozen public perturbation holdout and baseline comparison with actual result artifacts, null controls and limitations",
       "scope": "Independent metadata/protocol and synthetic metric preparation only; dependent biological benchmark still blocked by OMA-04/06.",
       "evidence": "evidence/benchmark_preparation_2026-12-07.json",
-      "blocker": "No licensed prior or eligible sample-level frozen holdout. Bulk RNA-seq accessions, study/control overlap, rights, minimum coverage and paired CI criteria remain to freeze; single-cell candidates secondary only."
+      "blocker": "Two bulk RNA-seq series with 14 sample accessions screened, third related series pending; zero approved independent contrasts. Rights, run IDs, pairing and prior overlap remain open. Paired metric implementation validated on synthetic cases; scientific evaluation blocked by OMA-04/06.",
+      "additional_evidence": [
+        "evidence/paired_benchmark_validation_2026-12-07.json",
+        "benchmark_bulk_candidates.json"
+      ]
     },
     {
       "id": "OMA-08",

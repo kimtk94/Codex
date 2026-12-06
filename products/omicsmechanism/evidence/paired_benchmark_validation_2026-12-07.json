@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-07",
+  "tested_commit": "e09a26b0f029d6b99197f9c84a3431cb91d91473",
+  "evidence_class": "PUBLIC_METADATA_AND_SYNTHETIC_METRICS_ONLY",
+  "command": "python -m unittest -v test_paired_benchmark",
+  "environment": "Windows Python 3.12.10",
+  "exit_code": 0,
+  "tests": {
+    "passed": 6,
+    "total": 6,
+    "seconds": 0.003
+  },
+  "source_sha256": {
+    "benchmark_metrics.py": "cd2cbd7cca43dedb28db01337ffa64aeb78e1b9a4c829c3be01181b1e412424d",
+    "paired_benchmark.py": "ed9f87edee3b91d7f0f6221014b26098e093bca9fa4c2b9df8f0ad3145001d8d",
+    "test_paired_benchmark.py": "4dcb1d818b3c09090070abb5d6be42697182a914431936d2ed826fe719123890",
+    "benchmark_bulk_candidates.json": "57182aa54c793a22f8db3a4405d4bd1dd8cdb37a78db8fb4f95025b398a659aa"
+  },
+  "metadata": {
+    "series_with_sample_ids": 2,
+    "samples": 14,
+    "related_pending_series": 1,
+    "approved_contrasts": 0
+  },
+  "synthetic_demo": {
+    "studies": 2,
+    "contrasts": 3,
+    "product_mrr": 0.5,
+    "baseline_mrr": 0.5,
+    "delta": 0,
+    "ci95": [
+      -0.5,
+      0.5
+    ],
+    "random_expected_mrr": 0.5208333333333334,
+    "bootstrap_draws": 10000,
+    "seed": 7303,
+    "status": "DESCRIPTIVE_ONLY_SMALL_N"
+  },
+  "limitations": [
+    "No expression or knowledge data downloaded, no biological scoring.",
+    "Candidate IDs and grouping do not prove independence or permission. SRF related series cannot count as independent by default.",
+    "Bootstrap and Wilson intervals depend on actual independent study/control groups. Ten study and thirty null contrast cutoffs are provisional engineering thresholds, not a power justification or final scientific acceptance.",
+    "Paired metrics require explicit missing-method scores; not a complete inference or data acquisition runner.",
+    "No CI, PR, deployment or Drive backup."
+  ],
+  "next": [
+    "Audit sample/run metadata, rights and source literature overlap, freeze disjoint group eligibility.",
+    "Resolve external acquisition gate and actual inference methods. Avoid repeating synthetic metric checks without changes."
+  ]
+}

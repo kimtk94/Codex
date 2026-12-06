@@ -49,3 +49,7 @@ Run in a scratch directory or keep generated inputs and outputs untracked. The o
 ## Independent benchmark preparation
 
 `benchmark_protocol.json` records metadata-only candidates, preliminary metrics and leakage controls. `python -m unittest -v test_benchmark_metrics` tests recovery ranking with ties, missing-target penalty, study-macro aggregation, null test completeness and exact split-ID overlap. No biological benchmark or eligible frozen sample holdout yet. Primary bulk RNA-seq and secondary single-cell/pseudobulk must remain separate. See evidence/benchmark_preparation_2026-12-07.json.
+
+## Paired benchmark and bulk candidates
+
+`benchmark_bulk_candidates.json` stores metadata-only TF knockdown candidates. GSE329070 and GSE292411 have explicit sample accessions, but are not approved holdout data. `python -m unittest -v test_paired_benchmark` verifies shared-universe paired study-macro MRR, cluster bootstrap, random baseline and null completeness. No scientific performance claim; small-study intervals are descriptive only. See evidence/paired_benchmark_validation_2026-12-07.json.
