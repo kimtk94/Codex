@@ -154,6 +154,44 @@ class CreationTests(unittest.TestCase):
         self.assertEqual(shadow["approval_states"]["HEADER_ID_MISSING"],1)
         self.assertEqual(shadow["additional_date_covered"],0)
 
+    def test_explicit_qid_shadow_restores_only_counterfactual_coverage(self):
+        d=fixture();d[4].pop();d[1][2][0]="2026-11-29 9:00:00"
+        base=summarize(d)
+        before=copy.deepcopy(d)
+        out=c.shadow_explicit_qid(*d,base)
+        self.assertEqual(out["claim_states"],{"EXPLICIT_QID_HEADER_CANDIDATE":1})
+        self.assertEqual(out["additional_date_covered_vs_hour"],1)
+        self.assertEqual(out["week_states"]["H_REPORT_DATE_PARITY"],1)
+        self.assertEqual(base["week_states"]["DETAIL_COVERAGE_INCOMPLETE"],1)
+        self.assertEqual(d,before)
+        self.assertFalse(out["native_object_header_certified"])
+        self.assertTrue(out["official_counts_unchanged"])
+        self.assertEqual(out["target_writes"],0)
+        for private in (Q1,Q2,ID1,ID2):
+            self.assertNotIn(private,json.dumps(out))
+
+    def test_explicit_qid_shadow_refuses_collisions_and_invalid_existing_header(self):
+        d=fixture();d[4].pop();d[1][2][2]=Q1
+        base=summarize(d);out=c.shadow_explicit_qid(*d,base)
+        self.assertEqual(out["claim_states"]["QID_CLAIM_CONFLICT"],1)
+        self.assertEqual(out["additional_date_covered_vs_hour"],0)
+        d=fixture();d[4].pop();d[1][2][1]="QID-2026-11-20-999999"
+        base=summarize(d);out=c.shadow_explicit_qid(*d,base)
+        self.assertEqual(out["claim_states"]["QID_MISSING_OR_AMBIGUOUS"],1)
+        d=fixture();d[4][2][1]=quote18(ID2)[:15]+"999"
+        base=summarize(d);out=c.shadow_explicit_qid(*d,base)
+        self.assertEqual(out["additional_date_covered_vs_hour"],0)
+        self.assertEqual(out["claim_states"],{})
+
+    def test_explicit_qid_shadow_keeps_date_and_receipt_gates(self):
+        d=fixture();d[4].pop();d[2][-1][1]="12/01/2026"
+        base=summarize(d);out=c.shadow_explicit_qid(*d,base)
+        self.assertEqual(out["additional_date_covered_vs_hour"],0)
+        self.assertEqual(out["approval_states"]["CREATED_AFTER_APPROVAL_OR_RECEIPT"],1)
+        d=fixture();d[4].pop();base=summarize(d);d[2][-1][1]="11/19/2026"
+        with self.assertRaisesRegex(c.ReportSourceError,"HASH_MISMATCH"):
+            c.shadow_explicit_qid(*d,base)
+
     def test_date_reasons_overlap_but_primary_counts_once(self):
         d=fixture()
         d[1][1][0]=""

@@ -302,14 +302,8 @@ def summarize(weekly,approvals,detail,audit,headers):
             "source_writes":0,"target_writes":0,"atomic_snapshot_proved":False}
 
 
-def shadow_one_digit_hour(weekly,approvals,detail,audit,headers,baseline):
-    """Counterfactual only: do not modify the strict parser or official counts.
-
-    The observed Sheets display variant is YYYY-MM-DD H:MM:SS. Only pad the
-    single digit, require a valid local date/time and its declared approval
-    week, and then rerun every receipt, ID and chronology gate. Formatted text
-    alone does not attest to the underlying numeric cell or timezone.
-    """
+def normalize_hour_candidates(approvals):
+    """Return a private copy with only valid in-week single-digit hours padded."""
     candidate=[list(row) for row in approvals]
     changed=0
     for row in candidate[1:]:
@@ -325,6 +319,12 @@ def shadow_one_digit_hour(weekly,approvals,detail,audit,headers,baseline):
             continue
         row[0]=value
         changed+=1
+    return candidate,changed
+
+
+def shadow_one_digit_hour(weekly,approvals,detail,audit,headers,baseline):
+    """Counterfactual only; formatted text does not attest to cell type or timezone."""
+    candidate,changed=normalize_hour_candidates(approvals)
     alternative=(summarize(weekly,candidate,detail,audit,headers) if changed else baseline)
     if alternative["approval_observations"]!=baseline["approval_observations"]:
         fail("CREATION_SHADOW_DENOMINATOR_CHANGED")
@@ -340,10 +340,86 @@ def shadow_one_digit_hour(weekly,approvals,detail,audit,headers,baseline):
             "source_writes":0,"target_writes":0}
 
 
+def shadow_explicit_qid(weekly,approvals,detail,audit,headers,baseline):
+    """Test explicit approval QID claims without creating authoritative headers.
+
+    Only use claims in dedicated approval columns, exact checksum-valid object
+    IDs, a single raw ID/week and a single QID across all claimants. An existing
+    header, even an invalid or conflicting one, cannot be overridden. Synthetic
+    headers exist solely in this private counterfactual; never emit or persist
+    them. The ordinary summarize gates still verify receipt, detail date,
+    chronology and week counts. No Native object/QID relation is certified.
+    """
+    normalized,changed=normalize_hour_candidates(approvals)
+    hour=summarize(weekly,normalized,detail,audit,headers)
+    header_rows,header_cols=rowdict(headers,("AMEA Quotation ID","Salesforce Record ID"))
+    ix={k:i for i,k in enumerate(header_cols)}
+    existing_objects=set()
+    existing_qids=set()
+    for r in header_rows:
+        raw=txt(r["Salesforce Record ID"])
+        o=quote18(raw)
+        if o:existing_objects.add(o)
+        # A malformed checksum on a matching 15-character prefix is also a
+        # conflict, not permission to fabricate a replacement.
+        if re.fullmatch(r"a0P[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?",raw):
+            existing_objects.add(quote18(raw[:15]))
+        q=txt(r["AMEA Quotation ID"])
+        if q:existing_qids.add(q)
+    groups=defaultdict(list)
+    aliases=defaultdict(set)
+    claims=defaultdict(set)
+    for row in normalized[1:]:
+        week=parity.WEEK_STATUS.fullmatch(txt(row[5])).group(1)
+        raw=txt(row[3])
+        o=quote18(raw)
+        if not o:continue
+        groups[(week,raw)].append(row)
+        aliases[o].add((week,raw))
+        for q in (txt(row[1]),txt(row[2])):
+            if re.fullmatch(FORMATS["QID"],q):claims[q].add(o)
+    synthetic=[]
+    states=Counter()
+    for (week,raw),rows in groups.items():
+        o=quote18(raw)
+        if o in existing_objects:continue
+        first=dt.date.fromisoformat(week)
+        last=first+dt.timedelta(days=6)
+        dates=[day(row[0],approval=True) for row in rows]
+        if len(aliases[o])!=1 or any(d is None or not first<=d<=last for d in dates):
+            states["APPROVAL_ID_OR_DATE_REVIEW"]+=1
+            continue
+        qs={txt(row[i]) for row in rows for i in (1,2) if txt(row[i]).startswith("QID-")}
+        if len(qs)!=1 or not re.fullmatch(FORMATS["QID"],next(iter(qs))):
+            states["QID_MISSING_OR_AMBIGUOUS"]+=1
+            continue
+        q=next(iter(qs))
+        if q in existing_qids or claims[q]!={o}:
+            states["QID_CLAIM_CONFLICT"]+=1
+            continue
+        candidate=[""]*len(header_cols)
+        candidate[ix["AMEA Quotation ID"]]=q
+        candidate[ix["Salesforce Record ID"]]=o
+        synthetic.append(candidate)
+        states["EXPLICIT_QID_HEADER_CANDIDATE"]+=1
+    alternative=summarize(weekly,normalized,detail,audit,[list(r) for r in headers]+synthetic)
+    if alternative["approval_observations"]!=baseline["approval_observations"]:
+        fail("CREATION_SHADOW_DENOMINATOR_CHANGED")
+    return {"hour_normalized_rows":changed,
+            "claim_states":dict(sorted(states.items())),
+            "approval_states":alternative["approval_states"],
+            "week_states":alternative["week_states"],
+            "complete_mismatch_weeks":alternative["complete_mismatch_weeks"],
+            "additional_date_covered_vs_hour":sum(alternative["approval_states"][k]-hour["approval_states"][k] for k in KNOWN),
+            "official_counts_unchanged":True,"native_object_header_certified":False,
+            "live_sfdc_created_date_verified":False,"source_writes":0,"target_writes":0}
+
+
 def run(session):
     first=observe(session)
     result=summarize(*first[1])
     result["single_digit_hour_shadow"]=shadow_one_digit_hour(*first[1],result)
+    result["explicit_qid_shadow"]=shadow_explicit_qid(*first[1],result)
     if first!=observe(session):
         fail("CREATION_REPEATED_SNAPSHOT_CHANGED")
     result["repeated_snapshots_equal"]=True
@@ -611,6 +687,8 @@ def main():
     for tag,key in (("QUOTE_CREATED_HOUR_SHADOW_ID_STATES_V1","approval_states"),
                     ("QUOTE_CREATED_HOUR_SHADOW_WEEK_STATES_V1","week_states")):
         print(tag+" "+" ".join(f"{k}={v}" for k,v in shadow[key].items()),flush=True)
+    qid_shadow=result["explicit_qid_shadow"]
+    print("QUOTE_CREATED_QID_SHADOW_V1 "+json.dumps(qid_shadow,sort_keys=True),flush=True)
     # Bounded individual aggregate lines. No customer identifiers, raw dates
     # outside known week boundaries or source record values in logs.
     mismatches=result["complete_mismatch_weeks"]
