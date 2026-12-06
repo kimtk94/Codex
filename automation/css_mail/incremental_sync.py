@@ -293,6 +293,7 @@ def historical_header_result(status, rows, uid, kind, staged, legacy):
 
 
 def historical_preview():
+    if ingest_mode()!="plan":raise RuntimeError("HISTORICAL_PLAN_REQUIRED")
     creds=service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
@@ -351,12 +352,22 @@ def historical_preview():
         "mail_sent":0},sort_keys=True),flush=True)
 
 
-def main():
-    if sys.argv[1:]==["--historical-header-preview"]:
-        if ingest_mode()!="plan":raise RuntimeError("HISTORICAL_PLAN_REQUIRED")
+def historical_preview_entry():
+    try:
         historical_preview()
-        return
-    if sys.argv[1:]:raise RuntimeError("UNSUPPORTED_ARGUMENT")
+    except Exception as exc:
+        allowed={"HISTORICAL_SCHEMA_HOLD","HISTORICAL_LEGACY_SCHEMA_HOLD",
+                 "HISTORICAL_STAGE_ROW_HOLD","HISTORICAL_STAGE_KEY_HOLD",
+                 "HISTORICAL_TARGET_LIMIT_HOLD","HISTORICAL_GRID_HOLD",
+                 "HISTORICAL_SENT_MAPPING_HOLD","HISTORICAL_SELECT_HOLD",
+                 "HISTORICAL_EPOCH_HOLD","HISTORICAL_EPOCH_CHANGED",
+                 "HISTORICAL_SNAPSHOT_CHANGED","HISTORICAL_PLAN_REQUIRED"}
+        reason=str(exc) if type(exc) is RuntimeError and str(exc) in allowed else "HISTORICAL_UNCLASSIFIED_HOLD"
+        print("CSS_HISTORICAL_MESSAGE_ID_HOLD="+reason,flush=True)
+        raise SystemExit(2) from None
+
+
+def main():
     mode=ingest_mode()
     # Check Sheets access BEFORE retrieving customer metadata.
     print("CSS_SYNC_STAGE: google_auth", flush=True)

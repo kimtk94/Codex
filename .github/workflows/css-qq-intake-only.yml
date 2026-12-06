@@ -107,7 +107,7 @@ jobs:
       - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Read only bounded epoch-bound original Message-ID headers
         run: |
-          python3 -c "import sys; sys.path.insert(0,'automation/css_mail'); import incremental_sync as s; s.historical_preview()" 2>/dev/null || { echo 'HISTORICAL_HEADER_PREVIEW_HOLD'; exit 1; }
+          python3 -c "import sys; sys.path.insert(0,'automation/css_mail'); import incremental_sync as s; s.historical_preview_entry()"
 
   intake-approved-append:
     needs: [offline, intake-plan]
