@@ -20,7 +20,10 @@
       ],
       "acceptance": "Validate signed gene statistics, tested universe, species, contrast, duplicates and nonfinite values; positive/negative fixtures pass",
       "evidence": "evidence/bootstrap_validation.json",
-      "scope": "Bootstrap synthetic exact-ID contract and numerical/CLI tests only; no scientific validation."
+      "scope": "Synthetic-only bootstrap, including v0.2.0 hardening; no scientific validation.",
+      "additional_evidence": [
+        "evidence/core_hardening_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-02",
@@ -31,7 +34,10 @@
       ],
       "acceptance": "ORA exact hypergeometric tail, explicit universe, BH correction and independently computed fixtures; preserve all tests",
       "evidence": "evidence/bootstrap_validation.json",
-      "scope": "Bootstrap synthetic exact-ID contract and numerical/CLI tests only; no scientific validation."
+      "scope": "Synthetic-only bootstrap, including v0.2.0 hardening; no scientific validation.",
+      "additional_evidence": [
+        "evidence/core_hardening_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-03",
@@ -43,7 +49,10 @@
       ],
       "acceptance": "Local CLI outputs JSON/TSV and reproducible manifest; integration test actually runs",
       "evidence": "evidence/bootstrap_validation.json",
-      "scope": "Bootstrap synthetic exact-ID contract and numerical/CLI tests only; no scientific validation."
+      "scope": "Synthetic-only bootstrap, including v0.2.0 hardening; no scientific validation.",
+      "additional_evidence": [
+        "evidence/core_hardening_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-04",
@@ -54,7 +63,11 @@
       ],
       "acceptance": "Versioned source inventory with terms, commercial/redistribution flags, provenance and deny-by-default ingestion gate",
       "evidence": "source_inventory.json",
-      "blocker": "Candidate inventory and synthetic-only gate implemented; source terms, version, provenance and commercial/redistribution rights not verified."
+      "blocker": "Pinned project-authored synthetic asset and deny-by-default CLI ingestion verified; external versioned asset rights, provenance, commercial/redistribution approval and external allowlist still unverified.",
+      "additional_evidence": [
+        "evidence/independent_review_2026-12-07.json",
+        "evidence/core_hardening_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-05",

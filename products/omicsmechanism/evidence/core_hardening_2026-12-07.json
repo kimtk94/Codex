@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "evidence_class": "SYNTHETIC_TECHNICAL_ONLY",
+  "date": "2026-12-07",
+  "tested_commit": "45f47c28f5509be0484f542ec56ae5a8e7fea886",
+  "baseline_commit": "61412493629568ec1dee1474c486a4397eac0ce2",
+  "environment": "Windows, Python 3.12.10",
+  "command": "python -m unittest -v test_engine; seeded independent integer-combination log-tail oracle and synthetic ORA performance (see audit_core_v020.py)",
+  "exit_code": 0,
+  "unit_tests": {
+    "passed": 12,
+    "total": 12,
+    "seconds": 0.571
+  },
+  "oracle": {
+    "cases": 150,
+    "seed": 7302,
+    "N_range": [
+      513,
+      20000
+    ],
+    "max_absolute_log_error": 7.725020623183809e-11,
+    "max_absolute_probability_error": 1.244404579381353e-11,
+    "log_error_acceptance": 1e-8
+  },
+  "extreme_tail": {
+    "N": 20000,
+    "K": 1000,
+    "n": 1000,
+    "k": 1000,
+    "natural_log_p": -3965.957613839302,
+    "log10_p": -1722.3935071525964,
+    "underflow_flag_test": "PASS"
+  },
+  "performance": {
+    "genes": 20000,
+    "pathways": 1000,
+    "pathway_size": 100,
+    "selected_genes": 1000,
+    "joint_tests": 3000,
+    "seconds": 0.21302039999864064,
+    "tracemalloc_incremental_peak_bytes": 3206720,
+    "traced_seconds": 5.7247300000162795,
+    "result_sha256": "a26136f2b0772c9c9c8edc07ea08401b553b069596875c6a1480a85b6baf975e",
+    "repeat_same_hash": true
+  },
+  "source_sha256": {
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "test_engine.py": "e6fde198d348a987a05db67a4da3fc3a53878548d3870b6b457355b348614e98"
+  },
+  "approved_synthetic_canonical_sha256": "3113fd11467388b0e5367778a81ebcc3bbfa85aec41e6838fb052b60eaea7125",
+  "decisions": [
+    "OMA-01 strict explicit signed statistic type and direction; unsigned, shrunken or rounded effects need separately validated adapters.",
+    "OMA-02 preserve natural-log p and adjusted p, float underflow flags; independent tail comparison passed.",
+    "OMA-03 CLI manifest records statistic and pinned canonical source; deterministic outputs test passed.",
+    "OMA-04 synthetic-only pinned fixture tested; all external sources DENY, no new Task PASS."
+  ],
+  "limitations": [
+    "Performance and Python allocation peak measure ORA core only, not total process RSS, input creation, file I/O, or full CLI.",
+    "Independent oracle and performance run synthetic only; no public biological dataset or licensed knowledge asset ingested.",
+    "No CI, deployment, real-data scientific benchmark, or commercial approval."
+  ]
+}
