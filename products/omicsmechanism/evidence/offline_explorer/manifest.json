@@ -1,0 +1,30 @@
+{
+  "external_ingestion": "DENY",
+  "implementation_sha256": "f0deb8c3e53d260d55663083e1915c86119daf28a156de8deffcd4d80d7957a8",
+  "legacy_calibration": "FAIL",
+  "output_sha256": {
+    "pinned_mrna_report.html": "134682ee18c1cfdf521b66341db5c5165fba1d840ea5b5bd71f838738676ade5",
+    "report.html": "4a6244dbd1739b1a99ac9e8cbed084365364098fc7685f26ef0d355186956293"
+  },
+  "scenarios": {
+    "base": {
+      "edges": 12,
+      "graph_sha256": "de61d53c30cab6377be81fa927b99d7d9fa7aa681a9c6b834fca68df72935403",
+      "regulators": 4
+    },
+    "reversed": {
+      "edges": 12,
+      "graph_sha256": "03db7ebbb67d687539d8374e87bd52ba42e1d678e459e2ec9ad0638ac0afd65f",
+      "regulators": 4
+    },
+    "ties": {
+      "edges": 12,
+      "graph_sha256": "fd98aa140825e4375fc590bff0a560c2dd7e41319e3746679be31c6f5c3a7388",
+      "regulators": 4
+    }
+  },
+  "scientific_validation": "HOLD",
+  "source_manifest_sha256": "970858b0d5923afdc18bce01bbaf6e27d9cacc00a19fc1bd98df2d74aa53b4e6",
+  "status": "SYNTHETIC_UI_ONLY",
+  "version": "0.1.0"
+}

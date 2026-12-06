@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-10",
+  "tested_base": "53c25ef2dc13c6c03fb6d5817fff24d535e9096b",
+  "execution": {
+    "environment": "TH isolated Windows checkout",
+    "commands": [
+      "python -B -m unittest discover -q",
+      "python -B offline_explorer.py --output explorer_output",
+      "verify output SHA256 against generated manifest",
+      "Edge headless static file rendering in isolated temporary profile"
+    ],
+    "exit_code": 0,
+    "tests": 167,
+    "new_tests": 4,
+    "regression_seconds": 6.84,
+    "scenarios": 3,
+    "panels": 12,
+    "edges": 36,
+    "output_hashes_verified": 2,
+    "manifest_sha256": "04de5c820c6ab0c30f610d10d4d273d5a20be3c6cb81e0db36ad3f833078955d",
+    "implementation_sha256": "f0deb8c3e53d260d55663083e1915c86119daf28a156de8deffcd4d80d7957a8",
+    "report_sha256": "4a6244dbd1739b1a99ac9e8cbed084365364098fc7685f26ef0d355186956293"
+  },
+  "visual_review": [
+    {
+      "file": "evidence/offline_explorer/report-1280x900.png",
+      "size": 42565,
+      "sha256": "cb16f295e0b22c146be0c58ce1d32957a743f58e53fb6deb94a489ee9e89f96e",
+      "git_blob": "1af3440605ac33ee23ee06a1b12365961f42a713",
+      "status": "PASS_VISIBLE_DESKTOP_TOP",
+      "observation": "Readable header, scientific hold warning, navigation, V1 table."
+    },
+    {
+      "file": "evidence/offline_explorer/report-390x844.png",
+      "size": 35803,
+      "sha256": "6f34c4e3ef8ed723e4367425cb05a1214e9bcb4c0c1fe2b77e59bba04469a5c7",
+      "git_blob": "04872f0047281a4b2b7d82b9f6a504591e29d14c",
+      "status": "FAIL_RIGHT_CLIPPING",
+      "observation": "Right-side paragraph and table content visibly clipped; actual CSS viewport not independently measured."
+    },
+    {
+      "file": "evidence/offline_explorer/explorer-only.png",
+      "size": 62994,
+      "sha256": "66fa95f7c7af486b973d6b883cee5ba01b671c79fac873a7581013a92202bcb4",
+      "git_blob": "bfefcef1bf8e6fcdfda9248196a572364e71d4f1",
+      "status": "PASS_VISIBLE_EXPANDED_QA_COPY",
+      "observation": "Temporary QA-only copy extracted explorer section and added open attribute to first native details panel; graph nodes, positive arrows, negative T-bars, warning and table header visible. This is not a user interaction test."
+    }
+  ],
+  "failed_render_attempts": [
+    "Initial direct Edge invocation did not produce screenshot at time of check. Start-Process -Wait used thereafter.",
+    "Fragment #explorer and #explore-base captures blank background despite file existence and exit code 0. SHA256 of desktop blank capture 810aad6c92c4be7d49a930dd2719b58fbfae56eb167c6df0272312cb12c91208. No claim of anchor interaction success.",
+    "500px capture generated but not visually reviewed or archived."
+  ],
+  "gates": {
+    "external_ingestion": "DENY",
+    "scientific_validation": "HOLD",
+    "legacy_calibration": "FAIL",
+    "deployment": "NOT_PERFORMED"
+  },
+  "limitations": [
+    "No new biological evidence; graph data pinned to previous synthetic mRNA fixture, not matched host matrix.",
+    "No live force layout, filtering script or actual keyboard/pointer traversal performed. Native details markup, named focusable regions, anchors, unique IDs and no active content checked structurally. No WCAG conformance claim.",
+    "PNG bytes read from TH and stored as Git blobs, SHA256 recorded from original TH files; tree sizes match. No Drive/CI/Codex/deployment.",
+    "Desktop Commander monthly usage warning 97%; avoid unnecessary repeated remote calls."
+  ]
+}

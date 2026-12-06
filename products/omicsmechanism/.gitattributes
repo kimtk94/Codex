@@ -19,3 +19,6 @@ evidence/reference_da/** -text
 
 # Preserve integrated demo output hashes.
 evidence/integrated_demo/** -text
+
+# Preserve offline explorer evidence bytes.
+evidence/offline_explorer/** -text
