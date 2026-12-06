@@ -1,0 +1,92 @@
+{
+  "task": "OMA-05",
+  "base_commit": "0a72594d153050c9c23fda33a6caac317b1c6347",
+  "status": "SYNTHETIC_STRESS_AUDIT_ONLY",
+  "registry_status": "RUNNING",
+  "command": "OPENBLAS_NUM_THREADS=1 python -B audit_design_multiplicity.py",
+  "exit_code": 0,
+  "seed": 731608,
+  "versions": {
+    "numpy": "2.3.5",
+    "scipy": "1.17.0"
+  },
+  "trials_per_cell": 1000,
+  "condition_evaluations": 10000,
+  "pvalues": 38000,
+  "checks": 3,
+  "alpha": 0.05,
+  "design": "8 fixed regulons each with 10 signed targets; two shared-target clusters, 68 genes; mixed alternatives shift unique targets of 2 regulons by 1.2. Balanced 6v6 exact 924 permutations; block null 3 blocks of 4 with treated counts 1,2,3, exact 96 allocations, equal weighted block contrasts.",
+  "fdr": [
+    {
+      "rho": 0,
+      "mixed": false,
+      "raw": 0.351,
+      "bh": 0.034,
+      "by": 0.018
+    },
+    {
+      "rho": 0.7,
+      "mixed": false,
+      "raw": 0.145,
+      "bh": 0.032,
+      "by": 0.019
+    },
+    {
+      "rho": 0,
+      "mixed": true,
+      "raw": 0.1015,
+      "bh": 0.0349,
+      "by": 0.0134,
+      "power": [
+        0.9975,
+        0.9495,
+        0.838
+      ]
+    },
+    {
+      "rho": 0.7,
+      "mixed": true,
+      "raw": 0.0984,
+      "bh": 0.0302,
+      "by": 0.0158,
+      "power": [
+        0.4305,
+        0.1105,
+        0.054
+      ]
+    }
+  ],
+  "block_null": [
+    {
+      "effect": 0,
+      "unrestricted": 0.053,
+      "blocked": 0.038
+    },
+    {
+      "effect": 2,
+      "unrestricted": 0.046,
+      "blocked": 0.038
+    },
+    {
+      "effect": 4,
+      "unrestricted": 0.004,
+      "blocked": 0.038
+    }
+  ],
+  "source_sha256": "b384ab1adbf2bd3dbfd6dfc900c3967e05fb32358d471981bdeeb33507e73b12",
+  "output_sha256": "d85924462b06b5b5d5487509ac5ef3b90d7c1d34ca61e26d5e5b82d4070be605",
+  "archive": {
+    "name": "OMA05_synthetic_calibration_20261207.zip",
+    "bytes": 112938,
+    "sha256": "22a62b968d4f407ca3b8525872a77e23bbe3e60a04764465194b6708f03d7e26",
+    "local_integrity": "4 source/result files verified, CRC and member SHA256 pass"
+  },
+  "limitations": [
+    "Common random numbers across conditions; no general FDR proof. Self-contained test, not competitive null.",
+    "Blocked inference requires prespecified randomized blocks; no continuous covariates or observational exchangeability certification.",
+    "ROAST/CAMERA unavailable in local runtime (no Rscript). No real data, no external asset approval, no Codex or deployment."
+  ],
+  "next": [
+    "Run independent limma ROAST/CAMERA in authorized R environment; add sample-level contract and fail-closed confounding checks; preserve descriptive scores only for DEG-only input."
+  ]
+}
