@@ -1,0 +1,110 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-07",
+  "base": "872185a39db09c609e607ea0d74bc8e653149eca",
+  "scope": "Conditional design arithmetic only; no biological data, no score unblinding or change to preregistered primary MRR metric.",
+  "execution": {
+    "command": "python benchmark_design.py",
+    "exit_code": 0,
+    "checks": [
+      "exact sign test null rejection <= .05 for n=1..100",
+      "4/4 wins two-sided p=.125",
+      "7 Clopper-Pearson zero-failure bounds matched closed form"
+    ],
+    "local_artifact_sha256": "8f4acc7b434576119b11ba1f00bf680d06fa02bc8cfd8289c7fc01ef6f7742a7",
+    "local_script_sha256": "5d6f3dc39ebc9389ffb7292f54c329484e20608724b1d0b980d118309c642466"
+  },
+  "conditional_designs": [
+    {
+      "id": "HIF1A",
+      "allocations": 8,
+      "p_floor": 0.25,
+      "isolated_BH_max_family": 0
+    },
+    {
+      "id": "SRF",
+      "allocations": 8,
+      "p_floor": 0.25,
+      "isolated_BH_max_family": 0
+    },
+    {
+      "id": "TCF7L2_unpaired",
+      "allocations": 70,
+      "p_floor": 0.02857142857142857,
+      "isolated_BH_max_family": 1
+    },
+    {
+      "id": "TCF7L2_paired",
+      "allocations": 16,
+      "p_floor": 0.125,
+      "isolated_BH_max_family": 0
+    },
+    {
+      "id": "AHR_unpaired",
+      "allocations": 462,
+      "p_floor": 0.0021645021645021645,
+      "isolated_BH_max_family": 23
+    }
+  ],
+  "sign_test": {
+    "current_candidate_study_groups": 4,
+    "approved": 0,
+    "minimum_two_sided_p_4_wins": 0.125,
+    "min_n_80pct_power": {
+      "0.7": 49,
+      "0.8": 20,
+      "0.9": 12
+    },
+    "power_at_true_win_probability_0_8": [
+      {
+        "n": 4,
+        "power": 0
+      },
+      {
+        "n": 10,
+        "power": 0.3758138368
+      },
+      {
+        "n": 20,
+        "power": 0.8042079657359468
+      },
+      {
+        "n": 30,
+        "power": 0.9389128561889026
+      },
+      {
+        "n": 40,
+        "power": 0.9805926311716192
+      }
+    ]
+  },
+  "negative_controls": {
+    "zero_failure_95pct_upper": [
+      {
+        "n": 20,
+        "upper": 0.13910834066826516
+      },
+      {
+        "n": 30,
+        "upper": 0.09503385285530411
+      },
+      {
+        "n": 59,
+        "upper": 0.04950760988822693
+      },
+      {
+        "n": 100,
+        "upper": 0.029513049607039925
+      }
+    ],
+    "illustrative_upper_10pct_gate_n100_max_failures": 4
+  },
+  "decision": "Current four candidate study groups are feasibility/rank-direction candidates only. Propose 20+ independent studies if 80% win probability is scientifically justified for a secondary sign test; final MRR-based power and null threshold to be preregistered using independent calibration before holdout. No Task PASS transition.",
+  "limitations": [
+    "Conditional exchangeability and design not authenticated.",
+    "Balanced absolute-statistic complement assumption required for 2/A floor; AHR 1/A lower bound not guaranteed attainable.",
+    "Isolated BH bound does not preclude multiple discoveries together.",
+    "Sign-test power is not MRR power; ties and dependence reduce effective sample size.",
+    "Illustrative null gate not approved; no data acquired, no deployment, no CI."
+  ]
+}
