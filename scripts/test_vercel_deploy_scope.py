@@ -59,5 +59,64 @@ class DeployScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe"):
             self.case("../secrets/thing")
 
+
+class RetiredVercelReleaseTests(unittest.TestCase):
+    def test_retired_deploy_entrypoints_absent(self):
+        retired = (
+            ".github/workflows/deploy-kalman-hub-v7421.yml",
+            ".github/workflows/deploy-kalman-hub-v7423.yml",
+            ".github/workflows/deploy-kalman-hub-v7424.yml",
+            ".github/workflows/deploy-kalman-hub-v7425.yml",
+            ".github/workflows/deploy-kalman-hub-v7426.yml",
+            ".github/workflows/deploy-kalman-hub-v7427.yml",
+            ".github/workflows/deploy-kalman-hub-v7428.yml",
+            ".github/workflows/deploy-kalman-hub-v7429.yml",
+            ".github/workflows/deploy-kalman-hub-v7430.yml",
+            ".github/workflows/deploy-kalman-hub-v7431.yml",
+            ".github/workflows/deploy-kalman-hub-v7432.yml",
+            ".github/workflows/deploy-kalman-hub-v7433.yml",
+            ".github/workflows/deploy-kalman-hub-v7434.yml",
+            ".github/workflows/deploy-kalman-hub-v7436.yml",
+            ".github/workflows/deploy-kalman-market-sites-v7435.yml",
+            ".github/workflows/kalman-hub-ledger-deploy.yml",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7421_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7423_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7424_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7425_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7426_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7427_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7428_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7429_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7430_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7431_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7432_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7433_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7434_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_v7436_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_market_sites_v7435_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_ledger_semantics_ci.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_account_krw.sh",
+            "kalman-toss-gateway/scripts/deploy_investment_hub_trade_badge.sh",
+        )
+        for path in retired:
+            with self.subTest(path=path):
+                self.assertFalse((ROOT / path).exists(), path)
+
+    def test_remaining_workflows_do_not_call_retired_release_scripts(self):
+        for path in (ROOT / ".github" / "workflows").glob("*.y*ml"):
+            with self.subTest(path=path.name):
+                source = path.read_text(encoding="utf-8")
+                self.assertNotIn("deploy_investment_hub_", source)
+                self.assertNotIn("deploy_market_sites_v7435_ci.sh", source)
+
+    def test_git_auto_deploy_remains_disabled(self):
+        for rel in ("vercel.json", "apps/css-sales-workspace/vercel.json",
+                    "research/kalman_triple_barrier/web/vercel.json",
+                    "masteros/web/vercel.json"):
+            with self.subTest(path=rel):
+                cfg = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+                self.assertIs(cfg["git"]["deploymentEnabled"], False)
+
+
 if __name__ == "__main__":
     unittest.main()
