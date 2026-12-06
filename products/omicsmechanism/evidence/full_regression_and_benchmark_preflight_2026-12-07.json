@@ -88,5 +88,20 @@
     "https://www.ncbi.nlm.nih.gov/bioproject/1238336",
     "https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html",
     "https://pubmed.ncbi.nlm.nih.gov/41150713/"
-  ]
+  ],
+  "fresh_committed_checkout": {
+    "tested_commit": "e86c65708f6b64bbb95e13df80374cbdd0f312eb",
+    "environment": "Windows clean sparse clone; core.autocrlf=true in disposable repository",
+    "command": "python -B -m unittest discover -q",
+    "git_check_attr": "text unset",
+    "byte_match": 33,
+    "byte_total": 33,
+    "tests": 127,
+    "pass": 127,
+    "fail": 0,
+    "error": 0,
+    "exit_code": 0,
+    "seconds": 3.805,
+    "terminal_excerpt": "HEAD=e86c65708f6b64bbb95e13df80374cbdd0f312eb\nproducts/omicsmechanism/evidence/demo_bundles/base/manifest.json: text: unset\nFRESH_CHECKOUT_BYTES 33 33\nRan 127 tests in 3.805s\nOK\nREGRESSION_EXIT=0"
+  }
 }

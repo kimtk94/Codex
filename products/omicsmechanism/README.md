@@ -92,4 +92,8 @@ The independent stress audit `python -B -m evidence.audit_correlated_null` (run 
 
 ## Synthetic numerical stability correction
 
-`exact_signed` delegates to the bounded exact represented-number calculation in `stable_prototypes.py`. The prior offset-dependent tolerance defect is preserved in `evidence/numerical_stability_audit_2026-12-07.json`; the corrected adapter, family BH/BY and zero-mass CLR sensitivity candidate pass 37 targeted tests, including 100 new unequal-block oracle cases. These are synthetic-only; full regression, independent R comparator and biological validation remain pending. External source DENY is unchanged.
+`exact_signed` delegates to the bounded exact represented-number calculation in `stable_prototypes.py`. The prior offset-dependent tolerance defect is preserved in `evidence/numerical_stability_audit_2026-12-07.json`; the corrected adapter, family BH/BY and zero-mass CLR sensitivity candidate pass 37 targeted tests, including 100 new unequal-block oracle cases. These are synthetic-only; the full 127-test regression passes on a fresh Windows checkout with scoped `.gitattributes` byte preservation. Independent R comparator and biological validation remain pending. External source DENY is unchanged.
+
+## Windows reproducibility and benchmark preflight
+
+The product-local `.gitattributes` preserves bytes of SHA256-pinned synthetic bundles and the stored HTML report. A clean Windows checkout with `core.autocrlf=true` at `e86c65708f6b64bbb95e13df80374cbdd0f312eb` preserved all 33 pinned files and passed 127/127 tests. The initial 3 report failures caused by LF-to-CRLF conversion are retained in the evidence. Benchmark metadata now identifies 20 sample accessions across three series and two study groups; GSE292415 has an unresolved treatment-label conflict. No external assets acquired or authorized; see `evidence/full_regression_and_benchmark_preflight_2026-12-07.json`.
