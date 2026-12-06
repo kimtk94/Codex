@@ -1,0 +1,77 @@
+name: KALMAN Daily20 Integrated Offline 20261206
+on:
+  push:
+    branches: [research/kalman-daily20-integrated-offline-20261206]
+permissions:
+  contents: read
+jobs:
+  integrated-contract:
+    if: github.ref == 'refs/heads/research/kalman-daily20-integrated-offline-20261206' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [daily20, schedule, scorecard]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing contract dependencies
+        run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=2,<2.4' 'scikit-learn>=1.6,<2' 'exchange-calendars>=4.7' 'pyarrow>=17,<25'
+      - name: Execute contracts in isolated network namespace
+        env:
+          SUITE: ${{ matrix.suite }}
+        shell: bash --noprofile --norc {0}
+        run: |
+          PYTHON=$(command -v python)
+          HOST_NETNS=$(readlink /proc/self/ns/net)
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env PATH="$PATH" HOME="$HOME" SUITE="$SUITE" GITHUB_SHA="$GITHUB_SHA" HOST_NETNS="$HOST_NETNS" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 ARROW_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONFAULTHANDLER=1 "$PYTHON" - <<'PY'
+          import hashlib, json, os, pathlib, socket, subprocess, sys, unittest
+          root = pathlib.Path(".")
+          expected = {'.github/workflows/kalman-daily20-main-contract-review.yml': 'b935a0f43e9720deb0b80b21142b5fd753838b63c014f2eb40f7614c6c970dbb', '.github/workflows/kalman-daily20.yml': '6e0a88585bfb4751f373121ea2199c63c5bf10664bf6eb92d751bc36bbf1dedb', 'research/kalman_daily20/collect_independent_close.py': '0c269a04e485e4a85a7767c2f9d1e43ff4aef3d16edb4037814606f3fa709ba8', 'research/kalman_daily20/issuer_ca_gap_workflow_gate.py': 'e973b9b22ae81dad4e84e6b636c3588ff0945b04cf46e72661e5172d4a6a18b9', 'research/kalman_daily20/issuer_ca_primary_workflow_gate.py': '4b576a3b2dd5188b4d4ee6046577760d5fd98a2f504683464bbb8639bad6ab80', 'research/kalman_daily20/official_price_proof_obligations.py': 'cd68a11a92cde04038547ce4d9b2e3fa9bb0f1c63e73f552ee49f09165ff379b', 'research/kalman_daily20/publish_drive.py': 'b2419ece15d43ec4473e1ac46e454e2b9cb66e243f00cb5cf4146fee4b4c6703', 'research/kalman_daily20/scheduled_slot_watchdog.py': '8496cd9826f93ccd3a3f953e5a1dedec78a8c5527a43bd04b8336088013e9403', 'research/kalman_daily20/test_collect_independent_close.py': '380e132957e0de72aa616bdc68e06ee22f34e5568aff8a23c7c315add1323f62', 'research/kalman_daily20/test_issuer_ca_gap_workflow_gate.py': '3bebd723430ed361e3936f8967e56dd04105d75abfd7e45520ee6a5cd161ade3', 'research/kalman_daily20/test_issuer_ca_primary_workflow_gate.py': '710fec6a99ace0bc42abf309b7e653213dd952aec5030e95b911f56a7c269dac', 'research/kalman_daily20/test_official_price_proof_obligations.py': '732b178643d64715815ec5e1ef994cf5bcf0bddbc8941e6124615fb03aa8d64a', 'research/kalman_daily20/test_publish_drive.py': 'bde159ce07cd9a75ddc5012c416f647b3358756e74fa4cccc4acc162236fffc5', 'research/kalman_daily20/test_scheduled_handoff_concurrency.py': 'eddc8c4d38f19471629cbcbc8f717945b6c13fb857c678f8399e25700ebddd40', 'research/kalman_daily20/test_scheduled_slot_watchdog.py': '0c2392ab16fa001a78860603a0d2786ea85611adbe4939d63978675ad43514a0'}
+          actual = {p: hashlib.sha256((root/p).read_bytes()).hexdigest() for p in expected}
+          assert actual == expected
+          assert os.readlink("/proc/self/ns/net") != os.environ["HOST_NETNS"]
+          interfaces = [name for _,name in socket.if_nameindex()]
+          assert set(interfaces) == {"lo"}, interfaces
+          assert os.getuid() != 0
+          suite = os.environ["SUITE"]
+          paths = {"daily20":"research/kalman_daily20","schedule":"automation/kalman_schedule","scorecard":"automation/kalman_ops_scorecard"}
+          class Result(unittest.TextTestResult):
+              def __init__(self,*a,**k):
+                  super().__init__(*a,**k)
+                  self.subtests=0
+              def addSubTest(self,test,subtest,err):
+                  self.subtests+=1
+                  super().addSubTest(test,subtest,err)
+          result = unittest.TextTestRunner(verbosity=2,resultclass=Result).run(unittest.defaultTestLoader.discover(paths[suite],pattern="test_*.py"))
+          extra={}
+          if suite=="daily20" and result.wasSuccessful():
+              commands={
+                  "compile":[sys.executable,"-m","compileall","-q",paths[suite]],
+                  "universe":[sys.executable,paths[suite]+"/daily20.py","universe","--config",paths[suite]+"/universe.json","--out","output/daily20/universe-derived.json"],
+                  "runtime":[sys.executable,paths[suite]+"/model_runtime_lineage.py","--phase","contracts","--out","output/daily20/contract_environment/report.json"],
+              }
+              for k,v in commands.items():
+                  extra[k]=subprocess.run(v,check=False).returncode
+          passed=result.wasSuccessful() and result.testsRun>0 and not result.skipped and all(v==0 for v in extra.values()) and (suite!="daily20" or len(extra)==3)
+          report={"commit":os.environ["GITHUB_SHA"],"main_parent":"3df782e932fe7b09aff8855a776397689d12afac","suite":suite,"methods":result.testsRun,"subtests":result.subtests,"failures":len(result.failures),"errors":len(result.errors),"skipped":[str(t) for t,_ in result.skipped],"extra":extra,"source_sha256":actual,"network_namespace_isolated":True,"interfaces":interfaces,"production_writes":False,"provider_access":False,"status":"PASS" if passed else "FAIL_OR_HOLD"}
+          pathlib.Path("integrated-"+suite+".json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+          print(json.dumps(report,sort_keys=True),flush=True)
+          sys.exit(0 if passed else 1)
+          PY
+      - name: Preserve independent evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-integrated-${{ matrix.suite }}-20261206
+          path: |
+            integrated-${{ matrix.suite }}.json
+            output/daily20/universe-derived.json
+            output/daily20/contract_environment/report.json
+          if-no-files-found: error
+          retention-days: 14

@@ -7,6 +7,10 @@ Never infer certification, a price correction, or model promotion from agreement
 """
 from __future__ import annotations
 
+from datetime import date
+import math
+import re
+
 import argparse
 import csv
 from hashlib import sha256
@@ -47,6 +51,19 @@ def indexed(rows, expected, label):
     return out
 
 
+def strict_day(value):
+    if not isinstance(value, str):
+        return False
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
+def positive_or_missing(value):
+    return value is None or (type(value) in (int, float) and math.isfinite(value) and value > 0)
+
+
 def build(spec, source, bridge, actions, gaps, *, input_sha256):
     symbols = list(spec["core"]) + list(spec["context"])
     equities = [s for s in symbols if s != "^VIX"]
@@ -62,11 +79,11 @@ def build(spec, source, bridge, actions, gaps, *, input_sha256):
                 and doc.get("strategy_promoted") is False,
                 "PROOF_UPSTREAM_SCOPE_" + name)
     session = source.get("session")
-    require(isinstance(session, str) and len(session) == 10
+    require(strict_day(session)
             and session == bridge.get("session") == actions.get("session"),
             "PROOF_SOURCE_SESSION_MISMATCH")
     require(source.get("research_hold") is True
-            and source.get("verified") == 0
+            and type(source.get("verified")) is int and source["verified"] == 0
             and source.get("required") == 26
             and source.get("external_regular_close_independent_certified") is False,
             "PROOF_SOURCE_FALSE_CERTIFICATION")
@@ -114,8 +131,12 @@ def build(spec, source, bridge, actions, gaps, *, input_sha256):
                 and b.get("independent_adjustment_factor_certified") is False
                 and b.get("model_parquet_sha256") == s.get("source_parquet_sha256")
                 and isinstance(b.get("model_parquet_sha256"), str)
-                and len(b["model_parquet_sha256"]) == 64,
+                and re.fullmatch(r"[0-9a-f]{64}", b["model_parquet_sha256"]) is not None,
                 "PROOF_ROW_IDENTITY_OR_UNSUPPORTED_FINALITY_" + symbol)
+        require(positive_or_missing(s.get("reference_price"))
+                and positive_or_missing(b.get("raw_primary_M_auction_price"))
+                and positive_or_missing(b.get("vendor_unrepaired_adj_over_close")),
+                "PROOF_INVALID_PRICE_OR_FACTOR_" + symbol)
         is_index = symbol == "^VIX"
         expected_group = "CORE_20" if symbol in spec["core"] else "CONTEXT_6"
         require(b.get("group") == s.get("group") == expected_group,
@@ -143,12 +164,17 @@ def build(spec, source, bridge, actions, gaps, *, input_sha256):
             grade = ("SIP_PRIMARY_M_RESEARCH_REFERENCE_ONLY" if observed
                      else "PRIMARY_M_NOT_OBSERVED_HOLD")
             obligations = [
-                "CERTIFIED_REGULAR_16_ET_CLOSE_NOT_JUST_M_PRINT",
+                "CERTIFIED_XNYS_SCHEDULED_REGULAR_CLOSE_NOT_JUST_M_PRINT",
                 "POINT_IN_TIME_PRIMARY_LISTING_VENUE",
                 "ISSUER_VERIFIED_SPLIT_AND_CASH_DISTRIBUTION_FACTOR_CHAIN",
                 "YAHOO_REPAIR_AND_VINTAGE_BRIDGE_RECONCILIATION",
             ]
-            action_status = a.get("status", "CA_REPORT_STATUS_UNAVAILABLE_HOLD")
+            action_status = a.get("status")
+            require(action_status in {
+                "YAHOO_FACTOR_EVIDENCE_UNAVAILABLE_HOLD", "NO_ALPACA_REFERENCE_HOLD",
+                "PARTIAL_REFERENCE_RESEARCH_HOLD", "EVENT_DIFFERENCES_OR_INCOMPLETE_HOLD",
+                "ALL_OBSERVED_EVENTS_NUMERICALLY_MATCH_UNCERTIFIED",
+            }, "PROOF_CA_ROW_STATUS_" + symbol)
             factor_certified = False
         issuer_day = {"QQQ": "2018-06-18", "QLD": "2023-09-20"}.get(symbol)
         if issuer_day:
