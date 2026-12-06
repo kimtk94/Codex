@@ -1,0 +1,101 @@
+{
+  "base": "1735fcb64d681d072234da4a44149af071523022",
+  "scope": "fixed synthetic fixture only; numerical primitives reused, no CLI integration",
+  "command": "python -B -m unittest -v test_masked_ora_demo test_deseq2_mask_prototype",
+  "exit_code": 0,
+  "tests": 18,
+  "new_tests": 6,
+  "policy_cases": 8,
+  "ora_rows": 120,
+  "independent_p_comparisons": 120,
+  "independent_q_comparisons": 120,
+  "max_abs_p_error": 1.1102230246251565e-16,
+  "max_abs_q_error": 1.1102230246251565e-16,
+  "versions": {
+    "python": "3.13.5",
+    "scipy": "1.17.0",
+    "statsmodels": "0.14.6"
+  },
+  "source_sha256": {
+    "engine.py": "d392d2b53689001905f5fc3df68ae7ba22b9fddc827d04c000915547a22e3745",
+    "deseq2_mask_prototype.py": "a22e022ef8c609ecb8caa5d8c0b181b131363258cc488cc2dfa0fb2acb19fb20",
+    "test_deseq2_mask_prototype.py": "3d9cdf6e3e24be739a384226ecd77887aaf02f76858cf2d6ffb2dd081b2b525e",
+    "masked_ora_demo.py": "86cd07f338bcfda153ac6921af79531f4294c10076b1f109855e4f494b2735f2",
+    "test_masked_ora_demo.py": "9d6cf0cf9d28acf8fd2f35567e68213e185c1934d7e9ca4efd808a2590d1e121",
+    "test.log": "5e947f511a487662152b3382d2860c224bd2bc7f8438394f468ef3757d7fa5ee"
+  },
+  "engine_blob": "8ee27d9482fac7d6dfc849c4f5bd8ac14752151f",
+  "adapter_blob": "37462766229b918d85f983afe437fc199fcbcb84",
+  "policy_summary": [
+    {
+      "comparison": "strict",
+      "background": "bh_family",
+      "correction_family": "joint_directions",
+      "universe": 8,
+      "selected": 3,
+      "tests": 15
+    },
+    {
+      "comparison": "strict",
+      "background": "bh_family",
+      "correction_family": "per_direction",
+      "universe": 8,
+      "selected": 3,
+      "tests": 15
+    },
+    {
+      "comparison": "strict",
+      "background": "rank_eligible",
+      "correction_family": "joint_directions",
+      "universe": 10,
+      "selected": 3,
+      "tests": 15
+    },
+    {
+      "comparison": "strict",
+      "background": "rank_eligible",
+      "correction_family": "per_direction",
+      "universe": 10,
+      "selected": 3,
+      "tests": 15
+    },
+    {
+      "comparison": "inclusive",
+      "background": "bh_family",
+      "correction_family": "joint_directions",
+      "universe": 8,
+      "selected": 4,
+      "tests": 15
+    },
+    {
+      "comparison": "inclusive",
+      "background": "bh_family",
+      "correction_family": "per_direction",
+      "universe": 8,
+      "selected": 4,
+      "tests": 15
+    },
+    {
+      "comparison": "inclusive",
+      "background": "rank_eligible",
+      "correction_family": "joint_directions",
+      "universe": 10,
+      "selected": 4,
+      "tests": 15
+    },
+    {
+      "comparison": "inclusive",
+      "background": "rank_eligible",
+      "correction_family": "per_direction",
+      "universe": 10,
+      "selected": 4,
+      "tests": 15
+    }
+  ],
+  "limitations": [
+    "No external data, no actual DESeq2, no original full-suite regression, no GSEA.",
+    "Uses existing engine hypergeom_log_tail and bh_log rather than existing ora selector. Internal calculation helper is not an authorization boundary; public demo accepts policies only.",
+    "Both backgrounds and correction families are illustrative; not a claim about original TFEB settings."
+  ],
+  "results_sha256": "58009559e0b797bca9ec8a508e073dc5a4bddc966a7022974e10069eb73f3f00"
+}
