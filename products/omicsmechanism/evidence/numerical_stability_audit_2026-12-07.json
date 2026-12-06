@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-08"
+  ],
+  "base_commit": "356c1a46ea351175cf39f3419b927d33a951de45",
+  "command": "python -B -m unittest -v test_input_preflight test_integration_preflight test_stable_prototypes",
+  "python": "3.13.5",
+  "exit_code": 0,
+  "tests": {
+    "new": 8,
+    "previous": 27,
+    "total": 35,
+    "passed": 35,
+    "fraction_oracle_cases": 100
+  },
+  "legacy_failure": {
+    "source_blob": "17f1d37331318db4e491263441897fcbf0a6f5ed",
+    "offsets": [
+      0,
+      10000000000,
+      1000000000000,
+      100000000000000,
+      1000000000000000
+    ],
+    "old_p": [
+      0.3333333333333333,
+      0.3333333333333333,
+      0.6666666666666666,
+      1,
+      1
+    ],
+    "new_p": [
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333,
+      0.3333333333333333
+    ],
+    "effect": 2,
+    "diagnosis": "Absolute score-based tie tolerance violates translation invariance and inflates p for large common baseline. Legacy code unchanged."
+  },
+  "alternative": {
+    "method": "Exact integer comparison of represented input values using Fraction and common denominator, equal stratum contrasts; exact BH/BY on full supplied fixed family; 32-regulator and allocation/work caps.",
+    "source_blob": "0a7c5975358b8c342a52c6ff1e2da7c8e782abf2",
+    "test_blob": "aa3e1b808707dcbb003f867d2a2154c9281ae073",
+    "source_sha256": "f3c013660817b7dd4b84ecf9dd577c43ec47e71225e0d6a25d0ea09ed80c3502",
+    "test_sha256": "99d413897580b0640b0446e2a09f088d46b6e61d158c3f94468f28217f49cbef",
+    "log_sha256": "93294edde35d0488a81006643df00c0c3f83d23aec3dcda2f8c4a227c3ef5aab",
+    "scope": "Local prototype only, blobs identify local content not committed objects."
+  },
+  "zero_replacement": {
+    "method": "Fixed relative zero mass, proportional rescaling of nonzero features, global all-zero features explicitly removed.",
+    "delta": [
+      0.001,
+      0.01,
+      0.05
+    ],
+    "same_composition_distance": [
+      0,
+      0,
+      0
+    ],
+    "different_composition_distance": [
+      5.639341662072776,
+      3.7518996465880172,
+      2.4041243592397223
+    ]
+  },
+  "archive": {
+    "name": "OMA_stability_20261207.zip",
+    "bytes": 10390,
+    "sha256": "f73757ec4a03f6ee792a2c94ffffbc6bf96a57baecb6326d9f0656ba4fb1938b",
+    "verified_members": 8,
+    "local_crc": "PASS",
+    "private_drive_metadata_sha256": "MATCH"
+  },
+  "limitations": [
+    "Legacy defect reproduced, not fixed in Git engine. New alternative source/tests archived privately, not integrated.",
+    "100 oracle cases for four-sample independent fixture only, no full legacy regression, performance stress or R comparison.",
+    "Exact represented numbers cannot restore upstream precision. BH/BY do not validate underlying design or scientific inference.",
+    "Relative zero mass preserves scale but depends on delta; not validated structural-zero treatment or DA.",
+    "No biological data, external source clearance, CI, Codex, deployment or main merge."
+  ],
+  "next": [
+    "Replace legacy tie handling only after reviewed code and regression; use archived exact prototype as comparator.",
+    "Prioritize external asset approval and actual benchmark, independent ROAST/CAMERA in authorized R environment."
+  ]
+}
