@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-08"
+  ],
+  "base_commit": "dbc8469ded06397a18f98ef4666ec5235d36e5c4",
+  "tested_source_commit": "ef7a56212f521e22d2ddf8cd8aab18905108947a",
+  "tested_files_commit": "cfb5db950316d618c1197c0bf06b4a0533548494",
+  "scope": "offline synthetic structural and descriptive QC prototype only",
+  "command": "python -B -m unittest -v test_input_preflight",
+  "python": "3.13.5",
+  "exit_code": 0,
+  "tests": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0,
+    "sample": 8,
+    "microbiome": 7
+  },
+  "git_blobs": {
+    "input_preflight.py": "ac4fa7f1d37049f675fad9c92d294b61b33c7077",
+    "test_input_preflight.py": "f8fb0906d23797d4ea28e67e2c415537d52068d2"
+  },
+  "sha256": {
+    "input_preflight.py": "19f2512313dbe5a243a433a7856692919f069791a9ea55ae0e5c61632a4778d7",
+    "test_input_preflight.py": "9dff393c086a9d9147d174068590978f0993f0696c476d47ea6e5d41eee3024e",
+    "test.log": "3fb6b14bf58a5f532f6424626296a9d857160391ee40e9ec550c203e058ae888"
+  },
+  "archive": {
+    "name": "OMA_preflight_20261207.zip",
+    "bytes": 4243,
+    "sha256": "45579d01d3a51ef9b8f9a19af4969093c070fa192dfcb89eaacba1a3bda03621",
+    "local_crc_and_member_hashes": "PASS",
+    "private_drive_metadata_size_and_sha256": "MATCH"
+  },
+  "results": {
+    "sample": "Independent, paired and blocked allocation counts 6/4/4 in four-sample fixtures; rejects complete block confounding, incomplete pairs, duplicates, nonfinite expression, unsupported metadata and unmodeled block; significance flag false.",
+    "microbiome": "Separate 16S ASV and shotgun species inputs; strict integer counts and nonzero depth; observed features, Shannon, relative Bray-Curtis, CLR and pseudocount Aitchison distance; analytic fixture Shannon ln(2), Bray-Curtis 0.5; depth-scaled identical relative compositions yield Bray-Curtis 0 but nonzero pseudocount Aitchison; all-zero features flagged; DA flag false."
+  },
+  "limitations": [
+    "Self-declared synthetic/randomized metadata is not proof of data provenance or randomization; internal pure functions are not an authorization boundary.",
+    "Structural checks only; no inference, no continuous covariates, no validated allocation engine integration, no full malformed-object exception normalization or resource caps.",
+    "Minimum 1/allocations is a lower bound, not necessarily attainable for a two-sided test.",
+    "Microbiome pseudocount sensitivity and depth dependence; no taxonomic mapping, covariate-aware DA, PERMANOVA, dispersion, or biological validation.",
+    "New tests only, no integrated regression CI, no Rscript/ROAST/CAMERA run, no external source acquisition, deployment, Codex invocation, main merge."
+  ],
+  "next": [
+    "Harden malformed metadata/matrix and resource limits; integrate only synthetic sample-level execution with verified allocation enumeration and explicit minimum p resolution.",
+    "Run ROAST/CAMERA in authorized R environment; no external data until OMA-04 approval.",
+    "Microbiome: compositional zero handling and sensitivity protocol, prespecified design-aware PERMANOVA and dispersion, validated DA comparator."
+  ]
+}
