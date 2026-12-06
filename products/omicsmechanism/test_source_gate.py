@@ -26,9 +26,12 @@ class GateTests(unittest.TestCase):
     def test_repository_denies_all(self):
         report = g.report()
         self.assertFalse(report["external_ingestion_enabled"])
-        self.assertEqual(report["candidate_assets"], 2)
+        indexed = g.index_policy(g.unique_json(g.POLICY_PATH.read_bytes()))
+        self.assertEqual(report["candidate_assets"], len(indexed))
+        self.assertTrue({"reactome-v98-ensembl-all-levels", "go-2024-01-17-human-gaf",
+                         "reactome-v98-human-gmt"} <= set(indexed))
         self.assertEqual(report["approved_assets"], 0)
-        for aid in ("reactome-v98-ensembl-all-levels", "go-2024-01-17-human-gaf", "test-only"):
+        for aid in (*indexed, "test-only"):
             with self.assertRaises(ValueError):
                 g.authorize_repository_asset(aid, "Reactome", "98", RAW, CANON)
 
