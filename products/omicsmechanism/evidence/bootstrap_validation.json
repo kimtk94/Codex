@@ -1,0 +1,49 @@
+{
+  "evidence_class": "SYNTHETIC_TECHNICAL_ONLY",
+  "tested_commit": "88e5be135f1d0fe431c78a9b2b1cfac2f888937e",
+  "environment": "Windows, Python 3.12.10",
+  "test_command": "python -m unittest -v test_engine",
+  "exit_code": 0,
+  "tests": {
+    "run": 9,
+    "passed": 9,
+    "failed": 0,
+    "seconds": 1.13,
+    "names": [
+      "test_bh",
+      "test_cli_reproducibility_and_failure",
+      "test_duplicate_json",
+      "test_hypergeom_exhaustive",
+      "test_invalid_input",
+      "test_invalid_metadata",
+      "test_license_gate",
+      "test_ora",
+      "test_positive"
+    ]
+  },
+  "source_sha256": {
+    "engine.py": "5762d58bd335e5eb2bc3279070b5652c02093823eb2ff631cb5141b77adc0e27",
+    "test_engine.py": "7e7d3036c7aac44e22e0cf49e80bcdc2cb0fb4865137cbe934ff177469b26ca4",
+    "source_inventory.json": "cd7c4b76630c1bb67e37eb4d100df041f5ca82206ac110bfacf94fa5546e2070"
+  },
+  "demo": {
+    "exit_code": 0,
+    "universe_size": 4,
+    "selected_size": 2,
+    "tests_total": 9,
+    "significant_at_0_05": 0,
+    "all_AB_pvalue": 0.16666666666666666,
+    "all_AB_padj": 1,
+    "up_AB_pvalue": 0.5,
+    "down_AB_pvalue": 0.5,
+    "manifest_sha256": "4fb428dd34c86a8285cc91dceef230b56ba0c89258a32f2940356fe55c2e319f",
+    "results_json_sha256": "b68938a850d8605f2db3101930576e056327e893536cae596088cf74f550fb93",
+    "results_tsv_sha256": "6487ed0acb7c38ff0a0549c9560197753f7c6f239981e31e9f666f63dfb40595"
+  },
+  "limitations": [
+    "Synthetic exact-ID fixtures only; no external mapping or reference snapshot.",
+    "No real RNA-seq benchmark, no production-size performance benchmark, no external knowledge-source license clearance.",
+    "Hashes are captured from executed remote run; outputs other than this evidence summary remain in the local temporary run directory.",
+    "No GitHub Actions CI invoked."
+  ]
+}
