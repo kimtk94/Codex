@@ -118,6 +118,42 @@ class CreationTests(unittest.TestCase):
                 self.assertEqual(out["week_states"]["DETAIL_COVERAGE_INCOMPLETE"],1)
                 self.assertNotIn(ID1,json.dumps(out))
 
+    def test_single_digit_hour_shadow_does_not_change_official_counts(self):
+        d=fixture()
+        d[1][1][0]="2026-11-28 9:00:00"
+        baseline=summarize(d)
+        before=copy.deepcopy(d)
+        shadow=c.shadow_one_digit_hour(*d,baseline)
+        self.assertEqual(shadow["normalized_rows"],1)
+        self.assertEqual(shadow["approval_review_reduction"],1)
+        self.assertEqual(shadow["additional_date_covered"],1)
+        self.assertEqual(shadow["week_states"]["H_REPORT_DATE_PARITY"],1)
+        self.assertEqual(baseline["approval_states"]["APPROVAL_DATE_REVIEW"],1)
+        self.assertEqual(d,before)
+        self.assertTrue(shadow["official_counts_unchanged"])
+        self.assertFalse(shadow["source_cell_type_attested"])
+        self.assertFalse(shadow["live_sfdc_created_date_verified"])
+        self.assertEqual(shadow["target_writes"],0)
+        for identifier in (Q1,Q2,ID1,ID2):
+            self.assertNotIn(identifier,json.dumps(shadow))
+
+    def test_hour_shadow_rejects_invalid_outside_week_or_offset_and_keeps_identity_gates(self):
+        for raw in ("2026-11-26 9:00:00","2026-11-28 9:60:00",
+                    "2026-11-28 9:00:00+09:00","2026-11-28 9:00",
+                    "2026-11-28T9:00:00","2026-02-30 9:00:00"):
+            with self.subTest(raw=raw):
+                d=fixture();d[1][1][0]=raw
+                base=summarize(d)
+                shadow=c.shadow_one_digit_hour(*d,base)
+                self.assertEqual(shadow["normalized_rows"],0)
+                self.assertEqual(shadow["additional_date_covered"],0)
+        d=fixture();d[1][1][0]="2026-11-28 9:00:00";d[4].pop(1)
+        base=summarize(d)
+        shadow=c.shadow_one_digit_hour(*d,base)
+        self.assertEqual(shadow["normalized_rows"],1)
+        self.assertEqual(shadow["approval_states"]["HEADER_ID_MISSING"],1)
+        self.assertEqual(shadow["additional_date_covered"],0)
+
     def test_date_reasons_overlap_but_primary_counts_once(self):
         d=fixture()
         d[1][1][0]=""

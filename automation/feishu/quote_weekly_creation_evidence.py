@@ -297,9 +297,48 @@ def summarize(weekly,approvals,detail,audit,headers):
             "source_writes":0,"target_writes":0,"atomic_snapshot_proved":False}
 
 
+def shadow_one_digit_hour(weekly,approvals,detail,audit,headers,baseline):
+    """Counterfactual only: do not modify the strict parser or official counts.
+
+    The observed Sheets display variant is YYYY-MM-DD H:MM:SS. Only pad the
+    single digit, require a valid local date/time and its declared approval
+    week, and then rerun every receipt, ID and chronology gate. Formatted text
+    alone does not attest to the underlying numeric cell or timezone.
+    """
+    candidate=[list(row) for row in approvals]
+    changed=0
+    for row in candidate[1:]:
+        if len(row)<6:
+            continue
+        match=re.fullmatch(r"(\d{4}-\d{2}-\d{2}) ([0-9]):([0-9]{2}):([0-9]{2})",txt(row[0]))
+        week=parity.WEEK_STATUS.fullmatch(txt(row[5]))
+        if not match or not week:
+            continue
+        value=f"{match[1]} 0{match[2]}:{match[3]}:{match[4]}"
+        normalized=day(value,approval=True)
+        if normalized is None or not dt.date.fromisoformat(week[1])<=normalized<=dt.date.fromisoformat(week[2]):
+            continue
+        row[0]=value
+        changed+=1
+    alternative=(summarize(weekly,candidate,detail,audit,headers) if changed else baseline)
+    if alternative["approval_observations"]!=baseline["approval_observations"]:
+        fail("CREATION_SHADOW_DENOMINATOR_CHANGED")
+    return {"normalized_rows":changed,
+            "approval_states":alternative["approval_states"],
+            "week_states":alternative["week_states"],
+            "complete_mismatch_weeks":alternative["complete_mismatch_weeks"],
+            "additional_date_covered":sum(alternative["approval_states"][k]-baseline["approval_states"][k] for k in KNOWN),
+            "approval_review_reduction":baseline["approval_states"]["APPROVAL_DATE_REVIEW"]-alternative["approval_states"]["APPROVAL_DATE_REVIEW"],
+            "official_counts_unchanged":True,
+            "source_cell_type_attested":False,
+            "live_sfdc_created_date_verified":False,
+            "source_writes":0,"target_writes":0}
+
+
 def run(session):
     first=observe(session)
     result=summarize(*first[1])
+    result["single_digit_hour_shadow"]=shadow_one_digit_hour(*first[1],result)
     if first!=observe(session):
         fail("CREATION_REPEATED_SNAPSHOT_CHANGED")
     result["repeated_snapshots_equal"]=True
@@ -326,6 +365,15 @@ def main():
     for tag,key in (("QUOTE_CREATED_DETAIL_APPROVAL_DATE_REASONS_V1","approval_date_reasons"),
                     ("QUOTE_CREATED_DETAIL_APPROVAL_DATE_PRIMARY_V1","approval_date_primary_reasons")):
         print(tag+" "+" ".join(f"{k}={v}" for k,v in result[key].items()),flush=True)
+    shadow=result["single_digit_hour_shadow"]
+    print("QUOTE_CREATED_HOUR_SHADOW_V1 normalized_rows="+str(shadow["normalized_rows"])
+          +" additional_date_covered="+str(shadow["additional_date_covered"])
+          +" approval_review_reduction="+str(shadow["approval_review_reduction"])
+          +" official_counts_unchanged=true source_cell_type_attested=false"
+          +" source_writes=0 target_writes=0",flush=True)
+    for tag,key in (("QUOTE_CREATED_HOUR_SHADOW_ID_STATES_V1","approval_states"),
+                    ("QUOTE_CREATED_HOUR_SHADOW_WEEK_STATES_V1","week_states")):
+        print(tag+" "+" ".join(f"{k}={v}" for k,v in shadow[key].items()),flush=True)
     # Bounded individual aggregate lines. No customer identifiers, raw dates
     # outside known week boundaries or source record values in logs.
     mismatches=result["complete_mismatch_weeks"]
