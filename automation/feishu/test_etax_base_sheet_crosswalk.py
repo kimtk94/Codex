@@ -2,7 +2,7 @@
 import datetime as dt
 import unittest
 from zoneinfo import ZoneInfo
-from etax_base_sheet_crosswalk import crosswalk,column_map,flatten,invoice_id,money,safe_failure_code
+from etax_base_sheet_crosswalk import crosswalk,column_map,flatten,invoice_id,money,safe_failure_code,dated_etax_catalog
 
 NOW=dt.datetime(2026,10,31,16,30,tzinfo=ZoneInfo("Asia/Seoul"))
 DATE=dt.date(2026,10,26)
@@ -67,6 +67,20 @@ class CrosswalkTests(unittest.TestCase):
         self.assertEqual(invoice_id("Customer Name"),"")
         with self.assertRaisesRegex(ValueError,"AMBIGUOUS_COLUMN_CMS"):
             column_map(["CMS Invoice Num","CMS Invoice Number","Amount"])
+
+    def test_catalog_current_month_independent_of_other_formats(self):
+        titles=["eTax - CSS Invoice 11.30","eTax - CSS Invoice 12.2",
+                "eTax - CSS Invoice 12.25","eTax - CSS Invoice 2.30",
+                "eTax Invoice 12.3 private","unrelated private"]
+        result=dated_etax_catalog([{"title":x,"sheet_id":str(i)} for i,x in enumerate(titles)],dt.date(2026,12,6))
+        self.assertEqual(result["worksheet_count"],6)
+        self.assertEqual(result["canonical_current_month"],1)
+        self.assertEqual(result["latest_canonical_date"],"2026-12-02")
+        self.assertEqual(result["noncanonical_target_month_hint"],1)
+        self.assertEqual(result["future_this_year_or_prior_year_ambiguous"],1)
+        self.assertEqual(result["invalid_calendar_date"],1)
+        self.assertFalse(result["month_certified"])
+        self.assertNotIn("private",str(result))
 
     def test_allowlisted_failure_reason_is_exact_and_typed(self):
         self.assertEqual(safe_failure_code(RuntimeError("DATED_SHEET_NOT_CURRENT_MONTH")),

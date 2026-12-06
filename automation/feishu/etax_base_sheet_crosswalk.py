@@ -16,7 +16,9 @@ from zoneinfo import ZoneInfo
 from base_readonly_probe import request, require
 from payment_table_audit import list_pages
 from sheets_tab_discovery import api as sheets_api, TOKEN
-from latest_four_formats import select
+from latest_four_formats import select, FORMATS
+
+ETAX_TITLE = FORMATS["eTax Invoice"]
 
 BOOK = "1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
 TAB = "Feishu eTax Base Sheet Crosswalk"
@@ -139,6 +141,49 @@ def crosswalk(base,sheet,snapshot,now):
                     "states":dict(sorted(counts.items())),"payment_certified":0,
                     "issuance_certified":0,"source_write_count":0}
 
+def dated_etax_catalog(sheets, today):
+    """Independent metadata-only inventory; never promote a noncanonical title."""
+    counts=collections.Counter()
+    dates=[]
+    for item in sheets:
+        title=item.get("title")
+        if not isinstance(title,str) or not item.get("sheet_id"):
+            raise RuntimeError("SHEETS_LIST_MISSING")
+        if not re.search(r"e[\s_-]*tax",title,re.I):
+            continue
+        counts["etax_named"]+=1
+        hit=ETAX_TITLE.fullmatch(title.strip())
+        if not hit:
+            counts["noncanonical"]+=1
+            if re.search(r"(?<!\d)"+str(today.month)+r"\.\d{1,2}(?!\d)",title):
+                counts["noncanonical_target_month_hint"]+=1
+            continue
+        month,day=map(int,hit.groups())
+        try:
+            d=dt.date(today.year,month,day)
+        except ValueError:
+            counts["invalid_calendar_date"]+=1
+            continue
+        if d>today:
+            counts["future_this_year_or_prior_year_ambiguous"]+=1
+            continue
+        counts["canonical_nonfuture"]+=1
+        dates.append(d)
+        if d.month==today.month:
+            counts["canonical_current_month"]+=1
+    latest=max(dates) if dates else None
+    return {"worksheet_count":len(sheets),"etax_named":counts["etax_named"],
+            "noncanonical":counts["noncanonical"],
+            "noncanonical_target_month_hint":counts["noncanonical_target_month_hint"],
+            "canonical_nonfuture":counts["canonical_nonfuture"],
+            "canonical_current_month":counts["canonical_current_month"],
+            "future_this_year_or_prior_year_ambiguous":counts["future_this_year_or_prior_year_ambiguous"],
+            "invalid_calendar_date":counts["invalid_calendar_date"],
+            "latest_canonical_date":latest.isoformat() if latest else None,
+            "latest_canonical_ties":dates.count(latest) if latest else 0,
+            "month_certified":False,"writer_authorized":False,"source_writes":0,"target_writes":0}
+
+
 def main():
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
@@ -175,6 +220,9 @@ def main():
     path="/open-apis/sheets/v3/spreadsheets/"+urllib.parse.quote(TOKEN,safe="")
     source_sheets=sheets_api(path+"/sheets/query",token).get("sheets")
     if not isinstance(source_sheets,list):raise RuntimeError("SHEETS_LIST_MISSING")
+    if preview:
+        catalog=dated_etax_catalog(source_sheets,now.date())
+        print("ETAX_DATED_CATALOG_PREVIEW="+json.dumps(catalog,sort_keys=True),flush=True)
     selected,_=select(source_sheets,now.date())
     if selected is None:raise RuntimeError("DATED_SHEET_SELECTION_UNVERIFIED")
     info=selected["eTax Invoice"]
