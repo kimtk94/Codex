@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-07",
+  "scope": "public metadata only; no asset bytes fetched",
+  "reactome": {
+    "release": "https://zenodo.org/records/24067822",
+    "catalog": "https://reactome.org/download-data/",
+    "current_directory": "https://reactome.org/download/current/",
+    "asset": "Ensembl2Reactome_All_Levels.txt",
+    "listed_size": "502M",
+    "status": "HOLD: mutable current URL, immutable individual file not confirmed"
+  },
+  "go": {
+    "release_catalog": "https://release.geneontology.org/2024-01-17/products/pages/downloads.html",
+    "provider": "EBI GOA",
+    "entity": "protein",
+    "annotations_catalog_count": 638780,
+    "asset": "goa_human.gaf.gz",
+    "status": "HOLD: historical catalog links current host; exact archived bytes and accession-to-Ensembl mapping not verified",
+    "gaf_spec": "https://www.geneontology.org/docs/go-annotation-file-gaf-format-2.2/"
+  }
+}
