@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-04",
+    "OMA-05",
+    "OMA-07",
+    "OMA-09",
+    "OMA-10"
+  ],
+  "base": "7738423c83441985cf58b7d061a25e59f30db57d",
+  "scope": "Synthetic offline portal fail-closed guard hardening and public metadata-only asset version review.",
+  "baseline_defect": {
+    "observed": "Old run() accepted nonempty altered evidence and an ALLOW source policy in isolated fixture; generated report.",
+    "old_source_sha256": "94ba2e5edfc67d55af3766f55d263946c844fc32d0eaf2f5425e24cd618eae64",
+    "log_sha256": "9894163f8ad3548fb95b5cd4145ab2adad3c1bec455424aed11be3e8e65b2713",
+    "decision": "Bind supplement evidence and current source policy bytes to fixed SHA256 values; require semantic authorization false and all five report gates; reject drift before writing output."
+  },
+  "execution": {
+    "command": "python -B -m unittest discover -v",
+    "python": "3.13.5",
+    "exit_code": 0,
+    "tests": 59,
+    "previous_tests": 53,
+    "new_tests": 6,
+    "failures": 0,
+    "report_render_byte_identical": true,
+    "report_sha256": "280b3c21e43bcd5b0c4894a5cd6a8f8c9165c7650d60f72aafb9799a489d45f9",
+    "source_and_test_sha256": {
+      "report_portal_py": "b083aa248f73295484fd206aaf88d8ad13b8b27230d3952a2c1ec2e156ba4b2b",
+      "test_report_portal_py": "f017bdf410b78bc41c3cb983d2c0ebd4b24971c312129ba0d5218844bc48221e"
+    },
+    "log_sha256": "736057473a57856906b1ac743f1b3e116aaa8d8a818f276c2869137eb5313d7b",
+    "new_tests_list": [
+      "tampered supplement evidence",
+      "changed policy",
+      "policy semantic gate despite matching test pin",
+      "evidence semantic gate despite matching test pin",
+      "business/deployment gate drift",
+      "design and longitudinal inference flags"
+    ]
+  },
+  "current_pins": {
+    "source_policy_sha256": "d288138a6353bd10d73ece6a7f06866853a52492c1909fb35fbdb3cb0160defa",
+    "supplement_evidence_sha256": "fff4d20e17e0c8f55a48ea743920d65029f52e593aff14cf84d5b0f3fb160991",
+    "method": "Actual UTF-8 content fetched from fixed commit and independently hashed; SHA256 abc known-answer verified."
+  },
+  "asset_review": {
+    "study": "ERP165335 (Feng et al.)",
+    "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12903452/",
+    "count_doi": "10.6084/m9.figshare.27989294",
+    "candidate_version": "10.6084/m9.figshare.27989294.v2",
+    "official_article_statement": "MIT for count data; raw sequencing is a separate asset.",
+    "secondary_version_claim": "Third-party mirror README reports v1 CC BY 4.0, v2 MIT, identical file IDs and MD5. Not independently verified; mirror data not used.",
+    "secondary_source": "https://huggingface.co/datasets/Boom5426/iPSC-CRISPRi-PerturbSeq/blob/830e8598afac3c480b18d48afaa7f5fa7e4c17fe/README.md",
+    "official_metadata_attempts": [
+      "https://api.figshare.com/v2/articles/27989294/versions/2",
+      "https://api.datacite.org/dois/10.6084/m9.figshare.27989294.v2",
+      "https://figshare.com/articles/dataset/A_genome-scale_single_cell_CRISPRi_map_of_trans_gene_regulation_across_many_human_pluripotent_stem_cell_lines_Count_Data_/27989294/2"
+    ],
+    "official_version_status": "HOLD: all three official endpoints not accessible via web tool; exact version license/file IDs/checksums/terms unresolved.",
+    "decision": "No approval request for ambiguous version; no download, mirror acquisition, raw sequencing, or analysis. Global source policy unchanged."
+  },
+  "limitations": [
+    "Original full checkout CLI still not executed; run() tests use isolated tiny fixture manifests with substituted pins. Actual previous archive SHA256 verification from prior evidence retained. No full 167-test regression, browser E2E, Codex, CI, PR, Drive or deployment.",
+    "GitHub workflow collection endpoint rejected by connector; no workflow dispatch performed. No access restriction bypass.",
+    "Fixed policy digest will intentionally reject even legitimate changes until review and pin update. This is not a trusted runtime security boundary for arbitrary Python modifications."
+  ],
+  "decision": "Preserve all archives and existing statuses. Evidence and source policy must match expected bytes and semantic restrictions. Prioritize actual real-data rights approval and full-checkout validation."
+}

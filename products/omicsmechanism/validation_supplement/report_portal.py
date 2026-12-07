@@ -12,6 +12,12 @@ PINS = {
     'offline_explorer': ('04de5c820c6ab0c30f610d10d4d273d5a20be3c6cb81e0db36ad3f833078955d', 2),
 }
 ROOT = Path(__file__).resolve().parent.parent / 'evidence'
+EVIDENCE_NAME = 'validation_supplement_integration_2026-12-07.json'
+EVIDENCE_PIN = 'fff4d20e17e0c8f55a48ea743920d65029f52e593aff14cf84d5b0f3fb160991'
+POLICY_PIN = 'd288138a6353bd10d73ece6a7f06866853a52492c1909fb35fbdb3cb0160defa'
+REQUIRED_GATES = {'external_ingestion':'DENY','scientific_validation':'HOLD',
+                  'business_validation':'HOLD','deployment':'NOT_PERFORMED',
+                  'legacy_competitive_calibration':'FAIL'}
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
@@ -45,9 +51,26 @@ def verify_sources(root):
     if root.is_symlink() or not root.is_dir(): raise ValueError('invalid evidence root')
     return {name:verify_bundle(root/name,*pin) for name,pin in PINS.items()}
 
+def verify_controls(root):
+    raw = read(root, EVIDENCE_NAME)
+    if sha(raw) != EVIDENCE_PIN: raise ValueError('supplement evidence digest mismatch')
+    record = json.loads(raw)
+    if record['results']['scientific_significance_authorized'] is not False or record['results']['causal_inference_authorized'] is not False:
+        raise ValueError('supplement evidence authorization')
+    policy = read(root.parent, 'source_policy.json')
+    if sha(policy) != POLICY_PIN: raise ValueError('source policy digest mismatch')
+    policy = json.loads(policy)
+    if policy['default'] != 'DENY' or policy['external_ingestion_enabled'] is not False:
+        raise ValueError('source policy authorization')
+
+
 def render():
     r = analyze()
-    if r['gates']['external_ingestion'] != 'DENY' or r['gates']['scientific_validation'] != 'HOLD' or r['gates']['legacy_competitive_calibration'] != 'FAIL': raise ValueError('validation gates')
+    if r['status'] != 'SYNTHETIC_DESCRIPTIVE_ONLY' or r['gates'] != REQUIRED_GATES: raise ValueError('validation gates')
+    if set(r['design']) != {'BH','BY','Holm'} or any(d['scientific_significance_authorized'] is not False for d in r['design'].values()):
+        raise ValueError('unexpected design authorization')
+    if any(r['longitudinal'][k] is not False for k in ('association_inference_authorized','causal_inference_authorized')):
+        raise ValueError('unexpected longitudinal authorization')
     e = lambda v: html.escape(str(v),quote=True)
     def table(headers,rows):
         return '<div class="scroll" role="region" tabindex="0" aria-label="Results"><table><thead><tr>'+''.join('<th scope="col">'+e(x)+'</th>' for x in headers)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+e(x)+'</td>' for x in row)+'</tr>' for row in rows)+'</tbody></table></div>'
@@ -59,8 +82,7 @@ def render():
 def run(root, name):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.html',name): raise ValueError('invalid output name')
     verify_sources(root)
-    # The execution evidence must be present for the link; no arbitrary input path.
-    if not read(root,'validation_supplement_integration_2026-12-07.json'): raise ValueError('empty evidence')
+    verify_controls(root)
     data = render()
     with (root/name).open('xb') as f: f.write(data)
     return sha(data)

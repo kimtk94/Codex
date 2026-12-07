@@ -14,3 +14,7 @@ The output directory must be new. Verify the output with `validation_bridge.veri
 ## Offline report portal
 
 The generated `../evidence/report_portal.html` links the two unchanged archived reports and summarizes separately computed synthetic design and longitudinal results. In a complete checkout with the pinned dependency available, run `python -B report_portal.py --name report_portal_new.html` from this directory to verify the pinned source manifests and 16 declared outputs before writing a new report in `../evidence/`. Existing files are not overwritten. The current execution used `render()` locally, fixture-based `run()` tests, and separate actual GitHub archive digest verification. Full-checkout CLI and browser E2E remain pending. See `../evidence/report_portal_validation_2026-12-07.json`. Do not use a detached HTML file as a complete archive.
+
+### Fail-closed source and evidence guard
+
+Portal generation now also checks the fixed SHA256 of `../source_policy.json` and `../evidence/validation_supplement_integration_2026-12-07.json`, requires their scientific and source permissions to remain denied, and rejects unexpected report authorization flags. A reviewed legitimate policy or evidence update requires explicit re-pinning and tests. Existing archived HTML is unchanged. 59 independent supplement tests pass; the complete checkout CLI remains pending. See `../evidence/portal_guard_and_asset_review_2026-12-07.json`.

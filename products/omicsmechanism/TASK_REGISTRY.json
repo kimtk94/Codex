@@ -72,7 +72,8 @@
         "evidence/source_adapter_validation_2026-12-07.json",
         "evidence/fixed_asset_preflight_2026-12-07.json",
         "evidence/gmt_quarantine_regression_2026-12-07.json",
-        "evidence/real_validation_transition_2026-12-07.json"
+        "evidence/real_validation_transition_2026-12-07.json",
+        "evidence/portal_guard_and_asset_review_2026-12-07.json"
       ]
     },
     {
@@ -103,7 +104,8 @@
         "evidence/limma_comparator_2026-12-07.json",
         "evidence/python_r_crosscheck_2026-12-07.json",
         "evidence/validation_supplement_integration_2026-12-07.json",
-        "evidence/report_portal_validation_2026-12-07.json"
+        "evidence/report_portal_validation_2026-12-07.json",
+        "evidence/portal_guard_and_asset_review_2026-12-07.json"
       ]
     },
     {
@@ -137,7 +139,8 @@
         "evidence/full_regression_and_benchmark_preflight_2026-12-07.json",
         "evidence/limma_comparator_2026-12-07.json",
         "evidence/python_r_crosscheck_2026-12-07.json",
-        "evidence/real_validation_transition_2026-12-07.json"
+        "evidence/real_validation_transition_2026-12-07.json",
+        "evidence/portal_guard_and_asset_review_2026-12-07.json"
       ]
     },
     {
@@ -174,7 +177,8 @@
       "additional_evidence": [
         "evidence/matched_matrix_validation_2026-12-07.json",
         "evidence/validation_supplement_integration_2026-12-07.json",
-        "evidence/report_portal_validation_2026-12-07.json"
+        "evidence/report_portal_validation_2026-12-07.json",
+        "evidence/portal_guard_and_asset_review_2026-12-07.json"
       ]
     },
     {
@@ -194,7 +198,8 @@
         "evidence/integrated_demo_validation_2026-12-07.json",
         "evidence/offline_explorer_validation_2026-12-07.json",
         "evidence/validation_supplement_integration_2026-12-07.json",
-        "evidence/report_portal_validation_2026-12-07.json"
+        "evidence/report_portal_validation_2026-12-07.json",
+        "evidence/portal_guard_and_asset_review_2026-12-07.json"
       ]
     },
     {
