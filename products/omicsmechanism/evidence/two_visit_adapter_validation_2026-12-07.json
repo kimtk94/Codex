@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-09",
+  "base": "387483cdab903f75682833ccdfba65155b61c5dc",
+  "scope": "Synthetic two-visit descriptive positive-count target/reference log-ratio association; separate adapter",
+  "command": "python -B -m unittest -v test_two_visit_adapter",
+  "exit_code": 0,
+  "tests": 7,
+  "seconds": 0.101,
+  "versions": {
+    "numpy": "2.3.5",
+    "scipy": "1.17.0"
+  },
+  "oracle": {
+    "seed": 1207,
+    "subject_counts": [
+      4,
+      8,
+      24,
+      100
+    ],
+    "replicates_per_size": 20,
+    "matrices": 80,
+    "random_correlation_comparisons": 160,
+    "fixture_correlation_comparisons": 2,
+    "fixture_logratio_comparisons": 1
+  },
+  "sha256": {
+    "two_visit_adapter.py": "f9f71f94f0ed6c734d0c9d28b1d116cbf9a305372773ce105bf58c0d6080f79d",
+    "test_two_visit_adapter.py": "4326e86449bd8fe91ed0815b40ba10e9a13287b84f298f5ba17380e8554ff4ae",
+    "test.log": "1ccde622d066140c90a54e37c99a29665d13e7a0d64a2574489fcedef38779a4"
+  },
+  "gates": {
+    "scientific": "HOLD",
+    "external_ingestion": "DENY",
+    "host_inference": "DENY"
+  },
+  "limitations": [
+    "Only complete two visits, one host variable, one positive-count target/reference pair; no zero handling or covariates, time spacing, p-values or multiplicity.",
+    "Declared IDs, feature identities and synthetic status not authenticated. No DA guard integration. Existing matched_matrix unchanged.",
+    "No full regression, actual data, CI, Codex, Drive or deployment. Registry unchanged."
+  ]
+}
