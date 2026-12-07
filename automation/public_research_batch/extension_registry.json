@@ -1,0 +1,319 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "brm-paired-conjunction",
+      "kind": "cross",
+      "accession": "GSE125989"
+    },
+    {
+      "id": "brm-her2-sensitivity",
+      "kind": "cross",
+      "accession": "GSE43837"
+    },
+    {
+      "id": "brm-conjunction-tcell-cytotoxic",
+      "kind": "panel",
+      "genes": [
+        "CD3D",
+        "CD3E",
+        "CD8A",
+        "CD8B",
+        "TRAC",
+        "NKG7",
+        "GZMB",
+        "PRF1",
+        "GNLY",
+        "IFNG"
+      ]
+    },
+    {
+      "id": "brm-conjunction-bcell-tls",
+      "kind": "panel",
+      "genes": [
+        "MS4A1",
+        "CD79A",
+        "CD79B",
+        "CD19",
+        "CXCL13",
+        "CXCR5",
+        "CCL19",
+        "CCL21",
+        "LTA",
+        "LTB"
+      ]
+    },
+    {
+      "id": "brm-conjunction-myeloid",
+      "kind": "panel",
+      "genes": [
+        "CD163",
+        "CD68",
+        "CSF1R",
+        "MRC1",
+        "LYZ",
+        "C1QA",
+        "C1QB",
+        "C1QC",
+        "TREM2",
+        "SPP1"
+      ]
+    },
+    {
+      "id": "brm-conjunction-antigen-presentation",
+      "kind": "panel",
+      "genes": [
+        "B2M",
+        "HLA-A",
+        "HLA-B",
+        "HLA-C",
+        "HLA-DRA",
+        "HLA-DRB1",
+        "TAP1",
+        "TAP2",
+        "PSMB8",
+        "CIITA"
+      ]
+    },
+    {
+      "id": "brm-conjunction-immune-checkpoint-ifn",
+      "kind": "panel",
+      "genes": [
+        "CD274",
+        "PDCD1",
+        "CTLA4",
+        "LAG3",
+        "TIGIT",
+        "HAVCR2",
+        "STAT1",
+        "IRF1",
+        "CXCL9",
+        "CXCL10"
+      ]
+    },
+    {
+      "id": "brm-conjunction-epithelial-ecm",
+      "kind": "panel",
+      "genes": [
+        "EPCAM",
+        "KRT8",
+        "KRT18",
+        "KRT19",
+        "VIM",
+        "CDH1",
+        "CDH2",
+        "COL1A1",
+        "FN1",
+        "ZEB1"
+      ]
+    },
+    {
+      "id": "brm-conjunction-proliferation",
+      "kind": "panel",
+      "genes": [
+        "MKI67",
+        "AURKB",
+        "AURKA",
+        "TOP2A",
+        "PCNA",
+        "CCNB1",
+        "CDK1",
+        "BUB1",
+        "MCM2",
+        "MCM6"
+      ]
+    },
+    {
+      "id": "brm-conjunction-brain-barrier",
+      "kind": "panel",
+      "genes": [
+        "GFAP",
+        "AQP4",
+        "SLC1A3",
+        "OLIG2",
+        "MBP",
+        "CLDN5",
+        "PECAM1",
+        "VWF",
+        "PDGFRB",
+        "RGS5"
+      ]
+    },
+    {
+      "id": "pdac-library-marker-summary",
+      "kind": "sparse_summary",
+      "series": "GSE235315"
+    },
+    {
+      "id": "hs-library-marker-summary",
+      "kind": "sparse_summary",
+      "series": "GSE295706"
+    },
+    {
+      "id": "crc-donor-composition",
+      "kind": "crc_composition"
+    },
+    {
+      "id": "h460-unique-feature-logcpm",
+      "kind": "h460"
+    },
+    {
+      "id": "tnbc-tmt-marker-coverage",
+      "kind": "tmt"
+    },
+    {
+      "id": "as-published-protein-ratios",
+      "kind": "as_aggregate"
+    },
+    {
+      "id": "mronj-dbh-public-source",
+      "kind": "paper",
+      "pmcid": "PMC13737051"
+    },
+    {
+      "id": "as-ev-public-source",
+      "kind": "paper",
+      "pmcid": "PMC12213980"
+    },
+    {
+      "id": "obesity-metabolites-public-source",
+      "kind": "paper",
+      "pmcid": "PMC13024027"
+    },
+    {
+      "id": "depression-organoid-public-source",
+      "kind": "paper",
+      "pmcid": "PMC12822433"
+    },
+    {
+      "id": "tnbc-brain-spatial-public-source",
+      "kind": "paper",
+      "pmcid": "PMC12800949"
+    },
+    {
+      "id": "masld-ev-lipid-public-source",
+      "kind": "paper",
+      "doi": "10.1002/jev2.70350"
+    },
+    {
+      "id": "glioma-dhrs13-public-source",
+      "kind": "paper",
+      "doi": "10.1038/s41467-025-62148-4"
+    },
+    {
+      "id": "salt-gut-kidney-public-source",
+      "kind": "paper",
+      "doi": "10.1038/s41598-025-11100-z"
+    },
+    {
+      "id": "mt100-srpx2-public-source",
+      "kind": "paper",
+      "doi": "10.1038/s12276-024-01373-1"
+    },
+    {
+      "id": "pig-muscle-public-source",
+      "kind": "paper",
+      "doi": "10.5851/kosfa.2025.e20"
+    },
+    {
+      "id": "mash-spatial-public-source",
+      "kind": "paper",
+      "doi": "10.1186/s13073-026-01807-7"
+    },
+    {
+      "id": "tnbc-proteogenomics-public-source",
+      "kind": "paper",
+      "doi": "10.1186/s13059-026-04053-7"
+    },
+    {
+      "id": "pxd073600-inventory",
+      "kind": "proteome",
+      "accession": "PXD073600",
+      "topic": "paired TNBC brain metastasis"
+    },
+    {
+      "id": "pxd080067-inventory",
+      "kind": "proteome",
+      "accession": "PXD080067",
+      "topic": "brain metastasis fibroblast"
+    },
+    {
+      "id": "pxd059751-inventory",
+      "kind": "proteome",
+      "accession": "PXD059751",
+      "topic": "pan-cancer brain metastasis"
+    },
+    {
+      "id": "pxd019835-inventory",
+      "kind": "proteome",
+      "accession": "PXD019835",
+      "topic": "liver secretome NAFLD"
+    },
+    {
+      "id": "pxd046940-inventory",
+      "kind": "proteome",
+      "accession": "PXD046940",
+      "topic": "liver proteome PTP"
+    },
+    {
+      "id": "st001710-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST001710",
+      "topic": "human NAFLD lipids"
+    },
+    {
+      "id": "st000665-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST000665",
+      "topic": "human NAFLD lipids"
+    },
+    {
+      "id": "st003815-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST003815",
+      "topic": "ovarian cancer serum"
+    },
+    {
+      "id": "st003579-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST003579",
+      "topic": "ovarian endometriosis comparator"
+    },
+    {
+      "id": "st000743-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST000743",
+      "topic": "bariatric weight loss"
+    },
+    {
+      "id": "st000663-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST000663",
+      "topic": "metabolic syndrome plasma"
+    },
+    {
+      "id": "st001269-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST001269",
+      "topic": "lung cancer exosomal lipids"
+    },
+    {
+      "id": "st002115-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST002115",
+      "topic": "GPX4 inhibitor cell model"
+    },
+    {
+      "id": "st002121-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST002121",
+      "topic": "pancreatic cancer mouse tumor model"
+    },
+    {
+      "id": "st001919-metabolite-readiness",
+      "kind": "metabolome",
+      "accession": "ST001919",
+      "topic": "mouse NAFLD exposure model"
+    }
+  ]
+}
