@@ -30,14 +30,14 @@
     {
       "id": "A03",
       "task": "Intraday coverage and quote history",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "A04",
       "task": "Issuer corporate actions and identity",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "A05",
@@ -210,20 +210,20 @@
     {
       "id": "E02",
       "task": "Triple barrier",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "E03",
       "task": "Staggered entry",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "E04",
       "task": "Stop/target/time exits",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "E05",
@@ -321,6 +321,16 @@
     "reliability_bins": 1280,
     "multiple_testing_cells": 12096,
     "source_audit_items": 15,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD"
+  },
+  "batch04_candidate": {
+    "parent_pr": 1376,
+    "execution_cases": 3402,
+    "annual_rows": 34020,
+    "ambiguity_cells": 1458,
+    "source_daily_symbols": 26,
+    "intraday_probes": 9,
     "ci_completion": "PENDING",
     "scientific_status": "HOLD"
   }
