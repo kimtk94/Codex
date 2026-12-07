@@ -1,0 +1,122 @@
+name: Public Research Interpretation
+on:
+  pull_request:
+    paths:
+      - 'automation/public_research_batch/interpretation.py'
+      - 'automation/public_research_batch/followup.py'
+      - 'automation/public_research_batch/followup_registry.json'
+      - 'automation/public_research_batch/test_v3*.py'
+      - '.github/workflows/public-research-interpretation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: public-research-interpretation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python -m unittest discover -s automation/public_research_batch -p 'test_*.py' -v
+      - id: plan
+        run: echo "matrix=$(python automation/public_research_batch/followup.py plan)" >> "$GITHUB_OUTPUT"
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python automation/public_research_batch/followup.py prepare --out annotations
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-annotation-snapshot
+          path: annotations/
+          if-no-files-found: error
+          retention-days: 14
+  execute:
+    needs: [plan, prepare]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - if: contains(fromJSON('["markers","mapping","panel","ora","ranked","sensitivity"]'), matrix.kind)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-result-gse184869-paired
+          path: parent
+          github-token: ${{ github.token }}
+          run-id: 47805641359
+      - if: contains(fromJSON('["mapping","panel","ora","ranked"]'), matrix.kind)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-annotation-snapshot
+          path: annotations
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '2'
+          OMP_NUM_THREADS: '2'
+        run: python automation/public_research_batch/followup.py run --id "$TASK_ID" --parent parent --annotations annotations --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-evidence-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+  summarize:
+    needs: [plan, execute]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: research-evidence-*
+          path: collected
+      - run: python automation/public_research_batch/followup.py collect --input collected --out summary
+      - if: always()
+        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-followup-summary
+          path: summary/
+          if-no-files-found: error
+          retention-days: 14
