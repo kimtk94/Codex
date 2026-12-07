@@ -9,8 +9,8 @@ import engine as e
 class EngineTests(unittest.TestCase):
     def test_registry(self):
         tasks=e.load_registry(e.ROOT/'registry.json')
-        self.assertEqual(len(tasks),40)
-        self.assertEqual(len({x['id'] for x in tasks}),40)
+        self.assertEqual(len(tasks),48)
+        self.assertEqual(len({x['id'] for x in tasks}),48)
     def test_safe_url(self):
         for url in ['http://www.ncbi.nlm.nih.gov/','https://evil.example/','https://www.ncbi.nlm.nih.gov@evil.example/','https://www.ncbi.nlm.nih.gov:8443/']:
             with self.assertRaises(e.Blocked): e.validate_url(url)
