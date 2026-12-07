@@ -1,0 +1,307 @@
+{
+  "scope": "kalman-research",
+  "state": "CANDIDATE_REVIEW_ONLY",
+  "canonical_registry_activation": false,
+  "central_registration_pending": true,
+  "scientific_acceptance": "HOLD",
+  "live_orders_authorized": false,
+  "production_writes": false,
+  "automated_worker_dispatch": false,
+  "fixed_denominator": 48,
+  "source_main": "39693f38e9dac61be139bc9ffc720eb7596c0a35",
+  "period": {
+    "collection_start": "2010-01-01",
+    "evaluation_start": "2017-01-01",
+    "cutoff": "2026-12-04"
+  },
+  "tasks": [
+    {
+      "id": "A01",
+      "task": "Long daily OHLCV collection",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "A02",
+      "task": "Independent exchange close reconciliation",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "A03",
+      "task": "Intraday coverage and quote history",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "A04",
+      "task": "Issuer corporate actions and identity",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "A05",
+      "task": "SEC point-in-time fundamentals",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "A06",
+      "task": "FRED/ALFRED vintage macro",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "A07",
+      "task": "Cboe and academic factor sources",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "A08",
+      "task": "As-of listing/delisting universe",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "B01",
+      "task": "Causal Kalman filter",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "B02",
+      "task": "Trend-following rules",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "B03",
+      "task": "Time-series/cross-sectional momentum",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "B04",
+      "task": "Mean reversion",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "B05",
+      "task": "Technical indicator ablation",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "B06",
+      "task": "Regime classification HMM/clustering",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "B07",
+      "task": "Macro lag and factor analysis",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "B08",
+      "task": "Value/quality/growth",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "B09",
+      "task": "Logistic/ridge/boosting comparison",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "B10",
+      "task": "Ensemble/ablation",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "C01",
+      "task": "Temporal probability calibration",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "C02",
+      "task": "Holding horizon expected return",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "C03",
+      "task": "Win/loss attribution",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "C04",
+      "task": "Conditional return distribution",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "C05",
+      "task": "Expected shortfall/tail risk",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "C06",
+      "task": "Net expectancy cost sensitivity",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "D01",
+      "task": "Equal weight cash ledger",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "D02",
+      "task": "Signal-weighted cash ledger",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "D03",
+      "task": "Volatility sizing",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "D04",
+      "task": "Fractional Kelly",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "D05",
+      "task": "Risk parity/correlation",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "D06",
+      "task": "Mean-variance optimization",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "D07",
+      "task": "Risk budget and loss limits",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "E01",
+      "task": "Entry/exit timing",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "E02",
+      "task": "Triple barrier",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "E03",
+      "task": "Staggered entry",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "E04",
+      "task": "Stop/target/time exits",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "E05",
+      "task": "Slippage/liquidity",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "F01",
+      "task": "2017-2026 walk-forward",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "F02",
+      "task": "3/5/7-year rolling training",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "F03",
+      "task": "Annual/regime breakdown",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "F04",
+      "task": "Matched benchmark",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "F05",
+      "task": "Block bootstrap",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "F06",
+      "task": "Multiple testing/deflated Sharpe",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "F07",
+      "task": "Bias/leakage audits",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "F08",
+      "task": "Independent/prospective validation",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "G01",
+      "task": "Aggregate artifact",
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
+    },
+    {
+      "id": "G02",
+      "task": "Strategy registry",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "G03",
+      "task": "Direction/return/capital integration",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    },
+    {
+      "id": "G04",
+      "task": "Reproducible dashboard",
+      "implementation": "PLANNED",
+      "scientific_status": "NOT_STARTED"
+    }
+  ]
+}

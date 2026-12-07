@@ -1,0 +1,58 @@
+name: Kalman Long-Term Research Candidate (No Live)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research/kalman_longterm/**'
+      - '.github/workflows/kalman-longterm-research-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - run: |
+          python -m py_compile research/kalman_longterm/pilot.py research/kalman_longterm/batch.py
+          python research/kalman_longterm/pilot.py selftest
+  longterm-batch:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    defaults:
+      run:
+        working-directory: research/kalman_longterm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Fetch once; preserve the manifest and never overwrite Daily20
+        run: python -u pilot.py collect --data data
+      - name: Evaluate 32 preregistered scenario cells with three cost levels
+        run: python -u batch.py
+      - name: Publish aggregate research evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-longterm-candidate-aggregate
+          path: |
+            research/kalman_longterm/data/data_manifest.json
+            research/kalman_longterm/reports/
+          if-no-files-found: warn
+          retention-days: 21
