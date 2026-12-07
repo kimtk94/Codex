@@ -109,7 +109,8 @@
         "evidence/benchmark_lineage_preflight_2026-12-07.json",
         "evidence/frozen_benchmark_integration_2026-12-07.json",
         "evidence/score_provenance_integration_2026-12-07.json",
-        "evidence/sample_score_bridge_validation_2026-12-07.json"
+        "evidence/sample_score_bridge_validation_2026-12-07.json",
+        "evidence/covariate_score_bridge_validation_2026-12-07.json"
       ]
     },
     {
@@ -126,7 +127,8 @@
       "blocker": "Synthetic graph with provenance, measured input versus inference, discordance and missing targets implemented. Actual signed evidence source rights, context and verified references, contradiction handling and biological validation remain blocked by OMA-04/05. CollecTRI upstream integrated source licenses and commercial filter documented; no signed asset approved. Regulator scientific calibration FAIL under correlated synthetic null.",
       "additional_evidence": [
         "evidence/score_provenance_integration_2026-12-07.json",
-        "evidence/sample_score_bridge_validation_2026-12-07.json"
+        "evidence/sample_score_bridge_validation_2026-12-07.json",
+        "evidence/covariate_score_bridge_validation_2026-12-07.json"
       ]
     },
     {
@@ -152,7 +154,8 @@
         "evidence/benchmark_lineage_preflight_2026-12-07.json",
         "evidence/frozen_benchmark_integration_2026-12-07.json",
         "evidence/score_provenance_integration_2026-12-07.json",
-        "evidence/sample_score_bridge_validation_2026-12-07.json"
+        "evidence/sample_score_bridge_validation_2026-12-07.json",
+        "evidence/covariate_score_bridge_validation_2026-12-07.json"
       ]
     },
     {

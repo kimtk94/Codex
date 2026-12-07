@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-06",
+    "OMA-07"
+  ],
+  "base": "ead64c2ca2741fa30b257415765064286d838d78",
+  "scope": "Synthetic complete randomized single fixed pre-treatment covariate residual-score bridge; new rational implementation, not reuse of earlier uncommitted exact covariate source. Reuses sample metadata gate and frozen benchmark.",
+  "execution": {
+    "commands": [
+      "python -B -m unittest discover -v",
+      "python -B audit_covariate_bridge.py"
+    ],
+    "environment": "local isolated oma_covariate_bridge; Python 3.13.5",
+    "exit_codes": [
+      0,
+      0
+    ],
+    "tests": 82,
+    "reused_tests": 68,
+    "new_tests": 14,
+    "failures": 0,
+    "test_seconds": 0.43,
+    "existing_git_blobs": {
+      "benchmark_lineage": "cd6aec09ece6425fdfd9a15bb312ea29e81cfa10",
+      "benchmark_metrics": "7283793d5cda33d55ec0454e501058a3070e9785",
+      "frozen_benchmark": "2392de4c552968231c075e822d91b5881b7f8a05",
+      "input_preflight": "ac4fa7f1d37049f675fad9c92d294b61b33c7077",
+      "paired_benchmark": "680278cb23090ccf19ed877b274d98bf5e88fe6f",
+      "sample_score_bridge": "b0fdc7b4a90ae79e653ce4b75fab07ca0021dda5",
+      "score_provenance": "4693e7f4823b45dc5fca0f2b759d49712a747a9d",
+      "stable_prototypes": "51c956cedffd66804194b2f478b4d04ae0aded28",
+      "test_benchmark_lineage": "2578bbcb5eea9552d8eac4512decc35517940402",
+      "test_frozen_benchmark": "34ba74af37416e7b69e0b1b5c9dfa671d28fe3c7",
+      "test_sample_score_bridge": "7cd5f66204c18c4b38bc6c4274d8444aecab08b9",
+      "test_score_provenance": "fb91d37f1c9c2bb2ecf3d5ca37c0b4c1eff9f1e1"
+    },
+    "new_git_blobs": {
+      "covariate_score_bridge": "f5c5b5d13b59d2b2ece8fcc042876dbd824539f3",
+      "test_covariate_score_bridge": "81b695e1582a3412321eb682c0692eddcf324c06",
+      "audit_covariate_bridge": "537fa36e945f0b917bcc319ef55a783bfe80b21f"
+    }
+  },
+  "results": {
+    "frozen_pin": "2777938004f57b2949164af180f15f72f4f931f883b22026281c06a24ec1f2da",
+    "oracle": {
+      "seed": 2026120706,
+      "designs": [
+        [
+          6,
+          3
+        ],
+        [
+          7,
+          3
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          10,
+          5
+        ]
+      ],
+      "comparisons": 60,
+      "effect_extreme_p_matches": 60,
+      "method": "pairwise covariance identity and direct rational group means per assignment"
+    },
+    "case1_A": {
+      "unadjusted_prior_fixture": {
+        "effect": -2.6666666666666665,
+        "p": 0.1
+      },
+      "adjusted": {
+        "effect": -1.4222222222222223,
+        "p": 0.3,
+        "extreme": 6,
+        "allocations": 20,
+        "subset_BY": 0.45
+      }
+    },
+    "case1_B": {
+      "effect": 2.6666666666666665,
+      "p": 0.2,
+      "subset_BY": 0.45
+    },
+    "study_macro_mrr": {
+      "signed_mean": 0.5,
+      "unsigned_mean": 1,
+      "self_expression": 1
+    },
+    "null_bounds": {
+      "signed_mean": [
+        0,
+        1
+      ],
+      "unsigned_mean": [
+        0,
+        1
+      ],
+      "self_expression": [
+        0,
+        0
+      ]
+    },
+    "missing_method_outcomes": 4,
+    "notes": "Fully covariate-explained score is unscored; incomplete families remain unknown. No independent multiplicity oracle in this batch. Identical-group null fixture is not stochastic calibration."
+  },
+  "checks": [
+    "single declared fixed pre-treatment covariate, ordered sample IDs, frozen digest",
+    "independent complete randomized only, paired blocked unsupported, n 6 to 16, aggregate per-case work cap",
+    "exact represented rational residualization and assignment enumeration",
+    "target and self-edge exclusion, full family BY only for null evaluation",
+    "missing cases retained; scientific/acquisition/causal flags false"
+  ],
+  "sha256": {
+    "covariate_score_bridge_py": "62072e16f516c687c02b31f6dc74fa34e11eca2941485df1b97720389c652135",
+    "test_covariate_score_bridge_py": "afbeef05bec055a7ddc1142eb60ddd5f73d0f27bc082740a9d071bee15a4d05f",
+    "audit_covariate_bridge_py": "25c162ec9cbd64e4f99187ddc31541da7f859195fa45aab1c7e4f504b066486e",
+    "results_json": "a05a937d8a0f86cca32c12cc27eb142f71a20aa262c2593fb6f461d28bb97087",
+    "oracle_json": "b44853e8fd434e84401a83fd0b73f2a19ef9ad734e4b9eed851fb9635fe366b2",
+    "tests_log": "5c6443baace4fe39c037c6fec443890393cab6d45be2223b201777e059727f1f",
+    "audit_log": "e4751e39211f88304b5de664601150b672da9f727999912bc297b203f0b9fba0",
+    "zip": "26ff778fec7f0b6efc9a240d07622998a35305bbbdc6d6e242c2f55a4111ccd3"
+  },
+  "limitations": [
+    "Residualized outcome mean difference, not ANCOVA treatment coefficient; sharp-null randomization validity conditional on actual complete randomization and fixed pre-treatment covariate, neither authenticated. No multi-covariate, observational, paired or blocked adjustment.",
+    "Fully explained scores unscored. Prior and canonical IDs declared, not biological evidence. No actual DE, real-data rights, sample-level provenance, stochastic calibration or superiority established.",
+    "Earlier 720 method and 1440 multiplicity comparisons refer to separate prior prototype; do not transfer counts to new source. Audit script writes files in cwd, run only isolated scratch directory. No full checkout/regression, CI, PR, Codex, Drive readback or deployment."
+  ],
+  "decision": "Preserve failed legacy competitive calibration, source policy and all task statuses. Prioritize actual approved evidence and full regression rather than more isolated synthetic branches."
+}
