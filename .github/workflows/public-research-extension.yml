@@ -1,0 +1,143 @@
+name: Public Research Extension V5
+on:
+  pull_request:
+    paths:
+      - 'automation/public_research_batch/extension.py'
+      - 'automation/public_research_batch/extension_registry.json'
+      - 'automation/public_research_batch/test_extension.py'
+      - '.github/workflows/public-research-extension.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: public-research-extension-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      reuse: ${{ steps.plan.outputs.reuse }}
+      network: ${{ steps.plan.outputs.network }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python -m unittest discover -s automation/public_research_batch -p 'test_*.py' -v
+      - id: plan
+        run: |
+          echo "reuse=$(python automation/public_research_batch/extension.py plan --group reuse)" >> "$GITHUB_OUTPUT"
+          echo "network=$(python automation/public_research_batch/extension.py plan --group network)" >> "$GITHUB_OUTPUT"
+  reuse:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.reuse) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - if: matrix.kind != 'as_aggregate'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-v4-complete-results
+          path: inputs/v4
+          github-token: ${{ github.token }}
+          run-id: 47842321182
+      - if: matrix.kind == 'cross' || matrix.kind == 'panel'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-result-gse184869-paired
+          path: inputs/parent
+          github-token: ${{ github.token }}
+          run-id: 47805641359
+      - if: matrix.kind == 'cross' || matrix.kind == 'panel'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-annotation-snapshot
+          path: inputs/annotations
+          github-token: ${{ github.token }}
+          run-id: 47814542510
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/extension.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v5-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  network:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.network) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/extension.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v5-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  summarize:
+    needs: [plan, reuse, network]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: v5-result-*
+          path: collected
+      - run: python automation/public_research_batch/extension.py collect --input collected --out summary
+      - if: always()
+        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-v5-complete-results
+          path: |
+            summary/
+            collected/
+          if-no-files-found: error
+          retention-days: 30
