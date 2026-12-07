@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "pmid-39755283",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/39755283/",
+      "pmid": "39755283"
+    },
+    {
+      "id": "pmid-41505555",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41505555/",
+      "pmid": "41505555"
+    },
+    {
+      "id": "pmid-40241579",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/40241579/",
+      "pmid": "40241579"
+    },
+    {
+      "id": "pmid-38297291",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/38297291/",
+      "pmid": "38297291"
+    },
+    {
+      "id": "pmid-42880205",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/42880205/",
+      "pmid": "42880205"
+    },
+    {
+      "id": "pmid-39042837",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/39042837/",
+      "pmid": "39042837"
+    },
+    {
+      "id": "pmid-38739001",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/38739001/",
+      "pmid": "38739001"
+    },
+    {
+      "id": "pmid-40591022",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/40591022/",
+      "pmid": "40591022"
+    },
+    {
+      "id": "pmid-41996004",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41996004/",
+      "pmid": "41996004"
+    },
+    {
+      "id": "pmid-41653663",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41653663/",
+      "pmid": "41653663"
+    },
+    {
+      "id": "pmid-40784586",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/40784586/",
+      "pmid": "40784586"
+    },
+    {
+      "id": "pmid-43068770",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/43068770/",
+      "pmid": "43068770"
+    },
+    {
+      "id": "pmc12622428",
+      "kind": "pmc",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12622428/",
+      "pmcid": "PMC12622428"
+    },
+    {
+      "id": "pmc13783661",
+      "kind": "pmc",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13783661/",
+      "pmcid": "PMC13783661"
+    },
+    {
+      "id": "pmc12853583",
+      "kind": "pmc",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12853583/",
+      "pmcid": "PMC12853583"
+    },
+    {
+      "id": "pmc13024027",
+      "kind": "pmc",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13024027/",
+      "pmcid": "PMC13024027"
+    },
+    {
+      "id": "pmc13552446",
+      "kind": "pmc",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13552446/",
+      "pmcid": "PMC13552446"
+    },
+    {
+      "id": "pmc12311135",
+      "kind": "pmc",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12311135/",
+      "pmcid": "PMC12311135"
+    },
+    {
+      "id": "doi-01",
+      "kind": "doi",
+      "source": "https://doi.org/10.1186/s13059-026-04053-7",
+      "doi": "10.1186/s13059-026-04053-7"
+    },
+    {
+      "id": "doi-02",
+      "kind": "doi",
+      "source": "https://doi.org/10.1186/s13073-026-01807-7",
+      "doi": "10.1186/s13073-026-01807-7"
+    },
+    {
+      "id": "doi-03",
+      "kind": "doi",
+      "source": "https://doi.org/10.1136/gutjnl-2025-335793",
+      "doi": "10.1136/gutjnl-2025-335793"
+    },
+    {
+      "id": "doi-04",
+      "kind": "doi",
+      "source": "https://doi.org/10.12793/tcp.2025.33.e15",
+      "doi": "10.12793/tcp.2025.33.e15"
+    },
+    {
+      "id": "doi-05",
+      "kind": "doi",
+      "source": "https://doi.org/10.1158/1078-0432.CCR-26-1382",
+      "doi": "10.1158/1078-0432.CCR-26-1382"
+    },
+    {
+      "id": "doi-06",
+      "kind": "doi",
+      "source": "https://doi.org/10.1002/advs.202508383",
+      "doi": "10.1002/advs.202508383"
+    },
+    {
+      "id": "doi-07",
+      "kind": "doi",
+      "source": "https://doi.org/10.5851/kosfa.2025.e20",
+      "doi": "10.5851/kosfa.2025.e20"
+    },
+    {
+      "id": "doi-08",
+      "kind": "doi",
+      "source": "https://doi.org/10.1002/jev2.70350",
+      "doi": "10.1002/jev2.70350"
+    },
+    {
+      "id": "doi-09",
+      "kind": "doi",
+      "source": "https://doi.org/10.1186/s40164-025-00740-6",
+      "doi": "10.1186/s40164-025-00740-6"
+    },
+    {
+      "id": "gse235315-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE235315",
+      "accession": "GSE235315",
+      "expected": 7
+    },
+    {
+      "id": "gse235449-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE235449",
+      "accession": "GSE235449",
+      "expected": 1
+    },
+    {
+      "id": "gse235452-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE235452",
+      "accession": "GSE235452",
+      "expected": 8
+    },
+    {
+      "id": "gse294729-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE294729",
+      "accession": "GSE294729"
+    },
+    {
+      "id": "gse295401-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE295401",
+      "accession": "GSE295401"
+    },
+    {
+      "id": "gse295640-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE295640",
+      "accession": "GSE295640",
+      "expected": 32
+    },
+    {
+      "id": "gse159151-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE159151",
+      "accession": "GSE159151"
+    },
+    {
+      "id": "gse288479-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE288479",
+      "accession": "GSE288479"
+    },
+    {
+      "id": "gse184869-paired",
+      "kind": "paired_expression",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184869",
+      "accession": "GSE184869",
+      "expected": 90,
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD163",
+        "CXCL13",
+        "EPCAM",
+        "MKI67"
+      ]
+    },
+    {
+      "id": "gse184869-subtype-counts",
+      "kind": "wilson",
+      "source": "https://www.nature.com/articles/s41467-022-27987-5",
+      "counts": [
+        {
+          "label": "molecular subtype switch",
+          "k": 12,
+          "n": 45
+        },
+        {
+          "label": "clinical subtype switch",
+          "k": 10,
+          "n": 45
+        }
+      ]
+    },
+    {
+      "id": "gastric-metaplasia-counts",
+      "kind": "wilson",
+      "source": "https://gut.bmj.com/content/75/1/10",
+      "counts": [
+        {
+          "label": "any shared incomplete IM population",
+          "k": 17,
+          "n": 21
+        },
+        {
+          "label": "dominant similarity to incomplete IM",
+          "k": 8,
+          "n": 21
+        },
+        {
+          "label": "dominant similarity to any IM",
+          "k": 16,
+          "n": 21
+        }
+      ]
+    },
+    {
+      "id": "pdac-spatial-coverage",
+      "kind": "wilson",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/38297291/",
+      "counts": [
+        {
+          "label": "paired spatial coverage (descriptive)",
+          "k": 7,
+          "n": 17
+        }
+      ]
+    },
+    {
+      "id": "rare-carrier-feasibility",
+      "kind": "carrier",
+      "source": "https://kjim.org/journal/view.php?number=171163",
+      "probabilities": [
+        0.005,
+        0.01,
+        0.02
+      ],
+      "targets": [
+        10,
+        20
+      ],
+      "confidence": 0.9
+    }
+  ]
+}

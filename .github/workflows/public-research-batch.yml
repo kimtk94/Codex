@@ -1,0 +1,103 @@
+name: Public Research Batch
+on:
+  pull_request:
+    paths:
+      - 'automation/public_research_batch/**'
+      - '.github/workflows/public-research-batch.yml'
+  workflow_dispatch:
+    inputs:
+      task_ids:
+        description: 'Comma-separated registered task IDs; blank runs the whole registry'
+        required: false
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: public-research-batch-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python -m unittest discover -s automation/public_research_batch -p 'test_*.py' -v
+      - id: plan
+        env:
+          TASK_IDS: ${{ inputs.task_ids || '' }}
+        run: |
+          python automation/public_research_batch/engine.py plan --ids "$TASK_IDS" --out plan.json > matrix.json
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-plan
+          path: plan.json
+          retention-days: 14
+  execute:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: matrix.kind == 'carrier' || matrix.kind == 'paired_expression'
+        run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - name: Run bounded public-data task
+        env:
+          TASK_ID: ${{ matrix.id }}
+        run: python automation/public_research_batch/engine.py run --id "$TASK_ID" --out result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-result-${{ matrix.id }}
+          path: result/
+          if-no-files-found: error
+          retention-days: 14
+  summarize:
+    needs: [plan, execute]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-plan
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: research-result-*
+          path: collected
+      - name: Check completeness and summarize
+        run: python automation/public_research_batch/engine.py summarize --plan plan.json --input collected --out summary
+      - if: always()
+        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-batch-summary
+          path: summary/
+          if-no-files-found: error
+          retention-days: 14
