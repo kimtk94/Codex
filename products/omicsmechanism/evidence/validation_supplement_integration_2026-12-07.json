@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-09",
+    "OMA-10"
+  ],
+  "tested_base": "bf85a8e0b1332dfe1203de331c5c9cf3e919b137",
+  "scope": "Isolated validation supplement, executed locally with previously audited exact source bytes. Not wired into existing V1–V4 engine, CLI or archived report. No external inputs or authorization.",
+  "execution": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "commands": [
+      "python -B -m unittest discover -v",
+      "python -B validation_bridge.py --output demo",
+      "verify(root, trusted_manifest_sha256)"
+    ],
+    "exit_codes": [
+      0,
+      0,
+      0
+    ],
+    "tests": 43,
+    "existing_tests_reused": 33,
+    "new_tests": 10,
+    "failures": 0,
+    "output_hashes_verified": 3,
+    "negative_checks": [
+      "mutated results",
+      "unexpected file",
+      "manifest gate ALLOW",
+      "existing output directory",
+      "unexpected scientific authorization"
+    ],
+    "repeated_output_manifest_equal": true
+  },
+  "results": {
+    "design_units": 8,
+    "regulator_family": 40,
+    "allocations": 256,
+    "p_lower_bound": 0.0078125,
+    "bh_any_possible": true,
+    "by_any_possible": true,
+    "holm_any_possible": false,
+    "isolated_minimum_possible": false,
+    "longitudinal_subjects": 6,
+    "visits": 3,
+    "matched_rows": 18,
+    "pooled": -0.6307553561487313,
+    "between": -1,
+    "within": 1,
+    "within_time": 1,
+    "scientific_significance_authorized": false,
+    "causal_inference_authorized": false
+  },
+  "source_git_blobs": {
+    "design_gate.py": "5f3a8cdedc8a9194d1b47593d288720ca3e53cc2",
+    "longitudinal_contract.py": "d0456d220c0f734f22a310314bd1bbf9f600c793",
+    "test_design_gate.py": "63752b157ea1d06103111f652d2b850026f29765",
+    "test_longitudinal_contract.py": "c98c2196b182855afb1bccd88cd79de5ffca61cc",
+    "test_validation_bridge.py": "25d1e2688e7a5becb61fa05bfe04c763dad15ec6",
+    "validation_bridge.py": "afb91febd9a5a6de6c573b94d4b2c972e0380cdd"
+  },
+  "sha256": {
+    "design_gate_py": "2fefe7b4265fcf9e85d71a307f622e128bc3c8f3fa2913d421fd5a8f93ae113c",
+    "longitudinal_contract_py": "f27717dfe9709d3d4078a71a2cbab51d7677381ec141b7b11947a1573d1501b0",
+    "validation_bridge_py": "f05b22f2669e44cbc411516459ec0714a32d4e865e8f73a15458723b9cb9571a",
+    "inputs_json": "2b1bb16b69775bf2b7e5eb5afa2b52d066db69c3a711ce9afa2568ff425e2fce",
+    "results_json": "f2379bb0dae5a60873f4d8deace8c884e950b34eff5646daf57d4ad6c6f2a468",
+    "report_html": "22f990ac6b941cc72f025bea05b2b2acc34493e5a974527628d3ada2718324d6",
+    "manifest_json": "13e5e2fe090aed78d0dd6d72d6cb695fa1ed0e2104c34e55506457cd0eab2bc2",
+    "zip": "827efb465cdeb51dc83df875dcd6b9ec6b63644f2b1c24c083c85d7fbd660e26"
+  },
+  "limitations": [
+    "Local direct Git checkout blocked by DNS resolution, exit 128; no full existing product regression or CI. GitHub connector source blobs match locally tested Git object hashes.",
+    "Report supplement has static HTML validation only, no browser visual or accessibility conformance test. It is not part of original integrated_demo or offline_explorer.",
+    "Design basis self-declaration is not proof; longitudinal score fixture is synthetic, not actual counts or clinical evidence. No actual biological benchmark, external source, acquisition, deployment, Codex execution, or Drive readback.",
+    "Registry status and existing product dependencies unchanged."
+  ],
+  "decision": "Keep isolated validation supplement under product path; existing production/bootstrap core unchanged; use as Codex integration candidate after regression and source gate review."
+}

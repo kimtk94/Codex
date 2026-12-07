@@ -101,7 +101,8 @@
         "evidence/offset_fix_validation_2026-12-07.json",
         "evidence/full_regression_and_benchmark_preflight_2026-12-07.json",
         "evidence/limma_comparator_2026-12-07.json",
-        "evidence/python_r_crosscheck_2026-12-07.json"
+        "evidence/python_r_crosscheck_2026-12-07.json",
+        "evidence/validation_supplement_integration_2026-12-07.json"
       ]
     },
     {
@@ -170,7 +171,8 @@
       "evidence": "evidence/integration_preflight_validation_2026-12-07.json",
       "blocker": "Synthetic strict matrix join and descriptive partial correlation verified: 147 tests, 90 conditions, 540 Python/R rows. Repeated measures, broader rank/continuous covariate stability, actual measured vs predicted functional evidence integration, scientific inference and approved biological validation remain open; dependencies OMA-06/08 not complete.",
       "additional_evidence": [
-        "evidence/matched_matrix_validation_2026-12-07.json"
+        "evidence/matched_matrix_validation_2026-12-07.json",
+        "evidence/validation_supplement_integration_2026-12-07.json"
       ]
     },
     {
@@ -188,7 +190,8 @@
         "evidence/correlated_null_audit_2026-12-07.json",
         "evidence/full_regression_and_benchmark_preflight_2026-12-07.json",
         "evidence/integrated_demo_validation_2026-12-07.json",
-        "evidence/offline_explorer_validation_2026-12-07.json"
+        "evidence/offline_explorer_validation_2026-12-07.json",
+        "evidence/validation_supplement_integration_2026-12-07.json"
       ]
     },
     {
