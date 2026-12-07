@@ -1,0 +1,135 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07",
+    "OMA-04"
+  ],
+  "base": "3f4e1cc4a7eb98379148be0a93d932c8c92ab601",
+  "scope": "Local synthetic donor-level regulator-score family audit and public metadata review only; no external data acquired.",
+  "execution": {
+    "command": "OPENBLAS_NUM_THREADS=1 python /mnt/data/oma_family_audit/audit.py",
+    "exit_code": 0,
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "seed": 2026120703,
+    "conditions": 10,
+    "families": 5000,
+    "regulators_per_family": 40,
+    "replicates_per_condition": 500,
+    "method_rows": 30,
+    "full_sign_scalar_oracle_matches": "30/30",
+    "elapsed_seconds": 0.8377876019999349
+  },
+  "design": "8 or 12 independent donor differences; equicorrelation 0 or .7; all-null symmetric Gaussian or 10 of 40 shifted by 1.5 SD, plus independent centered exponential stress. Absolute sum sign-flip enumeration fixes first sign using complementary symmetry; scipy BH/BY, step-down Holm. FDR is mean false discovery proportion, FWER is fraction with any false rejection. No arbitrary dependence or distribution-free mean-null guarantee.",
+  "selected_results": [
+    {
+      "n": 8,
+      "rho": 0,
+      "scenario": "mixed",
+      "bh_fdr": 0.0146,
+      "bh_power": 0.2746,
+      "by_power": 0,
+      "holm_power": 0
+    },
+    {
+      "n": 8,
+      "rho": 0.7,
+      "scenario": "mixed",
+      "bh_fdr": 0.0213,
+      "bh_power": 0.4168,
+      "by_power": 0,
+      "holm_power": 0
+    },
+    {
+      "n": 12,
+      "rho": 0,
+      "scenario": "global_null",
+      "bh_fdr": 0.032,
+      "by_fdr": 0,
+      "holm_fwer": 0.032,
+      "marginal_null_rejection": 0.051
+    },
+    {
+      "n": 12,
+      "rho": 0.7,
+      "scenario": "global_null",
+      "bh_fdr": 0.038,
+      "by_fdr": 0.008,
+      "holm_fwer": 0.024,
+      "marginal_null_rejection": 0.0491
+    },
+    {
+      "n": 12,
+      "rho": 0,
+      "scenario": "mixed",
+      "bh_fdr": 0.0336,
+      "bh_power": 0.963,
+      "by_fdr": 0.0075,
+      "by_power": 0.768,
+      "holm_fwer": 0.034,
+      "holm_power": 0.6668
+    },
+    {
+      "n": 12,
+      "rho": 0.7,
+      "scenario": "mixed",
+      "bh_fdr": 0.0286,
+      "bh_power": 0.964,
+      "by_fdr": 0.0078,
+      "by_power": 0.7614,
+      "holm_fwer": 0.024,
+      "holm_power": 0.683
+    },
+    {
+      "n": 12,
+      "rho": 0,
+      "scenario": "asymmetric_mean_zero",
+      "bh_fdr": 0.312,
+      "by_fdr": 0.008,
+      "holm_fwer": 0.28,
+      "marginal_null_rejection": 0.094
+    }
+  ],
+  "decision": "Symmetric-difference synthetic conditions only: conditional calibration evidence; asymmetric mean-zero null violates sign symmetry and shows invalid marginal p-values and BH/Holm failure. Do not use BY conservatism as repair. Require prespecified justified assignment/symmetry and fallback descriptive-only; 8 donors insufficient for BY in tested 40-member family. No production engine integration or task PASS.",
+  "metadata": [
+    {
+      "accession": "GSE314342",
+      "sources": [
+        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE314342",
+        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9774714",
+        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9774477",
+        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9774460"
+      ],
+      "observation": "Series reports 5 bulk donors and 9 targets. Three separate sample records confirm structured culture/target/guide/batch metadata and featureCounts quantification; fractional multi-mapping assignment requires count adapter review. No matching control or complete contrast established by these three records. Five complete pairs would have two-sided p floor 0.0625; rank/direction only if eligible.",
+      "decision": "HOLD"
+    },
+    {
+      "accession": "ERP165335",
+      "sources": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC12903452/",
+        "https://www.sanger.ac.uk/tool/crispri-scrna-seq-hipsci/"
+      ],
+      "observation": "Targeted screen 444 genes across 20 lines from 10 donors; target panel selected partly from genome-wide response and guides; not an independent held-out target panel. 8,204 eligible target-line combinations reported with >=10 cells; 8,204/8,880 aggregate occupancy 92.39%, not proof of matched donor coverage or control eligibility. Genome-wide and targeted screens belong to same study group.",
+      "decision": "HOLD secondary pseudobulk only; do not use same-study selected target panel as blind independent validation."
+    },
+    {
+      "asset": "Feng count data",
+      "doi": "10.6084/m9.figshare.27989294",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12903452/",
+      "rights": "Article explicitly reports MIT license for count data. Exact figshare version and asset-specific terms/metadata and third-party constraints not verified; no download or approval. Do not extend MIT to raw sequencing or all study assets.",
+      "decision": "CANDIDATE rights screen only; acquisition gate DENY"
+    }
+  ],
+  "sha256": {
+    "audit_py": "c7252bea27dd59640d264561ee421545cba62f47fd7adddb62bacfb9741aa7bc",
+    "rates_tsv": "4d772cce01db956d6ad8b01713067071bed4d1a71a9157b3a96521db07438d32",
+    "summary_json": "ade6133e020689b5c44b3e3a3b96396ccdb8619fe5109df081bcd2086ca923a1",
+    "local_zip": "38864c07e84fda0e211df3dd7b68f99a1b3e82d2f25fc7e0a34fb4a067545c7a"
+  },
+  "limitations": [
+    "Gaussian and exponential score models are not biological regulator networks or clinical performance; finite Monte Carlo uncertainty; null validity requires symmetry/randomization, not mean zero alone.",
+    "Actual count/matrix/run metadata, rights and donor matching unverified; no external data acquisition or prior freeze.",
+    "No CI, PR, full regression, Codex or deployment; local reproducibility archive not committed. Registry statuses unchanged."
+  ]
+}
