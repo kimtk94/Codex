@@ -110,7 +110,8 @@
         "evidence/frozen_benchmark_integration_2026-12-07.json",
         "evidence/score_provenance_integration_2026-12-07.json",
         "evidence/sample_score_bridge_validation_2026-12-07.json",
-        "evidence/covariate_score_bridge_validation_2026-12-07.json"
+        "evidence/covariate_score_bridge_validation_2026-12-07.json",
+        "evidence/combined_regression_and_assignment_audit_2026-12-07.json"
       ]
     },
     {
@@ -128,7 +129,8 @@
       "additional_evidence": [
         "evidence/score_provenance_integration_2026-12-07.json",
         "evidence/sample_score_bridge_validation_2026-12-07.json",
-        "evidence/covariate_score_bridge_validation_2026-12-07.json"
+        "evidence/covariate_score_bridge_validation_2026-12-07.json",
+        "evidence/combined_regression_and_assignment_audit_2026-12-07.json"
       ]
     },
     {
@@ -155,7 +157,8 @@
         "evidence/frozen_benchmark_integration_2026-12-07.json",
         "evidence/score_provenance_integration_2026-12-07.json",
         "evidence/sample_score_bridge_validation_2026-12-07.json",
-        "evidence/covariate_score_bridge_validation_2026-12-07.json"
+        "evidence/covariate_score_bridge_validation_2026-12-07.json",
+        "evidence/combined_regression_and_assignment_audit_2026-12-07.json"
       ]
     },
     {
@@ -174,7 +177,8 @@
         "evidence/numerical_stability_audit_2026-12-07.json",
         "evidence/offset_fix_validation_2026-12-07.json",
         "evidence/microbiome_randomization_validation_2026-12-07.json",
-        "evidence/reference_da_validation_2026-12-07.json"
+        "evidence/reference_da_validation_2026-12-07.json",
+        "evidence/combined_regression_and_assignment_audit_2026-12-07.json"
       ]
     },
     {
@@ -193,7 +197,8 @@
         "evidence/matched_matrix_validation_2026-12-07.json",
         "evidence/validation_supplement_integration_2026-12-07.json",
         "evidence/report_portal_validation_2026-12-07.json",
-        "evidence/portal_guard_and_asset_review_2026-12-07.json"
+        "evidence/portal_guard_and_asset_review_2026-12-07.json",
+        "evidence/combined_regression_and_assignment_audit_2026-12-07.json"
       ]
     },
     {
@@ -214,7 +219,8 @@
         "evidence/offline_explorer_validation_2026-12-07.json",
         "evidence/validation_supplement_integration_2026-12-07.json",
         "evidence/report_portal_validation_2026-12-07.json",
-        "evidence/portal_guard_and_asset_review_2026-12-07.json"
+        "evidence/portal_guard_and_asset_review_2026-12-07.json",
+        "evidence/combined_regression_and_assignment_audit_2026-12-07.json"
       ]
     },
     {

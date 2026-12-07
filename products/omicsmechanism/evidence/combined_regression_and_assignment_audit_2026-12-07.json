@@ -1,0 +1,144 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-06",
+    "OMA-07",
+    "OMA-08",
+    "OMA-09",
+    "OMA-10"
+  ],
+  "base": "b0c1c2b400eb1f1116912ea7e6ccb862115f5f74",
+  "scope": "Partial combined regression of actual existing source files and exhaustive synthetic fixed-outcome assignment audit. No new numerical engine.",
+  "execution": {
+    "environment": {
+      "python": "3.13.5",
+      "numpy": "2.3.5",
+      "statsmodels": "0.14.6"
+    },
+    "combined_test_command": "python -B (single-process unittest loader.discover root and validation_supplement separately, then TestSuite([a,b]), with supplement directory on sys.path)",
+    "tests": 191,
+    "root_tests": 132,
+    "supplement_tests": 59,
+    "prior_benchmark_tests": 82,
+    "additional_existing_core_tests": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 0.543,
+    "exit_code": 0,
+    "audit_command": "OPENBLAS_NUM_THREADS=1 python -B audit_fixed_assignment.py",
+    "audit_exit_code": 0,
+    "source_git_blobs": {
+      "audit_covariate_bridge.py": "537fa36e945f0b917bcc319ef55a783bfe80b21f",
+      "benchmark_lineage.py": "cd6aec09ece6425fdfd9a15bb312ea29e81cfa10",
+      "benchmark_metrics.py": "7283793d5cda33d55ec0454e501058a3070e9785",
+      "covariate_score_bridge.py": "f5c5b5d13b59d2b2ece8fcc042876dbd824539f3",
+      "frozen_benchmark.py": "2392de4c552968231c075e822d91b5881b7f8a05",
+      "input_preflight.py": "ac4fa7f1d37049f675fad9c92d294b61b33c7077",
+      "integration_preflight.py": "7d0199742b09e0f4b62118f40b78d9eeaa45af49",
+      "paired_benchmark.py": "680278cb23090ccf19ed877b274d98bf5e88fe6f",
+      "sample_score_bridge.py": "b0fdc7b4a90ae79e653ce4b75fab07ca0021dda5",
+      "score_provenance.py": "4693e7f4823b45dc5fca0f2b759d49712a747a9d",
+      "stable_prototypes.py": "51c956cedffd66804194b2f478b4d04ae0aded28",
+      "test_benchmark_lineage.py": "2578bbcb5eea9552d8eac4512decc35517940402",
+      "test_benchmark_metrics.py": "32c4cd24222ceafbad56b9360d27ae1699d5ee23",
+      "test_covariate_score_bridge.py": "81b695e1582a3412321eb682c0692eddcf324c06",
+      "test_frozen_benchmark.py": "34ba74af37416e7b69e0b1b5c9dfa671d28fe3c7",
+      "test_input_preflight.py": "f8fb0906d23797d4ea28e67e2c415537d52068d2",
+      "test_integration_preflight.py": "daa64b939fdd554dde0876f56a61e073b2ad4b41",
+      "test_paired_benchmark.py": "b49f68204a4c6f0b98208917fb2a0993439798c6",
+      "test_sample_score_bridge.py": "7cd5f66204c18c4b38bc6c4274d8444aecab08b9",
+      "test_score_provenance.py": "fb91d37f1c9c2bb2ecf3d5ca37c0b4c1eff9f1e1",
+      "test_stable_prototypes.py": "b12a92b307ee64a3b0e71a5c4ede99ff4e0e8579",
+      "validation_supplement/design_gate.py": "5f3a8cdedc8a9194d1b47593d288720ca3e53cc2",
+      "validation_supplement/longitudinal_contract.py": "d0456d220c0f734f22a310314bd1bbf9f600c793",
+      "validation_supplement/report_portal.py": "ce4af60f5043d24301786822e014102e9312953a",
+      "validation_supplement/test_design_gate.py": "63752b157ea1d06103111f652d2b850026f29765",
+      "validation_supplement/test_longitudinal_contract.py": "c98c2196b182855afb1bccd88cd79de5ffca61cc",
+      "validation_supplement/test_report_portal.py": "268240839f77a6292b709116c952ab399516b752",
+      "validation_supplement/test_validation_bridge.py": "25d1e2688e7a5becb61fa05bfe04c763dad15ec6",
+      "validation_supplement/validation_bridge.py": "afb91febd9a5a6de6c573b94d4b2c972e0380cdd"
+    },
+    "new_audit_git_blob": "a7a59e7310d8a1c46f16129d6607890b5d6644ee"
+  },
+  "audit": {
+    "seed": 2026120707,
+    "fixed_synthetic_population_count": 1,
+    "n": 10,
+    "treated": 5,
+    "assignments": 252,
+    "bridge_calls": 504,
+    "methods": 3,
+    "regulators": 3,
+    "complete_families": 1512,
+    "by_comparisons": 4536,
+    "by_matches": 4536,
+    "max_abs_error": 2.220446049250313e-16,
+    "oracle": "statsmodels.stats.multitest.multipletests(method='fdr_by')",
+    "any_by_le_005_counts": {
+      "adjusted": {
+        "signed_mean": 4,
+        "unsigned_mean": 4,
+        "self_expression": 6
+      },
+      "unadjusted": {
+        "signed_mean": 6,
+        "unsigned_mean": 6,
+        "self_expression": 4
+      }
+    },
+    "marginal_p_le_005_counts": {
+      "adjusted": {
+        "signed_mean": [
+          12,
+          12,
+          12
+        ],
+        "unsigned_mean": [
+          12,
+          12,
+          12
+        ],
+        "self_expression": [
+          12,
+          12,
+          12
+        ]
+      },
+      "unadjusted": {
+        "signed_mean": [
+          10,
+          10,
+          8
+        ],
+        "unsigned_mean": [
+          12,
+          12,
+          12
+        ],
+        "self_expression": [
+          10,
+          10,
+          10
+        ]
+      }
+    },
+    "denominator_per_method": 252,
+    "note": "One fixed synthetic sharp-null outcome matrix and all assignments, not 252 independent datasets; no scientific calibration or relative method superiority claim. BY checked per method, no across-method error control."
+  },
+  "sha256": {
+    "audit_fixed_assignment_py": "a1b999c7bac7584e3d5c6ae17029bee4ff318d42536b504cf40b3b50b61c8fe5",
+    "fixed_assignment_audit_json": "dcb2ef1f03fb053a80241dbc0e2efce1fbf4fb1ec0a7af24413d73104a087a52",
+    "combined_tests_log": "6129085354538dd69df64f766d29f36f25c9e6b62d730e056804888ec28fca6d",
+    "fixed_assignment_audit_log": "89c310576f40056f57c08fc3f47523b144dc7b8a7d8afc5a8e458ecccea756b9",
+    "source_hashes_json": "746a4de1f6055bc0c5ff9478dcade91064f2f442805b716c65640193ae88d1ad",
+    "zip": "c191f13dabee77cbc5801a15a05747bd22258ecd7ab752c61217ffe7a7048a17"
+  },
+  "limitations": [
+    "Partial checkout reconstructed from prior local packages and exact retrieved core test files. 29 existing Python blobs match recorded Git hashes; not complete product checkout. Earlier 167 full product tests are historical and cannot be added to 191; 50 are overlapping original core tests.",
+    "No actual pinned archive CLI or browser E2E, no stochastic population calibration, biological evidence or asset approval. No R package comparison, Codex, CI, PR, Drive readback or deployment. Raw per-assignment JSON and log in local archive; not committed raw outputs.",
+    "One connector directory listing returned incomplete JSON; no retries. A streaming container execution mode was unavailable; actual ordinary local run completed. Source policy remains DENY; task states unchanged."
+  ],
+  "decision": "Reuse tested sources; add reproducible audit and record combined subset evidence without claiming completion."
+}
