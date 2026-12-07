@@ -6,13 +6,14 @@ import io
 import re
 import tarfile
 from pathlib import PurePosixPath
-from urllib.parse import urlencode, urlparse, urlunparse
+from urllib.parse import urlencode, urlparse, urlunparse, parse_qs, unquote
+from html.parser import HTMLParser
 
 MB=1024*1024
 MAX_ARCHIVE=100*MB
 MAX_EXPANDED=512*MB
-MAX_MATRIX=256*MB
-MAX_NNZ=25_000_000
+MAX_MATRIX=512*MB
+MAX_NNZ=40_000_000
 
 
 def gzread(data,limit,require):
@@ -22,22 +23,47 @@ def gzread(data,limit,require):
     return raw
 
 
-def sample_files(raw, accession, series, require):
+def sample_files(raw, accession, series, require, allow_empty=False):
     rows={}
     for line in raw.decode('utf-8','replace').splitlines():
         if line.startswith('!Sample_') and ' = ' in line:
             k,v=line.split(' = ',1); rows.setdefault(k,[]).append(v.strip())
     require(rows.get('!Sample_geo_accession')==[accession] and series in rows.get('!Sample_series_id',[]),'sample identity/series membership mismatch')
     files={}
-    for link in rows.get('!Sample_supplementary_file',[]):
+    for link in [v for k,values in rows.items() if re.fullmatch(r'!Sample_supplementary_file(?:_\d+)?',k) for v in values]:
         p=urlparse(link); name=PurePosixPath(p.path).name
         if p.hostname!='ftp.ncbi.nlm.nih.gov' or p.scheme not in {'ftp','https'}: continue
         require(p.port in (None,443) and not p.username and not p.password and re.fullmatch(r'[A-Za-z0-9_.-]+',name),'unexpected sample file URL')
         require(f'/{accession}/suppl/' in p.path and name.startswith(accession+'_'),'sample supplementary path mismatch')
         require(name not in files,'duplicate supplementary filename')
         files[name]=urlunparse(('https',p.netloc,p.path,'','',''))
-    require(files,'no reviewed public supplementary URLs')
+    require(files or allow_empty,'no reviewed public supplementary URLs')
     return files
+
+
+class GeoLinks(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.links=[]
+    def handle_starttag(self,tag,attrs):
+        if tag=='a':
+            href=dict(attrs).get('href')
+            if href: self.links.append(href)
+
+
+def sample_html_files(raw,accession,require):
+    # Only accept links from the public GEO record, not a guessed filename.
+    parser=GeoLinks(); parser.feed(raw.decode('utf-8','replace')); files={}
+    prefix=f'/geo/samples/{accession[:-3]}nnn/{accession}/suppl/'
+    for href in parser.links:
+        p=urlparse(href); name=None
+        if p.hostname=='ftp.ncbi.nlm.nih.gov' and p.scheme in ('ftp','https') and p.path.startswith(prefix) and not p.username and not p.password and p.port in (None,443):
+            name=unquote(p.path[len(prefix):])
+        elif p.hostname in (None,'www.ncbi.nlm.nih.gov','ncbi.nlm.nih.gov') and p.scheme in ('','https') and p.path.rstrip('/')=='/geo/download':
+            q=parse_qs(p.query)
+            if q.get('acc')==[accession] and len(q.get('file',[]))==1: name=q['file'][0]
+        if name and name.startswith(accession+'_') and re.fullmatch(r'[A-Za-z0-9_.-]+',name):
+            files[name]='https://ftp.ncbi.nlm.nih.gov'+prefix+name
+    require(files,'no public sample supplementary links in full GEO record'); return files
 
 
 def unpack_spatial(raw, require):
@@ -92,8 +118,15 @@ def qc_10x(files, genes, require):
 def run_sample_qc(task,result,mark,fetch,require):
     a=task['accession']; mark(1,'not_run','fetch GEO sample metadata')
     u='https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?'+urlencode({'acc':a,'targ':'self','form':'text','view':'brief'})
-    files=sample_files(fetch(u,2*MB),a,task['series'],require); mark(1,'passed','GSM identity and series membership confirmed'); mark(2,'passed','public processed files listed')
-    result['metrics']={'accession':a,'series':task['series'],'mode':task['mode'],'files':sorted(files)}; result['evidence_tier']='public_metadata'
+    files=sample_files(fetch(u,2*MB),a,task['series'],require,allow_empty=True); mark(1,'passed','GSM identity and series membership confirmed')
+    mark(2,'not_run','retrieve live sample supplementary links')
+    listing='SOFT brief'
+    if not files:
+        full=u.replace('view=brief','view=full'); files=sample_files(fetch(full,8*MB),a,task['series'],require,allow_empty=True); listing='SOFT full'
+    if not files:
+        html=u.replace('form=text','form=html').replace('view=brief','view=full'); files=sample_html_files(fetch(html,4*MB),a,require); listing='GEO HTML'
+    mark(2,'passed','public processed files listed via '+listing)
+    result['metrics']={'accession':a,'series':task['series'],'mode':task['mode'],'files':sorted(files),'listing_source':listing}; result['evidence_tier']='public_metadata'
     mark(3,'not_run','download bounded processed 10x files')
     hashes={}
     if task['mode']=='spatial':
