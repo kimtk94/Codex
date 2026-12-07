@@ -1,0 +1,127 @@
+name: Kalman Execution Research Batch 04 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-strategy-batch03-20261207', main]
+    paths:
+      - 'research/kalman_execution/**'
+      - '.github/workflows/kalman-execution-batch04.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-execution-batch04-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: Validate causal signals, entry/exit order, costs and capacity
+        run: |
+          python research/kalman_longterm/pilot.py selftest
+          python -m unittest discover -s research/kalman_execution -p 'test_*.py' -v
+  daily-execution:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: Restore Batch03 aggregate provenance only
+        uses: actions/download-artifact@v4
+        with:
+          name: kalman-strategy-aggregate
+          path: work/prior
+          repository: kimtk94/Codex
+          run-id: 47842106649
+          github-token: ${{ github.token }}
+      - name: Collect one shared hashed public daily snapshot
+        run: python -u research/kalman_longterm/pilot.py collect --data work/data
+      - name: Audit vendor adjustments, identity flags and independent VIX closes
+        run: |
+          python -u research/kalman_execution/source_checks.py daily \
+            --data work/data --prior work/prior/input_manifest.json --out work/execution
+      - name: Run 3402 execution cases, 18 matched-intent groups, four processes
+        run: |
+          python -u research/kalman_execution/execution_batch.py --data work/data --out work/execution --workers 4
+          cp work/data/data_manifest.json work/execution/input_manifest.json
+      - name: Upload only aggregate results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-execution-aggregate
+          path: work/execution/
+          if-no-files-found: warn
+          retention-days: 21
+  intraday-access:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        symbol: [SPY, QQQ, NVDA]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: Bounded recent bars availability, not ten-year qualification
+        run: |
+          python -u research/kalman_execution/source_checks.py intraday --symbol ${{ matrix.symbol }} --out work/probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intraday-${{ matrix.symbol }}
+          path: work/probe/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [daily-execution, intraday-access]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-execution-aggregate
+          path: work/execution
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: intraday-*
+          path: work/intraday
+      - name: Reconcile exact cases, annual returns, costs and ambiguity envelopes
+        run: |
+          python -u research/kalman_execution/aggregate.py --input work/execution --intraday work/intraday --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-execution-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21
