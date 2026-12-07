@@ -48,8 +48,8 @@
     {
       "id": "A06",
       "task": "FRED/ALFRED vintage macro",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "A07",
@@ -96,14 +96,14 @@
     {
       "id": "B06",
       "task": "Regime classification HMM/clustering",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "B07",
       "task": "Macro lag and factor analysis",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "B08",
@@ -120,8 +120,8 @@
     {
       "id": "B10",
       "task": "Ensemble/ablation",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "C01",
@@ -138,8 +138,8 @@
     {
       "id": "C03",
       "task": "Win/loss attribution",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "C04",
@@ -264,8 +264,8 @@
     {
       "id": "F06",
       "task": "Multiple testing/deflated Sharpe",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "F07",
@@ -310,6 +310,17 @@
     "stress_cells": 6048,
     "annual_rows": 20160,
     "monthly_rows": 241920,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD"
+  },
+  "batch03_candidate": {
+    "parent_pr": 1374,
+    "model_cells": 128,
+    "annual_folds": 1280,
+    "selection_cells": 1152,
+    "reliability_bins": 1280,
+    "multiple_testing_cells": 12096,
+    "source_audit_items": 15,
     "ci_completion": "PENDING",
     "scientific_status": "HOLD"
   }
