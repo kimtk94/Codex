@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07",
+    "OMA-10"
+  ],
+  "base": "dfb92e43700f204b49439776bb4fa53e3a847530",
+  "scope": "Design-only exact permutation resolution audit using previously recorded conditional candidate designs; no external data. UI browser audit blocked.",
+  "execution": {
+    "command": "python /mnt/data/oma_ui_audit/resolution.py",
+    "exit_code": 0,
+    "designs": 5,
+    "table_rows": 60,
+    "scipy_false_discovery_control_crosschecks": 137,
+    "matches": 137,
+    "alpha": 0.05,
+    "hypothetical_family_sizes": [
+      1,
+      10,
+      50,
+      100,
+      300,
+      1000
+    ]
+  },
+  "formula": {
+    "floor": "p0 = minimum extreme allocations / total allocations; balanced or paired two-sided complementary assignments imply at least 2; unbalanced uses optimistic 1",
+    "boundary": "when k p-values equal p0 and all others equal 1, BH/BY threshold k >= ceil(m*p0*c/alpha), c=1 for BH or harmonic(m) for BY; this is not necessary with arbitrary other p-values",
+    "sample_floor": "single isolated minimum p and others 1: total allocations >= ceil(2*m*c/alpha) for symmetric design; arithmetic only, not statistical power"
+  },
+  "m100": [
+    {
+      "candidate": "GSE272860 conditional 3 pairs",
+      "allocations": 8,
+      "p_floor": 0.25,
+      "bh_k": 500,
+      "by_k": 2594,
+      "bh_possible": false,
+      "by_possible": false
+    },
+    {
+      "candidate": "GSE52036 conditional 5/11 independent",
+      "allocations": 462,
+      "p_floor": 0.0021645021645021645,
+      "bh_k": 5,
+      "by_k": 23,
+      "bh_possible": true,
+      "by_possible": true,
+      "isolated_bh_q": 0.21645021645021645
+    },
+    {
+      "candidate": "GSE329070 conditional 4/8 independent",
+      "allocations": 70,
+      "p_floor": 0.02857142857142857,
+      "bh_k": 58,
+      "by_k": 297,
+      "bh_possible": true,
+      "by_possible": false
+    },
+    {
+      "candidate": "GSE329070 alternative 4 pairs",
+      "allocations": 16,
+      "p_floor": 0.125,
+      "bh_k": 250,
+      "by_k": 1297,
+      "bh_possible": false,
+      "by_possible": false
+    },
+    {
+      "candidate": "GSE292411 conditional 3 pairs",
+      "allocations": 8,
+      "p_floor": 0.25,
+      "bh_k": 500,
+      "by_k": 2594,
+      "bh_possible": false,
+      "by_possible": false
+    }
+  ],
+  "sample_size_floor": [
+    {
+      "m": 100,
+      "method": "BH",
+      "allocations": 4000,
+      "pairs": 12,
+      "balanced_per_arm": 8
+    },
+    {
+      "m": 100,
+      "method": "BY",
+      "allocations": 20750,
+      "pairs": 15,
+      "balanced_per_arm": 9
+    },
+    {
+      "m": 1000,
+      "method": "BH",
+      "allocations": 40000,
+      "pairs": 16,
+      "balanced_per_arm": 9
+    },
+    {
+      "m": 1000,
+      "method": "BY",
+      "allocations": 299419,
+      "pairs": 19,
+      "balanced_per_arm": 11
+    }
+  ],
+  "sha256": {
+    "resolution_py": "8686bd160ebdfddb20770a12dd06461a3727e98b10402ca91c115a87f9015eb4",
+    "resolution_tsv": "d91c9a08a1d4ba7af0729d15da384d61af2493b2836317aca4c62c44c9151696",
+    "sample_size_floor_tsv": "17ed5a28378d073694866e015d64d370899d1e724b35c8a332d30267b7ba234e"
+  },
+  "ui": {
+    "status": "HOLD",
+    "actual": "Reconstructed selected CSS and first panel fixture; Chromium file navigation blocked by administrator (exit 1); no interaction or responsive test result. TH remote monthly limit; stopped without retries."
+  },
+  "decision": "Use small candidate studies for prespecified target rank and direction if eligible, not a broad significance claim. Seek independent adequately sized dataset for confirmatory family; no thresholds or registry statuses changed. Exact-test sample size arithmetic does not guarantee power or validity.",
+  "limitations": [
+    "Candidate assignment, biological independence, licenses and exchangeability not verified.",
+    "Hypothetical family sizes, no observed p-values, no actual biological benchmark.",
+    "Local script and TSV outputs not included in this commit; hashes recorded. No full regression, CI, PR, Drive readback, Codex or deployment."
+  ]
+}
