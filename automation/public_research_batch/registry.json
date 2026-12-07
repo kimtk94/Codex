@@ -228,7 +228,8 @@
         "CXCL13",
         "EPCAM",
         "MKI67"
-      ]
+      ],
+      "revision": 2
     },
     {
       "id": "gse184869-subtype-counts",
@@ -295,6 +296,157 @@
         20
       ],
       "confidence": 0.9
+    },
+    {
+      "id": "gsm7498811-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498811",
+      "accession": "GSM7498811",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7498812-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498812",
+      "accession": "GSM7498812",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7498813-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498813",
+      "accession": "GSM7498813",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7498814-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498814",
+      "accession": "GSM7498814",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7498815-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498815",
+      "accession": "GSM7498815",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7498816-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498816",
+      "accession": "GSM7498816",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7498817-spatial-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7498817",
+      "accession": "GSM7498817",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "gsm7502530-immune-qc",
+      "kind": "geo_sample_qc",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7502530",
+      "accession": "GSM7502530",
+      "series": "GSE235449",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "NKG7",
+        "LYZ",
+        "CXCL13"
+      ],
+      "revision": 1
     }
   ]
 }

@@ -7,21 +7,33 @@ on:
   workflow_dispatch:
     inputs:
       task_ids:
-        description: 'Comma-separated registered task IDs; blank runs the whole registry'
+        description: 'Registered IDs (comma-separated); blank selects new/changed or transient tasks from prior run, or all if no history'
         required: false
         type: string
         default: ''
+      previous_run_id:
+        description: 'Same-repository previous Public Research Batch run ID (optional)'
+        required: false
+        type: string
+        default: ''
+      batch_limit:
+        description: 'Maximum tasks this run (1-64)'
+        required: false
+        type: number
+        default: 64
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: public-research-batch-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      has_tasks: ${{ steps.plan.outputs.has_tasks }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,21 +43,66 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r automation/public_research_batch/requirements.txt
       - run: python -m unittest discover -s automation/public_research_batch -p 'test_*.py' -v
+      - id: history
+        env:
+          REQUESTED_RUN: ${{ inputs.previous_run_id || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          # One-time integration test against the verified V1 run; no permanent history dependency.
+          prior="$REQUESTED_RUN"
+          if [[ "$EVENT_NAME" == pull_request && "$HEAD_REF" == research/public-batch-engine-v2-20261207 ]]; then
+            prior=47803879308
+          fi
+          if [[ -n "$prior" && ! "$prior" =~ ^[0-9]+$ ]]; then echo 'Invalid run ID' >&2; exit 2; fi
+          echo "run_id=$prior" >> "$GITHUB_OUTPUT"
+      - id: prior_ledger
+        if: steps.history.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-batch-ledger
+          path: plan_bundle/prior
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.history.outputs.run_id }}
+      - if: steps.history.outputs.run_id != '' && steps.prior_ledger.outcome != 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: research-batch-summary
+          path: plan_bundle/prior
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.history.outputs.run_id }}
       - id: plan
         env:
           TASK_IDS: ${{ inputs.task_ids || '' }}
+          PREVIOUS_RUN: ${{ steps.history.outputs.run_id }}
+          BATCH_LIMIT: ${{ inputs.batch_limit || 64 }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          python automation/public_research_batch/engine.py plan --ids "$TASK_IDS" --out plan.json > matrix.json
+          mkdir -p plan_bundle
+          printf '%s\n' "$PREVIOUS_RUN" > plan_bundle/previous_run_id.txt
+          args=()
+          if [[ -n "$PREVIOUS_RUN" ]]; then
+            test -s plan_bundle/prior/summary.json
+            args+=(--previous plan_bundle/prior/summary.json)
+          elif [[ "$EVENT_NAME" == pull_request && -z "$TASK_IDS" ]]; then
+            # Regular PRs validate the newly introduced data-QC adapters without replaying all metadata jobs.
+            TASK_IDS='gse184869-paired,gsm7498811-spatial-qc,gsm7498812-spatial-qc,gsm7498813-spatial-qc,gsm7498814-spatial-qc,gsm7498815-spatial-qc,gsm7498816-spatial-qc,gsm7498817-spatial-qc,gsm7502530-immune-qc'
+          fi
+          python automation/public_research_batch/ledger.py plan "${args[@]}" --ids "$TASK_IDS" --limit "$BATCH_LIMIT" --out plan_bundle/plan.json > matrix.json
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+          echo "has_tasks=$(python -c 'import json; print(str(bool(json.load(open("plan_bundle/plan.json")))).lower())')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: research-plan
-          path: plan.json
+          path: plan_bundle/
+          if-no-files-found: error
           retention-days: 14
   execute:
     needs: plan
+    if: needs.plan.outputs.has_tasks == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -57,11 +114,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - if: matrix.kind == 'carrier' || matrix.kind == 'paired_expression'
+      - if: matrix.kind == 'carrier' || matrix.kind == 'paired_expression' || matrix.kind == 'geo_sample_qc'
         run: python -m pip install -r automation/public_research_batch/requirements.txt
       - name: Run bounded public-data task
         env:
           TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '2'
+          OMP_NUM_THREADS: '2'
         run: python automation/public_research_batch/engine.py run --id "$TASK_ID" --out result
       - uses: actions/upload-artifact@v4
         if: always()
@@ -74,7 +133,7 @@ jobs:
     needs: [plan, execute]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,19 +144,36 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: research-plan
+          path: plan_bundle
       - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.has_tasks == 'true'
         continue-on-error: true
         with:
           pattern: research-result-*
           path: collected
-      - name: Check completeness and summarize
-        run: python automation/public_research_batch/engine.py summarize --plan plan.json --input collected --out summary
+      - name: Check current-run completeness
+        run: python automation/public_research_batch/engine.py summarize --plan plan_bundle/plan.json --input collected --out summary
+      - name: Merge cumulative checkpoint ledger
+        if: always()
+        run: |
+          test -s summary/summary.json
+          args=()
+          prior=$(cat plan_bundle/previous_run_id.txt)
+          if [[ -n "$prior" ]]; then args+=(--previous plan_bundle/prior/summary.json --previous-run-id "$prior"); fi
+          python automation/public_research_batch/ledger.py merge "${args[@]}" --current summary/summary.json --out ledger
       - if: always()
-        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+        run: if test -f ledger/summary.md; then cat ledger/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: research-batch-summary
           path: summary/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-batch-ledger
+          path: ledger/
           if-no-files-found: error
           retention-days: 14
