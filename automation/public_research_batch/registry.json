@@ -314,7 +314,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7498812-spatial-qc",
@@ -333,7 +333,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7498813-spatial-qc",
@@ -352,7 +352,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7498814-spatial-qc",
@@ -371,7 +371,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7498815-spatial-qc",
@@ -390,7 +390,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7498816-spatial-qc",
@@ -409,7 +409,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7498817-spatial-qc",
@@ -428,7 +428,7 @@
         "KRT5",
         "TP63"
       ],
-      "revision": 1
+      "revision": 3
     },
     {
       "id": "gsm7502530-immune-qc",
@@ -446,7 +446,7 @@
         "LYZ",
         "CXCL13"
       ],
-      "revision": 1
+      "revision": 3
     }
   ]
 }
