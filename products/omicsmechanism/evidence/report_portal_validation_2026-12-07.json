@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-09",
+    "OMA-10"
+  ],
+  "base": "1aaede754256ef268552da52a8e37b3d1ad76dd6",
+  "scope": "Static offline report navigation and synthetic validation summary; preserved prior archive bytes. No numerical engine integration.",
+  "execution": {
+    "local_commands": [
+      "python -B -m unittest -v test_report_portal",
+      "python -B -m unittest discover -v",
+      "report_portal.render() -> report_portal.html"
+    ],
+    "exit_codes": [
+      0,
+      0,
+      0
+    ],
+    "new_tests": 10,
+    "reused_tests": 43,
+    "tests_total": 53,
+    "failures": 0,
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "archive_verification": "Independent GitHub connector text readback, UTF-8 SHA256, SHA256 abc known-answer check",
+    "manifest_hashes_verified": 2,
+    "output_hashes_verified": 16,
+    "integrated_demo_outputs": 14,
+    "offline_explorer_outputs": 2,
+    "links": 3
+  },
+  "sha256": {
+    "report_portal_py": "94ba2e5edfc67d55af3766f55d263946c844fc32d0eaf2f5425e24cd618eae64",
+    "test_report_portal_py": "eb23f7d0410b2eb06fb34df981f492ab54e6e0dacb21923879970909f8e82e51",
+    "report_portal_html": "280b3c21e43bcd5b0c4894a5cd6a8f8c9165c7650d60f72aafb9799a489d45f9",
+    "all_tests_log": "9fbb7f617a376243a34923c67a9130dade634d9d74f3982398bf13f946909420",
+    "zip": "f434199c402e8351e63f449aa97ca2a143910bc47e80303356030a713b3db14b"
+  },
+  "archive_pins": {
+    "integrated_demo": "970858b0d5923afdc18bce01bbaf6e27d9cacc00a19fc1bd98df2d74aa53b4e6",
+    "offline_explorer": "04de5c820c6ab0c30f610d10d4d273d5a20be3c6cb81e0db36ad3f833078955d"
+  },
+  "limitations": [
+    "Full original checkout unavailable; run() archive validation tested with explicitly substituted tiny fixture manifests, not with original archive on disk. Actual original archived UTF-8 bytes verified separately via GitHub connector. Actual portal HTML generated from local render() and prior audited synthetic analysis functions, not full original engines.",
+    "No browser interaction or accessibility conformance, no fresh original 167-test regression, no CI/PR/Codex/Drive/deployment, no real biological data or external acquisition. Report links require repository evidence directory layout; detached HTML is not a complete bundle.",
+    "Static report portal is navigation plus separately calculated synthetic supplement, not a shared numerical engine, nor a scientific significance gate for actual data."
+  ],
+  "decision": "Preserve previous archive evidence. Keep task states unchanged; verify actual complete checkout and UI before further product claims."
+}

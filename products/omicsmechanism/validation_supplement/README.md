@@ -10,3 +10,7 @@ python -B validation_bridge.py --output new_demo_directory
 ```
 
 The output directory must be new. Verify the output with `validation_bridge.verify(path, trusted_manifest_sha256)`. Preserve the manifest digest independently. The report contains theoretical permutation resolution, separate pooled/between/within/time-adjusted descriptive associations, and explicit scientific HOLD and legacy calibration FAIL warnings. The input fixture is built into the module; do not use it with real data. See `../evidence/validation_supplement_integration_2026-12-07.json` for the actual execution and limitations. Full product regression and browser QA remain required. No deployment workflows or authorization changes.
+
+## Offline report portal
+
+The generated `../evidence/report_portal.html` links the two unchanged archived reports and summarizes separately computed synthetic design and longitudinal results. In a complete checkout with the pinned dependency available, run `python -B report_portal.py --name report_portal_new.html` from this directory to verify the pinned source manifests and 16 declared outputs before writing a new report in `../evidence/`. Existing files are not overwritten. The current execution used `render()` locally, fixture-based `run()` tests, and separate actual GitHub archive digest verification. Full-checkout CLI and browser E2E remain pending. See `../evidence/report_portal_validation_2026-12-07.json`. Do not use a detached HTML file as a complete archive.
