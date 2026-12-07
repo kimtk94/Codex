@@ -1,0 +1,154 @@
+name: Kalman Strategy Research Batch 03 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-capital-batch02-20261207', main]
+    paths:
+      - 'research/kalman_strategy/**'
+      - '.github/workflows/kalman-strategy-batch03.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-strategy-batch03-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Temporal leakage and bootstrap contracts
+        run: |
+          python research/kalman_longterm/pilot.py selftest
+          python -m unittest discover -s research/kalman_strategy -p 'test_*.py' -v
+  strategy-expansion:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: One hashed public-data snapshot for all 128 cells
+        run: python -u research/kalman_longterm/pilot.py collect --data work/data
+      - name: 4 parallel horizons, purged 10-year OOS, 128 models, 1152 selections
+        run: |
+          python -u research/kalman_strategy/strategy_batch.py --data work/data --out work/strategy --workers 4
+          cp work/data/data_manifest.json work/strategy/input_manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-strategy-aggregate
+          path: work/strategy/
+          if-no-files-found: warn
+          retention-days: 21
+  macro-factor-source-audit:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: 12 FRED and 3 academic factor series; latest-vintage quarantine
+        run: python -u research/kalman_strategy/source_audit.py --out work/sources
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-source-availability
+          path: work/sources/
+          if-no-files-found: error
+          retention-days: 21
+  multiple-testing:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        block: [1, 3, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Restore completed Batch02 aggregate data only
+        uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/input
+          repository: kimtk94/Codex
+          run-id: 47813844968
+          github-token: ${{ github.token }}
+      - name: Verify source hashes and run joint max-statistic correction
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          p=Path("work/input/capital/summary.csv")
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=="2c051c71e57a25934b0457d33f68bbedabe807c0989ef96f23a9db96496adc42"
+          PY
+          python -u research/kalman_strategy/multiplicity.py --input work/input/capital --out work/multiple --benchmark ${{ matrix.benchmark }} --block ${{ matrix.block }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multiple-${{ matrix.benchmark }}-${{ matrix.block }}
+          path: work/multiple/
+          if-no-files-found: error
+          retention-days: 21
+  aggregate:
+    needs: [strategy-expansion, macro-factor-source-audit, multiple-testing]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-strategy-aggregate
+          path: work/strategy
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-source-availability
+          path: work/sources
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: multiple-*
+          path: work/multiple
+      - name: Verify all grid denominators and hold scientific acceptance
+        run: |
+          python -u research/kalman_strategy/aggregate.py \
+            --strategy work/strategy --multiple work/multiple --sources work/sources --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-strategy-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21
