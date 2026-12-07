@@ -1,0 +1,117 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-06",
+    "OMA-07"
+  ],
+  "base": "e5d6cc78e70443fe3bb2daf389ce2d28b152beb9",
+  "scope": "Synthetic sample-level exact assignment bridge calling existing sample preflight, exact family, score configuration validation and frozen benchmark. Bulk only; no actual DE model or biological inference.",
+  "execution": {
+    "command": "python -B -m unittest discover -v",
+    "environment": "isolated local oma_sample_bridge, Python 3.13.5",
+    "exit_code": 0,
+    "tests": 68,
+    "reused_tests": 52,
+    "new_tests": 16,
+    "failures": 0,
+    "seconds": 0.299,
+    "existing_git_blobs": {
+      "stable_prototypes": "51c956cedffd66804194b2f478b4d04ae0aded28",
+      "input_preflight": "ac4fa7f1d37049f675fad9c92d294b61b33c7077",
+      "benchmark_lineage": "cd6aec09ece6425fdfd9a15bb312ea29e81cfa10",
+      "benchmark_metrics": "7283793d5cda33d55ec0454e501058a3070e9785",
+      "frozen_benchmark": "2392de4c552968231c075e822d91b5881b7f8a05",
+      "paired_benchmark": "680278cb23090ccf19ed877b274d98bf5e88fe6f",
+      "score_provenance": "4693e7f4823b45dc5fca0f2b759d49712a747a9d",
+      "test_benchmark_lineage": "2578bbcb5eea9552d8eac4512decc35517940402",
+      "test_frozen_benchmark": "34ba74af37416e7b69e0b1b5c9dfa671d28fe3c7",
+      "test_score_provenance": "fb91d37f1c9c2bb2ecf3d5ca37c0b4c1eff9f1e1"
+    },
+    "new_git_blobs": {
+      "sample_score_bridge": "b0fdc7b4a90ae79e653ce4b75fab07ca0021dda5",
+      "test_sample_score_bridge": "7cd5f66204c18c4b38bc6c4274d8444aecab08b9"
+    }
+  },
+  "results": {
+    "frozen_pin": "56ef7f393b5b993f6a6355a396b44dcf6b251811c30f7b97fa9f4ba6744f4b6e",
+    "cases": 4,
+    "samples_per_case": 6,
+    "genes": 5,
+    "frozen_regulators": 3,
+    "methods": 3,
+    "signed_A_designs": [
+      {
+        "design": "independent",
+        "allocations": 20,
+        "effect": -2.6666666666666665,
+        "p": 0.1,
+        "subset_BY": 0.15
+      },
+      {
+        "design": "paired",
+        "allocations": 8,
+        "effect": -2.6666666666666665,
+        "p": 0.25,
+        "subset_BY": 0.375
+      },
+      {
+        "design": "blocked",
+        "allocations": 9,
+        "effect": -2.8333333333333335,
+        "p": 0.1111111111111111,
+        "subset_BY": 0.16666666666666666
+      }
+    ],
+    "fraction_oracle": "Independent and blocked A effect/p compared exactly after float conversion; paired known allocation/p asserted.",
+    "target_invariance": "Replace A expression row by constant 1e50; signed and unsigned effects/p/q unchanged, self-expression changes.",
+    "study_macro_mrr": {
+      "signed_mean": 0.5,
+      "unsigned_mean": 1,
+      "self_expression": 1
+    },
+    "signed_minus_unsigned_delta": -0.5,
+    "null_bounds": {
+      "signed_mean": [
+        0,
+        1
+      ],
+      "unsigned_mean": [
+        0,
+        1
+      ],
+      "self_expression": [
+        0,
+        0
+      ]
+    },
+    "missing_method_outcomes": 4,
+    "null_self_q": {
+      "A": 1,
+      "B": 1,
+      "C": 1
+    },
+    "note": "Null-role fixture uses identical observed groups, not a stochastic null calibration. Incomplete signed/unsigned family C is unscored; subset q values retained in diagnostics only and not submitted as full null family."
+  },
+  "checks": [
+    "Metadata and prior pinned; exact declared sample, unit and control specimen set match; explicit row and column IDs; frozen orientation",
+    "Three design assignment enumeration; global perturbation and per-regulator self-edge exclusion; complete null family BY only",
+    "Missing case preservation; subset-adjusted q not used as full null family; external/scientific/causal flags false"
+  ],
+  "sha256": {
+    "sample_score_bridge_py": "18813cfb6559ff51136bfaeae87fc16b7d6c7d3178cc9b2cfbb738e47cd83bf4",
+    "test_sample_score_bridge_py": "dceb11f21f186f68bdaaf8aae363ae5a99ad337397657b9450d44e4b8e49f35f",
+    "results_json": "8e95257483b0e871a4a84789330eaf3be2a4fc25901b41c967331363550f5adf",
+    "config_json": "70017114ec5afa1638c4206d38a86a7a3c8dd0394de4247519422287aba32e82",
+    "metadata_json": "9da69ce583f9619bdfd4e6c9b68c4d3dd761b78b60005bfa9e8994cd66b182d9",
+    "inputs_json": "d5719e462f21373d123f3020e22d9dcd05ae6d07d71e901f20159c23f4a7a97b",
+    "tests_log": "20c0d2ac59a0b338a9e880605da7fd68db8d0dc6bb5e2177d033a38119944cd8",
+    "zip": "55ec629491d6060c748ed1e63273a254fcf14e46ece41ea157607499ecf1c2a3"
+  },
+  "limitations": [
+    "All data project-authored synthetic; declared assignment and identity not independently verified. No run-to-sample map, actual DE, covariate adjustment, alias resolution, source rights, true timestamp, authenticated score production or calibration.",
+    "Equal-weight stratum mean difference, not a general DE coefficient. Exact assignment inference conditional on design; synthetic deterministic null examples do not estimate FDR. Subset q values diagnostics only. No real superiority from MRR.",
+    "Separate adapter, not mandatory for existing direct callers. Full original checkout/regression, CI, PR, Codex, Drive, browser QA and deployment not performed. Source policy and task statuses unchanged."
+  ],
+  "decision": "Retain exact synthetic engine and negative competitive calibration. Use full-family BY only for structurally complete null outcomes; keep incomplete unknown; no scientific authorization."
+}
