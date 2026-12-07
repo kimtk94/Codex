@@ -9,8 +9,18 @@ import engine as e
 class EngineTests(unittest.TestCase):
     def test_registry(self):
         tasks=e.load_registry(e.ROOT/'registry.json')
-        self.assertEqual(len(tasks),48)
-        self.assertEqual(len({x['id'] for x in tasks}),48)
+        # Preserve the V2 task identities while permitting bounded registry growth.
+        baseline_ids = ['doi-01', 'doi-02', 'doi-03', 'doi-04', 'doi-05', 'doi-06', 'doi-07', 'doi-08', 'doi-09', 'gastric-metaplasia-counts', 'gse159151-inventory', 'gse184869-paired', 'gse184869-subtype-counts', 'gse235315-inventory', 'gse235449-inventory', 'gse235452-inventory', 'gse288479-inventory', 'gse294729-inventory', 'gse295401-inventory', 'gse295640-inventory', 'gsm7498811-spatial-qc', 'gsm7498812-spatial-qc', 'gsm7498813-spatial-qc', 'gsm7498814-spatial-qc', 'gsm7498815-spatial-qc', 'gsm7498816-spatial-qc', 'gsm7498817-spatial-qc', 'gsm7502530-immune-qc', 'pdac-spatial-coverage', 'pmc12311135', 'pmc12622428', 'pmc12853583', 'pmc13024027', 'pmc13552446', 'pmc13783661', 'pmid-38297291', 'pmid-38739001', 'pmid-39042837', 'pmid-39755283', 'pmid-40241579', 'pmid-40591022', 'pmid-40784586', 'pmid-41505555', 'pmid-41653663', 'pmid-41996004', 'pmid-42880205', 'pmid-43068770', 'rare-carrier-feasibility']
+        ids = {x['id'] for x in tasks}
+        self.assertTrue(set(baseline_ids) <= ids)
+        self.assertGreaterEqual(len(tasks), len(baseline_ids))
+        self.assertLessEqual(len(tasks), 256)
+        self.assertEqual(len(ids), len(tasks))
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'registry.json'
+            p.write_text(json.dumps({'schema_version': 1, 'tasks': tasks + [tasks[0]]}), encoding='utf-8')
+            with self.assertRaises(AssertionError):
+                e.load_registry(p)
     def test_safe_url(self):
         for url in ['http://www.ncbi.nlm.nih.gov/','https://evil.example/','https://www.ncbi.nlm.nih.gov@evil.example/','https://www.ncbi.nlm.nih.gov:8443/']:
             with self.assertRaises(e.Blocked): e.validate_url(url)
