@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-05",
+  "tested_base": "7ec3ef7f5535a9b3914a7457f7b6a944a308e672",
+  "scope": "Isolated synthetic complete randomized two-arm fixed single pre-treatment covariate exact represented-number regulator family prototype; no original engine change",
+  "commands": [
+    "OPENBLAS_NUM_THREADS=1 python -B audit_exact_family.py",
+    "python -B -m unittest -v test_exact_covariate_family"
+  ],
+  "exit_codes": [
+    0,
+    0
+  ],
+  "environment": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "statsmodels": "0.14.6"
+  },
+  "results": {
+    "unit_tests": 8,
+    "seed": 7122027,
+    "matrices": 120,
+    "sample_sizes": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      12
+    ],
+    "regulators_per_matrix": 3,
+    "method_comparisons": 720,
+    "extreme_count_and_p_matches": 720,
+    "multiplicity_comparisons": 1440,
+    "multiplicity_matches": 1440,
+    "maximum_effect_absolute_error": 0,
+    "oracle": "independent direct Fraction group mean differences and pairwise covariance identity; statsmodels multipletests BH/BY",
+    "cancellation_fixture": {
+      "expression_rows": [
+        "1e300 constant",
+        "-1e300 constant",
+        [
+          8,
+          4,
+          9,
+          1,
+          3,
+          2
+        ]
+      ],
+      "covariate": [
+        1,
+        4,
+        2,
+        6,
+        3,
+        5
+      ],
+      "treated": [
+        0,
+        1,
+        2
+      ],
+      "all_target_signs": 1,
+      "previous_candidate": "score fully explained or nonfinite",
+      "exact_unadjusted": {
+        "effect": 1.6666666666666667,
+        "extreme": 2,
+        "p": 0.1
+      },
+      "exact_adjusted": {
+        "effect": 0.4444444444444444,
+        "extreme": 10,
+        "p": 0.5
+      }
+    },
+    "performance": {
+      "samples": 16,
+      "genes": 1000,
+      "regulators": 9,
+      "allocations": 12870,
+      "elapsed_seconds": 0.4824403349999784,
+      "ten_regulators": "rejected by allocation work cap"
+    }
+  },
+  "sha256": {
+    "exact_covariate_family_py": "950dfb374be670c08e456beae58a96acb9348db3441df911a4b2d939730ebf68",
+    "previous_candidate_py": "def7b69990a5b101ad479e2810b93d23632fc2caaec0507a48f95b8764f061aa",
+    "audit_exact_family_py": "5ac007626fc1264b8655862c9fb6d67ac4c08712f0dd62e3e9dfd69cbae57341",
+    "audit_results_json": "4a1a2d680aa61d3dd4520867c8bb7129b50fd0484369a5cbd07759c0ee2508e4",
+    "test_exact_covariate_family_py": "3aaa0390b7743f2ab64b76be3ed8b3384ad6c17ba60e6b9899c8bb73c5dcb5e0",
+    "unit_tests_log": "a59c454556c64c6d727c3e5a53d1eb263c9eb49d9d55b781533da318b86baead",
+    "local_zip": "617e35eddd4e39980ccfc4cb9b5f681c5c531f89282fde9b9ccb8858028e848a"
+  },
+  "decision": "Previous scaled float candidate fails cancellation fixture; exact rational family synthetic numerical PASS, OMA-05 remains RUNNING; no biological significance authorization.",
+  "limitations": [
+    "Complete randomized allocation only; single fixed pre-treatment covariate; no paired/block or observational inference, no biological calibration",
+    "Exact represented input cannot recover information lost prior to ingestion; scores fully explained fail closed; extreme nonrepresentable effects rejected",
+    "BH/BY separate for each predeclared method family; BH validity under arbitrary dependence not established; no combined two-method FDR claim",
+    "One machine performance measurement; work cap applies per method and is not a general runtime guarantee",
+    "Full product regression, R comparator, Codex, CI, PR, external data, Drive readback and deployment not executed; full source and output package provided locally, not committed"
+  ]
+}
