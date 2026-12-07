@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-05",
+  "tested_head": "a174121a7b253bcdfdff3c07b582e987f1166537",
+  "scope": "Independent local synthetic numerical audit; no product code change or external assets",
+  "environment": {
+    "python": "3.13.5",
+    "numpy": "2.3.5"
+  },
+  "commands": [
+    "python -B audit.py",
+    "python -B audit_candidate.py",
+    "python -B verify_candidate.py"
+  ],
+  "exit_codes": [
+    0,
+    0,
+    0
+  ],
+  "original_sha256": "fd9b35a01145651e05862e8c2b4cbb49452dd4de352a89c2c394b0edae65ebf3",
+  "fixture": {
+    "covariate": [
+      1,
+      4,
+      2,
+      6,
+      3,
+      5
+    ],
+    "score": [
+      8,
+      4,
+      9,
+      1,
+      3,
+      2
+    ],
+    "treated": [
+      0,
+      1,
+      2
+    ],
+    "genes": [
+      "T",
+      "R",
+      "A",
+      "B"
+    ],
+    "targets": {
+      "T": 1,
+      "R": 1,
+      "A": 1,
+      "B": -1
+    },
+    "excluded": [
+      "T",
+      "R"
+    ],
+    "expression_rows": [
+      "zero",
+      "zero",
+      "score",
+      "negative score"
+    ],
+    "allocations": 20,
+    "oracle": {
+      "unadjusted": {
+        "effect": 5,
+        "extreme": 2,
+        "p": 0.1
+      },
+      "adjusted": {
+        "effect": 1.3333333333333333,
+        "extreme": 10,
+        "p": 0.5
+      }
+    }
+  },
+  "original_cases": [
+    [
+      "baseline",
+      0.5
+    ],
+    [
+      "covariate shift +1e6",
+      0.5
+    ],
+    [
+      "covariate scale -100",
+      0.5
+    ],
+    [
+      "covariate scale 1e-12",
+      "incorrect constant rejection"
+    ],
+    [
+      "covariate scale 1e200",
+      0.1
+    ],
+    [
+      "score scale 1e-13",
+      "incorrect fully explained rejection"
+    ],
+    [
+      "score scale 1e307",
+      "NaN effect; p=0"
+    ],
+    [
+      "score +1e308 first 3 and -1e308 last 3",
+      "NaN effect; p=0"
+    ]
+  ],
+  "candidate": {
+    "changes": [
+      "scale covariate and selected signed expression before reduction",
+      "relative tolerance",
+      "finite intermediate and output checks",
+      "reject unrepresentable effect and zero exact extreme count"
+    ],
+    "stress_cases": 8,
+    "expected_behavior_observed": 8,
+    "random_seed": 7122026,
+    "integer_matrices": 100,
+    "scale_conditions": 4,
+    "method_comparisons": 800,
+    "extreme_count_and_p_exact_matches": 800,
+    "max_rescaled_effect_error": 5.329070518200751e-15
+  },
+  "sha256": {
+    "audit_py": "41724b8e453e8066cc0c13b701670b0e6176c1dbd7f40cacd71e47a7ddbdd841",
+    "original_results": "c60fb69e14b4e73c06812417c703efbae528128778fc313892a6cac58c7ae91a",
+    "candidate_py": "def7b69990a5b101ad479e2810b93d23632fc2caaec0507a48f95b8764f061aa",
+    "candidate_results": "76260f78a25534412ae21cd8cb0620bc28ee6036dc1d1da6ede18878b8c76778",
+    "oracle_script": "414f743b6a63a58877baf708d55553c4864068ac026dec92644238387fd9eab8",
+    "oracle_results": "5c94f48f7c2c064c1eb6e6ed88e71196f3e1f11c1e8c675d7a84a9b62c490740",
+    "local_zip": "2efb1ddab42a8effee4fdc984dcdee5b7b5cc3eace06e1d4f0ab9bce6a1afcbb"
+  },
+  "decision": "Original covariate prototype numerical FAIL under tested scaling; candidate local synthetic numerical PASS only. OMA-05 remains RUNNING, scientific HOLD and ingestion DENY.",
+  "limitations": [
+    "Candidate not integrated or committed; full regression, independent R crosscheck, covariate design and biological benchmark pending",
+    "No CI, Codex invocation, deployment or Drive readback in this audit",
+    "Original correlated gene-label calibration failure remains unchanged",
+    "Local ZIP not stored in repository; this record contains summary and artifact hashes"
+  ]
+}
