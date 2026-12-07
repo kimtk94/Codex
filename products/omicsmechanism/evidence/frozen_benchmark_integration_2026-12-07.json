@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07"
+  ],
+  "base": "4cbf7ba2a1a9ca4adc99af6412a5c35f1df5752e",
+  "scope": "Synthetic-only frozen roster adapter calling unchanged lineage, scoring and paired benchmark modules.",
+  "execution": {
+    "command": "python -B -m unittest discover -v",
+    "environment": "local isolated oma_frozen_benchmark, Python 3.13.5",
+    "exit_code": 0,
+    "tests": 34,
+    "reused_lineage_tests": 16,
+    "new_tests": 18,
+    "failures": 0,
+    "seconds": 0.06,
+    "existing_git_blobs": {
+      "benchmark_lineage": "cd6aec09ece6425fdfd9a15bb312ea29e81cfa10",
+      "benchmark_metrics": "7283793d5cda33d55ec0454e501058a3070e9785",
+      "paired_benchmark": "680278cb23090ccf19ed877b274d98bf5e88fe6f",
+      "test_benchmark_lineage": "2578bbcb5eea9552d8eac4512decc35517940402"
+    },
+    "new_git_blobs": {
+      "frozen_benchmark": "2392de4c552968231c075e822d91b5881b7f8a05",
+      "test_frozen_benchmark": "34ba74af37416e7b69e0b1b5c9dfa671d28fe3c7"
+    }
+  },
+  "results": {
+    "frozen_sha256": "914be9ae5c8d27aef2748a14632b36e83401e168da3ef429100520b31a9c4c31",
+    "outcomes_sha256": "fd7c547b6d14c653e8e639d68eda5dc0d4c6f3103fa2f619c1488ee7fe765d6c",
+    "roster_cases": 4,
+    "observed_cases": 3,
+    "missing_method_outcomes": 3,
+    "total_method_case_slots": 8,
+    "perturbation_cases": 2,
+    "null_cases": 2,
+    "product_mrr": 0.5,
+    "baseline_mrr": 0.75,
+    "paired_delta": -0.25,
+    "descriptive_bootstrap_percentile_interval": [
+      -1,
+      0.5
+    ],
+    "product_coverage": 0.5,
+    "baseline_coverage": 1,
+    "product_null_bounds": [
+      0.5,
+      1
+    ],
+    "baseline_null_bounds": [
+      0,
+      0.5
+    ],
+    "all_missing_fixture": "8 missing slots; delta 0 is not equivalence; null bounds [0,1]"
+  },
+  "checks": [
+    "digest binding for universe/order, target, sign, role, lineage, methods, split and domain",
+    "unknown/overlap lineage fail closed",
+    "exact frozen holdout roster including positive and null cases",
+    "no cross-domain pooling",
+    "unknown or duplicate score rows rejected",
+    "absent positive outcomes zero recovery credit and missing ledger",
+    "absent null outcomes retained as unknown; incomplete or invalid supplied q family rejected",
+    "fixed alpha .05 and bootstrap seed 7303/draws 10000",
+    "authorization flags false"
+  ],
+  "sha256": {
+    "frozen_benchmark_py": "3ee4c7a4f601aaf4d5a367951bf381dd42cf72829201b8c30d6f95446c25e795",
+    "test_frozen_benchmark_py": "c5e5a71927e8b132d083237a427194925751a4f2f95508a14f9b028f66bd5aff",
+    "tests_log": "c7a6d987c53f27a29baf08f81342bc37884343d3ca7a5ca241c4c08476e02159",
+    "results_json": "01b67387ef932b7c5525105b131ae0a5b8c4558aece2d1576f5f36d19180f98e",
+    "frozen_spec_json": "f913eb01582f4062982c73639f0e8f5b380267a411ddb1099d2458b9598ec1fa",
+    "outcomes_json": "82883425511dcf70b9b3e3756501e2c3dbc513eeac31792ca5e6a209420fa753",
+    "zip": "7631a2dd59d992a4a14e22d016a0be404b5473ce1d4bd6c122f53e7a5b63ef2a"
+  },
+  "limitations": [
+    "Synthetic score fixture only; not a real benchmark or evidence of relative method performance. No DE calculation, score provenance, prior version, method version, target removal, actual identity/rights or trusted pre-score timestamp verification. Digest must be retained independently before scores; can be recomputed if caller controls both values.",
+    "Missing recovery is penalized by design; a delta of zero with all missing is not equivalence. Supplied q-values not independently computed or calibrated. Null bounds are descriptive, bootstrap interval from two groups is not inferential validation.",
+    "Adapter is new entry point, not a mandatory guard for existing direct scoring callers. 34 isolated tests include 16 existing lineage tests, not full original product regression. No CI/PR/Codex/Drive/deployment or external acquisition. Task status unchanged."
+  ],
+  "decision": "Preserve existing numerical code; use frozen adapter as candidate for reviewed benchmark execution after provenance and rights gates."
+}
