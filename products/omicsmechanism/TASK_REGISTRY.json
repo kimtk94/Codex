@@ -107,7 +107,8 @@
         "evidence/report_portal_validation_2026-12-07.json",
         "evidence/portal_guard_and_asset_review_2026-12-07.json",
         "evidence/benchmark_lineage_preflight_2026-12-07.json",
-        "evidence/frozen_benchmark_integration_2026-12-07.json"
+        "evidence/frozen_benchmark_integration_2026-12-07.json",
+        "evidence/score_provenance_integration_2026-12-07.json"
       ]
     },
     {
@@ -121,7 +122,10 @@
       "acceptance": "Context-aware signed network and verified evidence references; distinguish inference from observation",
       "scope": "Synthetic evidence-separated graph preparation only; no biological signed prior or real network validation.",
       "evidence": "evidence/bundle_network_validation_2026-12-07.json",
-      "blocker": "Synthetic graph with provenance, measured input versus inference, discordance and missing targets implemented. Actual signed evidence source rights, context and verified references, contradiction handling and biological validation remain blocked by OMA-04/05. CollecTRI upstream integrated source licenses and commercial filter documented; no signed asset approved. Regulator scientific calibration FAIL under correlated synthetic null."
+      "blocker": "Synthetic graph with provenance, measured input versus inference, discordance and missing targets implemented. Actual signed evidence source rights, context and verified references, contradiction handling and biological validation remain blocked by OMA-04/05. CollecTRI upstream integrated source licenses and commercial filter documented; no signed asset approved. Regulator scientific calibration FAIL under correlated synthetic null.",
+      "additional_evidence": [
+        "evidence/score_provenance_integration_2026-12-07.json"
+      ]
     },
     {
       "id": "OMA-07",
@@ -144,7 +148,8 @@
         "evidence/real_validation_transition_2026-12-07.json",
         "evidence/portal_guard_and_asset_review_2026-12-07.json",
         "evidence/benchmark_lineage_preflight_2026-12-07.json",
-        "evidence/frozen_benchmark_integration_2026-12-07.json"
+        "evidence/frozen_benchmark_integration_2026-12-07.json",
+        "evidence/score_provenance_integration_2026-12-07.json"
       ]
     },
     {

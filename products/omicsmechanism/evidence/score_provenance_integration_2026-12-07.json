@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-06",
+    "OMA-07"
+  ],
+  "base": "d69cfba94caae27408bd63482a28eedb64f67e8f",
+  "scope": "Synthetic descriptive signed/unsigned mean and self-expression score generation with frozen configuration, edge-level provenance and global perturbed-target exclusion. Calls unchanged frozen benchmark adapter.",
+  "execution": {
+    "command": "python -B -m unittest discover -v",
+    "environment": "local isolated oma_score_provenance; Python 3.13.5",
+    "exit_code": 0,
+    "tests": 52,
+    "reused_tests": 34,
+    "new_tests": 18,
+    "failures": 0,
+    "seconds": 0.169,
+    "existing_git_blobs": {
+      "benchmark_lineage": "cd6aec09ece6425fdfd9a15bb312ea29e81cfa10",
+      "benchmark_metrics": "7283793d5cda33d55ec0454e501058a3070e9785",
+      "frozen_benchmark": "2392de4c552968231c075e822d91b5881b7f8a05",
+      "paired_benchmark": "680278cb23090ccf19ed877b274d98bf5e88fe6f",
+      "test_benchmark_lineage": "2578bbcb5eea9552d8eac4512decc35517940402",
+      "test_frozen_benchmark": "34ba74af37416e7b69e0b1b5c9dfa671d28fe3c7"
+    },
+    "new_git_blobs": {
+      "score_provenance": "4693e7f4823b45dc5fca0f2b759d49712a747a9d",
+      "test_score_provenance": "fb91d37f1c9c2bb2ecf3d5ca37c0b4c1eff9f1e1"
+    }
+  },
+  "results": {
+    "config_digest": "919b0b94700d01f24c6468fc20b6fbd46bab248d0872efef0240078c483d0e27",
+    "prior_digest": "0690e2adedb65b48f36b56c7e5c6f758fdc60b57cb47dbd7d4df38aeb741b1c3",
+    "prior_edges": 11,
+    "perturbation_cases": 2,
+    "null_cases": 2,
+    "method_count": 3,
+    "missing_method_outcomes": 6,
+    "case1": {
+      "signed_mean": {
+        "A": -2.6666666666666665,
+        "B": 5
+      },
+      "unsigned_mean": {
+        "A": 1.3333333333333333,
+        "B": 1
+      },
+      "self_expression": {
+        "A": -100,
+        "B": 2,
+        "C": 1
+      }
+    },
+    "case2": {
+      "signed_mean": {
+        "A": -1.3333333333333333,
+        "B": 3
+      },
+      "unsigned_mean": {
+        "A": 1.3333333333333333,
+        "B": 1
+      },
+      "self_expression": {
+        "A": -90,
+        "B": 2,
+        "C": 1
+      }
+    },
+    "fraction_oracle_signed_scores": "4/4 identical",
+    "target_perturbation_test": {
+      "before": -100,
+      "after": 1e+50,
+      "signed_unsigned_unchanged": true,
+      "self_expression_changed": true,
+      "mechanism_input_digest_unchanged": true
+    },
+    "study_macro_mrr": {
+      "signed_mean": 0.5,
+      "unsigned_mean": 1,
+      "self_expression": 1
+    },
+    "direction_accuracy": {
+      "signed_mean": 1,
+      "unsigned_mean": 0,
+      "self_expression": 1
+    },
+    "signed_minus_unsigned_delta": -0.5,
+    "unmapped_regulator": "C: 0/2 eligible edges, NOT_SCORED",
+    "null_bounds_all_methods": [
+      0,
+      1
+    ],
+    "null_inference": "NOT_COMPUTED_UNCALIBRATED"
+  },
+  "checks": [
+    "frozen prior version/content, method registry, contrast orientation, gene universes",
+    "duplicate/conflicting edges, duplicate edge IDs rejected",
+    "global perturbed target and per-regulator self edges excluded from both regulon means; direct expression separately retained",
+    "per-edge excluded/mapped/missing ledger and input/prior/score digests",
+    "fixed minimum mapped size 2 and coverage .5; unscored regulators not invented",
+    "no calibrated q values; missing nulls retained; authorization false"
+  ],
+  "sha256": {
+    "score_provenance_py": "83079b5a7a51608f0ea4947b28250d74035c2f03910c69df97125344e6d2908e",
+    "test_score_provenance_py": "c69293ba05e721eb4bd6c468a1370ce9a8a8c33b5ea66f11bcb7e3d249dd4e82",
+    "config_json": "eda8cae8f6504f723712e4f22fe55211594755cb8481cd23da966d23404de4f0",
+    "inputs_json": "e5574431aed9108ec09bbd04cc08548abfab01cd9a70091d5fef9672c953a0e3",
+    "results_json": "921c5a1ed90a7d4cb0bc40b8565f1d9822a959268d6f0a2bfb0ed9c00bba3590",
+    "tests_log": "45d6fdb4e124cb26c119d4368d3c493b4613e0469167456f4fb155eb2f690cfe",
+    "zip": "40f4afc15eb08cebe706ff9852befdf74a8001a4428872e0be74d93374b7c6eb"
+  },
+  "limitations": [
+    "New authored synthetic fixture, not reuse of archived biological or prior graph data. Existing frozen benchmark code reused. Signed and unsigned means are descriptive; unsigned mean sign is not regulator activity direction. Synthetic MRR is not method superiority.",
+    "No actual gene alias resolution, independent prior/source evidence, literature verification, DE computation, upstream statistic provenance, timestamp authentication or q-value calibration. Exact identifier exclusion only; frozen digest requires independently trusted preservation.",
+    "No full original product regression, Codex, CI, PR, Drive storage or deployment. No external acquisition. Existing direct score callers unchanged; new adapter not mandatory. Scientific and business gates unchanged."
+  ],
+  "decision": "Retain failed competitive calibration and unknown null results. Use as reviewed candidate scoring entry point after real evidence rights and identity gates; do not tune synthetic ranking to favor product."
+}
