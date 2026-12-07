@@ -1,0 +1,616 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "gse125989-array",
+      "kind": "array",
+      "accession": "GSE125989"
+    },
+    {
+      "id": "gse125989-tcell-cytotoxic",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "CD3D",
+        "CD3E",
+        "CD8A",
+        "CD8B",
+        "TRAC",
+        "NKG7",
+        "GZMB",
+        "PRF1",
+        "GNLY",
+        "IFNG"
+      ]
+    },
+    {
+      "id": "gse125989-bcell-tls",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "MS4A1",
+        "CD79A",
+        "CD79B",
+        "CD19",
+        "CXCL13",
+        "CXCR5",
+        "CCL19",
+        "CCL21",
+        "LTA",
+        "LTB"
+      ]
+    },
+    {
+      "id": "gse125989-myeloid",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "CD163",
+        "CD68",
+        "CSF1R",
+        "MRC1",
+        "LYZ",
+        "C1QA",
+        "C1QB",
+        "C1QC",
+        "TREM2",
+        "SPP1"
+      ]
+    },
+    {
+      "id": "gse125989-antigen-presentation",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "B2M",
+        "HLA-A",
+        "HLA-B",
+        "HLA-C",
+        "HLA-DRA",
+        "HLA-DRB1",
+        "TAP1",
+        "TAP2",
+        "PSMB8",
+        "CIITA"
+      ]
+    },
+    {
+      "id": "gse125989-immune-checkpoint-ifn",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "CD274",
+        "PDCD1",
+        "CTLA4",
+        "LAG3",
+        "TIGIT",
+        "HAVCR2",
+        "STAT1",
+        "IRF1",
+        "CXCL9",
+        "CXCL10"
+      ]
+    },
+    {
+      "id": "gse125989-epithelial-ecm",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "EPCAM",
+        "KRT8",
+        "KRT18",
+        "KRT19",
+        "VIM",
+        "CDH1",
+        "CDH2",
+        "COL1A1",
+        "FN1",
+        "ZEB1"
+      ]
+    },
+    {
+      "id": "gse125989-proliferation",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "MKI67",
+        "AURKB",
+        "AURKA",
+        "TOP2A",
+        "PCNA",
+        "CCNB1",
+        "CDK1",
+        "BUB1",
+        "MCM2",
+        "MCM6"
+      ]
+    },
+    {
+      "id": "gse125989-brain-barrier",
+      "kind": "panel",
+      "accession": "GSE125989",
+      "genes": [
+        "GFAP",
+        "AQP4",
+        "SLC1A3",
+        "OLIG2",
+        "MBP",
+        "CLDN5",
+        "PECAM1",
+        "VWF",
+        "PDGFRB",
+        "RGS5"
+      ]
+    },
+    {
+      "id": "gse43837-array",
+      "kind": "array",
+      "accession": "GSE43837"
+    },
+    {
+      "id": "gse43837-tcell-cytotoxic",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "CD3D",
+        "CD3E",
+        "CD8A",
+        "CD8B",
+        "TRAC",
+        "NKG7",
+        "GZMB",
+        "PRF1",
+        "GNLY",
+        "IFNG"
+      ]
+    },
+    {
+      "id": "gse43837-bcell-tls",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "MS4A1",
+        "CD79A",
+        "CD79B",
+        "CD19",
+        "CXCL13",
+        "CXCR5",
+        "CCL19",
+        "CCL21",
+        "LTA",
+        "LTB"
+      ]
+    },
+    {
+      "id": "gse43837-myeloid",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "CD163",
+        "CD68",
+        "CSF1R",
+        "MRC1",
+        "LYZ",
+        "C1QA",
+        "C1QB",
+        "C1QC",
+        "TREM2",
+        "SPP1"
+      ]
+    },
+    {
+      "id": "gse43837-antigen-presentation",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "B2M",
+        "HLA-A",
+        "HLA-B",
+        "HLA-C",
+        "HLA-DRA",
+        "HLA-DRB1",
+        "TAP1",
+        "TAP2",
+        "PSMB8",
+        "CIITA"
+      ]
+    },
+    {
+      "id": "gse43837-immune-checkpoint-ifn",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "CD274",
+        "PDCD1",
+        "CTLA4",
+        "LAG3",
+        "TIGIT",
+        "HAVCR2",
+        "STAT1",
+        "IRF1",
+        "CXCL9",
+        "CXCL10"
+      ]
+    },
+    {
+      "id": "gse43837-epithelial-ecm",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "EPCAM",
+        "KRT8",
+        "KRT18",
+        "KRT19",
+        "VIM",
+        "CDH1",
+        "CDH2",
+        "COL1A1",
+        "FN1",
+        "ZEB1"
+      ]
+    },
+    {
+      "id": "gse43837-proliferation",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "MKI67",
+        "AURKB",
+        "AURKA",
+        "TOP2A",
+        "PCNA",
+        "CCNB1",
+        "CDK1",
+        "BUB1",
+        "MCM2",
+        "MCM6"
+      ]
+    },
+    {
+      "id": "gse43837-brain-barrier",
+      "kind": "panel",
+      "accession": "GSE43837",
+      "genes": [
+        "GFAP",
+        "AQP4",
+        "SLC1A3",
+        "OLIG2",
+        "MBP",
+        "CLDN5",
+        "PECAM1",
+        "VWF",
+        "PDGFRB",
+        "RGS5"
+      ]
+    },
+    {
+      "id": "gsm7498811-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498811",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm7498812-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498812",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm7498813-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498813",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm7498814-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498814",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm7498815-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498815",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm7498816-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498816",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm7498817-pdac-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM7498817",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "genes": [
+        "H19",
+        "VGLL1",
+        "EPCAM",
+        "KRT19",
+        "KRT8",
+        "GATA6",
+        "KRT5",
+        "TP63",
+        "KRT17",
+        "S100A2"
+      ],
+      "anchor": "VGLL1"
+    },
+    {
+      "id": "gsm8955385-hs-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM8955385",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "CD79A",
+        "CXCL13",
+        "IL17A",
+        "IL17F",
+        "IL23R",
+        "LYZ",
+        "NKG7"
+      ],
+      "anchor": "CXCL13"
+    },
+    {
+      "id": "gsm8955386-hs-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM8955386",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "CD79A",
+        "CXCL13",
+        "IL17A",
+        "IL17F",
+        "IL23R",
+        "LYZ",
+        "NKG7"
+      ],
+      "anchor": "CXCL13"
+    },
+    {
+      "id": "gsm8955387-hs-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM8955387",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "CD79A",
+        "CXCL13",
+        "IL17A",
+        "IL17F",
+        "IL23R",
+        "LYZ",
+        "NKG7"
+      ],
+      "anchor": "CXCL13"
+    },
+    {
+      "id": "gsm8955388-hs-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM8955388",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "CD79A",
+        "CXCL13",
+        "IL17A",
+        "IL17F",
+        "IL23R",
+        "LYZ",
+        "NKG7"
+      ],
+      "anchor": "CXCL13"
+    },
+    {
+      "id": "gsm8955389-hs-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM8955389",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "CD79A",
+        "CXCL13",
+        "IL17A",
+        "IL17F",
+        "IL23R",
+        "LYZ",
+        "NKG7"
+      ],
+      "anchor": "CXCL13"
+    },
+    {
+      "id": "gsm8955390-hs-marker-qc",
+      "kind": "sparse",
+      "accession": "GSM8955390",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "genes": [
+        "CD3D",
+        "CD8A",
+        "CD4",
+        "MS4A1",
+        "CD79A",
+        "CXCL13",
+        "IL17A",
+        "IL17F",
+        "IL23R",
+        "LYZ",
+        "NKG7"
+      ],
+      "anchor": "CXCL13"
+    },
+    {
+      "id": "gse132465-inventory-v4",
+      "kind": "geo",
+      "accession": "GSE132465"
+    },
+    {
+      "id": "gse151177-inventory-v4",
+      "kind": "geo",
+      "accession": "GSE151177"
+    },
+    {
+      "id": "gse220116-inventory-v4",
+      "kind": "geo",
+      "accession": "GSE220116"
+    },
+    {
+      "id": "gse278330-inventory-v4",
+      "kind": "geo",
+      "accession": "GSE278330"
+    },
+    {
+      "id": "gse294009-inventory-v4",
+      "kind": "geo",
+      "accession": "GSE294009"
+    },
+    {
+      "id": "gse295706-inventory-v4",
+      "kind": "geo",
+      "accession": "GSE295706"
+    },
+    {
+      "id": "crc-annotation-structure",
+      "kind": "crc_annotation"
+    },
+    {
+      "id": "gse159151-format-audit",
+      "kind": "format",
+      "accession": "GSE159151"
+    },
+    {
+      "id": "gse288479-format-audit",
+      "kind": "format",
+      "accession": "GSE288479"
+    },
+    {
+      "id": "tnbc-tmt-header-audit",
+      "kind": "tmt_header"
+    },
+    {
+      "id": "ev-pdl1-data-availability-retry",
+      "kind": "paper",
+      "pmcid": "PMC12622428"
+    },
+    {
+      "id": "luad-hmga1-data-availability-retry",
+      "kind": "paper",
+      "pmcid": "PMC12853583"
+    },
+    {
+      "id": "tnbc-proteogenomics-data-availability-retry",
+      "kind": "paper",
+      "pmcid": "PMC13077823"
+    }
+  ]
+}
