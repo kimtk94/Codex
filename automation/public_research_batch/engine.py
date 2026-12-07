@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parent
 CHECKPOINTS = dict(enumerate(('source identity','public data inventory','download','integrity','sample matching','data QC','candidate analysis','exploratory differential analysis','pathway analysis','external replication','statistical validity','interpretation review'),1))
-KINDS = {'geo','pubmed','pmc','doi','wilson','carrier','paired_expression'}
+KINDS = {'geo','pubmed','pmc','doi','wilson','carrier','paired_expression','geo_sample_qc'}
 HOSTS = {'www.ncbi.nlm.nih.gov','eutils.ncbi.nlm.nih.gov','ftp.ncbi.nlm.nih.gov','api.crossref.org'}
 STATUS = {'passed','blocked','failed','not_applicable','not_run'}
 
@@ -58,18 +58,22 @@ def load_registry(path):
     obj=json.loads(Path(path).read_text(encoding='utf-8'))
     assert obj['schema_version']==1
     tasks=obj['tasks']
-    assert 1<=len(tasks)<=64,'batch limit 64'
+    assert 1<=len(tasks)<=256,'registry limit 256'
     ids=set()
     for t in tasks:
         assert re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,63}',t['id']) and t['id'] not in ids,'duplicate/invalid task id'
         ids.add(t['id']); assert t['kind'] in KINDS
-        assert set(t)<= {'id','kind','source','accession','pmid','pmcid','doi','expected','counts','probabilities','targets','confidence','genes'},'unexpected registry field'
+        if 'revision' in t: assert type(t['revision']) is int and t['revision']>=1
+        assert set(t)<= {'id','kind','source','accession','pmid','pmcid','doi','expected','counts','probabilities','targets','confidence','genes','series','mode','revision'},'unexpected registry field'
         assert t['source'].startswith('https://'),'source required'
         if t['kind'] in {'geo','paired_expression'}: assert re.fullmatch(r'GSE\d+',t['accession'])
         if t['kind']=='pubmed': assert re.fullmatch(r'\d+',t['pmid'])
         if t['kind']=='pmc': assert re.fullmatch(r'PMC\d+',t['pmcid'])
         if t['kind']=='doi': assert re.fullmatch(r'10\.\d{4,9}/[^\s]+',t['doi'])
         if t['kind']=='paired_expression': assert t['accession']=='GSE184869','only reviewed matrix adapter supported'
+        if t['kind']=='geo_sample_qc':
+            assert re.fullmatch(r'GSM\d+',t['accession']) and re.fullmatch(r'GSE\d+',t['series']) and t['mode'] in {'spatial','single_cell'}
+            assert isinstance(t['genes'],list) and len(t['genes'])<=32 and len(set(t['genes']))==len(t['genes'])
     return tasks
 
 
@@ -115,6 +119,22 @@ def pair_samples(titles,ids,expected):
         pairs[case][kind]=(gsm,title)
     require(len(pairs)==expected and all(set(x)=={'P','M'} for x in pairs.values()),'incomplete or unexpected pair count')
     return [pairs[k] for k in sorted(pairs)]
+
+
+def reviewed_public_pairs(ids, path=None):
+    # T01 transcribed public GEO titles; live series membership must agree.
+    path=Path(path) if path else ROOT/'gse184869_public_pairs.csv'
+    raw=path.read_bytes(); rows=list(csv.DictReader(io.StringIO(raw.decode('utf-8'))))
+    require(len(rows)==45,'reviewed public manifest must have 45 rows')
+    titles={}
+    for r in rows:
+        for k in ('primary','metastatic'):
+            gsm,title=r[k+'_GSM'],r[k+'_title']
+            require(re.fullmatch(r'GSM\d+',gsm) and gsm not in titles,'invalid or duplicate reviewed GSM')
+            require(decode_pair(title)[1]==('P' if k=='primary' else 'M'),'reviewed pair orientation mismatch')
+            titles[gsm]=title
+        require(decode_pair(r['primary_title'])[0]==decode_pair(r['metastatic_title'])[0],'reviewed pair case mismatch')
+    return pair_samples(titles,ids,45),hashlib.sha256(raw).hexdigest()
 
 
 def bh(pvalues):
@@ -234,23 +254,26 @@ def run_task(task,outdir):
             if kind=='wilson': result['metrics']={'estimates':[{'label':x['label'],**wilson(x['k'],x['n'])} for x in task['counts']]}
             else: result['metrics']={'minimum_n':[{'carrier_probability':p,'target_carriers':k,'minimum_n':carrier_size(k,p,task['confidence'])} for p in task['probabilities'] for k in task['targets']],'confidence':task['confidence']}
             mark(11,'passed','computed from supplied published counts or explicit assumptions'); result['evidence_tier']='aggregate_calculation'; mark(12,'not_run','not association evidence or formal replication')
+        elif kind=='geo_sample_qc':
+            from matrix_qc import run_sample_qc
+            run_sample_qc(task,result,mark,fetch,require)
         else:
-            a=task['accession']; mark(1,'not_run','fetch GEO metadata')
-            meta=parse_soft(fetch(geo_url(a,kind=='paired_expression'),8*1024*1024),a)
+            a=task['accession']; mark(1,'not_run','fetch GEO series-only metadata')
+            meta=parse_soft(fetch(geo_url(a),8*1024*1024),a)
             mark(1,'passed','GEO identity confirmed'); mark(2,'passed','public sample IDs and supplementary file inventory retrieved')
             result['metrics']={k:meta[k] for k in ['sample_count','supplementary_files','pubmed_ids']}; result['evidence_tier']='public_metadata'
             if 'expected' in task: require(meta['sample_count']==task['expected'],'registered sample count differs from reviewed count')
             if kind=='geo':
                 mark(5,'passed','unique registered GSM IDs; not independent patient count'); skip(3,4,6,7,8,9,10,11); mark(12,'not_run','review assay, file formats, patient labels and analysis plan')
             else:
-                mark(5,'not_run','verify case pairs'); pairs=pair_samples(meta['titles'],meta['sample_ids'],45); mark(5,'passed','45 complete unique title-derived pairs')
+                mark(5,'not_run','verify live series membership against reviewed public title manifest'); pairs,manifest_hash=reviewed_public_pairs(meta['sample_ids']); result['metrics']['public_pair_manifest_sha256']=manifest_hash; mark(5,'passed','45 title-derived pairs; live series GSM membership matches reviewed public manifest; matrix headers still to be checked')
                 filename='GSE184869_rna_seq_batch_corrected_log2_TMM_normalised_CPM_protein_coding_genes.xlsx'
                 mark(3,'not_run','download only publicly released processed XLSX'); require(filename in meta['supplementary_files'],'reviewed supplementary filename not listed')
                 url=f'https://ftp.ncbi.nlm.nih.gov/geo/series/GSE184nnn/{a}/suppl/{filename}'
-                raw=fetch(url,32*1024*1024); mark(3,'passed','processed data retrieved'); mark(4,'passed','local SHA256 computed (not publisher checksum verification)')
+                raw=fetch(url,32*1024*1024); mark(3,'passed','processed data retrieved'); mark(4,'not_run','local SHA256 computed; XLSX CRC still to be checked')
                 result['metrics'].update({'download_bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}); mark(6,'not_run','validate matrix and exact sample headers')
                 result['metrics'].update(analyze_matrix(raw,pairs,16714,outdir,task['genes']))
-                mark(6,'passed','exact 90-column match, expected gene rows and finite paired differences'); mark(7,'passed' if not result['metrics']['candidate_ids_missing'] else 'blocked','candidate results only for exact gene IDs present'); mark(8,'passed','exploratory paired t tests of already log2-normalized values'); mark(11,'passed','BH across all tested genes; patient pairs as replicates'); result['evidence_tier']='processed_expression_analysis'; mark(9,'not_run','gene sets not preregistered'); mark(10,'not_run','independent replication not run'); mark(12,'not_run','bulk data do not establish spatial or TNBC-specific effects')
+                mark(4,'passed','local SHA256 and XLSX CRC (not publisher checksum)'); mark(6,'passed','exact 90-column match, expected gene rows and finite paired differences'); mark(7,'passed' if not result['metrics']['candidate_ids_missing'] else 'blocked','candidate results only for exact gene IDs present'); mark(8,'passed','exploratory paired t tests of already log2-normalized values'); mark(11,'passed','BH across all tested genes; patient pairs as replicates'); result['evidence_tier']='processed_expression_analysis'; mark(9,'not_run','gene sets not preregistered'); mark(10,'not_run','independent replication not run'); mark(12,'not_run','bulk data do not establish spatial or TNBC-specific effects')
         result['status']='completed' if all(x['status'] not in {'blocked','failed'} for x in cp.values()) else 'partial'
     except Blocked as e:
         mark(current,'blocked',str(e)); result['status']='blocked' if result['evidence_tier']=='none' else 'partial'
@@ -292,7 +315,7 @@ def main():
     a=p.parse_args(); tasks=load_registry(a.registry); index={t['id']:t for t in tasks}
     if a.cmd=='plan':
         ids=[x.strip() for x in a.ids.split(',') if x.strip()] or list(index)
-        assert len(ids)==len(set(ids)) and set(ids)<=set(index),'unknown/duplicate requested IDs'
+        assert len(ids)<=64 and len(ids)==len(set(ids)) and set(ids)<=set(index),'unknown/duplicate requested IDs or batch limit exceeded'
         chosen=[index[i] for i in ids]; a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(chosen),encoding='utf-8');print(json.dumps({'include':[{'id':i,'kind':index[i]['kind']} for i in ids]},separators=(',',':')))
     elif a.cmd=='run':
         r=run_task(index[a.id],a.out);print(json.dumps({'id':r['id'],'status':r['status'],'evidence_tier':r['evidence_tier']}));return 1 if r['status']=='failed' else 0
