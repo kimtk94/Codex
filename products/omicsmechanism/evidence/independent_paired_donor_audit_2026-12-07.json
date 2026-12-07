@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07"
+  ],
+  "base": "cdfa5024d0ea3a6369e52e5c1b15dda0c63ec685",
+  "scope": "Independent local synthetic donor-paired score simulation and public metadata screen; no external data bodies acquired, no production code change.",
+  "execution": {
+    "command": "OPENBLAS_NUM_THREADS=1 python /mnt/data/oma_paired_audit/audit.py",
+    "exit_code": 0,
+    "seed": 2026120702,
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "conditions": 18,
+    "replicates_per_condition": 2000,
+    "total_simulations": 36000,
+    "method_rows": 54,
+    "independent_scalar_enumeration_matches": "54/54",
+    "monte_carlo_draws": 1999,
+    "alpha": 0.05,
+    "elapsed_seconds": 0.8778207279999606
+  },
+  "design": "8 or 12 independent donors; 2 Gaussian guide differences per donor; within-donor correlation 0, .5, .9; mean shift 0, .5, 1; compare donor-average exact sign-flip, one-sample t on donor averages, deliberately invalid guide-independent Monte Carlo sign-flip.",
+  "null_rejections": [
+    {
+      "donors": 8,
+      "rho": 0,
+      "exact": 88,
+      "t": 94,
+      "invalid": 99
+    },
+    {
+      "donors": 8,
+      "rho": 0.5,
+      "exact": 118,
+      "t": 112,
+      "invalid": 233
+    },
+    {
+      "donors": 8,
+      "rho": 0.9,
+      "exact": 80,
+      "t": 89,
+      "invalid": 329
+    },
+    {
+      "donors": 12,
+      "rho": 0,
+      "exact": 98,
+      "t": 100,
+      "invalid": 96
+    },
+    {
+      "donors": 12,
+      "rho": 0.5,
+      "exact": 106,
+      "t": 101,
+      "invalid": 225
+    },
+    {
+      "donors": 12,
+      "rho": 0.9,
+      "exact": 102,
+      "t": 105,
+      "invalid": 327
+    }
+  ],
+  "rho_09_donor_exact_power": [
+    {
+      "donors": 8,
+      "effect": 0.5,
+      "rate": 0.2155
+    },
+    {
+      "donors": 8,
+      "effect": 1,
+      "rate": 0.6635
+    },
+    {
+      "donors": 12,
+      "effect": 0.5,
+      "rate": 0.371
+    },
+    {
+      "donors": 12,
+      "effect": 1,
+      "rate": 0.9055
+    }
+  ],
+  "metadata_candidates": [
+    {
+      "accession": "GSE314342",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE314342",
+      "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13614707/",
+      "sra": "SRP643211",
+      "decision": "HOLD; prioritize separate bulk rank/direction cohort; indexed series metadata identifies five donors and nine CRISPRi targets for one bulk experiment; article identifies three arrayed bulk experiments. Do not count targets, guides, contexts or single cells as independent studies or donors. Per-contrast pairing, control, sample/run mapping and rights unresolved. Same-study single-cell component not independent of bulk validation.",
+      "rights": "unverified"
+    },
+    {
+      "accession": "ERP165335",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12903452/",
+      "pmid": "41330380",
+      "decision": "HOLD secondary single-cell only; published 34 iPSC lines from 26 distinct donors across genome-scale CRISPRi screen, per-target donor coverage unverified; no primary bulk designation. Prior overlap and source rights unresolved.",
+      "rights": "unverified"
+    },
+    {
+      "accession": "GSM5718560",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5718560",
+      "decision": "EXCLUDE as ten-independent-donor candidate: source explicitly says ten donors pooled; may not count donors as separate experimental units."
+    }
+  ],
+  "sha256": {
+    "audit_py": "0b55e99d24bb68c7e5e0c592f6719f42f82476e5a5ed76ebe5965f3524c3e811",
+    "rates_tsv": "ff20fd3e267729df7fa1d6700a09f2f60adc3ef3c18b416023073b74fd8e17d7",
+    "summary_json": "c70a048142f0e83ae8cd1799e6fe4dfc56ad4cffe0d2d94c58d1a9489a1a320f",
+    "local_zip": "68b1d234fc5f6d8786365ad84fde94055dc81d8ea10c073aaea6acf7dd733be6"
+  },
+  "decision": "Donor-level exact sign flips under symmetry or verified assignment; equal-weight guide aggregation predeclared; no guide pseudoreplication; independent biological validation remains HOLD. GSE314342 bulk metadata review prioritized over more synthetic feature development.",
+  "limitations": [
+    "Gaussian single-score simulation, not actual biological or family-level calibration; sign-flip validity requires justified symmetry or random assignment, not merely pairing.",
+    "Metadata screen used indexed official source excerpts because direct pages returned browser verification; no access restriction circumvention. No approved cases or confirmed adequately sized primary bulk case.",
+    "No registry status change, full regression, CI, PR, Codex, Drive readback, deployment or external acquisition. Local package contains code and all results; only evidence JSON committed."
+  ]
+}
