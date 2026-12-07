@@ -1,0 +1,84 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-05",
+    "OMA-07"
+  ],
+  "base": "c4b668a0bad2bc9a420ad8fd3956ba663282cbba",
+  "scope": "Synthetic benchmark lineage preflight and descriptive missing-null outcome bounds. No changes to existing scoring metrics or external acquisition.",
+  "execution": {
+    "command": "python -B -m unittest -v",
+    "directory": "isolated local oma_benchmark_gate",
+    "python": "3.13.5",
+    "exit_code": 0,
+    "tests": 16,
+    "failures": 0,
+    "baseline_source_git_blob": "7283793d5cda33d55ec0454e501058a3070e9785",
+    "new_source_git_blobs": {
+      "benchmark_lineage_py": "cd6aec09ece6425fdfd9a15bb312ea29e81cfa10",
+      "test_benchmark_lineage_py": "2578bbcb5eea9552d8eac4512decc35517940402"
+    }
+  },
+  "observations": {
+    "legacy_cross_namespace_equal_literal_accepted": true,
+    "qualification": "Control pool IDs and specimen IDs are different namespaces; equality alone is not proof of shared samples. Existing API cannot require explicit control specimen membership, run or donor lineage, or prior/training/selection checks.",
+    "explicit_shared_control_sample": "STRUCTURAL_HOLD",
+    "imbalanced_null_example": {
+      "study_groups": 2,
+      "contrasts": 100,
+      "study_any_positive_bounds": [
+        0.5,
+        0.5
+      ],
+      "contrast_any_positive_bounds": [
+        0.01,
+        0.01
+      ]
+    },
+    "missing_null_example": {
+      "study_groups": 3,
+      "contrasts": 4,
+      "study_any_positive_bounds": [
+        0.3333333333333333,
+        0.6666666666666666
+      ],
+      "contrast_any_positive_bounds": [
+        0.25,
+        0.75
+      ]
+    },
+    "note": "Study-level any-positive and contrast-level any-positive are different descriptive estimands; not directly comparable FDR, independent-study confidence intervals, or calibration certification."
+  },
+  "checks": [
+    "canonical declared ID syntax and unique case IDs",
+    "control specimens included in full sample list",
+    "cross-split original study, sample, run, biological unit, control pool overlap",
+    "prior, training and selection overlap unknown or present -> HOLD",
+    "rights, assignment, metadata completeness unknown -> HOLD",
+    "ordered manifest digest",
+    "missing outcomes retained in descriptive bounds",
+    "all authorization flags false"
+  ],
+  "candidate_metadata": {
+    "existing_primary_series": 5,
+    "study_groups": 4,
+    "candidate_sample_ids": 43,
+    "verified_series_labels": 37,
+    "unresolved_labels": 6,
+    "approved_cases": 0,
+    "source": "benchmark_bulk_candidates.json at base; metadata status unchanged. No external recheck or acquisition this batch."
+  },
+  "sha256": {
+    "benchmark_lineage_py": "584ddf3ffa866fe158c3eaa13231fa52e2eb88a9422584740a871918c2b8233e",
+    "benchmark_metrics_py": "cd2cbd7cca43dedb28db01337ffa64aeb78e1b9a4c829c3be01181b1e412424d",
+    "test_benchmark_lineage_py": "45a1c3db9a4d9a5a8f6a4bb80664fee15d5ad4b4d9c8f34149359c1ce1ea1f08",
+    "tests_log": "4ac830b6b9e9c3ef5d24acca8b7705b10226a36eee9b2848d5f000423217ba2b",
+    "results_json": "b3b7cbf81185e87a8fbe717c75500b13ca4ab50023a183607cec2f933cf63e4d",
+    "zip": "3022ac8ee6d949b8533ff56e4a0b5dc1e7ff1c71968030ea411defe3e9e1a588"
+  },
+  "limitations": [
+    "No verified canonical alias or identity ledger, run-to-sample mapping or donor/control pairing for actual candidates. Declared disjointness is not proof, self-declared rights are not approval.",
+    "Null bounds do not certify FDR/FWER or independent studies, do not estimate uncertainty, and depend on complete prespecified contrast roster and trustworthy input flags.",
+    "Not yet wired into paired_benchmark.py or full product. No complete checkout or full product regression, CI, PR, Codex, Drive readback, or deployment. Existing source_policy unchanged; no external data acquired."
+  ]
+}

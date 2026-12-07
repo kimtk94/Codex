@@ -105,7 +105,8 @@
         "evidence/python_r_crosscheck_2026-12-07.json",
         "evidence/validation_supplement_integration_2026-12-07.json",
         "evidence/report_portal_validation_2026-12-07.json",
-        "evidence/portal_guard_and_asset_review_2026-12-07.json"
+        "evidence/portal_guard_and_asset_review_2026-12-07.json",
+        "evidence/benchmark_lineage_preflight_2026-12-07.json"
       ]
     },
     {
@@ -140,7 +141,8 @@
         "evidence/limma_comparator_2026-12-07.json",
         "evidence/python_r_crosscheck_2026-12-07.json",
         "evidence/real_validation_transition_2026-12-07.json",
-        "evidence/portal_guard_and_asset_review_2026-12-07.json"
+        "evidence/portal_guard_and_asset_review_2026-12-07.json",
+        "evidence/benchmark_lineage_preflight_2026-12-07.json"
       ]
     },
     {
