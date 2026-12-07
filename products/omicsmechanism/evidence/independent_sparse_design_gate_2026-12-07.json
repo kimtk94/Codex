@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-07",
+  "tasks": [
+    "OMA-08",
+    "OMA-05"
+  ],
+  "base": "c02831028d853b6c31ebb8bab358cd911686f0ab",
+  "scope": "Local isolated synthetic sparse log-ratio and experimental-unit/family resolution gate audit; no external data, product engine change, or significance authorization.",
+  "execution": {
+    "commands": [
+      "OPENBLAS_NUM_THREADS=1 python audit.py",
+      "python -B -m unittest -v test_design_gate"
+    ],
+    "exit_codes": [
+      0,
+      1,
+      0
+    ],
+    "seed": 2026120704,
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "matrices": 1600,
+    "conditions": 4,
+    "replicates_per_condition": 400,
+    "permutations": 924,
+    "method_reference_feature_rows": 96,
+    "independent_scalar_oracle": "96/96",
+    "final_gate_tests": "17/17",
+    "initial_gate_tests": "15/16; wrong expected BY feasibility corrected; failure retained, no threshold change"
+  },
+  "design": "Fixed six-feature multinomial composition, 6 samples per arm, 20000 reads each except control 2000 in depth-confounded null; rare fraction .00015; four scenarios balanced null, depth-confounded composition null, rare fourfold increase, reference fourfold increase. Count pseudocount .5/1 and multiplicative relative zero mass .0001/.001; two prespecified references; three tested taxa; absolute mean difference permutation, BH over 3 taxa. Depth-confounded permutation is deliberately invalid for latent composition null.",
+  "depth_confounded_rare": {
+    "zero_control": 0.73875,
+    "zero_treated": 0.05416666666666667,
+    "rows": [
+      {
+        "method": "count_0.5",
+        "bias": -1.173839938141033,
+        "bh_rejection": 0.4675
+      },
+      {
+        "method": "count_1",
+        "bias": -1.7503470572225666,
+        "bh_rejection": 0.995
+      },
+      {
+        "method": "relative_zero_mass_0.0001",
+        "bias": -0.19630767274549185,
+        "bh_rejection": 0.03
+      },
+      {
+        "method": "relative_zero_mass_0.001",
+        "bias": -2.4713336507325976,
+        "bh_rejection": 0.935
+      }
+    ]
+  },
+  "balanced_null_rare_bh_rejection": [
+    0.0275,
+    0.0275,
+    0.025,
+    0.0225
+  ],
+  "rare_fourfold_bh_rejection": [
+    0.9875,
+    0.9875,
+    0.9875,
+    0.7975
+  ],
+  "reference_stability": {
+    "deterministic_unchanged_target_changed_reference_log2": -2,
+    "unchanged_reference_log2": 0,
+    "simulation_stable_taxon_changed_ref_mean": -1.9977247933629891,
+    "stable_ref_mean": 0.0003214415628926344,
+    "changed_ref_bh_rejection": 1,
+    "stable_ref_bh_rejection": 0.0225
+  },
+  "scale_invariance": {
+    "relative_zero_mass": "4/4 fixture checks, exact 0 observed change",
+    "count_pseudocount_max_log2_change": 3.2794233663728267
+  },
+  "gate": {
+    "scope": "Synthetic structural prototype, not integrated; does not verify external assignment or provenance; scientific_significance_authorized always false",
+    "checks": "Duplicate sample/unit, complete paired units, no unaggregated guides per condition, confounded blocks, explicit family/correction, p resolution, declared basis",
+    "correction": "At 8 pairs and 40 hypotheses BY rejection is theoretically possible if enough p values attain floor 2/256; isolated min cannot reject. Prior empirical zero power is not mathematical impossibility. At 7 pairs BY all-at-floor cannot reject.",
+    "limitations": "No cryptographically bound preregistration, no verification of guide aggregation, provenance or assignment; no continuous covariates or product integration."
+  },
+  "sha256": {
+    "audit_py": "2975ddcb4457f2f293192b62d389d9e0c4cd494da6ac62206f07f7b74987c90f",
+    "rates_tsv": "e1cceaec9f4ebc04cf8da19b7fcbb3711d3c4429a9abc46f7976a007c6117951",
+    "summary_json": "25a1fa8b72affe6d3bb937180c74a3988b379f6da4f991de18d7d938f5d49e69",
+    "design_gate_py": "2fefe7b4265fcf9e85d71a307f622e128bc3c8f3fa2913d421fd5a8f93ae113c",
+    "test_design_gate_py": "6596273e5a200e46a98d6eaec818e2a3019707304373c945f0b0a214dea3baaf",
+    "gate_log": "3b4d0698b720ee646dddd156fe1f4d6e153a826eb37025b108264ceee7789370",
+    "gate_initial_failure_log": "53bc31ef13278cc100e5103f6221455da22eab8e8dc1c71f17235024d9603645",
+    "local_zip": "7be170675be254507a789652f61bf493dcc2a1442474386c3a256579cc452d95"
+  },
+  "decision": "Retain existing positive-count engine zero rejection. Do not select replacement mass after observing results. Require depth/zero/reference sensitivity and independent established method before sparse DA inference. Reference contrast is relative, not absolute abundance. Gate prototype may be reviewed for integration; preserve initial failed test.",
+  "limitations": [
+    "Synthetic fixed profiles only, not biological overdispersion or validated sparse model. No ANCOM-BC2/ALDEx2 run; Rscript absent from local PATH. No independent real data or license gate clearance.",
+    "No full regression, PR, CI, Codex, Drive readback or deployment; only evidence JSON committed, executable source in local ZIP. Registry status unchanged."
+  ]
+}
