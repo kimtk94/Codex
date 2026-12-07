@@ -1,0 +1,135 @@
+name: Kalman Capital Research Batch 02 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-longterm-batch01-20261207', main]
+    paths:
+      - 'research/kalman_capital/**'
+      - '.github/workflows/kalman-capital-batch02.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-capital-batch02-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: Validate long-term and capital contracts
+        run: |
+          python research/kalman_longterm/pilot.py selftest
+          python -m unittest discover -s research/kalman_capital -p 'test_*.py' -v
+  cash-ledger:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: Read Batch01 aggregate provenance only
+        uses: actions/download-artifact@v4
+        with:
+          name: kalman-longterm-candidate-aggregate
+          path: work/batch01
+          repository: kimtk94/Codex
+          run-id: 47812343614
+          github-token: ${{ github.token }}
+      - name: Collect one public vendor snapshot
+        run: python -u research/kalman_longterm/pilot.py collect --data work/data
+      - name: Run all 2016 cash-constrained portfolio cases using four processes
+        run: |
+          python -u research/kalman_capital/portfolio_batch.py \
+            --data work/data --out work/capital --workers 4 \
+            --reference work/batch01/reports/data_manifest.json
+      - name: Publish simulated aggregate equity results only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: |
+            work/capital/summary.csv
+            work/capital/annual.csv
+            work/capital/monthly.csv
+            work/capital/receipt.json
+            work/data/data_manifest.json
+          if-no-files-found: warn
+          retention-days: 21
+  paired-stress:
+    needs: cash-ledger
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        horizon: [1, 4, 10, 20]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/input
+      - name: Paired 1/3/6-month block bootstrap, 1000 draws per cell
+        run: |
+          python -u research/kalman_capital/stress.py bootstrap \
+            --input work/input/capital --horizon ${{ matrix.horizon }} --out work/stress
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stress-${{ matrix.horizon }}
+          path: work/stress/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [cash-ledger, paired-stress]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/input
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stress-*
+          path: work/stress
+      - name: Verify exact grid, provenance, cash limits and compounding
+        run: |
+          python -u research/kalman_capital/stress.py validate \
+            --input work/input/capital --stress work/stress --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-capital-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21

@@ -162,50 +162,50 @@
     {
       "id": "D01",
       "task": "Equal weight cash ledger",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "D02",
       "task": "Signal-weighted cash ledger",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "D03",
       "task": "Volatility sizing",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "D04",
       "task": "Fractional Kelly",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "D05",
       "task": "Risk parity/correlation",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "D06",
       "task": "Mean-variance optimization",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "D07",
       "task": "Risk budget and loss limits",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "E01",
       "task": "Entry/exit timing",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "E02",
@@ -228,8 +228,8 @@
     {
       "id": "E05",
       "task": "Slippage/liquidity",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "F01",
@@ -258,8 +258,8 @@
     {
       "id": "F05",
       "task": "Block bootstrap",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "F06",
@@ -288,8 +288,8 @@
     {
       "id": "G02",
       "task": "Strategy registry",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "G03",
@@ -303,5 +303,14 @@
       "implementation": "PLANNED",
       "scientific_status": "NOT_STARTED"
     }
-  ]
+  ],
+  "batch02_candidate": {
+    "parent_pr": 1373,
+    "portfolio_cases": 2016,
+    "stress_cells": 6048,
+    "annual_rows": 20160,
+    "monthly_rows": 241920,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD"
+  }
 }
