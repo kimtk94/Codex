@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-07",
+  "task": "OMA-05",
+  "base": "6f08d167c03d434c54f143c1e0a3452bb95c8f99",
+  "scope": "Separate synthetic complete randomized two-arm fixed pre-treatment covariate score; no integration with existing exact_family",
+  "commands": [
+    "OPENBLAS_NUM_THREADS=1 python -B -m unittest -v test_covariate_regulator",
+    "OPENBLAS_NUM_THREADS=1 python -B audit_covariate_regulator.py"
+  ],
+  "exit_codes": [
+    0,
+    0
+  ],
+  "unit_tests": 4,
+  "oracle": {
+    "matrices": 40,
+    "method_comparisons": 80,
+    "effect_and_extreme_count_assertions": 160,
+    "allocations_per_method": 20
+  },
+  "simulation": {
+    "seed": 12071207,
+    "n": 12,
+    "replicates_per_case": 400,
+    "allocations_per_method": 924,
+    "alpha": 0.05,
+    "sharp_null": {
+      "unadjusted": 19,
+      "residualized": 19
+    },
+    "fixed_additive_effect_1_5": {
+      "unadjusted": 40,
+      "residualized": 230
+    }
+  },
+  "sha256": {
+    "covariate_regulator.py": "fd9b35a01145651e05862e8c2b4cbb49452dd4de352a89c2c394b0edae65ebf3",
+    "test_covariate_regulator.py": "17bc45d582fdd34d41f95cbe5439c1f45c8749e30074edf1c1d3b134643e1c2e",
+    "audit_covariate_regulator.py": "b272c1219144bdad058bf2edf79fa71c80162471f021dd77e7f106b544192237",
+    "audit.json": "c77e3870dc0a6baed9e228318c7aa6ec5e991a79c47dc2a2bb94a9c32f7c5668",
+    "test.log": "9c542a79f92e9004ced163ff801f551cf153bbc1e2ce5be9e29a6279751c43ab"
+  },
+  "gates": {
+    "scientific": "HOLD",
+    "external_ingestion": "DENY",
+    "legacy_competitive_calibration": "FAIL"
+  },
+  "limitations": [
+    "Single fixed pre-treatment covariate, one regulator, complete randomized allocation, no blocks, paired designs, multiple testing, observational assignment or authenticated covariate timing.",
+    "Residual score mean difference is not an ANCOVA coefficient. Exact allocation enumeration with floating tolerance, not exact represented-number arithmetic.",
+    "Strong simulated covariate and deliberately correlated signed targets; power is scenario-specific. No general calibration or biological inference.",
+    "No original engine integration, full regression, independent R comparator, CI, Codex, Drive or deployment. Registry unchanged. Full result JSON local only."
+  ]
+}
