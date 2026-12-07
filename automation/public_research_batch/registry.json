@@ -447,6 +447,229 @@
         "CXCL13"
       ],
       "revision": 1
+    },
+    {
+      "id": "pmid-41890121",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41890121/",
+      "pmid": "41890121",
+      "revision": 1
+    },
+    {
+      "id": "pmid-38746421",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/38746421/",
+      "pmid": "38746421",
+      "revision": 1
+    },
+    {
+      "id": "doi-be5329a6e545",
+      "kind": "doi",
+      "source": "https://doi.org/10.1371/journal.pone.0169671",
+      "doi": "10.1371/journal.pone.0169671",
+      "revision": 1
+    },
+    {
+      "id": "gse301517-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE301517",
+      "accession": "GSE301517",
+      "revision": 1,
+      "expected": 21
+    },
+    {
+      "id": "gse263230-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE263230",
+      "accession": "GSE263230",
+      "revision": 1,
+      "expected": 17
+    },
+    {
+      "id": "gse236302-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE236302",
+      "accession": "GSE236302",
+      "revision": 1
+    },
+    {
+      "id": "pmid-40796935",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/40796935/",
+      "pmid": "40796935",
+      "revision": 1
+    },
+    {
+      "id": "doi-da540aa3fc0b",
+      "kind": "doi",
+      "source": "https://doi.org/10.1038/s41588-021-00909-9",
+      "doi": "10.1038/s41588-021-00909-9",
+      "revision": 1
+    },
+    {
+      "id": "doi-227f3541cd7f",
+      "kind": "doi",
+      "source": "https://doi.org/10.1038/s41588-024-01802-x",
+      "doi": "10.1038/s41588-024-01802-x",
+      "revision": 1
+    },
+    {
+      "id": "pmid-34543458",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/34543458/",
+      "pmid": "34543458",
+      "revision": 1
+    },
+    {
+      "id": "gse183276-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE183276",
+      "accession": "GSE183276",
+      "revision": 1
+    },
+    {
+      "id": "gse211785-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE211785",
+      "accession": "GSE211785",
+      "revision": 1
+    },
+    {
+      "id": "pmid-41054545",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41054545/",
+      "pmid": "41054545",
+      "revision": 1
+    },
+    {
+      "id": "pmid-37076857",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/37076857/",
+      "pmid": "37076857",
+      "revision": 1
+    },
+    {
+      "id": "gse198315-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE198315",
+      "accession": "GSE198315",
+      "revision": 1,
+      "expected": 36
+    },
+    {
+      "id": "gse195655-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE195655",
+      "accession": "GSE195655",
+      "revision": 1,
+      "expected": 10
+    },
+    {
+      "id": "gse322620-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE322620",
+      "accession": "GSE322620",
+      "revision": 1
+    },
+    {
+      "id": "gse176221-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE176221",
+      "accession": "GSE176221",
+      "revision": 1
+    },
+    {
+      "id": "pmid-42455518",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/42455518/",
+      "pmid": "42455518",
+      "revision": 1
+    },
+    {
+      "id": "pmid-41867825",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41867825/",
+      "pmid": "41867825",
+      "revision": 1
+    },
+    {
+      "id": "pmid-41867848",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41867848/",
+      "pmid": "41867848",
+      "revision": 1
+    },
+    {
+      "id": "gse277819-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE277819",
+      "accession": "GSE277819",
+      "revision": 1
+    },
+    {
+      "id": "pmid-21159642",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/21159642/",
+      "pmid": "21159642",
+      "revision": 1
+    },
+    {
+      "id": "pmid-28648284",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/28648284/",
+      "pmid": "28648284",
+      "revision": 1
+    },
+    {
+      "id": "gse14520-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE14520",
+      "accession": "GSE14520",
+      "revision": 1,
+      "expected": 488
+    },
+    {
+      "id": "gse76297-inventory",
+      "kind": "geo",
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE76297",
+      "accession": "GSE76297",
+      "revision": 1,
+      "expected": 304
+    },
+    {
+      "id": "pmid-42744774",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/42744774/",
+      "pmid": "42744774",
+      "revision": 1
+    },
+    {
+      "id": "doi-f8e6e37aada8",
+      "kind": "doi",
+      "source": "https://doi.org/10.1126/science.aaz1776",
+      "doi": "10.1126/science.aaz1776",
+      "revision": 1
+    },
+    {
+      "id": "pmid-39117878",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/39117878/",
+      "pmid": "39117878",
+      "revision": 1
+    },
+    {
+      "id": "pmid-40287427",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/40287427/",
+      "pmid": "40287427",
+      "revision": 1
+    },
+    {
+      "id": "pmid-38747160",
+      "kind": "pubmed",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/38747160/",
+      "pmid": "38747160",
+      "revision": 1
     }
   ]
 }
