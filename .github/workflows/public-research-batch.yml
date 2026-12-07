@@ -53,6 +53,8 @@ jobs:
           prior="$REQUESTED_RUN"
           if [[ "$EVENT_NAME" == pull_request && "$HEAD_REF" == research/public-batch-engine-v2-20261207 ]]; then
             prior=47803879308
+          elif [[ "$EVENT_NAME" == pull_request && "$HEAD_REF" == research/public-batch-engine-v3-20261207 ]]; then
+            prior=47805641359
           fi
           if [[ -n "$prior" && ! "$prior" =~ ^[0-9]+$ ]]; then echo 'Invalid run ID' >&2; exit 2; fi
           echo "run_id=$prior" >> "$GITHUB_OUTPUT"
