@@ -1,0 +1,36 @@
+name: G2B source review dashboard and receipt QA
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-dashboard-qa.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: qa-${{ matrix.module }}-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        module: [g2b_spec_review, g2b_dashboard, g2b_award_receive, g2b_drive_batch, g2b_live_wave_20261209b, test_g2b_integration]
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Offline module checks
+        env:
+          MODULE: ${{ matrix.module }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd automation/procurement
+          python -m py_compile "$MODULE.py"
+          case "$MODULE" in
+            g2b_award_receive|test_g2b_integration) python "$MODULE.py" ;;
+            *) python "$MODULE.py" --self-test ;;
+          esac
