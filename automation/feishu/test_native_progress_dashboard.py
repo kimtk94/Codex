@@ -30,8 +30,12 @@ class ProgressDashboardTests(unittest.TestCase):
         self.assertEqual(len(PROJECT_BLOCKS),6)
         for flt in PROJECT_BLOCKS.values():
             self.assertEqual(flt["conditions"].count(ACTIVE_STAGE),1)
-    def test_quote_combo_unchanged(self):
-        self.assertEqual(len([x for x in BLOCKS if x[1]=="combo"]),1)
+    def test_project_dashboard_has_no_quote_or_revenue_chart(self):
+        from native_dashboard_cli import TREND_BLOCKS
+        names={x[0] for x in BLOCKS}
+        self.assertFalse(names & {x[0] for x in TREND_BLOCKS})
+        self.assertFalse([x for x in BLOCKS if x[1] in {"combo","line"}])
+        self.assertEqual(len([x for x in TREND_BLOCKS if x[1]=="combo"]),1)
     def test_legacy_delete_only_named_typed_dashboard_block(self):
         existing={"items":[
             {"name":LEGACY_PROGRESS_RANK,"block_id":"chtRank1","type":"ranking"},

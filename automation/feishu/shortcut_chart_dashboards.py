@@ -9,7 +9,7 @@ import json
 import os
 import sys
 
-from native_dashboard_cli import BASE, BLOCKS, cli, collect, find_named, ident
+from native_dashboard_cli import BASE, CHART_SPECS, cli, collect, find_named, ident
 from weekly_quote_live_chart import preflight as live_quote_preflight
 from qq_mail_ingest import auth, list_all, SafeError
 from setup_sales_web import list_views
@@ -55,7 +55,7 @@ def editable_quote_url():
 
 
 def expected_components(chart_name,note_name,kind,source,detail_url=None,preview=None):
-    available={name:(typ,config) for name,typ,config in BLOCKS}
+    available={name:(typ,config) for name,typ,config in CHART_SPECS}
     if chart_name not in available or note_name not in available:
         raise RuntimeError("CHART_SHORTCUT_REFERENCE_WIDGET_MISSING")
     chart_type,chart_config=available[chart_name]

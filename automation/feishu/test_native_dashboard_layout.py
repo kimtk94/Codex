@@ -22,15 +22,22 @@ class LayoutTests(unittest.TestCase):
                     self.assertNotIn((x,y),used)
                     used.add((x,y))
 
-    def test_provenance_before_project_then_quote_then_revenue(self):
+    def test_provenance_before_project_kpis_then_stages(self):
         names=sorted(m.BLOCK_POSITIONS,
                      key=lambda name:(m.BLOCK_POSITIONS[name]["y"],
                                       m.BLOCK_POSITIONS[name]["x"]))
         self.assertEqual(names[0],"운영 안내")
         self.assertLess(names.index("전체 프로젝트"),names.index("프로젝트 공정별 현황"))
-        self.assertLess(names.index("프로젝트 공정별 현황"),names.index(m.QUOTE_CHART_NAME))
-        self.assertLess(names.index(m.QUOTE_CHART_NAME),
-                        names.index("월별 Revenue · VAT 제외 · M KRW (K USD)"))
+        for name,_,_ in m.TREND_BLOCKS:
+            self.assertNotIn(name,m.BLOCK_POSITIONS)
+
+    def test_unmanaged_trend_widgets_left_on_page_are_ignored(self):
+        data=self._items()
+        data["items"].append({"name":m.QUOTE_CHART_NAME,"type":"combo",
+                              "block_id":"chtOld1","position":{"x":0,"y":21,"w":12,"h":7}})
+        with mock.patch.object(m,"cli") as call:
+            m.apply_dashboard_layout("blkTest",data)
+        call.assert_not_called()
 
     def test_exact_existing_layout_makes_no_mutating_calls(self):
         with mock.patch.object(m,"cli") as call:
