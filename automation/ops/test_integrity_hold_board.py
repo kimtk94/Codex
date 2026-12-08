@@ -55,6 +55,26 @@ class GateTests(unittest.TestCase):
     def test_hold_without_codes_is_still_recorded(self):
         self.assertEqual(run_gate(2, "nothing", board=True)[1]["blockers"], ["HOLD_UNSPECIFIED"])
 
+    def test_upstream_hold_skips_command_and_records_why(self):
+        env = dict(os.environ, HOLD_BOARD="true", HOLD_UPSTREAM="etax_crosswalk=HOLD")
+        p = subprocess.run([sys.executable, GATE, "etax_personal_qq", "--", sys.executable, "-c",
+                            "print('RAN'); raise SystemExit(1)"], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 0)
+        self.assertNotIn("RAN", p.stdout)
+        self.assertIn("state=HOLD rc=2 blockers=UPSTREAM_ETAX_CROSSWALK_NOT_PASS", p.stdout)
+        env["HOLD_UPSTREAM"] = "etax_crosswalk=PASS"
+        p = subprocess.run([sys.executable, GATE, "etax_personal_qq", "--", sys.executable, "-c",
+                            "print('RAN')"], capture_output=True, text=True, env=env)
+        self.assertIn("RAN", p.stdout)
+
+    def test_state_is_exposed_as_step_output(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("r", suffix=".out") as out:
+            env = dict(os.environ, HOLD_BOARD="true", GITHUB_OUTPUT=out.name)
+            subprocess.run([sys.executable, GATE, "quote_source", "--", sys.executable, "-c",
+                            "raise SystemExit(2)"], env=env, capture_output=True)
+            self.assertEqual(open(out.name).read(), "state=HOLD\n")
+
     def test_rejects_bad_usage(self):
         self.assertEqual(hold_gate.main(["g", "Bad-Id", "--", "true"]), 64)
 
@@ -138,6 +158,13 @@ class WorkflowContractTests(unittest.TestCase):
             for line in text.splitlines():
                 if "HOLD_BOARD:" in line:
                     self.assertIn("${{ inputs.board == true && 'true' || 'false' }}", line)
+
+    def test_payment_chain_steps_wait_for_their_upstream(self):
+        text = (WORKFLOWS / "feishu-payment-audit.yml").read_text(encoding="utf-8")
+        for audit, up in (("etax_personal_qq", "etax_crosswalk"), ("etax_manual_review", "etax_personal_qq")):
+            self.assertIn(f"        id: {up}\n", text)
+            step = text.split(f"hold_gate.py {audit} -- ", 1)[1].split("      - name:", 1)[0]
+            self.assertIn(f"HOLD_UPSTREAM: {up}=${{{{ steps.{up}.outputs.state }}}}", step)
 
     def test_board_owns_the_schedule_and_runs_tests_first(self):
         board = (WORKFLOWS / "integrity-hold-board.yml").read_text(encoding="utf-8")

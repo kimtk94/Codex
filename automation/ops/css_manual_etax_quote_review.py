@@ -9,6 +9,7 @@ import collections
 import datetime as dt
 import json
 import os
+import re
 import sys
 from decimal import Decimal,ROUND_HALF_UP
 from urllib.parse import quote
@@ -186,8 +187,16 @@ def main():
     print("CSS_MANUAL_ETAX_QUOTE_REVIEW="+json.dumps(stats,sort_keys=True))
     print("NO_AUTO_REVENUE,NO_MANUAL_ISSUANCE_CERTIFICATION,NO_BANK_PAYMENT_CERTIFICATION")
 
+def failure(exc):
+    """(log line, exit code). Exit 2 = a named data blocker (HOLD); 1 = anything else."""
+    code=str(exc) if isinstance(exc,ValueError) else ""
+    if re.fullmatch(r"[A-Z][A-Z0-9_]{3,79}",code):
+        return "CSS_MANUAL_ETAX_QUOTE_REVIEW_FAILED=ValueError CODE="+code,2
+    return "CSS_MANUAL_ETAX_QUOTE_REVIEW_FAILED="+type(exc).__name__,1
+
 if __name__=="__main__":
     try:main()
     except Exception as exc:
-        print("CSS_MANUAL_ETAX_QUOTE_REVIEW_FAILED="+type(exc).__name__,file=sys.stderr)
-        sys.exit(1)
+        line,rc=failure(exc)
+        print(line,file=sys.stderr)
+        sys.exit(rc)
