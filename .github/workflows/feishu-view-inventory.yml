@@ -1,0 +1,41 @@
+name: Feishu View Inventory (read-only metadata)
+# Lists tables, views, field names, record totals and dashboards. No record
+# contents are read and nothing is written to Feishu. Manual only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feishu/view-inventory]
+    paths:
+      - automation/feishu/base_view_inventory.py
+      - .github/workflows/feishu-view-inventory.yml
+permissions:
+  contents: read
+concurrency:
+  group: feishu-view-inventory
+  cancel-in-progress: false
+jobs:
+  inventory:
+    environment: TaehoonServer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies used by shared helpers
+        run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Read table, view and dashboard metadata
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_BASE_APP_TOKEN: ${{ secrets.FEISHU_BASE_APP_TOKEN }}
+        run: python3 automation/feishu/base_view_inventory.py
+      - name: Keep metadata for one day
+        uses: actions/upload-artifact@v4
+        with:
+          name: feishu-view-inventory
+          path: audit-results/feishu-view-inventory.json
+          retention-days: 1
