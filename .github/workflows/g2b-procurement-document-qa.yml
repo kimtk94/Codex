@@ -1,0 +1,40 @@
+name: G2B document and award automation QA
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-document-qa.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: qa-${{ matrix.module }}-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        module: [g2b_spec_text, g2b_spec_candidates, g2b_award_queue, g2b_award_receive, g2b_drive_batch]
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install document parser dependencies only for parser tests
+        if: matrix.module == 'g2b_spec_text'
+        shell: bash
+        run: python -m pip --isolated install --only-binary=:all: --no-deps --index-url https://pypi.org/simple pypdf==7.2.0 olefile==0.47
+      - name: Offline module tests
+        env:
+          MODULE: ${{ matrix.module }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd automation/procurement
+          python -m py_compile "$MODULE.py"
+          case "$MODULE" in
+            g2b_award_receive) python "$MODULE.py" ;;
+            *) python "$MODULE.py" --self-test ;;
+          esac
