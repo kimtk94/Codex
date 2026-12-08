@@ -136,17 +136,22 @@ jobs:
       - name: Assert safe exact-key and stale-snapshot join regression tests
         run: python -m unittest discover -s automation/feishu -p 'test_etax_base_sheet_crosswalk.py' -v
       - name: Compare two live Feishu originals and publish generated exception evidence only
+        id: etax_crosswalk
         run: python3 automation/ops/hold_gate.py etax_crosswalk -- python automation/feishu/etax_base_sheet_crosswalk.py
         env:
           HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
       - name: Compare dated-only eTax with verified personal QQ originals
+        id: etax_personal_qq
         run: python3 automation/ops/hold_gate.py etax_personal_qq -- python automation/ops/feishu_etax_personal_qq_coverage.py
         env:
           HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
+          HOLD_UPSTREAM: etax_crosswalk=${{ steps.etax_crosswalk.outputs.state }}
       - name: Review manual eTax gross split against unissued quote without certifying issuance
+        id: etax_manual_review
         run: python3 automation/ops/hold_gate.py etax_manual_review -- python automation/ops/css_manual_etax_quote_review.py
         env:
           HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
+          HOLD_UPSTREAM: etax_personal_qq=${{ steps.etax_personal_qq.outputs.state }}
       - name: No bank paid, monthly issuance or Revenue Actual implication
         if: always()
         run: echo 'MATCHED_SNAPSHOT_IS_NOT_CURRENT_MONTH_ISSUANCE;NOT_BANK_SETTLEMENT;NO_REVENUE_ACTUAL_CHANGE' >> "$GITHUB_STEP_SUMMARY"

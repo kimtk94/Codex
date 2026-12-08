@@ -73,6 +73,23 @@ def format_record(rec):
         codes=",".join(rec["blockers"]) or "-", **rec)
 
 
+def upstream_block(spec):
+    """HOLD_UPSTREAM='audit_id=STATE'; returns a blocker code unless STATE is PASS."""
+    if not spec:
+        return None
+    name, _, state = spec.partition("=")
+    if not AUDIT_ID.match(name):
+        raise ValueError("HOLD_UPSTREAM_INVALID")
+    return None if state == "PASS" else "UPSTREAM_" + name.upper() + "_NOT_PASS"
+
+
+def write_output(rec):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as out:
+            out.write("state=" + rec["state"] + "\n")
+
+
 def exit_code(rec, board):
     return 0 if board and rec["state"] == "HOLD" else rec["rc"]
 
@@ -82,6 +99,15 @@ def main(argv):
         print("usage: hold_gate.py AUDIT_ID -- COMMAND [ARGS...]", file=sys.stderr)
         return 64
     audit, command = argv[1], argv[3:]
+    board = os.environ.get("HOLD_BOARD") == "true"
+    upstream = upstream_block(os.environ.get("HOLD_UPSTREAM", ""))
+    if upstream:
+        # Board mode only: the step this one reads from held, so its input is
+        # not current. Record that instead of auditing stale evidence.
+        rec = {"audit": audit, "state": "HOLD", "rc": 2, "blockers": [upstream]}
+        print(format_record(rec), flush=True)
+        write_output(rec)
+        return exit_code(rec, board)
     lines = []
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace", bufsize=1)
@@ -90,8 +116,8 @@ def main(argv):
         lines.append(line)
     rc = proc.wait()
     rec = record(audit, rc, lines)
-    board = os.environ.get("HOLD_BOARD") == "true"
     print(format_record(rec), flush=True)
+    write_output(rec)
     return exit_code(rec, board)
 
 

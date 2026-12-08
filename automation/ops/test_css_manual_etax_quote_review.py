@@ -88,4 +88,13 @@ class ManualQuoteTests(unittest.TestCase):
         d[1][25]="Not personal sales";d[2][25]="Not personal sales"
         with self.assertRaisesRegex(ValueError,"NO_PERSONAL_MANUAL_CANDIDATES"):
             audit(d,p,w,m,NOW)
+class FailureExitTests(unittest.TestCase):
+    def test_named_data_blocker_is_hold_and_anything_else_is_error(self):
+        from css_manual_etax_quote_review import failure
+        self.assertEqual(failure(ValueError("SOURCE_DATE_FUTURE"))[1], 2)
+        self.assertEqual(failure(ValueError("private@example.com"))[1], 1)
+        self.assertNotIn("private", failure(ValueError("private@example.com"))[0])
+        self.assertEqual(failure(KeyError("X_Y_Z"))[1], 1)
+
+
 if __name__=="__main__":unittest.main()
