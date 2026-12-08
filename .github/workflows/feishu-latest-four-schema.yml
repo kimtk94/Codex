@@ -7,6 +7,8 @@ on:
       - 'automation/feishu/latest_four_mirror_parity.py'
       - 'automation/feishu/latest_payment_bridge.py'
       - 'automation/feishu/test_latest_four_mirror_parity.py'
+      - 'automation/feishu/online_project_mirror_audit.py'
+      - 'automation/feishu/test_online_project_mirror_audit.py'
       - '.github/workflows/feishu-latest-four-schema.yml'
   workflow_dispatch:
   push:
@@ -18,6 +20,8 @@ on:
       - 'automation/feishu/latest_four_mirror_parity.py'
       - 'automation/feishu/latest_payment_bridge.py'
       - 'automation/feishu/test_latest_four_mirror_parity.py'
+      - 'automation/feishu/online_project_mirror_audit.py'
+      - 'automation/feishu/test_online_project_mirror_audit.py'
       - '.github/workflows/feishu-latest-four-schema.yml'
   schedule:
     - cron: "17,47 * * * *"
@@ -54,3 +58,39 @@ jobs:
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
         run: python3 automation/feishu/latest_four_mirror_parity.py
 
+
+  online:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test Online-Project snapshot parity
+        run: |
+          python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+          python3 -m unittest discover -s automation/feishu -p 'test_online_project_mirror_audit.py' -v
+  online-live:
+    needs: online
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.online.result == 'success' }}
+    environment: TaehoonServer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Independently compare Online-Project original and mirror
+        env:
+          CKD_DRIVE_SA_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+        run: python3 automation/feishu/online_project_mirror_audit.py
