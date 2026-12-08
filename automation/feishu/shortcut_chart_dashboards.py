@@ -5,9 +5,13 @@ Only two Feishu-native dashboard containers and their own widgets may be written
 No source Feishu records, existing dashboard widgets, or sharing controls are changed.
 The user-facing shortcut link is a Base dashboard block (?table=blk...), not a grid.
 """
+import html
 import json
 import os
+import re
 import sys
+import time
+import unicodedata
 
 from native_dashboard_cli import BASE, CHART_SPECS, cli, collect, find_named, ident
 from weekly_quote_live_chart import preflight as live_quote_preflight
@@ -108,6 +112,75 @@ def blocks_by_name(rows):
     return found
 
 
+def normalized_preview(text):
+    # Feishu may normalize line endings, NBSP, Markdown list formatting and
+    # HTML line breaks. Do not normalize digits, punctuation or currency units.
+    value=unicodedata.normalize("NFC",html.unescape(text))
+    value=re.sub(r"<(?:br\s*/?|/p|/div|/li)>","\n",value,flags=re.I)
+    value=re.sub(r"<(?:p|div|li)(?:\s[^>]*)?>","",value,flags=re.I)
+    value=value.replace("\r\n","\n").replace("\r","\n").replace("\\n","\n")
+    value=value.replace("**","")
+    return "\n".join(" ".join(line.split()) for line in value.splitlines() if line.strip())
+
+
+def preview_week_lines(text):
+    return [re.sub(r"^[-*•]\s*","",line)
+            for line in normalized_preview(text).splitlines()
+            if re.match(r"^(?:[-*•]\s*)?20\d\d-\d\d-\d\d\s+시작:",line)]
+
+
+def preview_text_candidates(snapshot):
+    for node in collect(snapshot):
+        value=node.get("data_config")
+        if isinstance(value,str):
+            try:value=json.loads(value)
+            except json.JSONDecodeError:continue
+        if not isinstance(value,dict):continue
+        text=value.get("text")
+        if isinstance(text,str):
+            yield text
+        elif isinstance(text,list) and text:
+            # Some native text responses return ordered paragraphs rather
+            # than one Markdown string. Accept only explicit text segments.
+            parts=[part if isinstance(part,str) else
+                   part.get("text") if isinstance(part,dict) else None
+                   for part in text]
+            if all(isinstance(part,str) for part in parts):
+                yield "\n".join(parts)
+
+
+def preview_readback_matches(expected,stored):
+    if normalized_preview(expected)==normalized_preview(stored):
+        return True
+    wanted=preview_week_lines(expected)
+    observed=preview_week_lines(stored)
+    # Require all five exact weekly rows, no stale/duplicate/extra rows.
+    # Guide formatting is not financial evidence; preserve its safe meaning.
+    return (len(wanted)==5 and len(set(wanted))==5 and wanted==observed
+            and all(marker in normalized_preview(stored) for marker in
+                    ("M KRW (K USD)","읽기 전용","합산 제외")))
+
+
+def verify_currency_preview(dashboard_id,block_id,expected):
+    for attempt in range(4):
+        if attempt:
+            time.sleep((2,4,8)[attempt-1])
+        snapshot=cli("+dashboard-block-get","--base-token",BASE,
+                     "--dashboard-id",dashboard_id,"--block-id",block_id)
+        candidates=list(preview_text_candidates(snapshot))
+        if any(preview_readback_matches(expected,text) for text in candidates):
+            print("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_PASS attempts="+str(attempt+1),flush=True)
+            return
+        wanted=set(preview_week_lines(expected))
+        matched=max((len(wanted & set(preview_week_lines(text))) for text in candidates),default=0)
+        observed=max((len(preview_week_lines(text)) for text in candidates),default=0)
+        # Aggregate-only diagnosis: never print private quote amounts or URLs.
+        print("CHART_SHORTCUT_CURRENCY_READBACK_RETRY attempt="+str(attempt+1)
+              +" candidates="+str(len(candidates))+" matched_weeks="+str(matched)
+              +" observed_weeks="+str(observed)+" expected_weeks="+str(len(wanted)),flush=True)
+    raise RuntimeError("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_FAILED")
+
+
 def verify_components(dashboard_id,expected,allow_create):
     before=cli("+dashboard-block-list","--base-token",BASE,
                "--dashboard-id",dashboard_id)
@@ -161,20 +234,7 @@ def verify_components(dashboard_id,expected,allow_create):
             print("CHART_SHORTCUT_EDITABLE_LIST_LINK_READBACK_PASS",flush=True)
         if name==BLOCK_NAME and kind=="text" and "M KRW (K USD)" in config.get("text",""):
             block_id=final[name].get("block_id") or final[name].get("id")
-            snapshot=cli("+dashboard-block-get","--base-token",BASE,
-                         "--dashboard-id",dashboard_id,"--block-id",block_id)
-            expected_text=config["text"].strip()
-            stored=[]
-            for node in collect(snapshot):
-                value=node.get("data_config")
-                if isinstance(value,str):
-                    try:value=json.loads(value)
-                    except json.JSONDecodeError:continue
-                if isinstance(value,dict) and isinstance(value.get("text"),str):
-                    stored.append(value["text"].strip())
-            if expected_text not in stored:
-                raise RuntimeError("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_FAILED")
-            print("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_PASS",flush=True)
+            verify_currency_preview(dashboard_id,block_id,config["text"])
     return created
 
 
@@ -206,6 +266,26 @@ def selected_charts(scope):
     raise RuntimeError("CHART_SHORTCUT_UNSUPPORTED_SCOPE")
 
 
+def export_dashboard_ids(ids):
+    env_path=os.environ.get("GITHUB_ENV")
+    if not env_path:
+        raise RuntimeError("CHART_SHORTCUT_GITHUB_ENV_MISSING")
+    with open(env_path,"a",encoding="utf-8") as stream:
+        for name,dash_id in ids.items():
+            stream.write(name+"="+dash_id+"\n")
+
+
+def existing_dashboard_ids(dashboards,selected):
+    result={}
+    for _,env_key,title,*_ in selected:
+        dash_id=find_named(dashboards,title)
+        if dash_id:
+            if not dash_id.startswith("blk"):
+                raise RuntimeError("CHART_SHORTCUT_INVALID_DASHBOARD_ID")
+            result[env_key]=dash_id
+    return result
+
+
 def main():
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
         raise RuntimeError("CHART_SHORTCUT_REFUSE_OTHER_BASE")
@@ -213,9 +293,14 @@ def main():
     if mode not in ("plan","apply"):
         raise RuntimeError("CHART_SHORTCUT_UNSUPPORTED_MODE")
     selected=selected_charts(os.environ.get("FEISHU_SHORTCUT_CHART_SCOPE","all"))
-    if mode=="apply":
-        live_quote_preflight()  # Source validation before any chart updates.
     dashboards=cli("+dashboard-list","--base-token",BASE)
+    if mode=="apply":
+        # Identity is independent from chart contents. Keep existing Home
+        # destinations if a content verification holds; never claim PASS.
+        existing=existing_dashboard_ids(dashboards,selected)
+        export_dashboard_ids(existing)
+        print("CHART_SHORTCUT_IDENTITY_EXPORT count="+str(len(existing))+" content_verification=pending")
+        live_quote_preflight()  # Source validation before any chart updates.
     ids={}
     for key,env_key,title,chart_name,note_name,kind,source in selected:
         detail_url=editable_quote_url() if kind=="combo" else None
@@ -229,12 +314,7 @@ def main():
     if mode=="apply":
         if len(ids)!=len(selected):
             raise RuntimeError("CHART_SHORTCUT_DASHBOARD_PAIR_INCOMPLETE")
-        env_path=os.environ.get("GITHUB_ENV")
-        if not env_path:
-            raise RuntimeError("CHART_SHORTCUT_GITHUB_ENV_MISSING")
-        with open(env_path,"a",encoding="utf-8") as stream:
-            for name,dash_id in ids.items():
-                stream.write(name+"="+dash_id+"\n")
+        export_dashboard_ids(ids)
         print("CHART_SHORTCUT_LINK_EXPORT_PASS count="+str(len(ids)))
 
 
