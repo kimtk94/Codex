@@ -1,7 +1,7 @@
 """Serial Drive publication of independently executed procurement batches.
 A temporary workspace is retained only if processing or publication fails.
 """
-import argparse,json,os,re,shutil,subprocess,sys,tempfile,unittest
+import argparse,datetime as dt,json,os,re,shutil,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from g2b_drive_store import Drive,sha,verify_local
 from g2b_batch_receive import receive
@@ -15,7 +15,7 @@ def require_temp(work):
     if work.parent.resolve()!=temp or not re.fullmatch(r"g2b-batch-[0-9a-f]{32}",work.name):
         raise ValueError("working directory must be an explicitly named disposable batch directory")
     if work.is_symlink():raise ValueError("symlink workspace rejected")
-def execute(work,drive,run_ids,key_dir,attachment_limit):
+def execute(work,drive,run_ids,key_dir,attachment_limit,through):
     require_temp(work)
     base=drive.current()
     # Only an unmodified verified starting workspace may be used.
@@ -34,11 +34,14 @@ def execute(work,drive,run_ids,key_dir,attachment_limit):
     result["award"]=script("g2b_award.py","--rebuild-review","--notices",work/"analysis/notice_review.csv","--out",work/"awards")
     result["scope"]=script("g2b_scope_audit.py","--notices",work/"analysis/notice_review.csv","--awards",work/"awards/award_review.csv","--out",work/"analysis/scope")
     result["intelligence"]=script("g2b_intelligence.py","--notices",work/"analysis/scope/scope_notice_review.csv","--awards",work/"analysis/scope/scope_award_review.csv","--evidence",work/"analysis/verified_specs.json","--attachments",work/"attachments","--out",work/"analysis/intelligence")
-    result["plan"]=script("g2b_batch_plan.py","--work",work)
+    result["coverage"]=script("g2b_coverage.py","--db",work/"data/procurement.sqlite","--start","2021-01-01","--end",through,"--kind","service","--scope","baseline","--max-jobs",600,"--output",work/"data/backfill-baseline.json")
+    script("g2b_coverage.py","--db",work/"data/procurement.sqlite","--start","2021-01-01","--end","2025-12-31","--kind","service","--scope","baseline","--max-jobs",600,"--output",work/"data/backfill-2021-2025.json")
+    result["plan"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)))
     if attachment_limit:
         result["attachments"]=script("g2b_attachment_download.py","--inventory",work/"analysis/batch_plan/priority_attachments.csv","--out",work/"attachments","--limit",attachment_limit,"--max-mib",20)
+        result["plan_after_download"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)))
     # No business identifiers or raw rows written to the console.
-    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","attachments")}
+    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage")}
     compact["market"]={k:result["market"].get(k) for k in ("raw_versions","distinct_notices","attachment_links")}
     compact["award"]={k:result["award"].get(k) for k in ("returned_award_rows","exact_notice_matches","complete_jobs")}
     compact["intelligence"]={k:result["intelligence"].get(k) for k in ("profiles","award_krw","repeat_title_groups","primary_services")}
@@ -59,8 +62,9 @@ def main():
     p.add_argument("--work",type=Path);p.add_argument("--folder",default=os.getenv("G2B_DRIVE_FOLDER_ID"))
     p.add_argument("--remote",default="gdrive:");p.add_argument("--key-dir",type=Path)
     p.add_argument("--run",type=int,action="append",default=[]);p.add_argument("--attachments",type=int,default=0)
+    p.add_argument("--through-date",type=dt.date.fromisoformat,default=(dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)))
     p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
     if not all((a.work,a.folder,a.key_dir)) or not 0<=a.attachments<=10:p.error("work, folder, key-dir and bounded attachment limit required")
-    return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments)
+    return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments,a.through_date)
 if __name__=="__main__":raise SystemExit(main())
