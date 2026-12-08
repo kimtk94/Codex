@@ -1,5 +1,5 @@
 """Evidence candidates from source-linked text. No automatic approval or unit-price estimates."""
-import argparse,csv,hashlib,json,re,unicodedata,unittest,zipfile
+import argparse,csv,hashlib,json,os,re,subprocess,sys,unicodedata,unittest,zipfile
 from pathlib import Path,PurePosixPath
 from collections import Counter
 from xml.etree import ElementTree as ET
@@ -56,7 +56,26 @@ def extract_candidates(text,locator):
                     "locator":locator,"line":i,"snippet":context,"status":"unverified_candidate"})
     return out
 
-def process(work,limit):
+def adapter_text(path,python):
+    # Only the child parser needs optional dependencies. Do not pass API keys or
+    # Drive credentials in its environment. This is a timeout boundary, not a sandbox.
+    env={k:v for k,v in os.environ.items() if k.upper() in ("SYSTEMROOT","WINDIR","PATH","TEMP","TMP","LANG","LC_ALL")}
+    env["PYTHONUTF8"]="1"
+    try:
+        p=subprocess.run([str(python),str(Path(__file__).with_name("g2b_spec_text.py")),"--file",str(path.resolve())],capture_output=True,timeout=35,env=env)
+        if len(p.stdout)>MAX_TEXT*7:raise ValueError("adapter output cap")
+        obj=json.loads(p.stdout)
+        if p.returncode!=0:
+            error=obj.get("error","unknown")
+            return [],"adapter_"+(error if isinstance(error,str) and re.fullmatch(r"[A-Za-z_]{1,80}",error) else "unknown")
+        parts=obj["parts"]
+        if not isinstance(parts,list) or any(not isinstance(x,list) or len(x)!=2 or not all(isinstance(v,str) for v in x) for x in parts):raise ValueError("adapter output schema")
+        if sum(len(x[1]) for x in parts)>MAX_TEXT:raise ValueError("adapter text cap")
+        return parts,""
+    except subprocess.TimeoutExpired:return [],"adapter_timeout"
+    except (OSError,ValueError,KeyError):return [],"adapter_failed"
+
+def process(work,limit,python=sys.executable):
     folder=work/"attachments"; ledger={}
     for line in (folder/"download_ledger.jsonl").read_text(encoding="utf-8").splitlines():
         r=json.loads(line)
@@ -67,10 +86,17 @@ def process(work,limit):
         p=folder/fname
         if Path(fname).name!=fname or p.is_symlink() or not p.is_file() or sha(p)!=r["sha256"]:raise ValueError("unverified source")
         meta={"bid_no":r["bid_no"],"bid_order":r["bid_order"],"local_file":fname,"sha256":r["sha256"]}
-        if p.suffix.lower()!=".hwpx":
-            status.append({**meta,"state":"text_adapter_required","candidate_count":0});continue
+        if p.suffix.lower() not in (".pdf",".hwp",".hwpx"):
+            status.append({**meta,"state":"unsupported_format","candidate_count":0});continue
         try:
-            parts=hwpx_text(p)
+            if p.suffix.lower()==".hwpx":
+                parts=hwpx_text(p);error=""
+            else:
+                parts,error=adapter_text(p,python)
+            if error:
+                status.append({**meta,"state":error,"candidate_count":0});continue
+            if not any(t.strip() for _,t in parts):
+                status.append({**meta,"state":"no_text_layer_or_empty","candidate_count":0});continue
             found=[{**meta,**x} for loc,t in parts for x in extract_candidates(t,loc)]
             candidates.extend(found);status.append({**meta,"state":"candidate_review_required","candidate_count":len(found)})
         except (ValueError,ET.ParseError,zipfile.BadZipFile,RuntimeError) as e:
@@ -102,8 +128,8 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):hwpx_text(p)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--work",type=Path);p.add_argument("--limit",type=int,default=200);p.add_argument("--self-test",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--work",type=Path);p.add_argument("--limit",type=int,default=200);p.add_argument("--adapter-python",type=Path,default=Path(sys.executable));p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
     if not a.work or not 1<=a.limit<=1000:p.error("work and bounded limit required")
-    print(json.dumps(process(a.work,a.limit),ensure_ascii=True));return 0
+    print(json.dumps(process(a.work,a.limit,a.adapter_python),ensure_ascii=True));return 0
 if __name__=="__main__":raise SystemExit(main())
