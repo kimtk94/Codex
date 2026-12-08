@@ -79,9 +79,11 @@ def receive(run_id, root, key_dir, engine):
     # Restrict to locally initiated push runs, not PRs or forks.
     if meta.get("event") != "push":
         raise ValueError("unexpected workflow event")
-    artifacts = get_json(f"repos/{REPO}/actions/runs/{run_id}/artifacts")["artifacts"]
-    names = {a["name"] for a in artifacts if not a["expired"]}
-    jobs = get_json(f"repos/{REPO}/actions/runs/{run_id}/jobs")["jobs"]
+    ap = get_json(f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100")
+    jp = get_json(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100")
+    if ap["total_count"]!=len(ap["artifacts"]) or jp["total_count"]!=len(jp["jobs"]):raise ValueError("truncated listing")
+    names = {a["name"] for a in ap["artifacts"] if not a["expired"] and a["size_in_bytes"]>0}
+    jobs = jp["jobs"]
     result = {"run_id":run_id,"status":meta["status"],"imported":0,"already_imported":0,"pending":0,"blocked":0}
     for job in jobs:
         if mode=="wave-20261209b" and job["name"]=="quota-check":
@@ -92,9 +94,15 @@ def receive(run_id, root, key_dir, engine):
         if job["status"] != "completed":
             result["pending"] += 1
             continue
-        upload_ok = any("Upload" in s["name"] and s["conclusion"]=="success" for s in job.get("steps",[]))
-        if not upload_ok or artifact not in names:
+        uploads=[s for s in job.get("steps",[]) if "upload" in s["name"].lower()]
+        upload_ok=any(s.get("conclusion")=="success" for s in uploads)
+        # GitHub sometimes returns stale step metadata for an otherwise successful job.
+        # Only accept a known artifact from that completed job, with no explicit upload failure;
+        # the digest and decrypted SQLite are still independently verified below.
+        metadata_lag=(job.get("conclusion")=="success" and len(uploads)==1 and uploads[0].get("conclusion") is None)
+        if not (upload_ok or metadata_lag) or artifact not in names:
             result["blocked"] += 1
+            result.setdefault("blocked_jobs",[]).append(job["name"])
             continue
         # A failed collector can still yield a valid partial archive. Keep job statuses.
         log = gh("api","--allow-escape-sequences","repos/{}/actions/jobs/{}/logs".format(REPO, job["id"]))
