@@ -8,7 +8,7 @@ PATHS={
  "g2b-procurement-first-batch.yml","g2b-procurement-2026-backfill.yml",
  "g2b-procurement-2025-pilot.yml","g2b-procurement-2025-nov.yml",
  "g2b-procurement-wave-20261208.yml","g2b-procurement-wave-20261209.yml","g2b-procurement-wave-20261209b.yml","g2b-procurement-coverage-probe.yml",
- "g2b-procurement-smoke.yml"
+ "g2b-procurement-smoke.yml", "g2b-award-wave-20261209.yml", "g2b-procurement-exact-canary-20261209.yml"
 }
 def gh(*args):
     return subprocess.check_output(["gh",*map(str,args)],encoding="utf-8",errors="strict")
@@ -40,7 +40,7 @@ def scan(ids,day,cap,reserve):
         jobs=meta(f"repos/{REPO}/actions/runs/{rid}/jobs?per_page=100")
         if jobs["total_count"]!=len(jobs["jobs"]):raise ValueError("jobs truncated")
         for j in jobs["jobs"]:
-            if path.endswith("g2b-procurement-wave-20261209b.yml") and j["name"]=="quota-check":continue
+            if (path.endswith("g2b-procurement-wave-20261209b.yml") or path.endswith("g2b-procurement-exact-canary-20261209.yml")) and j["name"]=="quota-check":continue
             if j["id"] in seen:continue
             seen.add(j["id"])
             row={"run_id":rid,"job_id":j["id"],"name":j["name"]}
