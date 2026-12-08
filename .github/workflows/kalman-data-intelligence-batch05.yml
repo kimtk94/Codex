@@ -1,0 +1,195 @@
+name: Kalman Data Intelligence Research Batch 05 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-execution-batch04-20261208', main]
+    paths:
+      - 'research/kalman_data_intelligence/**'
+      - '.github/workflows/kalman-data-intelligence-batch05.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-data-intelligence-batch05-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Filing accession, vintage, causal rates, paired samples and forward fixtures
+        run: |
+          python -m unittest discover -s research/kalman_data_intelligence -p 'test_*.py' -v
+          python -m compileall -q research/kalman_data_intelligence
+  treasury-observations:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: Official Treasury XML 2010-2026, two bounded workers
+        run: python -u research/kalman_data_intelligence/treasury.py --out work/treasury
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-treasury-observations
+          path: work/treasury/
+          if-no-files-found: error
+          retention-days: 21
+  pit-source-audit:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_longterm/requirements.txt
+      - name: SEC 15-issuer accession audit, explicit contact gate, ALFRED import status
+        env:
+          KALMAN_SEC_USER_AGENT: ${{ vars.KALMAN_SEC_USER_AGENT }}
+        run: python -u research/kalman_data_intelligence/pit.py --out work/pit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-pit-audit
+          path: work/pit/
+          if-no-files-found: error
+          retention-days: 21
+  feature-study:
+    needs: [contracts, treasury-observations]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-treasury-observations
+          path: work/treasury
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-execution-aggregate
+          path: work/prior04
+          repository: kimtk94/Codex
+          run-id: 47850942718
+          github-token: ${{ github.token }}
+      - name: Collect one common daily snapshot and verify source coverage
+        run: |
+          python -u research/kalman_longterm/pilot.py collect --data work/data
+          python -u research/kalman_data_intelligence/aggregate.py independent --data work/data --prior work/prior04/input_manifest.json --out work/feature
+      - name: 144 feature ablation models and 192 matched-cohort selections
+        run: python -u research/kalman_data_intelligence/ablation.py --data work/data --out work/feature/ablation --workers 4
+      - name: 32 matched Treasury-rate sensitivity models if historical coverage permits
+        run: python -u research/kalman_data_intelligence/macro_experiment.py --data work/data --treasury work/treasury --out work/feature/macro --workers 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-feature-intelligence
+          path: work/feature/
+          if-no-files-found: warn
+          retention-days: 21
+  prior-evidence:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-longterm-candidate-aggregate
+          path: work/batch01
+          repository: kimtk94/Codex
+          run-id: 47812343614
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-validated-results
+          path: work/batch02
+          repository: kimtk94/Codex
+          run-id: 47813844968
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-strategy-validated-results
+          path: work/batch03
+          repository: kimtk94/Codex
+          run-id: 47842106649
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-execution-validated-results
+          path: work/batch04
+          repository: kimtk94/Codex
+          run-id: 47850942718
+          github-token: ${{ github.token }}
+      - name: Keep prior validation receipts only
+        run: |
+          mkdir -p work/receipts/{batch01,batch02,batch03,batch04}
+          cp work/batch01/reports/batch_receipt.json work/receipts/batch01/
+          for b in batch02 batch03 batch04; do cp "work/$b/final_receipt.json" "work/receipts/$b/"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-prior-research-receipts
+          path: work/receipts/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [feature-study, pit-source-audit, prior-evidence, treasury-observations]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-feature-intelligence
+          path: work/feature
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-treasury-observations
+          path: work/treasury
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-pit-audit
+          path: work/pit
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-prior-research-receipts
+          path: work/prior
+      - name: Verify all model and cohort grids; keep all scientific gates on HOLD
+        run: |
+          python -u research/kalman_data_intelligence/aggregate.py aggregate --feature work/feature --treasury work/treasury --pit work/pit --prior work/prior --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-data-intelligence-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21
