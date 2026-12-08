@@ -26,7 +26,7 @@ jobs:
       - name: Checkout public IS V3 source read-only
         uses: actions/checkout@v4
         with:
-          repository: kimtk94/IS_Analysis_V3
+          repository: kimtk94/Master_Degree
           path: research_source
           persist-credentials: false
       - name: Test policy, queue and sanitized research evidence contracts

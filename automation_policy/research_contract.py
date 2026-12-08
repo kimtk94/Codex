@@ -30,7 +30,7 @@ def check(repo_root: Path, artifacts: Path) -> dict:
             raise ValueError("manifest pair contract failed")
     evidence = {
         "kind": "real_repository_code_contract_test",
-        "repository": "kimtk94/IS_Analysis_V3",
+        "repository": "kimtk94/Master_Degree",
         "checks": ["source_presence", "runner_flag_contract", "read_tsv_import", "paired_eur_eas_fixture"],
         "passed": True,
         "is_biological_qc": False,

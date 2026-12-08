@@ -7,7 +7,7 @@ from pathlib import Path
 def write_report(out: Path, *, source_sha: str, tests_passed: bool) -> dict:
     out.mkdir(parents=True,exist_ok=True)
     data = {"generated_utc":datetime.now(timezone.utc).isoformat(),
-            "research_repository":"kimtk94/IS_Analysis_V3",
+            "research_repository":"kimtk94/Master_Degree",
             "research_source_sha":source_sha,
             "checks":{"python_compile":"PASS" if tests_passed else "FAIL",
                       "repository_fixture_regression":"PASS" if tests_passed else "FAIL"},
