@@ -1,0 +1,102 @@
+name: Public Research Design V9
+on:
+  pull_request:
+    paths:
+      - 'automation/public_research_batch/design_v9.py'
+      - 'automation/public_research_batch/design_v9_registry.json'
+      - 'automation/public_research_batch/test_design_v9.py'
+      - '.github/workflows/public-research-design-v9.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: public-research-design-v9-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python -m unittest discover -s automation/public_research_batch -p test_design_v9.py -v
+      - id: plan
+        run: echo "matrix=$(python automation/public_research_batch/design_v9.py plan)" >> "$GITHUB_OUTPUT"
+  execute:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        if: matrix.group != 'design'
+        with:
+          name: research-v8-complete-results
+          path: inputs/v8
+          github-token: ${{ github.token }}
+          run-id: 47984950674
+      - uses: actions/download-artifact@v4
+        if: matrix.group == 'aggregate'
+        with:
+          name: research-v7-complete-results
+          path: inputs/v7
+          github-token: ${{ github.token }}
+          run-id: 47984126057
+      - env:
+          IDS: ${{ matrix.ids }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/design_v9.py run --ids "$IDS" --input inputs --out evidence --network
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v9-chunk-${{ matrix.chunk }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  summarize:
+    needs: [plan, execute]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v9-chunk-*
+          path: collected
+      - run: python automation/public_research_batch/design_v9.py collect --input collected --out summary
+      - if: always()
+        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-v9-complete-results
+          path: |
+            summary/
+            collected/
+          if-no-files-found: error
+          retention-days: 30
