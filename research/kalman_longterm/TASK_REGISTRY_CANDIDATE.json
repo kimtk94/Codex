@@ -24,8 +24,8 @@
     {
       "id": "A02",
       "task": "Independent exchange close reconciliation",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "A03",
@@ -42,8 +42,8 @@
     {
       "id": "A05",
       "task": "SEC point-in-time fundamentals",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "A06",
@@ -60,8 +60,8 @@
     {
       "id": "A08",
       "task": "As-of listing/delisting universe",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "B01",
@@ -90,8 +90,8 @@
     {
       "id": "B05",
       "task": "Technical indicator ablation",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "B06",
@@ -108,8 +108,8 @@
     {
       "id": "B08",
       "task": "Value/quality/growth",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "B09",
@@ -276,8 +276,8 @@
     {
       "id": "F08",
       "task": "Independent/prospective validation",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "G01",
@@ -300,8 +300,8 @@
     {
       "id": "G04",
       "task": "Reproducible dashboard",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     }
   ],
   "batch02_candidate": {
@@ -333,5 +333,18 @@
     "intraday_probes": 9,
     "ci_completion": "PENDING",
     "scientific_status": "HOLD"
+  },
+  "batch05_candidate": {
+    "parent_pr": 1378,
+    "ablation_models": 144,
+    "ablation_folds": 1440,
+    "cohort_cells": 192,
+    "treasury_models_if_source_ready": 32,
+    "treasury_years": 17,
+    "sec_candidate_issuers": 15,
+    "prospective_evidence_verified": 0,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD",
+    "note": "SEC/B08 and F08 are parser/contract prototypes; independent stock price certification and dynamic delisted universe unresolved; G03 integrated allocation remains planned."
   }
 }
