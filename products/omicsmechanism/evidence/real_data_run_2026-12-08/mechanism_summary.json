@@ -1,0 +1,1298 @@
+{
+ "NHBE_SARS2": {
+  "ora_sig": 85,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+    "nes": 3.2665246201893683,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 3.0965612272771392,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+    "nes": 2.938355322894302,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+    "nes": 2.867962130216418,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_KRAS_SIGNALING_UP",
+    "nes": 2.6686650092887785,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "RELA",
+    "score": 16.747484121156166,
+    "padj": 1.8507857268501385e-59
+   },
+   {
+    "source": "NFKB1",
+    "score": 16.600421905693057,
+    "padj": 1.0261326571976277e-58
+   },
+   {
+    "source": "RELB",
+    "score": 15.499629698054507,
+    "padj": 2.3872262708524975e-51
+   },
+   {
+    "source": "NFKB2",
+    "score": 15.477846588137925,
+    "padj": 2.496002577958e-51
+   },
+   {
+    "source": "REL",
+    "score": 14.978676394575496,
+    "padj": 3.578877899230986e-48
+   },
+   {
+    "source": "CEBPD",
+    "score": 13.566063447308235,
+    "padj": 1.3427140183477763e-39
+   },
+   {
+    "source": "CEBPB",
+    "score": 11.194263722888952,
+    "padj": 5.42912624450101e-27
+   },
+   {
+    "source": "CEBPG",
+    "score": 10.590844421474381,
+    "padj": 3.366118692860109e-24
+   }
+  ],
+  "progeny": [
+   {
+    "source": "TNFa",
+    "score": 45.69542848088138,
+    "padj": 0.0
+   },
+   {
+    "source": "NFkB",
+    "score": 41.39860773305924,
+    "padj": 0.0
+   },
+   {
+    "source": "JAK-STAT",
+    "score": 18.03275439976565,
+    "padj": 4.30408306109861e-71
+   },
+   {
+    "source": "EGFR",
+    "score": 15.262742774393224,
+    "padj": 1.4380993808279227e-51
+   },
+   {
+    "source": "MAPK",
+    "score": 12.735842166602138,
+    "padj": 1.799817498079602e-36
+   },
+   {
+    "source": "PI3K",
+    "score": 4.705221538331165,
+    "padj": 5.982237777983416e-06
+   },
+   {
+    "source": "Hypoxia",
+    "score": 3.088601906034401,
+    "padj": 0.004031068615019126
+   },
+   {
+    "source": "TGFb",
+    "score": 2.323630655604057,
+    "padj": 0.03528293975987137
+   },
+   {
+    "source": "VEGF",
+    "score": 1.7565663352674483,
+    "padj": 0.12291516887148883
+   },
+   {
+    "source": "WNT",
+    "score": -0.14432471842266026,
+    "padj": 0.8852464491482707
+   },
+   {
+    "source": "Estrogen",
+    "score": -0.8113320846504989,
+    "padj": 0.4492824551536244
+   },
+   {
+    "source": "p53",
+    "score": -0.9659209052013072,
+    "padj": 0.3897867726518276
+   },
+   {
+    "source": "Androgen",
+    "score": -1.0105979889964942,
+    "padj": 0.3897867726518276
+   },
+   {
+    "source": "Trail",
+    "score": -1.1903281863755797,
+    "padj": 0.32751689205987705
+   }
+  ]
+ },
+ "Calu3_SARS2": {
+  "ora_sig": 93,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+    "nes": 3.372137130104579,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 3.32305997830559,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+    "nes": 3.2735660136656266,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_E2F_TARGETS",
+    "nes": -3.058395638835333,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_OXIDATIVE_PHOSPHORYLATION",
+    "nes": -3.0383589026738913,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "STAT1",
+    "score": 18.68593626638661,
+    "padj": 4.486764110036901e-74
+   },
+   {
+    "source": "IRF1",
+    "score": 18.57239534701533,
+    "padj": 1.767550970315606e-73
+   },
+   {
+    "source": "IRF9",
+    "score": 15.561561047879948,
+    "padj": 8.971695395235502e-52
+   },
+   {
+    "source": "STAT2",
+    "score": 15.100003138011763,
+    "padj": 7.199253737027395e-49
+   },
+   {
+    "source": "RELA",
+    "score": 15.062824140843796,
+    "padj": 1.00138834841603e-48
+   },
+   {
+    "source": "NFKB1",
+    "score": 14.656283619950559,
+    "padj": 3.245165080603418e-46
+   },
+   {
+    "source": "IRF3",
+    "score": 13.818918141339022,
+    "padj": 3.66922127726243e-41
+   },
+   {
+    "source": "NFKB2",
+    "score": 13.279544201747687,
+    "padj": 4.4830030907659187e-38
+   }
+  ],
+  "progeny": [
+   {
+    "source": "JAK-STAT",
+    "score": 50.198547446067145,
+    "padj": 0.0
+   },
+   {
+    "source": "NFkB",
+    "score": 40.99569544658591,
+    "padj": 0.0
+   },
+   {
+    "source": "TNFa",
+    "score": 36.049340914273124,
+    "padj": 3.195279338609808e-270
+   },
+   {
+    "source": "TGFb",
+    "score": 8.378559051181147,
+    "padj": 2.073539026183679e-16
+   },
+   {
+    "source": "Hypoxia",
+    "score": 5.508933030250838,
+    "padj": 1.0307412021197977e-07
+   },
+   {
+    "source": "p53",
+    "score": 5.070799466939292,
+    "padj": 9.375173900278666e-07
+   },
+   {
+    "source": "MAPK",
+    "score": 4.376401592422128,
+    "padj": 2.4325772154843166e-05
+   },
+   {
+    "source": "VEGF",
+    "score": 2.622180737028274,
+    "padj": 0.01530803689576278
+   },
+   {
+    "source": "WNT",
+    "score": 2.5401946159860813,
+    "padj": 0.017252697435371146
+   },
+   {
+    "source": "Trail",
+    "score": 2.2662676545817124,
+    "padj": 0.03283271434753007
+   },
+   {
+    "source": "EGFR",
+    "score": 2.043732225572713,
+    "padj": 0.04850521280669738
+   },
+   {
+    "source": "Androgen",
+    "score": 2.0379494514323966,
+    "padj": 0.04850521280669738
+   },
+   {
+    "source": "PI3K",
+    "score": -0.8151695546772785,
+    "padj": 0.41499071922604347
+   },
+   {
+    "source": "Estrogen",
+    "score": -0.9850200382176333,
+    "padj": 0.3496049871883246
+   }
+  ]
+ },
+ "A549ACE2_SARS2": {
+  "ora_sig": 174,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_OXIDATIVE_PHOSPHORYLATION",
+    "nes": -3.2360168202602364,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+    "nes": 3.1389935683473995,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+    "nes": 2.8360858808802103,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 2.8346125895141383,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_FATTY_ACID_METABOLISM",
+    "nes": -2.6439051970949157,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "STAT2",
+    "score": 9.424424407541867,
+    "padj": 3.1235826267284303e-18
+   },
+   {
+    "source": "STAT1",
+    "score": 9.239310050893002,
+    "padj": 8.841786826218018e-18
+   },
+   {
+    "source": "IRF1",
+    "score": 8.73792387524142,
+    "padj": 5.463357075563077e-16
+   },
+   {
+    "source": "BMAL1",
+    "score": 7.737286497615782,
+    "padj": 1.6679794441094827e-12
+   },
+   {
+    "source": "IRF9",
+    "score": 7.649441788673808,
+    "padj": 2.642728479131857e-12
+   },
+   {
+    "source": "CLOCK",
+    "score": 7.016363096623239,
+    "padj": 2.4299575564768976e-10
+   },
+   {
+    "source": "BMAL2",
+    "score": 6.9798972434525846,
+    "padj": 2.6988396125048617e-10
+   },
+   {
+    "source": "NFKB1",
+    "score": 6.932252333252417,
+    "padj": 3.3064593138761523e-10
+   }
+  ],
+  "progeny": [
+   {
+    "source": "NFkB",
+    "score": 25.412577102752635,
+    "padj": 1.7347501468835275e-137
+   },
+   {
+    "source": "TNFa",
+    "score": 22.432523854655543,
+    "padj": 2.9463846635464395e-108
+   },
+   {
+    "source": "JAK-STAT",
+    "score": 21.204216003599843,
+    "padj": 3.0890754894050696e-97
+   },
+   {
+    "source": "MAPK",
+    "score": 10.163856718398657,
+    "padj": 1.2746080392983785e-23
+   },
+   {
+    "source": "Hypoxia",
+    "score": 6.540462199239689,
+    "padj": 1.7904669616692254e-10
+   },
+   {
+    "source": "EGFR",
+    "score": 4.660319484515161,
+    "padj": 7.450024927988142e-06
+   },
+   {
+    "source": "VEGF",
+    "score": 3.726469588938549,
+    "padj": 0.0003902326391044292
+   },
+   {
+    "source": "TGFb",
+    "score": 3.522790786210476,
+    "padj": 0.0007502164396341754
+   },
+   {
+    "source": "Trail",
+    "score": 1.772554849407845,
+    "padj": 0.1187342009097427
+   },
+   {
+    "source": "Androgen",
+    "score": 1.6947535669774092,
+    "padj": 0.1262091869595413
+   },
+   {
+    "source": "p53",
+    "score": 0.6412797339621842,
+    "padj": 0.583603685884718
+   },
+   {
+    "source": "Estrogen",
+    "score": 0.07451402844146549,
+    "padj": 0.9406026830821559
+   },
+   {
+    "source": "WNT",
+    "score": -0.6099339179092838,
+    "padj": 0.583603685884718
+   },
+   {
+    "source": "PI3K",
+    "score": -1.0976240765244238,
+    "padj": 0.3466804691622525
+   }
+  ]
+ },
+ "A549ACE2_Rux_vs_SARS2": {
+  "ora_sig": 123,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+    "nes": -2.876662518390723,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": -2.870775363863768,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_COMPLEMENT",
+    "nes": -2.314576424615736,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_IL6_JAK_STAT3_SIGNALING",
+    "nes": -2.1833720126623786,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+    "nes": -2.1749194310346214,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "STAT1",
+    "score": -19.39465895788237,
+    "padj": 1.1041588920865106e-79
+   },
+   {
+    "source": "IRF9",
+    "score": -17.251170226646398,
+    "padj": 2.2853683762535583e-63
+   },
+   {
+    "source": "IRF1",
+    "score": -16.262390878191038,
+    "padj": 1.7000829886893255e-56
+   },
+   {
+    "source": "STAT2",
+    "score": -14.393438462382825,
+    "padj": 2.2205207019674874e-44
+   },
+   {
+    "source": "IRF2",
+    "score": -11.965948369056134,
+    "padj": 1.0285858350659452e-30
+   },
+   {
+    "source": "RELA",
+    "score": -11.399900239595361,
+    "padj": 6.189048085038115e-28
+   },
+   {
+    "source": "NFKB1",
+    "score": -10.688542864294346,
+    "padj": 1.3421032150003648e-24
+   },
+   {
+    "source": "REL",
+    "score": -8.801468862417074,
+    "padj": 1.179519719217828e-16
+   }
+  ],
+  "progeny": [
+   {
+    "source": "p53",
+    "score": 3.309617965273503,
+    "padj": 0.002186634849488196
+   },
+   {
+    "source": "Estrogen",
+    "score": 1.026416783749184,
+    "padj": 0.3555030817370602
+   },
+   {
+    "source": "VEGF",
+    "score": -0.3425410902737365,
+    "padj": 0.7319500356795032
+   },
+   {
+    "source": "Androgen",
+    "score": -0.40657899914938034,
+    "padj": 0.7319500356795032
+   },
+   {
+    "source": "MAPK",
+    "score": -1.0663683245084334,
+    "padj": 0.3555030817370602
+   },
+   {
+    "source": "Trail",
+    "score": -1.1286103535930216,
+    "padj": 0.3555030817370602
+   },
+   {
+    "source": "PI3K",
+    "score": -1.2176234100365804,
+    "padj": 0.34749912127922916
+   },
+   {
+    "source": "WNT",
+    "score": -1.226344568213827,
+    "padj": 0.34749912127922916
+   },
+   {
+    "source": "EGFR",
+    "score": -2.7094152163938046,
+    "padj": 0.013500511982935476
+   },
+   {
+    "source": "TGFb",
+    "score": -3.4436748278710327,
+    "padj": 0.0016125948987075996
+   },
+   {
+    "source": "Hypoxia",
+    "score": -5.2636238736302206,
+    "padj": 5.033231097191455e-07
+   },
+   {
+    "source": "TNFa",
+    "score": -13.925020907459635,
+    "padj": 4.743982547762168e-43
+   },
+   {
+    "source": "NFkB",
+    "score": -17.54587120277867,
+    "padj": 3.488903601037793e-67
+   },
+   {
+    "source": "JAK-STAT",
+    "score": -73.8238616574647,
+    "padj": 0.0
+   }
+  ]
+ },
+ "NHBE_IFNB6h": {
+  "ora_sig": 98,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 3.376128027482211,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+    "nes": 3.293516259661624,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+    "nes": 2.856709143293395,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+    "nes": 2.840172691129227,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_KRAS_SIGNALING_UP",
+    "nes": 2.5040918794596365,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "IRF9",
+    "score": 18.29407448761091,
+    "padj": 5.8407700417057056e-71
+   },
+   {
+    "source": "STAT1",
+    "score": 17.13368579488117,
+    "padj": 1.54208688368296e-62
+   },
+   {
+    "source": "STAT2",
+    "score": 15.841518978841602,
+    "padj": 1.2264043224249293e-53
+   },
+   {
+    "source": "IRF1",
+    "score": 15.784591247139488,
+    "padj": 2.2286503697289664e-53
+   },
+   {
+    "source": "NFKB1",
+    "score": 12.06515702620215,
+    "padj": 3.0732756407312253e-31
+   },
+   {
+    "source": "IRF3",
+    "score": 11.884872530738285,
+    "padj": 2.193412094467156e-30
+   },
+   {
+    "source": "RELA",
+    "score": 11.778337155555494,
+    "padj": 6.591408029822155e-30
+   },
+   {
+    "source": "REL",
+    "score": 11.07229420314441,
+    "padj": 1.7867766320877152e-26
+   }
+  ],
+  "progeny": [
+   {
+    "source": "JAK-STAT",
+    "score": 65.479582665136,
+    "padj": 0.0
+   },
+   {
+    "source": "NFkB",
+    "score": 24.331837603711946,
+    "padj": 8.644869815373776e-127
+   },
+   {
+    "source": "TNFa",
+    "score": 19.860492351137108,
+    "padj": 1.0715677215923765e-85
+   },
+   {
+    "source": "MAPK",
+    "score": 8.288676121648809,
+    "padj": 4.441315896295531e-16
+   },
+   {
+    "source": "PI3K",
+    "score": 7.464519018718441,
+    "padj": 2.505653951368664e-13
+   },
+   {
+    "source": "EGFR",
+    "score": 5.74638012044971,
+    "padj": 2.180105949847487e-08
+   },
+   {
+    "source": "Androgen",
+    "score": 4.608179717867259,
+    "padj": 8.209459392260088e-06
+   },
+   {
+    "source": "VEGF",
+    "score": 4.256308563073213,
+    "padj": 3.665170947076085e-05
+   },
+   {
+    "source": "Hypoxia",
+    "score": 4.217085851926354,
+    "padj": 3.878445469583646e-05
+   },
+   {
+    "source": "TGFb",
+    "score": 2.9084739748831256,
+    "padj": 0.005094260585012293
+   },
+   {
+    "source": "Estrogen",
+    "score": 1.3682544908887755,
+    "padj": 0.21796538848165198
+   },
+   {
+    "source": "p53",
+    "score": 0.6327357305357514,
+    "padj": 0.5674507042494971
+   },
+   {
+    "source": "WNT",
+    "score": -0.0163433537318542,
+    "padj": 0.9869607475820051
+   },
+   {
+    "source": "Trail",
+    "score": -0.9435254387709692,
+    "padj": 0.403003480773667
+   }
+  ]
+ },
+ "PBMC_COVID": {
+  "ora_sig": 355,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_G2M_CHECKPOINT",
+    "nes": 3.0562470903879415,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_E2F_TARGETS",
+    "nes": 2.9909474574328567,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_OXIDATIVE_PHOSPHORYLATION",
+    "nes": 2.7647372777778676,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_MYC_TARGETS_V1",
+    "nes": 2.558060149091093,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_MTORC1_SIGNALING",
+    "nes": 2.469642238219223,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "E2F1",
+    "score": 9.9298858001264,
+    "padj": 2.2657786282790392e-20
+   },
+   {
+    "source": "E2F3",
+    "score": 8.23099666040422,
+    "padj": 6.238854355642447e-14
+   },
+   {
+    "source": "E2F2",
+    "score": 7.544235635717168,
+    "padj": 9.956178759052786e-12
+   },
+   {
+    "source": "HCFC1",
+    "score": 6.609940525401043,
+    "padj": 6.166039878135769e-09
+   },
+   {
+    "source": "TFDP1",
+    "score": 6.393096449984799,
+    "padj": 2.076979338924796e-08
+   },
+   {
+    "source": "SP1",
+    "score": 5.908893444714338,
+    "padj": 3.638164164597663e-07
+   },
+   {
+    "source": "E2F4",
+    "score": 5.544670355430114,
+    "padj": 2.6537477567409617e-06
+   },
+   {
+    "source": "MYC",
+    "score": 5.296811094365925,
+    "padj": 9.265303529080144e-06
+   }
+  ],
+  "progeny": [
+   {
+    "source": "EGFR",
+    "score": 7.933463868200326,
+    "padj": 1.5996004619166923e-14
+   },
+   {
+    "source": "JAK-STAT",
+    "score": 5.648119493237126,
+    "padj": 7.711064633382342e-08
+   },
+   {
+    "source": "PI3K",
+    "score": 3.289960267316957,
+    "padj": 0.0035153596361112535
+   },
+   {
+    "source": "MAPK",
+    "score": 2.4761625577730606,
+    "padj": 0.024243931400882882
+   },
+   {
+    "source": "Estrogen",
+    "score": 1.9243658320574608,
+    "padj": 0.07605941356704748
+   },
+   {
+    "source": "TGFb",
+    "score": 1.0192174941243615,
+    "padj": 0.3594693760892939
+   },
+   {
+    "source": "Androgen",
+    "score": 0.9115462070861241,
+    "padj": 0.38987059760645887
+   },
+   {
+    "source": "Trail",
+    "score": 0.3849897040305963,
+    "padj": 0.7002506506100566
+   },
+   {
+    "source": "WNT",
+    "score": -1.3698481394009825,
+    "padj": 0.2173250200558546
+   },
+   {
+    "source": "NFkB",
+    "score": -2.4187663600222864,
+    "padj": 0.024243931400882882
+   },
+   {
+    "source": "TNFa",
+    "score": -2.427458547042523,
+    "padj": 0.024243931400882882
+   },
+   {
+    "source": "VEGF",
+    "score": -2.5463204197863383,
+    "padj": 0.024243931400882882
+   },
+   {
+    "source": "Hypoxia",
+    "score": -2.5563512849399386,
+    "padj": 0.024243931400882882
+   },
+   {
+    "source": "p53",
+    "score": -8.195167775910297,
+    "padj": 3.792407064217121e-15
+   }
+  ]
+ },
+ "Melanoma_OnPre_PRCR": {
+  "ora_sig": 10,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_E2F_TARGETS",
+    "nes": -3.6129488460000556,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_MYC_TARGETS_V1",
+    "nes": -3.519168675326525,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_G2M_CHECKPOINT",
+    "nes": -3.230475195206736,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_MYC_TARGETS_V2",
+    "nes": -2.870842455574671,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 2.663460156383868,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "SPI1",
+    "score": 8.319158648175986,
+    "padj": 6.627472434548194e-14
+   },
+   {
+    "source": "MYC",
+    "score": -7.5447379975166955,
+    "padj": 1.6535484555210425e-11
+   },
+   {
+    "source": "RELA",
+    "score": 6.677249738640401,
+    "padj": 5.578865426068599e-09
+   },
+   {
+    "source": "E2F4",
+    "score": -6.64066825372816,
+    "padj": 5.578865426068599e-09
+   },
+   {
+    "source": "NFKB1",
+    "score": 6.281446179398277,
+    "padj": 4.764270704415474e-08
+   },
+   {
+    "source": "SP1",
+    "score": 6.117429551880795,
+    "padj": 1.1227061765825507e-07
+   },
+   {
+    "source": "STAT1",
+    "score": 5.7744641894399695,
+    "padj": 7.775368551062393e-07
+   },
+   {
+    "source": "REL",
+    "score": 5.627690581508104,
+    "padj": 1.6067256344225208e-06
+   }
+  ],
+  "progeny": [
+   {
+    "source": "p53",
+    "score": 10.301084286228809,
+    "padj": 5.845929036016855e-24
+   },
+   {
+    "source": "JAK-STAT",
+    "score": 8.567674196354874,
+    "padj": 5.37867728556912e-17
+   },
+   {
+    "source": "Trail",
+    "score": 7.2732744719876985,
+    "padj": 1.2858380973898017e-12
+   },
+   {
+    "source": "NFkB",
+    "score": 6.43092647308221,
+    "padj": 3.653463089225433e-10
+   },
+   {
+    "source": "TNFa",
+    "score": 6.337904750515135,
+    "padj": 5.582313333565231e-10
+   },
+   {
+    "source": "Hypoxia",
+    "score": 4.266160192831925,
+    "padj": 3.111523062544198e-05
+   },
+   {
+    "source": "TGFb",
+    "score": 2.2053558369298574,
+    "padj": 0.03492812026758972
+   },
+   {
+    "source": "WNT",
+    "score": 0.41090688499156586,
+    "padj": 0.6811464022102277
+   },
+   {
+    "source": "Androgen",
+    "score": -1.1930449128520835,
+    "padj": 0.25078280755717614
+   },
+   {
+    "source": "VEGF",
+    "score": -1.3700140942554282,
+    "padj": 0.19915236210894185
+   },
+   {
+    "source": "PI3K",
+    "score": -2.818322673378921,
+    "padj": 0.006766959351906247
+   },
+   {
+    "source": "Estrogen",
+    "score": -4.627625932509772,
+    "padj": 6.524510469148623e-06
+   },
+   {
+    "source": "EGFR",
+    "score": -5.238260495134754,
+    "padj": 3.2836780880510546e-07
+   },
+   {
+    "source": "MAPK",
+    "score": -14.917454256980461,
+    "padj": 7.792746826103459e-49
+   }
+  ]
+ },
+ "Melanoma_OnPre_PD": {
+  "ora_sig": 0,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+    "nes": 2.492145532875209,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_MITOTIC_SPINDLE",
+    "nes": 2.4267140474353184,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+    "nes": 2.3361676125366015,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_HYPOXIA",
+    "nes": 2.1904130900909817,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 2.127950259585415,
+    "fdr": 0.0
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "NFKB2",
+    "score": 6.714958286915829,
+    "padj": 1.0916901018333384e-08
+   },
+   {
+    "source": "NFKB1",
+    "score": 6.643297834750647,
+    "padj": 1.0916901018333384e-08
+   },
+   {
+    "source": "RELB",
+    "score": 6.503329306831418,
+    "padj": 1.8591605289695434e-08
+   },
+   {
+    "source": "RELA",
+    "score": 6.434994679045684,
+    "padj": 2.1889231748177832e-08
+   },
+   {
+    "source": "REL",
+    "score": 6.2388705072213915,
+    "padj": 6.230108429040911e-08
+   },
+   {
+    "source": "STAT1",
+    "score": 5.905087510027965,
+    "padj": 4.1314884919647196e-07
+   },
+   {
+    "source": "SP1",
+    "score": 5.695550606399673,
+    "padj": 1.232239623773259e-06
+   },
+   {
+    "source": "STAT3",
+    "score": 5.272207223857968,
+    "padj": 1.1763809016964053e-05
+   }
+  ],
+  "progeny": [
+   {
+    "source": "NFkB",
+    "score": 9.865533834585447,
+    "padj": 9.592335967083956e-22
+   },
+   {
+    "source": "TNFa",
+    "score": 7.636891058351462,
+    "padj": 1.6478017093692531e-13
+   },
+   {
+    "source": "JAK-STAT",
+    "score": 5.926889925207634,
+    "padj": 1.4710852842113803e-08
+   },
+   {
+    "source": "Hypoxia",
+    "score": 4.940718355555941,
+    "padj": 2.7524644661411055e-06
+   },
+   {
+    "source": "MAPK",
+    "score": 2.0203755791401026,
+    "padj": 0.08672299918568102
+   },
+   {
+    "source": "VEGF",
+    "score": 1.486553411861368,
+    "padj": 0.21334912589769706
+   },
+   {
+    "source": "EGFR",
+    "score": 0.5365043554158873,
+    "padj": 0.6902206231294918
+   },
+   {
+    "source": "PI3K",
+    "score": 0.4578966708496247,
+    "padj": 0.6968048299539196
+   },
+   {
+    "source": "TGFb",
+    "score": 0.06136895601039468,
+    "padj": 0.9510661614270515
+   },
+   {
+    "source": "Androgen",
+    "score": -0.9730969926964732,
+    "padj": 0.4206620556148015
+   },
+   {
+    "source": "Estrogen",
+    "score": -1.2820690582360825,
+    "padj": 0.2797724640009504
+   },
+   {
+    "source": "Trail",
+    "score": -1.9178195203495945,
+    "padj": 0.0965162397576417
+   },
+   {
+    "source": "p53",
+    "score": -3.523934160476698,
+    "padj": 0.0009949495518933567
+   },
+   {
+    "source": "WNT",
+    "score": -4.615168772207052,
+    "padj": 1.1085337170407623e-05
+   }
+  ]
+ },
+ "Melanoma_Pre_PRCR_vs_PD": {
+  "ora_sig": 4,
+  "hallmark_top": [
+   {
+    "pathway": "HALLMARK_ALLOGRAFT_REJECTION",
+    "nes": 2.9592665701745426,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+    "nes": 2.832782517601664,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_IL6_JAK_STAT3_SIGNALING",
+    "nes": 2.4020736087347974,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+    "nes": 2.3430683303131943,
+    "fdr": 0.0
+   },
+   {
+    "pathway": "HALLMARK_G2M_CHECKPOINT",
+    "nes": 2.090295852668599,
+    "fdr": 0.0007105202842081137
+   }
+  ],
+  "tf_top": [
+   {
+    "source": "NFKB1",
+    "score": 6.918202151619433,
+    "padj": 3.3518447697687218e-09
+   },
+   {
+    "source": "RELA",
+    "score": 6.600481188483127,
+    "padj": 1.4925579329523966e-08
+   },
+   {
+    "source": "NFKB2",
+    "score": 6.456776411560495,
+    "padj": 2.5904918288487282e-08
+   },
+   {
+    "source": "RELB",
+    "score": 6.170055069324728,
+    "padj": 1.2345589528720662e-07
+   },
+   {
+    "source": "REL",
+    "score": 5.87174685927086,
+    "padj": 6.213782584503503e-07
+   },
+   {
+    "source": "STAT1",
+    "score": 5.810907369974869,
+    "padj": 7.455568104137498e-07
+   },
+   {
+    "source": "IRF1",
+    "score": 5.48492684262446,
+    "padj": 4.2387581724545e-06
+   },
+   {
+    "source": "SPI1",
+    "score": 5.226927237989464,
+    "padj": 1.5415756383456994e-05
+   }
+  ],
+  "progeny": [
+   {
+    "source": "NFkB",
+    "score": 8.764821432624219,
+    "padj": 2.867984803199083e-17
+   },
+   {
+    "source": "TNFa",
+    "score": 7.5465427198108666,
+    "padj": 3.2904220587488297e-13
+   },
+   {
+    "source": "PI3K",
+    "score": 6.699212132034293,
+    "padj": 1.0092608622701957e-10
+   },
+   {
+    "source": "JAK-STAT",
+    "score": 6.382623910082932,
+    "padj": 6.254126065195768e-10
+   },
+   {
+    "source": "MAPK",
+    "score": 1.9665448456134418,
+    "padj": 0.11492209056273196
+   },
+   {
+    "source": "Trail",
+    "score": 1.3635279381748553,
+    "padj": 0.34546931484854465
+   },
+   {
+    "source": "TGFb",
+    "score": 1.0107037450974095,
+    "padj": 0.5463026808377316
+   },
+   {
+    "source": "VEGF",
+    "score": 0.9303733037156137,
+    "padj": 0.5478532133972086
+   },
+   {
+    "source": "Androgen",
+    "score": 0.8248815980252905,
+    "padj": 0.5732309176711684
+   },
+   {
+    "source": "EGFR",
+    "score": 0.583731040033713,
+    "padj": 0.652644070532513
+   },
+   {
+    "source": "Estrogen",
+    "score": 0.25295921300224306,
+    "padj": 0.8618646192286984
+   },
+   {
+    "source": "WNT",
+    "score": 0.05641554347847459,
+    "padj": 0.9550114530546379
+   },
+   {
+    "source": "Hypoxia",
+    "score": -0.6284482884940401,
+    "padj": 0.652644070532513
+   },
+   {
+    "source": "p53",
+    "score": -5.09192112436386,
+    "padj": 1.0033183570609237e-06
+   }
+  ]
+ }
+}

@@ -1,0 +1,332 @@
+{
+ "NHBE_SARS2": {
+  "n_samples": 6,
+  "groups": {
+   "Mock": 3,
+   "SARS-CoV-2": 3
+  },
+  "design": "~ condition",
+  "genes_tested": 12291,
+  "genes_filtered": 9506,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Series1_NHBE_Mock_1",
+   "Series1_NHBE_Mock_2",
+   "Series1_NHBE_Mock_3",
+   "Series1_NHBE_SARS-CoV-2_1",
+   "Series1_NHBE_SARS-CoV-2_2",
+   "Series1_NHBE_SARS-CoV-2_3"
+  ],
+  "mapping": {
+   "input": 12291,
+   "unmapped": 111,
+   "collapsed_duplicates": 4,
+   "output": 12176
+  },
+  "n_padj05": 425
+ },
+ "Calu3_SARS2": {
+  "n_samples": 6,
+  "groups": {
+   "Mock": 3,
+   "SARS-CoV-2": 3
+  },
+  "design": "~ condition",
+  "genes_tested": 12702,
+  "genes_filtered": 9095,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Series7_Calu3_Mock_1",
+   "Series7_Calu3_Mock_2",
+   "Series7_Calu3_Mock_3",
+   "Series7_Calu3_SARS-CoV-2_1",
+   "Series7_Calu3_SARS-CoV-2_2",
+   "Series7_Calu3_SARS-CoV-2_3"
+  ],
+  "mapping": {
+   "input": 12702,
+   "unmapped": 135,
+   "collapsed_duplicates": 5,
+   "output": 12562
+  },
+  "n_padj05": 6541
+ },
+ "A549ACE2_SARS2": {
+  "n_samples": 6,
+  "groups": {
+   "Mock": 3,
+   "SARS-CoV-2": 3
+  },
+  "design": "~ condition",
+  "genes_tested": 11511,
+  "genes_filtered": 10286,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Series16_A549-ACE2_Mock_1",
+   "Series16_A549-ACE2_Mock_2",
+   "Series16_A549-ACE2_Mock_3",
+   "Series16_A549-ACE2_SARS-CoV-2_1",
+   "Series16_A549-ACE2_SARS-CoV-2_2",
+   "Series16_A549-ACE2_SARS-CoV-2_3"
+  ],
+  "mapping": {
+   "input": 11511,
+   "unmapped": 76,
+   "collapsed_duplicates": 3,
+   "output": 11432
+  },
+  "n_padj05": 7569
+ },
+ "A549ACE2_Rux_vs_SARS2": {
+  "n_samples": 6,
+  "groups": {
+   "SARS-CoV-2": 3,
+   "SARS-CoV-2_Rux": 3
+  },
+  "design": "~ condition",
+  "genes_tested": 11501,
+  "genes_filtered": 10296,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Series16_A549-ACE2_SARS-CoV-2_1",
+   "Series16_A549-ACE2_SARS-CoV-2_2",
+   "Series16_A549-ACE2_SARS-CoV-2_3",
+   "Series16_A549-ACE2_SARS-CoV-2_Rux_1",
+   "Series16_A549-ACE2_SARS-CoV-2_Rux_2",
+   "Series16_A549-ACE2_SARS-CoV-2_Rux_3"
+  ],
+  "mapping": {
+   "input": 11501,
+   "unmapped": 85,
+   "collapsed_duplicates": 3,
+   "output": 11413
+  },
+  "n_padj05": 699
+ },
+ "NHBE_IFNB6h": {
+  "n_samples": 6,
+  "groups": {
+   "Mock": 4,
+   "IFNB_6h": 2
+  },
+  "design": "~ condition",
+  "genes_tested": 11860,
+  "genes_filtered": 9937,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Series9_NHBE_Mock_1",
+   "Series9_NHBE_Mock_2",
+   "Series9_NHBE_Mock_3",
+   "Series9_NHBE_Mock_4",
+   "Series9_NHBE_IFNB_6h_1",
+   "Series9_NHBE_IFNB_6h_2"
+  ],
+  "mapping": {
+   "input": 11860,
+   "unmapped": 72,
+   "collapsed_duplicates": 3,
+   "output": 11785
+  },
+  "n_padj05": 3912
+ },
+ "PBMC_COVID": {
+  "n_samples": 33,
+  "groups": {
+   "Healthy": 17,
+   "COVID19": 16
+  },
+  "design": "~ sex + condition",
+  "genes_tested": 15583,
+  "genes_filtered": 45100,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "S147_nCoV001EUHM-Draw-1",
+   "S149_nCoV002EUHM-Draw-2",
+   "S150_nCoV003EUHM-Draw-1",
+   "S151_nCoV004EUHM-Draw-1",
+   "S152_nCoV006EUHM-Draw-1",
+   "S153_nCoV007EUHM-Draw-1",
+   "S154_nCoV0010EUHM-Draw-1",
+   "S155_nCOV021EUHM",
+   "S156_nCOV024EUHM-Draw-1",
+   "S157_nCOV0029EUHM",
+   "S175_nCoV024EUHM-Draw-2",
+   "S176_nCoV025EUHM-Draw-1",
+   "S177_nCoV025EUHM-Draw-2",
+   "S178_nCoV028EUHM-Draw-1",
+   "S179_nCoV033EUHM-Draw-1",
+   "S180_nCoV034EUHM-Draw-1",
+   "S061_257",
+   "S062_258",
+   "S063_259",
+   "S064_260",
+   "S065_261",
+   "S066_265",
+   "S067_270",
+   "S068_272",
+   "S069_273",
+   "S070_279",
+   "S071_280",
+   "S181_255",
+   "S182_SHXA10",
+   "S183_263",
+   "S184_SHXA18",
+   "S185_266",
+   "S186_SHXA14"
+  ],
+  "mapping": {
+   "input": 15583,
+   "unmapped": 978,
+   "collapsed_duplicates": 0,
+   "output": 14605
+  },
+  "n_padj05": 6209
+ },
+ "Melanoma_OnPre_PRCR": {
+  "n_samples": 18,
+  "groups": {
+   "Pre": 9,
+   "On": 9
+  },
+  "design": "~ patient + visit",
+  "genes_tested": 15896,
+  "genes_filtered": 6291,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Pt101_Pre_AD486328-5",
+   "Pt101_On_AD681975-5",
+   "Pt18_Pre_E9024732-6",
+   "Pt18_On_E9261163-5",
+   "Pt3_Pre_E9024733-3",
+   "Pt3_On_E9047638-6",
+   "Pt30_Pre_AD497503-5",
+   "Pt30_On_AD505620-6",
+   "Pt34_Pre_AD466985-6",
+   "Pt34_On_AD485757-6",
+   "Pt44_Pre_AD467790-6",
+   "Pt44_On_AD167376-6",
+   "Pt48_Pre_E9047561-7",
+   "Pt48_On_E9047631-6",
+   "Pt49_Pre_AD667851-6",
+   "Pt49_On_AD681976-5",
+   "Pt94_Pre_AD732850-6",
+   "Pt94_On_AE373242-6"
+  ],
+  "mapping": {
+   "input": 15896,
+   "unmapped": 139,
+   "collapsed_duplicates": 0,
+   "output": 15757
+  },
+  "n_padj05": 610
+ },
+ "Melanoma_OnPre_PD": {
+  "n_samples": 36,
+  "groups": {
+   "Pre": 18,
+   "On": 18
+  },
+  "design": "~ patient + visit",
+  "genes_tested": 15745,
+  "genes_filtered": 6442,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Pt1_Pre_AD101148-6",
+   "Pt1_On_AD174047-6",
+   "Pt103_Pre_AE134058-2",
+   "Pt103_On_AE134059-6",
+   "Pt106_Pre_AD502250-5",
+   "Pt106_On_AD513626-6",
+   "Pt11_Pre_AD153352-6",
+   "Pt11_On_AD314068-6",
+   "Pt17_Pre_E9047563-6",
+   "Pt17_On_E9261162-5",
+   "Pt27_Pre_AD453873-5",
+   "Pt27_On_AD467934-5",
+   "Pt28_Pre_AD297619-6",
+   "Pt28_On_AD167375-7",
+   "Pt31_Pre_AD453872-5",
+   "Pt31_On_AD467932-6",
+   "Pt46_Pre_AD467096-6",
+   "Pt46_On_AD781834-6",
+   "Pt47_Pre_AD506073-6",
+   "Pt47_On_AD530367-6",
+   "Pt5_Pre_E9021022-6",
+   "Pt5_On_E9047635-6",
+   "Pt52_Pre_AD506075-6",
+   "Pt52_On_AD530365-6",
+   "Pt62_Pre_AD608303-5",
+   "Pt62_On_AD635728-5",
+   "Pt78_Pre_AD467018-5",
+   "Pt78_On_AE148748-6",
+   "Pt8_Pre_AD153354-6",
+   "Pt8_On_AD167380-7",
+   "Pt84_Pre_AD486532-5",
+   "Pt84_On_AD495199-6",
+   "Pt85_Pre_AD486329-5",
+   "Pt85_On_AE070989-10",
+   "Pt9_Pre_E9021024-6",
+   "Pt9_On_E9047644-7"
+  ],
+  "mapping": {
+   "input": 15745,
+   "unmapped": 143,
+   "collapsed_duplicates": 0,
+   "output": 15602
+  },
+  "n_padj05": 0
+ },
+ "Melanoma_Pre_PRCR_vs_PD": {
+  "n_samples": 33,
+  "groups": {
+   "PD": 23,
+   "PRCR": 10
+  },
+  "design": "~ response",
+  "genes_tested": 16797,
+  "genes_filtered": 5390,
+  "sign_mismatch_dropped": 0,
+  "samples": [
+   "Pt1_Pre_AD101148-6",
+   "Pt101_Pre_AD486328-5",
+   "Pt103_Pre_AE134058-2",
+   "Pt106_Pre_AD502250-5",
+   "Pt11_Pre_AD153352-6",
+   "Pt17_Pre_E9047563-6",
+   "Pt18_Pre_E9024732-6",
+   "Pt24_Pre_AD436687-5",
+   "Pt27_Pre_AD453873-5",
+   "Pt28_Pre_AD297619-6",
+   "Pt29_Pre_AD497504-5",
+   "Pt3_Pre_E9024733-3",
+   "Pt30_Pre_AD497503-5",
+   "Pt31_Pre_AD453872-5",
+   "Pt34_Pre_AD466985-6",
+   "Pt39_Pre_AD485899-5",
+   "Pt44_Pre_AD467790-6",
+   "Pt46_Pre_AD467096-6",
+   "Pt47_Pre_AD506073-6",
+   "Pt48_Pre_E9047561-7",
+   "Pt49_Pre_AD667851-6",
+   "Pt5_Pre_E9021022-6",
+   "Pt52_Pre_AD506075-6",
+   "Pt62_Pre_AD608303-5",
+   "Pt66_Pre_AD667850-6",
+   "Pt72_Pre_AD793922-5",
+   "Pt78_Pre_AD467018-5",
+   "Pt8_Pre_AD153354-6",
+   "Pt84_Pre_AD486532-5",
+   "Pt85_Pre_AD486329-5",
+   "Pt9_Pre_E9021024-6",
+   "Pt90_Pre_AD467873-6",
+   "Pt94_Pre_AD732850-6"
+  ],
+  "mapping": {
+   "input": 16797,
+   "unmapped": 178,
+   "collapsed_duplicates": 0,
+   "output": 16619
+  },
+  "n_padj05": 37
+ }
+}

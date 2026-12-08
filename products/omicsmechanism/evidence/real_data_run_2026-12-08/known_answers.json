@@ -1,0 +1,90 @@
+[
+ {
+  "id": "K1",
+  "contrast": "Calu3_SARS2",
+  "check": "HALLMARK_INTERFERON_ALPHA_RESPONSE up",
+  "observed": "NES=+3.27, FDR=0",
+  "status": "PASS",
+  "source": "Blanco-Melo 2020 Fig. 2: ISG induction in Calu-3"
+ },
+ {
+  "id": "K2",
+  "contrast": "A549ACE2_SARS2",
+  "check": "HALLMARK_INTERFERON_ALPHA_RESPONSE up",
+  "observed": "NES=+2.84, FDR=0",
+  "status": "PASS",
+  "source": "Blanco-Melo 2020 Fig. 4: ISG induction with ACE2"
+ },
+ {
+  "id": "K3",
+  "contrast": "NHBE_SARS2",
+  "check": "HALLMARK_TNFA_SIGNALING_VIA_NFKB up",
+  "observed": "NES=+3.27, FDR=0",
+  "status": "PASS",
+  "source": "Blanco-Melo 2020 Fig. 1: chemokine/NF-kB-dominant NHBE response"
+ },
+ {
+  "id": "K4",
+  "contrast": "NHBE_IFNB6h",
+  "check": "STAT1,STAT2,IRF9 all",
+  "observed": "top10 positive: IRF9, STAT1, STAT2, IRF1, NFKB1, IRF3, RELA, REL, NFKB2, RELB",
+  "status": "PASS",
+  "source": "Canonical ISGF3 response to IFN-beta (positive control)"
+ },
+ {
+  "id": "K5",
+  "contrast": "A549ACE2_Rux_vs_SARS2",
+  "check": "HALLMARK_INTERFERON_ALPHA_RESPONSE down",
+  "observed": "NES=-2.88, FDR=0",
+  "status": "PASS",
+  "source": "Blanco-Melo 2020 Fig. 4: ruxolitinib abolishes ISG response"
+ },
+ {
+  "id": "K6",
+  "contrast": "A549ACE2_Rux_vs_SARS2",
+  "check": "STAT1 down",
+  "observed": "score=-19.4, padj=1.1e-79",
+  "status": "PASS",
+  "source": "JAK inhibition reduces STAT1 footprint"
+ },
+ {
+  "id": "K7",
+  "contrast": "PBMC_COVID",
+  "check": "HALLMARK_E2F_TARGETS up",
+  "observed": "NES=+2.99, FDR=0",
+  "status": "PASS",
+  "source": "Arunachalam 2020: plasmablast expansion / proliferation"
+ },
+ {
+  "id": "K8",
+  "contrast": "PBMC_COVID",
+  "check": "HALLMARK_INTERFERON_ALPHA_RESPONSE up",
+  "observed": "NES=+1.94, FDR=7.54e-05",
+  "status": "PASS",
+  "source": "Arunachalam 2020 Fig. 2: ISG signature in COVID-19 PBMC"
+ },
+ {
+  "id": "K9",
+  "contrast": "Melanoma_OnPre_PRCR",
+  "check": "HALLMARK_INTERFERON_GAMMA_RESPONSE up",
+  "observed": "NES=+2.66, FDR=0",
+  "status": "PASS",
+  "source": "Riaz 2017: immune/IFN-gamma programs up on nivolumab in responders"
+ },
+ {
+  "id": "K10",
+  "contrast": "Melanoma_OnPre_PRCR",
+  "check": "MLANA down",
+  "observed": "log2FC=-4.61, padj=1.03e-05",
+  "status": "PASS",
+  "source": "Riaz 2017: tumor (melanocytic) content falls in responders"
+ },
+ {
+  "id": "K11",
+  "contrast": "Melanoma_OnPre_PD",
+  "check": "0 max",
+  "observed": "DEGs padj<0.05: 0",
+  "status": "PASS",
+  "source": "Riaz 2017: few on-treatment changes in progressors"
+ }
+]

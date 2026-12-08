@@ -1,0 +1,14 @@
+{
+  "version": "real-contrasts-v1",
+  "contrasts": [
+    {"id": "NHBE_SARS2", "dataset": "GSE147507", "filter": {"series": ["Series1"]}, "factor": "condition", "numerator": "SARS-CoV-2", "denominator": "Mock", "covariates": [], "role": "primary", "expectation": "Type I/III IFN and NF-kB response up (paper Fig. 1-2)"},
+    {"id": "Calu3_SARS2", "dataset": "GSE147507", "filter": {"series": ["Series7"]}, "factor": "condition", "numerator": "SARS-CoV-2", "denominator": "Mock", "covariates": [], "role": "within-paper replicate"},
+    {"id": "A549ACE2_SARS2", "dataset": "GSE147507", "filter": {"series": ["Series16"], "condition": ["Mock", "SARS-CoV-2"]}, "factor": "condition", "numerator": "SARS-CoV-2", "denominator": "Mock", "covariates": [], "role": "within-paper replicate"},
+    {"id": "A549ACE2_Rux_vs_SARS2", "dataset": "GSE147507", "filter": {"series": ["Series16"], "condition": ["SARS-CoV-2", "SARS-CoV-2_Rux"]}, "factor": "condition", "numerator": "SARS-CoV-2_Rux", "denominator": "SARS-CoV-2", "covariates": [], "role": "mechanistic negative control", "expectation": "JAK inhibitor ruxolitinib suppresses IFN/JAK-STAT program (paper Fig. 4)"},
+    {"id": "NHBE_IFNB6h", "dataset": "GSE147507", "filter": {"series": ["Series9"], "condition": ["Mock", "IFNB_6h"]}, "factor": "condition", "numerator": "IFNB_6h", "denominator": "Mock", "covariates": [], "role": "positive control (direct IFN-beta stimulation)"},
+    {"id": "PBMC_COVID", "dataset": "GSE152418", "filter": {"condition": ["COVID19", "Healthy"]}, "factor": "condition", "numerator": "COVID19", "denominator": "Healthy", "covariates": ["sex"], "role": "primary", "expectation": "IFN-stimulated genes, plasmablast/cell-cycle up; reduced HLA-DR/inflammatory in severe (paper Fig. 1-2)"},
+    {"id": "Melanoma_OnPre_PRCR", "dataset": "GSE91061", "filter": {"response": ["PRCR"]}, "factor": "visit", "numerator": "On", "denominator": "Pre", "covariates": ["patient"], "paired": true, "role": "primary", "expectation": "On-treatment immune/IFN-gamma, T-cell programs up in responders (paper Fig. 3-5)"},
+    {"id": "Melanoma_OnPre_PD", "dataset": "GSE91061", "filter": {"response": ["PD"]}, "factor": "visit", "numerator": "On", "denominator": "Pre", "covariates": ["patient"], "paired": true, "role": "comparison (non-responders)"},
+    {"id": "Melanoma_Pre_PRCR_vs_PD", "dataset": "GSE91061", "filter": {"visit": ["Pre"], "response": ["PRCR", "PD"]}, "factor": "response", "numerator": "PRCR", "denominator": "PD", "covariates": [], "role": "baseline predictor (paper reports weak pre-treatment signal)"}
+  ]
+}

@@ -1,0 +1,42 @@
+{
+ "version": "real-refs-v1",
+ "hallmark_file": "h.all.v2026.2.Hs.symbols.gmt",
+ "use_scope": "research_use_only",
+ "files": {
+  "ReactomePathways.gmt.zip": {
+   "sha256": "6056fcd95dc8f09740c8bb64c2765bea1386ce91b9b19cd10bcd45d30451805c",
+   "bytes": 300128,
+   "url": "https://reactome.org/download/current/ReactomePathways.gmt.zip",
+   "license": "CC0 1.0 (Reactome release 98)",
+   "retrieved": "2026-12-08"
+  },
+  "h.all.v2026.2.Hs.symbols.gmt": {
+   "sha256": "56bba1300555fb6302844fc8cdca63406eb50fa1a2472ec86468747efb3fb89b",
+   "bytes": 48694,
+   "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2026.2.Hs/h.all.v2026.2.Hs.symbols.gmt",
+   "license": "CC BY 4.0 (MSigDB v2026.2.Hs; attribution: Liberzon et al. 2015)",
+   "retrieved": "2026-12-08"
+  },
+  "collectri_omnipath.tsv": {
+   "sha256": "97a40dfabfa3b3d365f293dbe0c3d4be3d818527d47556c921ed4b8928e2d559",
+   "bytes": 36570688,
+   "url": "https://omnipathdb.org/interactions?datasets=collectri&genesymbols=yes&fields=curation_effort,references,sources,type,extra_attrs&license=academic&format=tsv",
+   "license": "OmniPath license=academic subset; research use only pending commercial review (Mueller-Dott et al. 2023)",
+   "retrieved": "2026-12-08"
+  },
+  "progeny_omnipath.tsv": {
+   "sha256": "a1a0f938211def2b846cfde7e7dd56d83240d1bb9bc0ac423682b071761bc821",
+   "bytes": 40878350,
+   "url": "https://omnipathdb.org/annotations?resources=PROGENy&format=tsv",
+   "license": "PROGENy via OmniPath; research use only pending commercial review (Schubert et al. 2018)",
+   "retrieved": "2026-12-08"
+  },
+  "hgnc_complete_set.txt": {
+   "sha256": "e6f1e245ac6bf195bb71f5b7f0f19f0eff29aebb566efa93a75caae8d0d90526",
+   "bytes": 17067523,
+   "url": "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt",
+   "license": "CC0 (HGNC)",
+   "retrieved": "2026-12-08"
+  }
+ }
+}
