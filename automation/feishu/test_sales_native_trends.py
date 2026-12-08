@@ -27,6 +27,13 @@ class TrendTests(unittest.TestCase):
         self.assertEqual(w["Quote 금액 미확인"],2)
         self.assertEqual(w["증빙 상태"],"REVIEW")
 
+    def test_trend_scopes_select_only_successful_sources(self):
+        self.assertEqual([x[0] for x in s.selected_sources("monthly")],[t.MONTH])
+        self.assertEqual([x[0] for x in s.selected_sources("weekly")],[t.WEEK])
+        self.assertEqual([x[0] for x in s.selected_sources("all")],[t.MONTH,t.WEEK])
+        with self.assertRaisesRegex(SafeError,"TREND_BAD_SCOPE"):
+            s.selected_sources("other")
+
     def test_missing_numbers_not_zero(self):
         r=t.make({t.MONTH:[{"Month":"2026-10","Coverage Status":"REVIEW"}],
                   t.WEEK:[]},{t.MONTH:"source",t.WEEK:"source"},NOW)[0]

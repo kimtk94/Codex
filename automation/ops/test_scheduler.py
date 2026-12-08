@@ -89,6 +89,9 @@ class QueueAndGroupTests(unittest.TestCase):
         self.assertEqual(scheduler.shared_group_pick(group, histories, self.now), group[2])
 
     def test_group_names_remain_grounded_in_workflow_declarations(self):
+        self.assertIn("feishu-sources-unified.yml",scheduler.SHARED_GROUPS[1])
+        self.assertEqual(scheduler.SHARED_EXTERNAL_GUARDS["feishu-weekly-quote-checkbox.yml"],("sfdc-three-report-email-digestion.yml",))
+        self.assertIn("sales-weekly-writer",(W/"sfdc-three-report-email-digestion.yml").read_text(encoding="utf-8"))
         expected = ("css-qq-mail-readonly", "sales-weekly-writer")
         for group, name in zip(scheduler.SHARED_GROUPS, expected):
             for w in group:

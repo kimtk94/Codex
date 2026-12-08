@@ -24,6 +24,22 @@ class ChartShortcutTests(unittest.TestCase):
                 self.assertEqual(components[2][2]["table_name"],"Monthly Tax Invoice")
                 self.assertEqual(components[2][2]["series"][0]["field_name"],"Net Revenue M KRW")
 
+    def test_weekly_scope_does_not_select_monthly(self):
+        self.assertEqual([row[0] for row in s.selected_charts("weekly")],["WEEKLY_TREND"])
+        self.assertEqual(len(s.selected_charts("all")),2)
+        with self.assertRaisesRegex(RuntimeError,"UNSUPPORTED_SCOPE"):
+            s.selected_charts("other")
+
+    def test_currency_preview_persisted_exactly(self):
+        expected=((s.BLOCK_NAME,"text",{"text":"M KRW (K USD) / 1.5 M KRW (1 K USD)"}),)
+        existing={"items":[{"name":s.BLOCK_NAME,"type":"text","block_id":"blk123"}]}
+        good={"block":{"data_config":expected[0][2]}}
+        with mock.patch.object(s,"cli",side_effect=[existing,{"ok":True},existing,good]):
+            self.assertEqual(s.verify_components("blkWeek",expected,True),0)
+        with mock.patch.object(s,"cli",side_effect=[existing,{"ok":True},existing,{"block":{"data_config":{"text":"old"}}}]):
+            with self.assertRaisesRegex(RuntimeError,"CURRENCY_PREVIEW_READBACK_FAILED"):
+                s.verify_components("blkWeek",expected,True)
+
     def test_missing_widgets_created_then_verified(self):
         name,kind,config=s.expected_components(
             s.CHARTS[0][3],s.CHARTS[0][4],"line","Monthly Tax Invoice")[0]

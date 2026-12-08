@@ -24,8 +24,29 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("PAYMENT_QC_PREVIEW: 'false'",f)
         self.assertIn("python3 automation/feishu/monthly_revenue_actual_sync.py",f)
         self.assertNotIn("three_report_email_ingest.py",f)
-        self.assertNotIn("source_freshness_guard.py",f)
+        self.assertNotIn("source_freshness_guard.py",f.split("  weekly-quote:",1)[0].split("jobs:",1)[1])
         self.assertNotIn("set -e",s.lower()+" "+f.lower())
+    def test_main_weekly_quote_is_independent_guarded_and_scoped(self):
+        f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
+        weekly=f.split("  weekly-quote:",1)[1].split("  trends:",1)[0]
+        self.assertIn("needs: tests",weekly)
+        self.assertIn("github.ref == 'refs/heads/main'",weekly)
+        self.assertIn("inputs.apply == true && inputs.receipt_archive_only == false",weekly)
+        self.assertIn("inputs.flat_source == 'off' && inputs.flat_mode == 'off'",weekly)
+        self.assertIn("group: sales-weekly-writer",weekly)
+        self.assertIn("FEISHU_METRIC_SCOPE: quote",weekly)
+        self.assertIn("FEISHU_SHORTCUT_CHART_SCOPE: weekly",weekly)
+        guard="python3 automation/sfdc/source_freshness_guard.py"
+        writer="python3 automation/feishu/sales_metrics_sync.py"
+        self.assertLess(weekly.index(guard),weekly.index(writer))
+        self.assertNotIn("monthly_revenue_actual_sync.py",weekly)
+        self.assertNotIn("payment_reconciliation_qc.py",weekly)
+        trends=f.split("  trends:",1)[1]
+        self.assertIn("needs: [monthly, weekly-quote]",trends)
+        self.assertIn("always() && (needs.monthly.result == 'success' || needs.weekly-quote.result == 'success')",trends)
+        self.assertIn("FEISHU_TREND_SCOPE:",trends)
+        self.assertIn("group: sales-native-trends",trends)
+
     def test_receipt_archive_is_explicit_main_only_and_excludes_operational_ingest(self):
         f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
         header=f.split("permissions:")[0]
