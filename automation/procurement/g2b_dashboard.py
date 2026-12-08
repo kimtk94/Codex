@@ -23,7 +23,7 @@ def reconcile(m,a,s,i,c,o,coverage,doc,review):
     check(doc["documents"]==review["documents"],"document count")
     check(review["auto_approved"]==0,"automatic evidence approval forbidden")
     check(a["exact_notice_matches"]<=a["returned_award_rows"],"exact joins")
-    return 9
+    return 10
 def rollup(profiles,field):
     by=defaultdict(lambda:{"award_lots":0,"gross_award_krw":0,"flagged_lots":0,"flagged_krw":0})
     for p in profiles:
@@ -73,7 +73,7 @@ class Tests(unittest.TestCase):
     def test_reconcile_rejects_count_mismatch(self):
         with self.assertRaisesRegex(ValueError,"notice count"):reconcile({"distinct_notices":2},{},{"notice_count":1},{},{},{},{},{},{})
     def test_reconcile(self):
-        self.assertEqual(reconcile({"distinct_notices":1},{"returned_award_rows":1,"exact_notice_matches":1},{"notice_count":1,"screened_award_lots":1,"screened_award_krw":100},{"profiles":1,"award_krw":100},{"award_price_review":1,"gross_award_krw":100,"price_states":{"missing":1}},{"notices":1,"review_status":{"pending":1}},{"annual_coverage":[{"completed_date_term_units":1,"target_date_term_units":2}],"completed_date_term_units":1,"target_date_term_units":2},{"documents":1},{"documents":1,"auto_approved":0}),9)
+        self.assertEqual(reconcile({"distinct_notices":1},{"returned_award_rows":1,"exact_notice_matches":1},{"notice_count":1,"screened_award_lots":1,"screened_award_krw":100},{"profiles":1,"award_krw":100},{"award_price_review":1,"gross_award_krw":100,"price_states":{"missing":1}},{"notices":1,"review_status":{"pending":1}},{"annual_coverage":[{"completed_date_term_units":1,"target_date_term_units":2}],"completed_date_term_units":1,"target_date_term_units":2},{"documents":1},{"documents":1,"auto_approved":0}),10)
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--work",type=Path);p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
