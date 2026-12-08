@@ -15,7 +15,7 @@ def require_temp(work):
     if work.parent.resolve()!=temp or not re.fullmatch(r"g2b-batch-[0-9a-f]{32}",work.name):
         raise ValueError("working directory must be an explicitly named disposable batch directory")
     if work.is_symlink():raise ValueError("symlink workspace rejected")
-def execute(work,drive,run_ids,key_dir,attachment_limit,through):
+def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=()):
     require_temp(work)
     base=drive.current()
     # Only an unmodified verified starting workspace may be used.
@@ -40,8 +40,14 @@ def execute(work,drive,run_ids,key_dir,attachment_limit,through):
     if attachment_limit:
         result["attachments"]=script("g2b_attachment_download.py","--inventory",work/"analysis/batch_plan/priority_attachments.csv","--out",work/"attachments","--limit",attachment_limit,"--max-mib",20)
         result["plan_after_download"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)))
+    result["spec_candidates"]=script("g2b_spec_candidates.py","--work",work)
+    result["opportunities"]=script("g2b_opportunity.py","--work",work,"--as-of",dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date())
+    if quota_runs:
+        args=["--date",dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date(),"--out",work/"analysis/batch_plan/quota.json"]
+        for rid in quota_runs:args+=["--run",rid]
+        result["quota"]=script("g2b_quota.py",*args)
     # No business identifiers or raw rows written to the console.
-    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage")}
+    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage","spec_candidates","opportunities","quota")}
     compact["market"]={k:result["market"].get(k) for k in ("raw_versions","distinct_notices","attachment_links")}
     compact["award"]={k:result["award"].get(k) for k in ("returned_award_rows","exact_notice_matches","complete_jobs")}
     compact["intelligence"]={k:result["intelligence"].get(k) for k in ("profiles","award_krw","repeat_title_groups","primary_services")}
@@ -62,9 +68,10 @@ def main():
     p.add_argument("--work",type=Path);p.add_argument("--folder",default=os.getenv("G2B_DRIVE_FOLDER_ID"))
     p.add_argument("--remote",default="gdrive:");p.add_argument("--key-dir",type=Path)
     p.add_argument("--run",type=int,action="append",default=[]);p.add_argument("--attachments",type=int,default=0)
+    p.add_argument("--quota-run",type=int,action="append",default=[])
     p.add_argument("--through-date",type=dt.date.fromisoformat,default=(dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)))
     p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
     if not all((a.work,a.folder,a.key_dir)) or not 0<=a.attachments<=10:p.error("work, folder, key-dir and bounded attachment limit required")
-    return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments,a.through_date)
+    return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments,a.through_date,a.quota_run)
 if __name__=="__main__":raise SystemExit(main())
