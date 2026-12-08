@@ -23,6 +23,14 @@ on:
     - cron: '10 3,15 * * *'
   workflow_dispatch:
     inputs:
+      css_creation_preview:
+        description: 'Non-main read-only CSS writer date vs receipt report comparison'
+        type: boolean
+        default: false
+      bridge_preview:
+        description: 'Non-main read-only receipt-bound Quote and Opportunity bridge audit'
+        type: boolean
+        default: false
       detail_creation_audit:
         description: 'Compare report Created Date to H with receipt hash and exact IDs; read-only'
         type: boolean
@@ -70,6 +78,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Reject incompatible or main-only no-op preview requests
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          REF_NAME: ${{ github.ref }}
+          CSS_PREVIEW: ${{ inputs.css_creation_preview }}
+          BRIDGE_PREVIEW: ${{ inputs.bridge_preview }}
+          DETAIL_AUDIT: ${{ inputs.detail_creation_audit }}
+          REPAIR_PREVIEW: ${{ inputs.repair_preview }}
+        run: |
+          python3 - <<'PY'
+          import os
+          c,b,d,r=[os.environ[k]=="true" for k in
+              ("CSS_PREVIEW","BRIDGE_PREVIEW","DETAIL_AUDIT","REPAIR_PREVIEW")]
+          if (c or b) and os.environ["REF_NAME"]=="refs/heads/main":
+              raise SystemExit("QUOTE_PREVIEW_REQUIRES_NONMAIN")
+          if (c or b) and (d or r):
+              raise SystemExit("QUOTE_PREVIEW_INCOMPATIBLE_MODE")
+          PY
       - name: Install read-only Google Sheet client
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Preview scoped weekly G:H repair without writes
@@ -84,10 +110,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Audit source counts and immutable approvals without source writes
+        if: ${{ !inputs.css_creation_preview && !inputs.bridge_preview }}
         run: python3 automation/feishu/quote_weekly_source_parity.py
       - name: Compare detailed report Created Date to complete H weeks
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.detail_creation_audit == true }}
         run: python3 automation/feishu/quote_weekly_creation_evidence.py
+      - name: Compare CSS and report creation dates without writes
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.css_creation_preview == true }}
+        run: python3 automation/feishu/quote_weekly_creation_evidence.py --css-creation-preview
+      - name: Inspect receipt-bound opportunity bridge without writes
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.bridge_preview == true }}
+        run: python3 automation/feishu/quote_weekly_creation_evidence.py --bridge-preview
       - name: Save sanitized Quote coverage evidence
         if: always()
         uses: actions/upload-artifact@v4
