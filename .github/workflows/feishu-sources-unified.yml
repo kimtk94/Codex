@@ -1,4 +1,5 @@
 name: Feishu Sources Payment Online Monthly Unified
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 # Independent of SFDC 09/12/17 report subscriptions. One ordered source-to-sink run.
 on:
   pull_request:
@@ -31,6 +32,10 @@ on:
       - 'automation/feishu/test_sales_metrics_scope.py'
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply:
         description: 'Write verified Feishu sources, Payment, Online and Monthly'
         type: boolean
@@ -54,8 +59,7 @@ on:
         type: choice
         options: ['off', archive, preview, apply]
         default: 'off'
-  schedule:
-    - cron: '25 0,3,6,9,12,15,18,21 * * *' # 09:25,12:25,15:25,18:25,21:25,00:25,03:25,06:25 KST
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:

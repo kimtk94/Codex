@@ -239,7 +239,11 @@ class WorkflowPRConcurrencyTests(unittest.TestCase):
         self.assertIn("timeout-minutes: 30", audit)
         self.assertIn("python3 automation/feishu/qq_mail_audit.py", audit)
         self.assertNotIn("CSS_QQ_MAIL_AUTH_CODE", audit)
-        self.assertIn("cron: '13,43 * * * *'", mail)
+        import sys
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "automation" / "ops"))
+        from scheduler import SCHEDULE, DISPATCH
+        self.assertEqual(SCHEDULE["qq-mail-feishu-sync.yml"], ["13,43 * * * *"])
+        self.assertEqual(DISPATCH["qq-mail-feishu-sync.yml"], {"mode": "sync"})
         self.assertNotIn("qq_mail_audit.py", mail.split("\n  feishu:\n", 1)[1].split("\n  mail_audit:\n", 1)[0])
         workflow = read_workflow("qq-mail-feishu-sync.yml")
         for event in ("pull_request", "schedule", "workflow_dispatch"):

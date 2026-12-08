@@ -69,10 +69,31 @@ class MigrationContractTests(unittest.TestCase):
     def test_dispatched_run_behaves_like_scheduled_run(self):
         # A listed workflow must not branch on the event name or on dispatch inputs.
         for name in scheduler.SCHEDULE:
+            if name in scheduler.DISPATCH:
+                continue
             text = (W / name).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"schedule['\"]", name)
             self.assertNotRegex(text, r"github\.event_name\s*}}", name)
             self.assertNotIn("inputs.", text, name)
+
+    def test_input_driven_workflows_mark_their_scheduled_runs(self):
+        for name, inputs in scheduler.DISPATCH.items():
+            self.assertIn(name, scheduler.SCHEDULE)
+            text = (W / name).read_text(encoding="utf-8")
+            trigger = text.split("\njobs:", 1)[0]
+            self.assertIn("run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick)", text, name)
+            dispatch = trigger.split("\n  workflow_dispatch:\n", 1)[1]
+            self.assertIn("      scheduler_tick:\n", dispatch, name)
+            for key in inputs:
+                self.assertRegex(dispatch, r"\n      %s:\n" % key, name)
+
+    def test_manual_dispatch_is_not_a_tick_for_input_driven_workflows(self):
+        name = "qq-mail-feishu-sync.yml"
+        now = at(2026, 12, 8, 15, 50)
+        manual = dict(run("2026-12-08T15:45:00Z"), triggering_actor={"login": "kim"})
+        bot = dict(run("2026-12-08T15:45:00Z"), triggering_actor={"login": scheduler.BOT})
+        self.assertTrue(scheduler.due(name, ["13,43 * * * *"], now, [manual])[0])
+        self.assertFalse(scheduler.due(name, ["13,43 * * * *"], now, [bot])[0])
 
     def test_scheduler_is_the_only_frequent_cron(self):
         text = (W / "scheduler.yml").read_text(encoding="utf-8")

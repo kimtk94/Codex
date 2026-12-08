@@ -2,6 +2,9 @@
 from pathlib import Path
 import unittest
 import yaml
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automation" / "ops"))
+from scheduler import SCHEDULE, DISPATCH
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/css-mail-readonly.yml"
 
@@ -11,10 +14,13 @@ class WriterTriggerPolicyTests(unittest.TestCase):
         self.doc = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
     def test_no_push_or_workflow_run_writer_trigger(self):
-        self.assertEqual(set(self.doc["on"]), {"pull_request", "schedule", "workflow_dispatch"})
+        self.assertEqual(set(self.doc["on"]), {"pull_request", "workflow_dispatch"})
 
     def test_existing_schedule_and_manual_dispatch_preserved(self):
-        self.assertEqual(self.doc["on"]["schedule"], [{"cron": "7,37 * * * *"}])
+        # The cadence lives in the Repository Scheduler, which dispatches as the bot.
+        self.assertNotIn("schedule", self.doc["on"])
+        self.assertEqual(SCHEDULE["css-mail-readonly.yml"], ["7,37 * * * *"])
+        self.assertEqual(DISPATCH["css-mail-readonly.yml"], {})
         self.assertIn("workflow_dispatch", self.doc["on"])
         self.assertEqual(self.doc["concurrency"]["group"],
             "${{ github.event_name == 'pull_request' && format('css-qq-writer-policy-pr-{0}', github.event.pull_request.number) || 'css-qq-mail-readonly' }}")

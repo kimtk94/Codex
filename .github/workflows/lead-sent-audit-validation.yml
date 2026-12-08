@@ -1,7 +1,12 @@
 name: Lead Sent Audit Validation
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply_audit:
         description: 'Apply confirmed sent evidence only (never NBA decisions)'
         type: boolean
@@ -12,8 +17,7 @@ on:
       - 'automation/css/lead_sent_audit_refresh.py'
       - 'automation/css/test_lead_sent_audit_safety.py'
       - '.github/workflows/lead-sent-audit-validation.yml'
-  schedule:
-    - cron: '17,47 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

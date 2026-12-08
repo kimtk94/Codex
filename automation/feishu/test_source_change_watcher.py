@@ -79,8 +79,12 @@ class WorkflowContract(unittest.TestCase):
         self.text = (W / "feishu-source-change-watcher.yml").read_text(encoding="utf-8")
 
     def test_ten_minute_schedule_off_writer_minutes(self):
-        crons = re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", self.text)
-        self.assertEqual(crons, ["6-59/10 * * * *"])
+        import sys
+        sys.path.insert(0, str(W.parents[1] / "automation" / "ops"))
+        from scheduler import SCHEDULE, DISPATCH
+        self.assertEqual(re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", self.text), [])
+        self.assertEqual(SCHEDULE["feishu-source-change-watcher.yml"], ["6-59/10 * * * *"])
+        self.assertEqual(DISPATCH["feishu-source-change-watcher.yml"], {"dispatch": "true"})
 
     def test_dispatches_only_main_schedule_or_explicit_manual(self):
         self.assertIn("WATCHER_AUTO_DISPATCH: ${{ (github.event_name == 'schedule'", self.text)

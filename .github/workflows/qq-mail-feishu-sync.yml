@@ -1,4 +1,5 @@
 name: QQ Mail to Feishu Base
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   pull_request:
     paths:
@@ -15,10 +16,13 @@ on:
       - 'automation/feishu/qq_mail_audit.py'
       - 'automation/feishu/test_qq_mail_audit.py'
       - '.github/workflows/qq-mail-feishu-sync.yml'
-  schedule:
-    - cron: '13,43 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       mode:
         description: 'probe = read only, smoke = test record, sync = actual mail'
         required: true

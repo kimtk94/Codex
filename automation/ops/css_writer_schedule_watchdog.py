@@ -35,6 +35,22 @@ QQ_MAX_AGE_HOURS = 12
 RETRY_COOLDOWN_HOURS = 3
 ACTIVE = {"requested", "queued", "pending", "waiting", "in_progress"}
 VALID_EVENTS = {"schedule", "workflow_dispatch"}
+SCHEDULER_BOT = "github-actions[bot]"
+SCHEDULER_TITLE = "scheduled "
+
+
+def is_scheduled(run):
+    """A GitHub cron tick, or a Repository Scheduler dispatch of one.
+
+    The scheduler (automation/ops/scheduler.py) dispatches with the GITHUB_TOKEN
+    and a scheduler_tick input that sets run-name "scheduled <tick>". A person
+    cannot produce that actor, so manual runs still never count as a tick.
+    """
+    if run.get("event") == "schedule":
+        return True
+    actor = (run.get("triggering_actor") or {}).get("login")
+    return (run.get("event") == "workflow_dispatch" and actor == SCHEDULER_BOT
+            and str(run.get("display_title") or "").startswith(SCHEDULER_TITLE))
 
 
 def timestamp(value):
@@ -78,10 +94,10 @@ def inspect(runs, now, max_age_hours, cooldown_hours=RETRY_COOLDOWN_HOURS,
     newest, latest = selected[0]
     age = (now-newest).total_seconds()/3600
     scheduled_good = [at for at,run in selected
-                      if run.get("event") == "schedule"
+                      if is_scheduled(run)
                       and run.get("status") == "completed" and run.get("conclusion") == "success"]
     applied_good = [at for at,run in selected
-                    if run.get("event") == "workflow_dispatch"
+                    if run.get("event") == "workflow_dispatch" and not is_scheduled(run)
                     and run.get("status") == "completed" and run.get("conclusion") == "success"
                     and type(run.get("id")) is int and run["id"] in verified_applied_ids]
     # Preserve the independent scheduled-success baseline: never create a
@@ -129,7 +145,7 @@ def request_json(repo, workflow, token):
     base = ("https://api.github.com/repos/" + repo + "/actions/workflows/" +
             urllib.parse.quote(workflow, safe="") + "/runs")
     merged = {}
-    for event in (("schedule",) if workflow in (QQ_SYNC, CSS_SOURCE) else ("schedule", "workflow_dispatch")):
+    for event in ("schedule", "workflow_dispatch"):
         query = urllib.parse.urlencode({"branch": "main", "event": event, "per_page": 40})
         req = urllib.request.Request(base + "?" + query, headers={
             "Authorization": "Bearer " + token,
@@ -164,7 +180,7 @@ def scheduled_sync_health(runs, now, job_fetch, required_jobs, required_steps=()
     for run in runs:
         if not isinstance(run, dict):
             return result
-        if run.get("event") != "schedule" or run.get("head_branch") != "main":
+        if not is_scheduled(run) or run.get("head_branch") != "main":
             continue
         stamp = timestamp(run.get("created_at"))
         rid = run.get("id")
