@@ -42,10 +42,10 @@ def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=(),aw
     result["intelligence"]=script("g2b_intelligence.py","--notices",work/"analysis/scope/scope_notice_review.csv","--awards",work/"analysis/scope/scope_award_review.csv","--evidence",work/"analysis/verified_specs.json","--attachments",work/"attachments","--out",work/"analysis/intelligence")
     result["coverage"]=script("g2b_coverage.py","--db",work/"data/procurement.sqlite","--start","2021-01-01","--end",through,"--kind","service","--scope","baseline","--max-jobs",600,"--output",work/"data/backfill-baseline.json")
     script("g2b_coverage.py","--db",work/"data/procurement.sqlite","--start","2021-01-01","--end","2025-12-31","--kind","service","--scope","baseline","--max-jobs",600,"--output",work/"data/backfill-2021-2025.json")
-    result["plan"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)))
+    result["plan"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)),"--attachment-limit",max(10,attachment_limit))
     if attachment_limit:
-        result["attachments"]=script("g2b_attachment_download.py","--inventory",work/"analysis/batch_plan/priority_attachments.csv","--out",work/"attachments","--limit",attachment_limit,"--max-mib",20)
-        result["plan_after_download"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)))
+        result["attachments"]=script("g2b_attachment_download.py","--inventory",work/"analysis/batch_plan/priority_attachments.csv","--out",work/"attachments","--limit",attachment_limit,"--max-mib",20,"--preserve-order")
+        result["plan_after_download"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)),"--attachment-limit",max(10,attachment_limit))
     spec_args=["--work",work]
     if adapter_python:spec_args+=["--adapter-python",adapter_python]
     result["spec_candidates"]=script("g2b_spec_candidates.py",*spec_args)
@@ -88,6 +88,6 @@ def main():
     p.add_argument("--through-date",type=dt.date.fromisoformat,default=(dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)))
     p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
-    if not all((a.work,a.folder,a.key_dir)) or not 0<=a.attachments<=10:p.error("work, folder, key-dir and bounded attachment limit required")
+    if not all((a.work,a.folder,a.key_dir)) or not 0<=a.attachments<=30:p.error("work, folder, key-dir and bounded attachment limit required")
     return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments,a.through_date,a.quota_run,a.award_run,a.adapter_python)
 if __name__=="__main__":raise SystemExit(main())
