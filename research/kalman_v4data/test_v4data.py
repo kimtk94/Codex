@@ -76,6 +76,14 @@ class Vintages(unittest.TestCase):
         self.assertEqual(s.iloc[3], 3.0)
         self.assertEqual(s.iloc[4], 3.0)
 
+    def test_early_vintage_is_floored(self):
+        df = self.frame()
+        df.loc[4, "realtime_start"] = pd.Timestamp("2020-01-10")   # vintage dated before the observation
+        fr = V.first_release(df, lag_days=5)
+        self.assertEqual(fr.loc["2020-01-17", "first_public"], pd.Timestamp("2020-01-22"))
+        s = V.as_of(df, 5, pd.DatetimeIndex(["2020-01-20"]))
+        self.assertEqual(s.iloc[0], 2.0)
+
     def test_audit_flags(self):
         idx = pd.bdate_range("2020-01-01", periods=100)
         s = pd.Series(1 + np.random.default_rng(1).normal(0, .01, 100).cumsum(), index=idx)

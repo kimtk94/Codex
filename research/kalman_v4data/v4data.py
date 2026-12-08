@@ -145,6 +145,10 @@ def first_release(v: pd.DataFrame, lag_days: int) -> pd.DataFrame:
     out["assumed_lag"] = out.index < (vintage_start - pd.Timedelta(days=lag_days + 3))
     out.loc[out["assumed_lag"], "first_public"] = out.index[out["assumed_lag"]] + pd.Timedelta(days=lag_days)
     out["release_delay_days"] = (out["first_public"] - out.index).dt.days
+    # guard: a value is never treated as public before date + assumed lag, even when a
+    # vintage claims otherwise (seen for VIXCLS and USEPUINDXD); the raw delay is kept for audit
+    floor = out.index + pd.Timedelta(days=lag_days)
+    out["first_public"] = out["first_public"].where(out["first_public"] >= floor, floor)
     return out
 
 
@@ -158,6 +162,7 @@ def as_of(v: pd.DataFrame, lag_days: int, decisions: pd.DatetimeIndex) -> pd.Ser
         cur = vv[(vv["realtime_start"] <= d) & (vv["realtime_end"] >= d)]
         known = cur.set_index("date")["value"]
         # backfilled period: observation is known if date + lag <= d, value = first release
+        known = known[fr["first_public"].reindex(known.index) <= d]
         bf = fr[fr["assumed_lag"] & (fr["first_public"] <= d)]["first_value"]
         known = pd.concat([bf[~bf.index.isin(known.index)], known]).sort_index()
         out[d] = known.iloc[-1] if len(known) else np.nan
