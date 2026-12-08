@@ -8,13 +8,13 @@ import zoo
 
 def synthetic(seed=0):
     rng = np.random.default_rng(seed)
-    idx = pd.bdate_range("2003-01-01", "2014-12-31")
+    idx = pd.bdate_range("2003-01-01", "2019-12-31")
     cols = zoo.ETFS + zoo.SECTORS
     px = pd.DataFrame(100 * np.exp(np.cumsum(0.0003 + 0.01 * rng.standard_normal((len(idx), len(cols))), axis=0)),
                       index=idx, columns=cols)
     px.loc[:"2007-04-10", "HYG"] = np.nan
     px.loc[:"2015-10-07", "XLRE"] = np.nan
-    px["XLC"] = np.nan
+    px.loc[:"2018-06-18", "XLC"] = np.nan
     px["^IRX"] = 2.0
     px["^TNX"] = 3.0 + np.sin(np.arange(len(idx)) / 300)
     px["^VIX"] = 20 + 5 * np.sin(np.arange(len(idx)) / 50)
@@ -50,7 +50,7 @@ class ZooTests(unittest.TestCase):
 
     def test_late_listing_not_used(self):
         rot = self.S["sector_top3_12_1"]
-        self.assertTrue((rot["XLC"] == 0).all())
+        self.assertTrue((rot.loc[:"2019-05-31", "XLC"] == 0).all())
         self.assertTrue((self.S["riskparity_ext13"].loc[:"2008-02-29", "HYG"] == 0).all())
 
     def test_turn_of_month_holds_four_sessions(self):
