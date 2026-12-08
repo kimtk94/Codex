@@ -16,6 +16,8 @@ on:
     paths:
       - 'automation/css/lead_my_sent_refresh.py'
       - 'automation/css/test_lead_my_sent_refresh.py'
+      - 'automation/css/lead_report_stage_isolation.py'
+      - 'automation/css/test_lead_report_stage_isolation.py'
       - '.github/workflows/lead-unsent-gap-refresh.yml'
   push:
     branches: [main]
@@ -49,6 +51,26 @@ jobs:
         run: python -m pip install 'google-api-python-client>=2.0,<3' 'google-auth>=2.20,<3'
       - name: Test personal QQ evidence and schedule guard offline
         run: python -m unittest discover -s automation/css -p 'test_lead_my_sent_refresh.py' -v
+      - name: Test isolated upstream stage classification
+        run: python -m unittest discover -s automation/css -p 'test_lead_report_stage_isolation.py' -v
+  upstream-failure-review:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Classify source-stage and dashboard failure without any sink write
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python automation/css/lead_report_stage_isolation.py
   audit-and-review:
     if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
     runs-on: ubuntu-latest
