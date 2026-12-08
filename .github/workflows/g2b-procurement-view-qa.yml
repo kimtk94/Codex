@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        module: [g2b_dashboard_view, g2b_next_wave_plan, g2b_drive_store, g2b_drive_batch]
+        module: [g2b_dashboard_view, g2b_next_wave_plan, g2b_drive_store, g2b_drive_batch, g2b_publish_view]
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
