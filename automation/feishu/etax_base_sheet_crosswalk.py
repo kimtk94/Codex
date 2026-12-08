@@ -16,7 +16,9 @@ from zoneinfo import ZoneInfo
 from base_readonly_probe import request, require
 from payment_table_audit import list_pages
 from sheets_tab_discovery import api as sheets_api, TOKEN
-from latest_four_formats import select
+from latest_four_formats import select, FORMATS
+
+ETAX_TITLE = FORMATS["eTax Invoice"]
 
 BOOK = "1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
 TAB = "Feishu eTax Base Sheet Crosswalk"
@@ -87,13 +89,21 @@ def crosswalk(base,sheet,snapshot,now):
     for j,item in enumerate(sheet):
         for kind in index:
             if item.get(kind):index[kind][item[kind]].append(j)
-    used=set()
-    results=[]
+    # Reverse incidence must include all contenders, even rows that will
+    # later be held for conflicting keys or amounts. Never choose a winner.
+    by_base=[]
+    reverse=collections.Counter()
+    base_keys=collections.Counter((kind,b[kind]) for b in base for kind in index if b.get(kind))
     for b in base:
         candidates=set()
         for kind in index:
             key=b.get(kind)
             if key:candidates.update(index[kind].get(key,[]))
+        by_base.append(candidates)
+        reverse.update(candidates)
+    used=set()
+    results=[]
+    for b,candidates in zip(base,by_base):
         qualified=[(k,b[k]) for k in ("CMS","ERP") if b.get(k)]
         keytype,keyval=qualified[0] if qualified else ("UNVERIFIED","")
         exact_sheet_amount=""
@@ -105,11 +115,9 @@ def crosswalk(base,sheet,snapshot,now):
             s=sheet[idx]
             # A matched row must not conflict on a second populated shared ID.
             disagreement=any(b.get(k) and s.get(k) and b[k]!=s[k] for k in ("CMS","ERP"))
-            sibling=sum(1 for other in base if any(
-                other is not b and other.get(k) and other[k]==b.get(k)
-                for k in ("CMS","ERP") if b.get(k)))
+            sibling=any(base_keys[(k,b[k])]>1 for k in index if b.get(k))
             exact_sheet_amount=s.get("AMOUNT") if s.get("AMOUNT") is not None else ""
-            if sibling or disagreement:
+            if sibling or disagreement or reverse[idx]!=1:
                 state="DUPLICATE_OR_CONFLICTING_ID_REVIEW"
             elif b.get("AMOUNT") is None or s.get("AMOUNT") is None:
                 state="AMOUNT_NOT_COMPARABLE"
@@ -134,16 +142,64 @@ def crosswalk(base,sheet,snapshot,now):
             state,snapshot.isoformat(),age,"NOT_VERIFIED",
             "No current-month issuance, owner or payment certification",
             now.strftime("%Y-%m-%d %H:%M:%S KST"),""])
+    if counts["ID_AND_AMOUNT_MATCHED_SNAPSHOT_ONLY"]!=len(used):
+        raise ValueError("CROSSWALK_NOT_ONE_TO_ONE")
     return results,{"base_records":len(base),"dated_rows":len(sheet),"source_age_days":age,
                     "exact_matches":counts["ID_AND_AMOUNT_MATCHED_SNAPSHOT_ONLY"],
                     "states":dict(sorted(counts.items())),"payment_certified":0,
                     "issuance_certified":0,"source_write_count":0}
 
+def dated_etax_catalog(sheets, today):
+    """Independent metadata-only inventory; never promote a noncanonical title."""
+    counts=collections.Counter()
+    dates=[]
+    for item in sheets:
+        title=item.get("title")
+        if not isinstance(title,str) or not item.get("sheet_id"):
+            raise RuntimeError("SHEETS_LIST_MISSING")
+        if not re.search(r"e[\s_-]*tax",title,re.I):
+            continue
+        counts["etax_named"]+=1
+        hit=ETAX_TITLE.fullmatch(title.strip())
+        if not hit:
+            counts["noncanonical"]+=1
+            if re.search(r"(?<!\d)"+str(today.month)+r"\.\d{1,2}(?!\d)",title):
+                counts["noncanonical_target_month_hint"]+=1
+            continue
+        month,day=map(int,hit.groups())
+        try:
+            d=dt.date(today.year,month,day)
+        except ValueError:
+            counts["invalid_calendar_date"]+=1
+            continue
+        if d>today:
+            counts["future_this_year_or_prior_year_ambiguous"]+=1
+            continue
+        counts["canonical_nonfuture"]+=1
+        dates.append(d)
+        if d.month==today.month:
+            counts["canonical_current_month"]+=1
+    latest=max(dates) if dates else None
+    return {"worksheet_count":len(sheets),"etax_named":counts["etax_named"],
+            "noncanonical":counts["noncanonical"],
+            "noncanonical_target_month_hint":counts["noncanonical_target_month_hint"],
+            "canonical_nonfuture":counts["canonical_nonfuture"],
+            "canonical_current_month":counts["canonical_current_month"],
+            "future_this_year_or_prior_year_ambiguous":counts["future_this_year_or_prior_year_ambiguous"],
+            "invalid_calendar_date":counts["invalid_calendar_date"],
+            "latest_canonical_date":latest.isoformat() if latest else None,
+            "latest_canonical_ties":dates.count(latest) if latest else 0,
+            "month_certified":False,"writer_authorized":False,"source_writes":0,"target_writes":0}
+
+
 def main():
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     now=dt.datetime.now(ZoneInfo("Asia/Seoul"))
-    if not os.getenv("CKD_DRIVE_SA_JSON") or not os.getenv("GITHUB_RUN_ID","").isdigit():
+    preview = sys.argv[1:] == ["--read-only-preview"]
+    if sys.argv[1:] and not preview:
+        raise RuntimeError("PREVIEW_ARGUMENT_INVALID")
+    if (not preview and not os.getenv("CKD_DRIVE_SA_JSON")) or not os.getenv("GITHUB_RUN_ID","").isdigit():
         raise RuntimeError("GITHUB_EVIDENCE_AUTH_MISSING")
     if os.getenv("GITHUB_REPOSITORY")!="kimtk94/Codex":raise RuntimeError("REPO_SCOPE_INVALID")
     auth=request("POST","/open-apis/auth/v3/tenant_access_token/internal",
@@ -172,6 +228,9 @@ def main():
     path="/open-apis/sheets/v3/spreadsheets/"+urllib.parse.quote(TOKEN,safe="")
     source_sheets=sheets_api(path+"/sheets/query",token).get("sheets")
     if not isinstance(source_sheets,list):raise RuntimeError("SHEETS_LIST_MISSING")
+    if preview:
+        catalog=dated_etax_catalog(source_sheets,now.date())
+        print("ETAX_DATED_CATALOG_PREVIEW="+json.dumps(catalog,sort_keys=True),flush=True)
     selected,_=select(source_sheets,now.date())
     if selected is None:raise RuntimeError("DATED_SHEET_SELECTION_UNVERIFIED")
     info=selected["eTax Invoice"]
@@ -191,6 +250,10 @@ def main():
     dated=[r for r in dated if any(r.get(k) for k in ("CMS","ERP"))]
     output,stats=crosswalk(base,dated,date,now)
     if len(output)>5000:raise RuntimeError("CROSSWALK_TOO_LARGE")
+    if preview:
+        print("FEISHU_ETAX_CROSSWALK_PREVIEW="+json.dumps(dict(stats,target_write_count=0,
+              writer_authorized=False),sort_keys=True),flush=True)
+        return
     service=service_account.Credentials.from_service_account_info(
         json.loads(os.environ["CKD_DRIVE_SA_JSON"]),
         scopes=["https://www.googleapis.com/auth/spreadsheets"])
@@ -217,8 +280,45 @@ def main():
     print("FEISHU_ETAX_CROSSWALK="+json.dumps(stats,sort_keys=True))
     print("ORIGINAL_BASE_AND_DATED_SHEET_READ_ONLY;NO_PAYMENT_OR_ISSUANCE_CERTIFICATION")
 
+# Only locally defined, exact error codes are safe for public logs.
+SAFE_RUNTIME_FAILURES=frozenset({
+    "GITHUB_EVIDENCE_AUTH_MISSING",
+    "PREVIEW_ARGUMENT_INVALID",
+    "REPO_SCOPE_INVALID",
+    "FEISHU_AUTH_FAILED",
+    "BASE_ETAX_GENERIC_NOT_UNIQUE",
+    "BASE_RECORD_KEY_PROVENANCE_INVALID",
+    "BASE_NO_RECONCILABLE_ID_SCHEMA",
+    "BASE_AMOUNT_SCHEMA_UNVERIFIED",
+    "SHEETS_LIST_MISSING",
+    "DATED_SHEET_SELECTION_UNVERIFIED",
+    "DATED_SHEET_NOT_CURRENT_MONTH",
+    "DATED_SHEET_ROWS_MISSING",
+    "DATED_SHEET_KEY_AMOUNT_SCHEMA_MISSING",
+    "CROSSWALK_TOO_LARGE",
+    "FOREIGN_SHEET_HEADER",
+    "GOOGLE_SHEET_READBACK_FAILED",
+})
+SAFE_VALUE_FAILURES=frozenset({
+    "CLOCK_NEEDS_TIMEZONE","SNAPSHOT_MONTH_UNVERIFIED","SOURCE_EMPTY",
+    "AMBIGUOUS_COLUMN_CMS","AMBIGUOUS_COLUMN_ERP","AMBIGUOUS_COLUMN_AMOUNT",
+})
+
+def safe_failure_code(exc):
+    if type(exc) is RuntimeError and len(exc.args)==1:
+        code=exc.args[0]
+        if type(code) is str and code in SAFE_RUNTIME_FAILURES:
+            return code
+    if type(exc) is ValueError and len(exc.args)==1:
+        code=exc.args[0]
+        if type(code) is str and code in SAFE_VALUE_FAILURES:
+            return code
+    return "UNCLASSIFIED_FAILURE"
+
+
 if __name__=="__main__":
     try:main()
     except Exception as e:
         print("FEISHU_ETAX_CROSSWALK_FAILED="+type(e).__name__,file=sys.stderr)
+        print("FEISHU_ETAX_CROSSWALK_REASON="+safe_failure_code(e),file=sys.stderr)
         sys.exit(1)
