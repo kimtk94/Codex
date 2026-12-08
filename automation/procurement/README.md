@@ -27,3 +27,14 @@ Set G2B_API_KEY as a local environment variable or GitHub Actions secret after o
 5. Extract specifications and distinguish production services from equipment, reagents and unrelated manufacturing.
 6. Link award/contract records without double-counting modifications; record AM assignment separately from nationwide coverage.
 7. Publish only validated aggregates and appropriate access-controlled sales views.
+
+## December 9 operational handoff
+
+- Current production authority remains Google Drive `CURRENT.json`. Collection workers write isolated encrypted artifacts; only one authorized publisher merges and publishes.
+- `g2b_live_wave_20261209.py`: 15 shards, 572 planned queries, 723-call ceiling. Verified run 48102386857 completed all 15 shards, 580 requests and 145 pre-merge candidate versions.
+- `g2b_live_wave_20261209b.py`: ten additional shards, 233 planned queries, 287-call ceiling; run 48104209218 has a date and prior-usage gate. Do not repeat these shards without checking actual completion coverage and quota.
+- `g2b_drive_batch.py --run <notice-run-id> --award-run <award-run-id> --adapter-python <isolated-python> --quota-run <notice-run-id>` integrates results into a fresh verified temporary workspace. Use repeated flags for multiple runs. Only pass completed and allowlisted runs. No persistent PC backup.
+- `g2b_award_queue.py` emits a deduplicated, date-aware next-award query queue. Missing/empty results are not failed tenders. `g2b_award_receive.py` imports encrypted award artifacts. A new wave must be based on the current queue, not copied stale IDs.
+- `g2b_spec_text.py` and `g2b_spec_candidates.py` produce unverified page/section-linked extraction candidates from PDF/HWP/HWPX. Optional parser dependencies: pypdf 7.2.0 and olefile 0.47, installed into an isolated Python environment. Protected files, unsupported formats and absent text layers are flagged. Review original pages before approving numeric quantities, technology or restrictions; no OCR or automated acceptance.
+- `g2b_commercial_review.py` produces evidence-gated price reviews, title-similarity recurrence candidates, and conserved vendor portfolio totals. Do not infer sample-level prices from mixed or unverified quantities.
+- Document/award QA corrected YAML install scalar and all 10 cross-platform jobs passed in run 48104055055. Operational publication must be checked separately.
