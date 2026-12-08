@@ -101,6 +101,74 @@ class TestDESeq(unittest.TestCase):
             de.run_deseq(counts, meta, dict(id="t", factor="condition", numerator="trt", denominator="ctl"))
 
 
+class TestDETableTier(unittest.TestCase):
+    def _table(self, n=6000):
+        rng = np.random.default_rng(0)
+        lfc = rng.normal(size=n)
+        p = rng.uniform(size=n)
+        return pd.DataFrame({"gene_id": [f"G{i}" for i in range(n)], "log2fc": lfc, "statistic": lfc * 3,
+                             "pvalue": p, "padj": np.minimum(p * 2, 1)})
+
+    META = dict(species="Homo sapiens", statistic_type="wald_z", complete_tested_universe=True,
+                numerator="a", denominator="b", id_namespace="HGNC_symbol")
+
+    def test_accepts_complete_table(self):
+        import de_table_tier
+        errors, _ = de_table_tier.validate(self._table(), self.META)
+        self.assertEqual(errors, [])
+
+    def test_rejects_filtered_list_sign_mismatch_and_species(self):
+        import de_table_tier
+        t = self._table()
+        t.loc[0, "statistic"] = -t.loc[0, "statistic"]
+        errors, _ = de_table_tier.validate(t.head(300), dict(self.META, species="Mus musculus"))
+        text = " ".join(errors)
+        for needle in ("Homo sapiens", "signs disagree", "complete tested universe"):
+            self.assertIn(needle, text)
+
+
+class TestMCP(unittest.TestCase):
+    def test_scores_are_marker_means_and_skip_low_coverage(self):
+        import deconvolution
+        expr = pd.DataFrame([[1, 3], [3, 5], [5, 7], [9, 9]], index=["A", "B", "C", "D"], columns=["s1", "s2"], dtype=float)
+        sc, cover = deconvolution.mcp_scores(expr, {"Pop": ["A", "B", "C", "X"], "Low": ["D", "Y", "Z"]})
+        self.assertEqual(list(sc.index), ["Pop"])
+        self.assertEqual(list(sc.loc["Pop"]), [3.0, 5.0])
+        self.assertEqual(cover, {"Pop": "3/4", "Low": "1/3"})
+
+
+class TestRawTier(unittest.TestCase):
+    def test_lane_and_transcript_summing_and_reference_comparison(self):
+        import gzip
+        import raw_tier
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            fa = t / "tx.fa.gz"
+            with gzip.open(fa, "wt") as fh:
+                fh.write(">ENST1|ENSG1|-|-|A-201|GENEA|100|protein_coding|\nACGT\n")
+                fh.write(">ENST2|ENSG1|-|-|A-202|GENEA|100|protein_coding|\nACGT\n")
+                fh.write(">ENST3|ENSG2|-|-|B-201|GENEB|100|lncRNA|\nACGT\n")
+            for name, rows in (("r1", [("ENST1", 10.4), ("ENST2", 5.0), ("ENST3", 1.0)]),
+                               ("r2", [("ENST1", 4.0), ("ENST2", 0.0), ("ENST3", 2.2)])):
+                (t / f"{name}.sf").write_text("Name\tNumReads\n" + "".join(f"{a}\t{b}\n" for a, b in rows))
+            counts, unmapped = raw_tier.gene_counts({"S1": [t / "r1.sf", t / "r2.sf"]}, raw_tier.tx2gene_from_gencode(fa))
+            self.assertEqual(counts.loc["GENEA", "S1"], 19)   # 10.4 + 5 + 4 = 19.4 -> 19
+            self.assertEqual(counts.loc["GENEB", "S1"], 3)    # 1 + 2.2 = 3.2 -> 3
+            self.assertEqual(unmapped, 0)
+            ref = pd.DataFrame({"S1": [20, 3]}, index=["GENEA", "GENEB"])
+            cmp, shared = raw_tier.compare_to_reference(counts, ref, min_count=0)
+            self.assertEqual(shared, 2)
+            self.assertAlmostEqual(cmp.loc[0, "spearman"], 1.0)
+
+    def test_run_grouping(self):
+        import raw_tier
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "ena.tsv"
+            p.write_text("run_accession\tsample_title\tfastq_ftp\tfastq_bytes\nR2\tS_a\tx\t1\nR1\tS_a\tx\t1\nR1\tS_a\tx\t1\nR3\tT_b\tx\t1\n")
+            groups, _ = raw_tier.runs_by_sample(p, "^S_")
+            self.assertEqual(groups, {"S_a": ["R1", "R2"]})
+
+
 class TestChecksums(unittest.TestCase):
     def test_rejects_modified_raw_file(self):
         with tempfile.TemporaryDirectory() as t:

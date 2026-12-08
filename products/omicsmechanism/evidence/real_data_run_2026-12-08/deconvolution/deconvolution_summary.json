@@ -1,0 +1,344 @@
+{
+ "GSE91061": {
+  "marker_coverage": {
+   "B lineage": "9/9",
+   "CD8 T cells": "1/1",
+   "Cytotoxic lymphocytes": "7/7",
+   "Endothelial cells": "32/33",
+   "Fibroblasts": "8/8",
+   "Monocytic lineage": "7/7",
+   "Myeloid dendritic cells": "6/6",
+   "NK cells": "7/9",
+   "Neutrophils": "14/15",
+   "T cells": "14/16"
+  },
+  "paired_tests": [
+   {
+    "population": "B lineage",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.7739631759989294,
+    "wilcoxon_p": 0.65234375,
+    "bh": 0.9255981445312499
+   },
+   {
+    "population": "B lineage",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.18472596721333412,
+    "wilcoxon_p": 0.67877197265625,
+    "bh": 0.9255981445312499
+   },
+   {
+    "population": "B lineage",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.5603011553225263,
+    "wilcoxon_p": 0.16735076904296875,
+    "bh": 0.5020523071289062
+   },
+   {
+    "population": "CD8 T cells",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.9603596903531813,
+    "wilcoxon_p": 0.07421875,
+    "bh": 0.31808035714285715
+   },
+   {
+    "population": "CD8 T cells",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.9996103810889947,
+    "wilcoxon_p": 0.0067138671875,
+    "bh": 0.05035400390625
+   },
+   {
+    "population": "CD8 T cells",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": 0.2813905465514558,
+    "wilcoxon_p": 0.22875213623046875,
+    "bh": 0.5357142857142857
+   },
+   {
+    "population": "Cytotoxic lymphocytes",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.6724321710421792,
+    "wilcoxon_p": 0.25,
+    "bh": 0.5357142857142857
+   },
+   {
+    "population": "Cytotoxic lymphocytes",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.6543810290106951,
+    "wilcoxon_p": 0.0042724609375,
+    "bh": 0.042724609375
+   },
+   {
+    "population": "Cytotoxic lymphocytes",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.055105158001037324,
+    "wilcoxon_p": 0.932281494140625,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "Endothelial cells",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.4828811088088205,
+    "wilcoxon_p": 0.25,
+    "bh": 0.5357142857142857
+   },
+   {
+    "population": "Endothelial cells",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.1240900867402921,
+    "wilcoxon_p": 0.359130859375,
+    "bh": 0.6153615315755209
+   },
+   {
+    "population": "Endothelial cells",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.030166848818760528,
+    "wilcoxon_p": 0.83172607421875,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "Fibroblasts",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.594239494414655,
+    "wilcoxon_p": 0.09765625,
+    "bh": 0.3662109375
+   },
+   {
+    "population": "Fibroblasts",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.006954124703977271,
+    "wilcoxon_p": 0.93408203125,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "Fibroblasts",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.07937556493784914,
+    "wilcoxon_p": 0.932281494140625,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "Monocytic lineage",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.43077484494753193,
+    "wilcoxon_p": 0.0390625,
+    "bh": 0.234375
+   },
+   {
+    "population": "Monocytic lineage",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.3608911949193967,
+    "wilcoxon_p": 0.05535888671875,
+    "bh": 0.27679443359375
+   },
+   {
+    "population": "Monocytic lineage",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.020848037757138727,
+    "wilcoxon_p": 0.7987060546875,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "Myeloid dendritic cells",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.15569167287603491,
+    "wilcoxon_p": 0.359375,
+    "bh": 0.6153615315755209
+   },
+   {
+    "population": "Myeloid dendritic cells",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.5145638330434741,
+    "wilcoxon_p": 0.27685546875,
+    "bh": 0.5537109375
+   },
+   {
+    "population": "Myeloid dendritic cells",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.14436778680765627,
+    "wilcoxon_p": 0.83172607421875,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "NK cells",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.6979692681988277,
+    "wilcoxon_p": 0.12890625,
+    "bh": 0.4296875
+   },
+   {
+    "population": "NK cells",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.4624183648404947,
+    "wilcoxon_p": 0.00335693359375,
+    "bh": 0.042724609375
+   },
+   {
+    "population": "NK cells",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": 0.07577735511903683,
+    "wilcoxon_p": 0.7337265014648438,
+    "bh": 0.93408203125
+   },
+   {
+    "population": "Neutrophils",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.3653668749432457,
+    "wilcoxon_p": 0.42578125,
+    "bh": 0.638671875
+   },
+   {
+    "population": "Neutrophils",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.10954491439544611,
+    "wilcoxon_p": 0.42120361328125,
+    "bh": 0.638671875
+   },
+   {
+    "population": "Neutrophils",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": 0.11027073556204137,
+    "wilcoxon_p": 0.3692169189453125,
+    "bh": 0.6153615315755209
+   },
+   {
+    "population": "T cells",
+    "response": "PRCR",
+    "n_pairs": 9,
+    "median_delta": 0.1340698062881005,
+    "wilcoxon_p": 0.203125,
+    "bh": 0.5357142857142857
+   },
+   {
+    "population": "T cells",
+    "response": "SD",
+    "n_pairs": 15,
+    "median_delta": 0.9828921714182126,
+    "wilcoxon_p": 0.00335693359375,
+    "bh": 0.042724609375
+   },
+   {
+    "population": "T cells",
+    "response": "PD",
+    "n_pairs": 18,
+    "median_delta": -0.2145117296837169,
+    "wilcoxon_p": 0.932281494140625,
+    "bh": 0.93408203125
+   }
+  ]
+ },
+ "GSE152418": {
+  "marker_coverage": {
+   "B lineage": "9/9",
+   "CD8 T cells": "1/1",
+   "Cytotoxic lymphocytes": "7/7",
+   "Endothelial cells": "19/33",
+   "Fibroblasts": "4/8",
+   "Monocytic lineage": "7/7",
+   "Myeloid dendritic cells": "6/6",
+   "NK cells": "8/9",
+   "Neutrophils": "13/15",
+   "T cells": "15/16"
+  },
+  "tests": [
+   {
+    "population": "B lineage",
+    "median_covid": 10.093094606124083,
+    "median_healthy": 10.0949332647539,
+    "mwu_p": 0.6525129922885164,
+    "bh": 0.7052597160408953
+   },
+   {
+    "population": "CD8 T cells",
+    "median_covid": 9.815310309695146,
+    "median_healthy": 10.29689177385209,
+    "mwu_p": 0.09393055856393946,
+    "bh": 0.1686898723199487
+   },
+   {
+    "population": "Cytotoxic lymphocytes",
+    "median_covid": 8.690347205106626,
+    "median_healthy": 8.849062004485372,
+    "mwu_p": 0.22753463256539452,
+    "bh": 0.2844182907067432
+   },
+   {
+    "population": "Endothelial cells",
+    "median_covid": 5.022160677741274,
+    "median_healthy": 4.389008958649307,
+    "mwu_p": 8.63893159185647e-06,
+    "bh": 8.63893159185647e-05
+   },
+   {
+    "population": "Fibroblasts",
+    "median_covid": 5.948807564036189,
+    "median_healthy": 6.724936406576591,
+    "mwu_p": 0.018302788299065485,
+    "bh": 0.09151394149532742
+   },
+   {
+    "population": "Monocytic lineage",
+    "median_covid": 9.194307984131967,
+    "median_healthy": 9.471599141177458,
+    "mwu_p": 0.06889520600647324,
+    "bh": 0.1686898723199487
+   },
+   {
+    "population": "Myeloid dendritic cells",
+    "median_covid": 5.2060590973181755,
+    "median_healthy": 5.669161146411766,
+    "mwu_p": 0.10121392339196922,
+    "bh": 0.1686898723199487
+   },
+   {
+    "population": "NK cells",
+    "median_covid": 7.55588676575344,
+    "median_healthy": 7.923203972182867,
+    "mwu_p": 0.17675260335753484,
+    "bh": 0.25250371908219266
+   },
+   {
+    "population": "Neutrophils",
+    "median_covid": 7.629816790350729,
+    "median_healthy": 7.439191420722022,
+    "mwu_p": 0.7052597160408953,
+    "bh": 0.7052597160408953
+   },
+   {
+    "population": "T cells",
+    "median_covid": 9.466266917453265,
+    "median_healthy": 9.730674483040042,
+    "mwu_p": 0.03833453236880748,
+    "bh": 0.1277817745626916
+   }
+  ]
+ }
+}

@@ -11,12 +11,14 @@ The product takes two kinds of customer input, and they are priced differently.
 
 | Tier | Customer provides | Pipeline steps | Status |
 |---|---|---|---|
-| Raw data | FASTQ (+ sample sheet) | QC/trimming (fastp) → quantification (salmon against a pinned GENCODE transcriptome) → gene-level counts (tximport-style summary) → expression-table tier | Designed, **not implemented or run** |
-| Expression table | Gene × sample raw count matrix + sample metadata, or a complete DE table | Checksum and schema check → DE (PyDESeq2) → ID mapping (HGNC) → mechanism layer → figures → report | Implemented and run on 3 studies |
+| Raw data | FASTQ (+ sample sheet) | QC/trimming (fastp) → quantification (salmon, pinned GENCODE v47) → gene counts (NumReads summed over transcripts and lanes) → expression-table tier | Implemented (`raw_tier.py`, `colab_raw_tier.ipynb`) and unit-tested; **not yet executed on real FASTQ** |
+| Expression table (counts) | Gene × sample raw count matrix + sample metadata | Checksum and schema check → DE (PyDESeq2) → ID mapping (HGNC) → mechanism layer → cell-population scores → figures → report | Implemented and run on 3 studies |
+| Expression table (DE only) | Complete DE table (all tested genes) + JSON metadata | Validation (rejects filtered DEG lists, sign mismatches, non-human) → mechanism layer → summary figure (`de_table_tier.py`) | Implemented; tested on a re-exported real DE table (identical ORA result) |
 
 The raw tier adds compute, storage and QC work, and ends by producing exactly the count matrix that the
-expression-table tier takes. Raw-tier validation needs SRA access and a pinned transcriptome; this
-analysis environment cannot reach NCBI, so it must run on a machine that can.
+expression-table tier takes. It runs on Google Colab without admin rights (`colab_raw_tier.ipynb`):
+GSE147507 Series1 NHBE (24 runs, about 9 GB) is quantified and compared with the authors' counts,
+both per sample and through the same DE contrast.
 
 ## Studies and contrasts
 
@@ -35,6 +37,7 @@ experimental series.
 - Preranked GSEA (gseapy, seed 7, 1000 permutations) on the Wald statistic, using Hallmark v2026.2 (CC BY 4.0) and Reactome.
 - TF activity: ULM on CollecTRI (OmniPath, academic subset, ±1 weights).
 - Pathway activity: ULM on PROGENy (top 500 genes per pathway).
+- Cell-population scores: MCP-counter markers (GPL-3), mean log2 expression per population (`deconvolution.py`, Fig10). Relative within a dataset, not fractions.
 
 ## Run
 

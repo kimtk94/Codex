@@ -1,0 +1,6 @@
+{
+ "input_rows": 6541,
+ "errors": [
+  "over 90% of genes have padj<0.05; this looks like a filtered DEG list"
+ ]
+}

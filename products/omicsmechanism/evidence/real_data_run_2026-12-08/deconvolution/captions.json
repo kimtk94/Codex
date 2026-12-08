@@ -1,0 +1,3 @@
+{
+ "Fig10_cell_populations": "MCP-counter marker scores (relative abundance within each dataset, not fractions). A-B: in melanoma, T-cell, NK and cytotoxic scores rise on nivolumab; the paired change is significant in SD patients (n=15). PR/CR (n=9) shows a similar direction but does not reach BH<0.05, and PD shows no rise. C: in COVID-19 PBMC, T-cell and CD8 scores fall with severity (lymphopenia), most clearly in ICU patients; group sizes are small (ICU n=4). The endothelial-cell difference in PBMC is a marker artifact, since PBMC contain no endothelium."
+}

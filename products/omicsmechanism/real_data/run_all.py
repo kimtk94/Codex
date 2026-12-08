@@ -21,6 +21,7 @@ def main():
         [*py, HERE / "run_de.py", "--data", a.data, "--hgnc", Path(a.refs) / "hgnc_complete_set.txt", "--output", out / "de"],
         [*py, HERE / "run_mechanism.py", "--de", out / "de", "--refs", a.refs, "--output", out / "mechanism", "--permutations", a.permutations],
         [*py, HERE / "figures.py", "--data", a.data, "--refs", a.refs, "--de", out / "de", "--mech", out / "mechanism", "--output", out / "figures"],
+        [*py, HERE / "deconvolution.py", "--data", a.data, "--refs", a.refs, "--output", out / "deconvolution"],
         [*py, HERE / "known_answers.py", out / "de", out / "mechanism", out / "known_answers.json"],
         [*py, HERE / "report.py", "--run", out],
     ]

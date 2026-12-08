@@ -20,6 +20,7 @@ LIMITS = [
     "CollecTRI and PROGENy were taken from OmniPath with license=academic. Commercial use needs a separate license review (OMA-04).",
     "Melanoma biopsies mix tumor and immune cells, so on-treatment changes partly reflect changes in tumor content.",
     "Only the expression-table tier was executed. The raw FASTQ tier is designed but not run.",
+    "Cell-population scores (MCP-counter markers, GPL-3) are relative within a dataset, not cell fractions.",
 ]
 
 
@@ -42,7 +43,14 @@ def main():
                    f"<td>{log[c['id']]['n_padj05']}</td><td>{e(c['role'])}</td></tr>" for c in spec)
     karows = "".join(f"<tr class='{r['status'].lower()}'><td>{r['id']}</td><td>{e(r['contrast'])}</td><td>{e(r['check'])}</td>"
                      f"<td>{e(r['observed'])}</td><td><b>{r['status']}</b></td><td>{e(r['source'])}</td></tr>" for r in ka)
-    figs = "".join(f"<figure><img src='{img(run / 'figures' / (k + '.png'))}' alt='{e(k)}'><figcaption><b>{e(k)}.</b> {e(v)}</figcaption></figure>"
+    extra = run / "deconvolution" / "captions.json"
+    if extra.exists():
+        for k, v in json.loads(extra.read_text()).items():
+            caps[k] = v
+    def figpath(k):
+        p = run / "figures" / (k + ".png")
+        return p if p.exists() else run / "deconvolution" / (k + ".png")
+    figs = "".join(f"<figure><img src='{img(figpath(k))}' alt='{e(k)}'><figcaption><b>{e(k)}.</b> {e(v)}</figcaption></figure>"
                    for k, v in caps.items())
     cites = "".join(f"<li><b>{k}</b>: {e(v)}</li>" for k, v in datasets.CITATIONS.items())
     refrows = "".join(f"<tr><td>{e(n)}</td><td>{e(f['license'])}</td><td><code>{f['sha256'][:16]}…</code></td></tr>" for n, f in refs["files"].items())

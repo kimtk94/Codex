@@ -37,6 +37,13 @@
    "url": "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt",
    "license": "CC0 (HGNC)",
    "retrieved": "2026-12-08"
+  },
+  "mcpcounter_genes.txt": {
+   "sha256": "408f6c5d02c8f9bd2f1599c598367881853520934f8ce398a4886a8b296922bb",
+   "bytes": 5342,
+   "url": "https://raw.githubusercontent.com/ebecht/MCPcounter/master/Signatures/genes.txt",
+   "license": "GPL-3 (MCPcounter R package; Becht et al. 2016)",
+   "retrieved": "2026-12-08"
   }
  }
 }
