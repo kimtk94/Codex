@@ -91,6 +91,7 @@ jobs:
         run: |
           python3 -m unittest discover -s automation/feishu -p 'test_unified_workflow_contracts.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_sales_metrics_scope.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_sales_metrics_sync.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_quote_dashboard_preview.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_shortcut_chart_dashboards.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_live_chart.py' -v
