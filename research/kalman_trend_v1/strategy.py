@@ -55,6 +55,41 @@ def kalman_slope(log_price: pd.Series, cutoff_period: float = 252) -> pd.Series:
     return pd.Series(out, index=log_price.index, name=log_price.name)
 
 
+def kalman_slope_frame(log_prices: pd.DataFrame, cutoff_period: float = 252) -> pd.DataFrame:
+    """Vectorised kalman_slope over columns; identical recursion per column."""
+    q = 1.0 / hp_lambda(cutoff_period)
+    y = log_prices.to_numpy(dtype=float)
+    n, m = y.shape
+    out = np.full((n, m), np.nan)
+    lvl = np.full(m, np.nan); slp = np.zeros(m)
+    p11 = np.ones(m); p12 = np.zeros(m); p22 = np.ones(m)
+    init = np.zeros(m, dtype=bool)
+    for t in range(n):
+        obs = y[t]
+        fin = np.isfinite(obs)
+        # predict (initialised columns only)
+        a = init
+        lvl_p = np.where(a, lvl + slp, lvl)
+        q11 = np.where(a, p11 + 2 * p12 + p22, p11)
+        q12 = np.where(a, p12 + p22, p12)
+        q22 = np.where(a, p22 + q, p22)
+        upd = a & fin
+        s_ = q11 + 1.0
+        k1 = q11 / s_; k2 = q12 / s_
+        innov = np.where(upd, obs - lvl_p, 0.0)
+        lvl = np.where(upd, lvl_p + k1 * innov, lvl_p)
+        slp = np.where(upd, slp + k2 * innov, slp)
+        p11 = np.where(upd, q11 - k1 * q11, q11)
+        p12 = np.where(upd, q12 - k1 * q12, q12)
+        p22 = np.where(upd, q22 - k2 * q12, q22)
+        new = (~init) & fin
+        lvl = np.where(new, obs, lvl); slp = np.where(new, 0.0, slp)
+        p11 = np.where(new, 1.0, p11); p12 = np.where(new, 0.0, p12); p22 = np.where(new, 1.0, p22)
+        init = init | new
+        out[t] = np.where(upd | new, slp, np.nan)
+    return pd.DataFrame(out, index=log_prices.index, columns=log_prices.columns)
+
+
 def sma_signal(price: pd.Series, window: int = 210) -> pd.Series:
     """+1/0 classic SMA rule as a slope-like score (price minus SMA)."""
     return price - price.rolling(window, min_periods=window).mean()
@@ -69,6 +104,7 @@ class Config:
     cost_bps: float = 10.0
     warmup: int = 252
     signal: str = "kalman"  # or "sma"
+    min_history: int = 252  # per-asset sessions required before it is eligible
 
 
 def month_end_dates(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
@@ -81,12 +117,13 @@ def target_weights(prices: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     logp = np.log(prices)
     rets = logp.diff()
     if cfg.signal == "kalman":
-        score = logp.apply(lambda c: kalman_slope(c, cfg.cutoff_period))
+        score = kalman_slope_frame(logp, cfg.cutoff_period)
     elif cfg.signal == "sma":
         score = prices.apply(sma_signal)
     else:
         raise ValueError(cfg.signal)
     decisions = month_end_dates(prices.index)
+    counts = prices.notna().cumsum()
     rows = {}
     for d in decisions:
         loc = prices.index.get_loc(d)
@@ -94,8 +131,10 @@ def target_weights(prices: pd.DataFrame, cfg: Config) -> pd.DataFrame:
             continue
         window = rets.iloc[loc - cfg.vol_window + 1: loc + 1]
         sc = score.loc[d]
+        hist = counts.iloc[loc]
         held = [c for c in prices.columns
                 if np.isfinite(sc[c]) and sc[c] > 0
+                and hist[c] >= cfg.min_history
                 and window[c].notna().all()]
         w = pd.Series(0.0, index=prices.columns)
         if held:
@@ -118,44 +157,51 @@ def static_weights(prices: pd.DataFrame, weights: dict) -> pd.DataFrame:
     return pd.DataFrame([w] * len(decisions), index=decisions)
 
 
-def backtest(prices: pd.DataFrame, decisions: pd.DataFrame, cost_bps: float) -> pd.DataFrame:
+def backtest(prices: pd.DataFrame, decisions: pd.DataFrame, cost_bps: float,
+             cash_rate: pd.Series | None = None) -> pd.DataFrame:
     """Daily simulation. Weights decided at close t are traded at close t+1.
 
     Between rebalances weights drift with prices. Cost = cost_bps per unit of
-    one-way turnover, charged on the trade day. Cash earns zero.
+    one-way turnover, charged on the trade day. Uninvested weight earns
+    cash_rate (simple daily return known at the previous close; zero if None).
     Returns DataFrame with columns ret, turnover, gross.
     """
-    simple = prices.pct_change()
     idx = prices.index
-    trade_on = {}
-    for d, w in decisions.iterrows():
+    simple = prices.pct_change().fillna(0.0).to_numpy()
+    cash = (np.zeros(len(idx)) if cash_rate is None
+            else cash_rate.reindex(idx).ffill().fillna(0.0).to_numpy())
+    cols = list(prices.columns)
+    dec = decisions.reindex(columns=cols).fillna(0.0)
+    trade_at = {}
+    for d, row in zip(dec.index, dec.to_numpy()):
         loc = idx.get_loc(d)
         if loc + 1 < len(idx):
-            trade_on[idx[loc + 1]] = w
-    w = pd.Series(0.0, index=prices.columns)
-    out = []
-    started = False
-    for t in idx:
-        r = simple.loc[t].fillna(0.0)
-        if started:
-            port_r = float((w * r).sum())
+            trade_at[loc + 1] = row
+    if not trade_at:
+        return pd.DataFrame(columns=["ret", "turnover", "gross"])
+    first = min(trade_at)
+    w = np.zeros(len(cols))
+    rets, turns, gross = [], [], []
+    for t in range(first, len(idx)):
+        if t > first:
+            r = simple[t]
+            cash_w = 1.0 - w.sum()
+            port_r = float(w @ r) + cash_w * cash[t]
             grown = w * (1.0 + r)
             total = 1.0 + port_r
             w = grown / total if total != 0 else grown
         else:
             port_r = 0.0
         turnover = 0.0
-        if t in trade_on:
-            new = trade_on[t]
-            turnover = float((new - w).abs().sum())
+        if t in trade_at:
+            new = trade_at[t]
+            turnover = float(np.abs(new - w).sum())
             w = new.copy()
-            started = True
         cost = turnover * cost_bps / 1e4
-        net = (1.0 + port_r) * (1.0 - cost) - 1.0
-        out.append((t, net, turnover, float(w.sum())))
-    res = pd.DataFrame(out, columns=["date", "ret", "turnover", "gross"]).set_index("date")
-    first = min(trade_on) if trade_on else idx[-1]
-    return res.loc[first:]
+        rets.append((1.0 + port_r) * (1.0 - cost) - 1.0)
+        turns.append(turnover)
+        gross.append(float(w.sum()))
+    return pd.DataFrame({"ret": rets, "turnover": turns, "gross": gross}, index=idx[first:])
 
 
 def metrics(daily: pd.DataFrame, start: str, end: str | None = None) -> dict:

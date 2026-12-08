@@ -29,6 +29,15 @@ class KalmanTests(unittest.TestCase):
         self.assertGreater(kalman_slope(up).iloc[-1], 0)
         self.assertLess(kalman_slope(-up).iloc[-1], 0)
 
+    def test_frame_matches_scalar(self):
+        lp = np.log(synthetic())
+        lp.iloc[:100, 2] = np.nan
+        lp.iloc[300:305, 1] = np.nan
+        from strategy import kalman_slope_frame
+        a = kalman_slope_frame(lp)
+        for c in lp.columns:
+            self.assertTrue(np.allclose(a[c].to_numpy(), kalman_slope(lp[c]).to_numpy(), equal_nan=True))
+
     def test_causal_no_lookahead(self):
         p = np.log(synthetic()["SPY"])
         full = kalman_slope(p)

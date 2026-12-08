@@ -20,7 +20,7 @@ concurrency:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: research/kalman_trend_v1
@@ -32,10 +32,16 @@ jobs:
       - name: Install research dependencies (no credentials)
         run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=1.26,<2.4' 'yfinance>=0.2.50'
       - name: Offline contracts
-        run: python -m unittest -v test_strategy
+        run: python -m unittest -v test_strategy test_walkforward
+      - name: Build dataset and QC manifest
+        run: python data.py
       - name: Backtest on public adjusted closes
         run: python run.py --stage "$(cat STAGE)" --out report.json
+      - name: V2 point-in-time walk-forward
+        run: python walkforward.py --out report_v2.json
       - uses: actions/upload-artifact@v4
         with:
-          name: kalman-trend-v1-report
-          path: research/kalman_trend_v1/report.json
+          name: kalman-trend-reports
+          path: |
+            research/kalman_trend_v1/report.json
+            research/kalman_trend_v1/report_v2.json
