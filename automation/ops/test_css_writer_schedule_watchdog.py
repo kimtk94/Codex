@@ -65,13 +65,14 @@ class RecurringWatchdogTests(unittest.TestCase):
         self.assertNotIn("'CSS Recurring Source Writer Watchdog (Safe Recovery)'",publisher)
 
     def test_non_qualifying_upstream_completions_skip_whole_run(self):
-        import pathlib, yaml
+        import pathlib
         root=pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
-        watchdog=yaml.safe_load((root/"css-recurring-sources-watchdog.yml").read_text(encoding="utf-8"))
-        trigger=watchdog[True]["workflow_run"]
-        self.assertEqual(trigger["branches"],["main"])
-        tests_if=watchdog["jobs"]["tests"]["if"]
-        monitor_if=watchdog["jobs"]["monitor"]["if"]
+        text=(root/"css-recurring-sources-watchdog.yml").read_text(encoding="utf-8")
+        trigger=text.split("\n  workflow_run:\n",1)[1].split("\npermissions:",1)[0]
+        self.assertIn("    branches: [main]",trigger)
+        jobs=text.split("\njobs:\n",1)[1]
+        tests_if=next(l for l in jobs.split("\n  monitor:\n",1)[0].splitlines() if l.strip().startswith("if:"))
+        monitor_if=next(l for l in jobs.split("\n  monitor:\n",1)[1].splitlines() if l.strip().startswith("if:"))
         # The tests gate admits exactly the workflow_run cases the monitor acts on.
         self.assertIn("github.event_name != 'workflow_run'",tests_if)
         for clause in ("github.event.workflow_run.event == 'schedule'",
