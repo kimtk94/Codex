@@ -1,0 +1,73 @@
+name: G2B first bounded procurement collection
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-first-batch.yml'
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Collect public notices within bounded scope
+        env:
+          G2B_API_KEY: ${{ secrets.G2B_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$G2B_API_KEY"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/g2b-batch"
+          python3 automation/procurement/g2b_collector.py --start 2026-12-01 --end 2026-12-07 --kind service --kind goods --term 유전체 --term 전사체 --term 단백체 --term 단백질체 --term 대사체 --term 단일세포 --term 싱글셀 --term 공간전사체 --term RNA-seq --term WGS --term WES --term 시퀀싱 --term 염기서열 --term 마이크로바이옴 --max-calls 120 --db "$RUNNER_TEMP/g2b-batch/notices.sqlite" --export "$RUNNER_TEMP/g2b-batch/candidates.csv"
+      - name: Encrypt collected results for transfer to TH PC
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/g2b-batch/notices.sqlite"
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID2DCCAkCgAwIBAgIUMKAnxdfh7U6GLbatOQDx+CMk50cwDQYJKoZIhvcNAQEL
+          BQAwJjEkMCIGA1UEAwwbRzJCIGxvY2FsIHRyYW5zZmVyIDIwMjYxMjA4MB4XDTI2
+          MTIwODAzMTYzM1oXDTI2MTIxNTAzMjEzM1owJjEkMCIGA1UEAwwbRzJCIGxvY2Fs
+          IHRyYW5zZmVyIDIwMjYxMjA4MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKC
+          AYEAq/vlBV+lvTP6BiFMsoNNSlHe465VwpCamMCG6xtqYZCudcHJmm7m7Ct+ZC3K
+          YYMXSuUWrOoCJ2LfdqCKolrVobaVT/neE2M0Dn95euTN1HueyMBdU1YblQ4qt5W+
+          bwA/yCQMDahwVPpdNnqnbE0OQoagLoZdFTIfvYkLF4JP3QFFlYhaC0kTBVMNke6U
+          fCjlgwDGX2aZ41drko3agMJvYZDbgsJuNzjZV61LETSk4j/xVsH3YyGjwz7wJe3o
+          Pu6+MQ1ipVICPqP6H8bhhhRxQNVwJXkPrx6N4RwROX1FIlXJ/kjDDS0Fav3PkBw/
+          R3Wm1YToHtnY4anJaELg7VdyZGaBbXGCAGkkKzw7gQQp6op6kQLRyuQ+qcGncZKl
+          /MxYOOAaRai7BULIDB6ylzqA0e1Xwd70d/jZItQtjeodveqEsjptaZk5gmZ0itSR
+          +RUeowNd/uxCshojIUn6fNHwcfMJXa5mvuYu5J0yB3g6xyhU60AOg+k7Q8oiPix9
+          fTLdAgMBAAEwDQYJKoZIhvcNAQELBQADggGBAAf3VIIRcl0o/h1n/tFfljnaDLiA
+          GV1V4F403NFDy4qv2tNw87L0u6aIZVmNV8xaDl1GYbnEBKSokHX/QzIXjzbVqQNi
+          7+QjcS1GCTzupZnFOHvReP3qPL4nQcfM4ZSU09iM8EoNqrXK4lyEys6d9kfjdj2d
+          wjk/6f5mdircHAJxBwt801r4Sgr7zEqGt5ENYGZIJhYHjyrd3qvFxvk6hmYthUz/
+          K1W4h51x4fvIUWI3/nyi7CpQudIV7l5ZevBwTwX51ImdxWz2LL/qH5q7vlVXD56j
+          Vv3zMjWi3XZuQIc4jIwHuR8QZ6mYbofyxA/niQCxjl+5XIZ+JWJSdR9/MzOpk8ud
+          zIbyrfND+0ad6Z9yVe5p3wmupXpW5/I9ER6mEowXwsf94YTaqMtRiY8HsFiNlmgD
+          yLzcl1PSRuBSQXyTPcMX6kgWuos8/qq98hN+ENynGUnFqpoABzsuwXRqj2WkmCxb
+          EzZopF2MSAaj825K2g9Q42dtjwmy98LF1n7RtQ==
+          -----END CERTIFICATE-----
+          CERT
+          tar -C "$RUNNER_TEMP/g2b-batch" -czf "$RUNNER_TEMP/batch.tar.gz" .
+          sha256sum "$RUNNER_TEMP/batch.tar.gz" | cut -d' ' -f1
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/batch.tar.gz" -out "$RUNNER_TEMP/g2b-batch.cms" "$RUNNER_TEMP/recipient.pem"
+      - name: Upload encrypted transfer bundle only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g2b-first-batch-encrypted
+          path: ${{ runner.temp }}/g2b-batch.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove plaintext
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/g2b-batch" "$RUNNER_TEMP/batch.tar.gz" "$RUNNER_TEMP/recipient.pem"
