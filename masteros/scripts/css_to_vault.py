@@ -620,7 +620,7 @@ def build(db_path: Path, vault: Path, sheet_snapshot: Path | None = None):
             "",
             "- CSS current state: `Novogene_All_Emails` canonical Sheet tabs",
             "- CSS timeline/invoices: `css_project_manager.sqlite3`",
-            "- Research results: Google Drive `IS_Analysis_V3/results`",
+            "- Research results: Google Drive `Master_Degree/results`",
             "- This Vault is a generated knowledge layer; source systems remain authoritative.",
         ],
     )

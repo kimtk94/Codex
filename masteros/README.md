@@ -17,7 +17,7 @@ The recommended notebook is `MasterOS_Vault/MasterOS_Colab_v2.ipynb`.
 
 - CSS current state: `Novogene_All_Emails` → `CSS Project Dashboard`, `CSS Action Center`, `CSS Customer 360`, `WEB_EXPORT`
 - CSS lifecycle/invoices: `Novogene_CSS/state/css_project_manager.sqlite3`
-- CKD research results: `MyDrive/IS_Analysis_V3/results/ckd`
+- CKD research results: `MyDrive/Master_Degree/results/ckd`
 - Public research documentation: GitHub `kimtk94/Master_Degree`
 - Vault: generated projection only; source systems remain authoritative
 - Phase 1 is one-way: **source systems → Vault**
@@ -60,7 +60,7 @@ This avoids silently rewriting an already-correct `mRNA-Seq` project just becaus
 
 ## CKD Drive ingestion
 
-`drive_research_to_vault.py` reads `MyDrive/IS_Analysis_V3/results/ckd` directly. It does not require the research server.
+`drive_research_to_vault.py` reads `MyDrive/Master_Degree/results/ckd` directly. It does not require the research server.
 
 It generates:
 

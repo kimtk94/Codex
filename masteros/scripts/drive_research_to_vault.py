@@ -353,7 +353,7 @@ def update_home(vault: Path):
         "## Source of truth",
         "",
         "- IS thesis master: IS_Analysis_V3/docs/IS_MASTER.md",
-        "- CKD stage results: Google Drive IS_Analysis_V3/results/ckd",
+        "- CKD stage results: Google Drive Master_Degree/results/ckd",
         "- CSS current state: Novogene_All_Emails canonical Sheet tabs",
         "- CSS timeline/invoices: css_project_manager.sqlite3",
         "- This Vault is a generated knowledge layer; source systems remain authoritative.",
@@ -449,7 +449,7 @@ def build(drive_root: Path, vault: Path):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--drive-root", default=os.environ.get("IS_ANALYSIS_DRIVE_ROOT", "/content/drive/MyDrive/IS_Analysis_V3"))
+    ap.add_argument("--drive-root", default=os.environ.get("IS_ANALYSIS_DRIVE_ROOT", "/content/drive/MyDrive/Master_Degree"))
     ap.add_argument("--vault", default=os.environ.get("MASTEROS_VAULT", "/content/drive/MyDrive/MasterOS_Vault"))
     a = ap.parse_args()
     build(Path(a.drive_root), Path(a.vault))
