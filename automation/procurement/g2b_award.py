@@ -116,6 +116,10 @@ def import_local(args):
     with closing(sqlite3.connect(dbpath)) as db,db:
         db.execute("CREATE TABLE IF NOT EXISTS imports(digest TEXT PRIMARY KEY, payload TEXT NOT NULL)")
         db.execute("INSERT OR IGNORE INTO imports VALUES(?,?)",(args.sha256,payload.decode("utf-8")))
+    return rebuild_review(args.notices,args.out)
+
+def rebuild_review(notices_path,out):
+    with closing(sqlite3.connect((out/"awards.sqlite").resolve().as_uri()+"?mode=ro",uri=True)) as db:
         entries={}
         jobs={}
         for (text,) in db.execute("SELECT payload FROM imports"):
@@ -130,16 +134,16 @@ def import_local(args):
                 entries[h]=row
         result=list(entries.values())
         n_imports=db.execute("SELECT count(*) FROM imports").fetchone()[0]
-    with args.notices.open(encoding="utf-8-sig",newline="") as f:
+    with notices_path.open(encoding="utf-8-sig",newline="") as f:
         notices=list(csv.DictReader(f))
     rows,summary=analysis(result,notices)
     summary.update(imports=n_imports,lookup_jobs=len(jobs),complete_jobs=sum(j["status"]=="complete" for _,j in jobs.values()),
                    complete_no_rows=sum(j["status"]=="complete" and j["count"]==0 for _,j in jobs.values()))
     if rows:
-        with (args.out/"award_review.csv").open("w",encoding="utf-8-sig",newline="") as f:
+        with (out/"award_review.csv").open("w",encoding="utf-8-sig",newline="") as f:
             w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader()
             for r in rows:w.writerow({k:("'"+v if isinstance(v,str) and v.lstrip().startswith(("=","+","-","@")) else v) for k,v in r.items()})
-    (args.out/"award_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
+    (out/"award_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=True))
     return 0
 
@@ -165,12 +169,16 @@ def main():
     p.add_argument("--max-calls",type=int,default=40)
     p.add_argument("--output",type=Path)
     p.add_argument("--bundle",type=Path)
+    p.add_argument("--rebuild-review",action="store_true")
     p.add_argument("--key-dir",type=Path)
     p.add_argument("--sha256")
     p.add_argument("--notices",type=Path)
     p.add_argument("--out",type=Path)
     a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
+    if a.rebuild_review:
+        if not all((a.notices,a.out)):p.error("rebuild arguments required")
+        return rebuild_review(a.notices,a.out)
     if a.bundle:
         if not all((a.key_dir,a.sha256,a.notices,a.out)):p.error("import arguments required")
         return import_local(a)
