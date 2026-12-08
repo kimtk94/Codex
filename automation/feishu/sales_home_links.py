@@ -12,6 +12,7 @@ import urllib.error
 import time
 
 from base_readonly_probe import request, require
+from project_board_views import lookup as lookup_view
 
 BASE = "IpMkbUD0vaFqtYs93a3csXtdn1b"
 HOST = "ocnz4cb25scn.feishu.cn"
@@ -19,9 +20,9 @@ HOME_TABLE = "tblmnRSJI05zYVjw"
 HOME_VIEW = "vewg73eb8z"
 PROJECT_BOARD = "tblTZe5tkRUeOHM8"
 EXPECTED_VIEWS = {
-    "진행 중 프로젝트": "vew9v3YnBX",
-    "완료 · 결제 관리": "vewzKSaZ1p",
-    "결제 완료 · 보관": "vewIKJf0Fj",
+    "09 진행 중 프로젝트": "vew9v3YnBX",
+    "10 완료 · 결제 관리": "vewzKSaZ1p",
+    "11 결제 완료 · 보관": "vewIKJf0Fj",
 }
 TARGETS = {
     "WEEKLY_TREND": ("blkDo2hZZajDNR87", None),
@@ -156,7 +157,8 @@ def verify_views(token):
     views = list(pages(base + "/views", token))
     mapping = {v.get("view_name"): v.get("view_id") for v in views}
     for name, identifier in EXPECTED_VIEWS.items():
-        if mapping.get(name) != identifier:
+        # The numbered name and its previous name are both the same view ID.
+        if lookup_view(mapping, name) != identifier:
             raise RuntimeError("PROJECT_LIFECYCLE_VIEW_MISMATCH")
     fields = {f.get("field_name") for f in pages(base + "/fields", token)}
     if "Quote Full Name" not in fields or "Source Key" not in fields:

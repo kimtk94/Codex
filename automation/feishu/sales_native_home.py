@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from qq_mail_ingest import SafeError, api, auth, get_fields, list_all, plain_field
 from setup_sales_web import BASE_URL, EXPECTED_BASE, list_views
+from project_board_views import lookup as lookup_view
 
 HOME = "00 영업 홈"
 KST = ZoneInfo("Asia/Seoul")
@@ -52,7 +53,7 @@ MENUS = (
     ("CSS_NOTICES","03 프로젝트","CSS 진행 알림","Mail Identity 2026",
      "CSS 진행 안내","QQ 메일 · Feishu 분석","CSS 단계별 알림, 고객 회신 대상 아님"),
     ("PROJECT_PROGRESS","03 프로젝트","프로젝트별 진행률 · Quote Full Name","Project Progress Board",
-     "프로젝트별 진행률","원본 CSS·SFDC·Prepayment·SIF","프로젝트별 0~100% 진행 바와 전체 Quote 이름, SIF/PO 후속 업무"),
+     "08 프로젝트별 진행률","원본 CSS·SFDC·Prepayment·SIF","프로젝트별 0~100% 진행 바와 전체 Quote 이름, SIF/PO 후속 업무"),
     ("X_MY_PROJECTS","03 프로젝트","내 X 하위 프로젝트","X Project Registry",
      "내 X 프로젝트","Feishu Online + BI Lifecycle","본인 담당 X 상태·남은 TAT·Invoice와 SAM 연결"),
     ("X_ALL_PROJECTS","03 프로젝트","전체 X 하위 프로젝트","X Project Registry",
@@ -68,7 +69,7 @@ MENUS = (
     ("X_SAMPLE_REVIEW","03 프로젝트","공유 SAM 검토","AMEA H X SAM Link",
      "공유 SAM 검토","CSS Timeline","다른 AMEA에도 나타난 SAM은 자동 확정 금지"),
     ("PAYMENT_FOLLOWUP","03 프로젝트","내 결제 대기 프로젝트","Project Progress Board",
-     "완료 · 결제 관리","Feishu Payment Receipt / Outstanding","본인 담당이며 작업 완료된 프로젝트의 Invoice·잔액 확인"),
+     "10 완료 · 결제 관리","Feishu Payment Receipt / Outstanding","본인 담당이며 작업 완료된 프로젝트의 Invoice·잔액 확인"),
     ("X_MY_INVOICE","04 지표","내 X별 Invoice","X Invoice Ledger",
      "내 X Invoice","최신 Feishu eTax / Outstanding","CMS·X·AMEA 정확 연결, 결제 완료 단독 확정 금지"),
     ("SIF","03 프로젝트","SIF 진행 현황","Project SIF Monitor",
@@ -269,7 +270,7 @@ def source_rows(token,root,tables,now):
                     has_rows = bool(check.get("items"))
                     cached[table_name] = (views,has_rows)
                 views,has_rows = cached[table_name]
-                vid = views.get(view_name)
+                vid = lookup_view(views, view_name)
                 if key == "DASHBOARD" and not vid:
                     vid = views.get("02 KPI 상세")  # Feishu gallery API may be unavailable.
                 if vid:

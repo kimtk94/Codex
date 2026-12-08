@@ -10,6 +10,7 @@ import sys
 import urllib.parse
 
 from qq_mail_ingest import SafeError, auth, list_all, plain_field
+from project_board_views import lookup as lookup_view
 from sales_native_home import (
     EXPECTED_BASE, BASE_URL, HOME, SHORTCUT_KEYS, MENUS,
     CHART_SHORTCUT_ENV, GRAPH_LINK_LABELS, PROJECT_OPS_DASHBOARD_ID,
@@ -77,7 +78,7 @@ def target_routes(token,root,tables):
             if not tid or not tid.startswith("tbl"):
                 raise SafeError("SHORTCUT_TARGET_TABLE_MISSING_"+key)
             views=list_views(token,target_path(root,tid))
-            vid=views.get(view_name)
+            vid=lookup_view(views,view_name)
             if not vid or not vid.startswith("vew"):
                 raise SafeError("SHORTCUT_TARGET_VIEW_MISSING_"+key)
             result[key]=(BASE_URL+"?table="+tid+"&view="+vid,"VIEW_VERIFIED")
