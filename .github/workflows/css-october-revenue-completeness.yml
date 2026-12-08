@@ -5,6 +5,8 @@ on:
     paths:
       - 'automation/css_mail/october_revenue_completeness_audit.py'
       - 'automation/css_mail/annual_gap_membership_audit.py'
+      - 'automation/css_mail/annual_revenue_dashboard_preview.py'
+      - 'automation/css_mail/test_annual_revenue_dashboard_preview.py'
       - 'automation/css_mail/qq_gap_original_metadata_audit.py'
       - 'automation/css_mail/test_qq_gap_original_metadata_audit.py'
       - 'automation/css_mail/test_annual_gap_membership_audit.py'
@@ -15,12 +17,19 @@ on:
     paths:
       - 'automation/css_mail/october_revenue_completeness_audit.py'
       - 'automation/css_mail/annual_gap_membership_audit.py'
+      - 'automation/css_mail/annual_revenue_dashboard_preview.py'
+      - 'automation/css_mail/test_annual_revenue_dashboard_preview.py'
       - 'automation/css_mail/qq_gap_original_metadata_audit.py'
       - 'automation/css_mail/test_qq_gap_original_metadata_audit.py'
       - 'automation/css_mail/test_annual_gap_membership_audit.py'
       - 'automation/css_mail/test_october_revenue_completeness_audit.py'
       - '.github/workflows/css-october-revenue-completeness.yml'
   workflow_dispatch:
+    inputs:
+      annual_preview:
+        description: 'Read-only annual dashboard reconciliation; no publishing'
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['CSS Verified Net Revenue VAT Audit']
     types: [completed]
@@ -51,10 +60,10 @@ jobs:
         working-directory: automation/css_mail
         run: |
           python -m py_compile october_revenue_completeness_audit.py test_october_revenue_completeness_audit.py
-          python -m unittest -v test_october_revenue_completeness_audit test_annual_gap_membership_audit test_qq_gap_original_metadata_audit
+          python -m unittest -v test_october_revenue_completeness_audit test_annual_gap_membership_audit test_qq_gap_original_metadata_audit test_annual_revenue_dashboard_preview
 
   audit:
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || !inputs.annual_preview) }}
     needs: test
     runs-on: ubuntu-latest
     environment: TaehoonServer
@@ -74,7 +83,7 @@ jobs:
         run: python automation/css_mail/october_revenue_completeness_audit.py
 
   annual-gap-membership:
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || !inputs.annual_preview) }}
     needs: test
     runs-on: ubuntu-latest
     environment: TaehoonServer
@@ -94,7 +103,7 @@ jobs:
         run: python automation/css_mail/annual_gap_membership_audit.py
 
   qq-gap-original-metadata:
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || !inputs.annual_preview) }}
     needs: test
     runs-on: ubuntu-latest
     environment: TaehoonServer
@@ -114,3 +123,23 @@ jobs:
         run: python -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Verify exact original UID-bound attachment metadata (no replay)
         run: python automation/css_mail/qq_gap_original_metadata_audit.py
+
+  annual-dashboard-preview:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.annual_preview == true }}
+    needs: test
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 7
+    env:
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install read-only Google API dependencies
+        run: python -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Preview annual dashboard bridge without financial writes
+        run: python automation/css_mail/annual_revenue_dashboard_preview.py
