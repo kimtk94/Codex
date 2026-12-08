@@ -79,8 +79,8 @@ class MetricsTests(unittest.TestCase):
     def test_payment_views_are_exact_owner_scoped(self):
         definitions=m.VIEW_SPECS["Project Progress Board"]
         views={row[0]:row for row in definitions}
-        for name,lane in (("완료 · 결제 관리","PAYMENT_FOLLOWUP"),
-                          ("결제 완료 · 보관","PAID_ARCHIVED")):
+        for name,lane in (("10 완료 · 결제 관리","PAYMENT_FOLLOWUP"),
+                          ("11 결제 완료 · 보관","PAID_ARCHIVED")):
             self.assertEqual(views[name][1:],
                 ("Workflow Lane",lane,"Payment Owner Scope","MY_VERIFIED"))
         self.assertIn(("Payment Owner Scope",1),

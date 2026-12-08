@@ -20,6 +20,7 @@ from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 from qq_mail_ingest import auth, api, list_all, SafeError
 from project_progress_board import prepare_project_board
+from project_board_views import TABLE as PROJECT_BOARD_TABLE, previous_name
 from project_center_rules import SIGNAL_FIELDS, derive_signals
 from project_data_checks import DATA_FIELDS, COVERAGE, CURRENT, carryover_fields, AMEA_RE
 from project_settlement import (
@@ -1107,12 +1108,12 @@ def sync_table(token,path,desired,limit):
 
 VIEW_SPECS = {
     "Project Progress Board": (
-        ("프로젝트별 진행률", None, None),
-        ("진행 중 프로젝트", "Workflow Lane", "PRODUCTION_ACTIVE"),
-        ("완료 · 결제 관리", "Workflow Lane", "PAYMENT_FOLLOWUP", "Payment Owner Scope", "MY_VERIFIED"),
-        ("결제 완료 · 보관", "Workflow Lane", "PAID_ARCHIVED", "Payment Owner Scope", "MY_VERIFIED"),
-        ("Prepayment · SIF 면제", "SIF State", "WAIVED_PREPAYMENT"),
-        ("Quote 원문 검토", "Quote Match State", "CSS_ORIGINAL_UNVERIFIED"),
+        ("08 프로젝트별 진행률", None, None),
+        ("09 진행 중 프로젝트", "Workflow Lane", "PRODUCTION_ACTIVE"),
+        ("10 완료 · 결제 관리", "Workflow Lane", "PAYMENT_FOLLOWUP", "Payment Owner Scope", "MY_VERIFIED"),
+        ("11 결제 완료 · 보관", "Workflow Lane", "PAID_ARCHIVED", "Payment Owner Scope", "MY_VERIFIED"),
+        ("12 Prepayment · SIF 면제", "SIF State", "WAIVED_PREPAYMENT"),
+        ("13 Quote 원문 검토", "Quote Match State", "CSS_ORIGINAL_UNVERIFIED"),
         ("04 위험 검토", "Workflow Lane", "PRODUCTION_ACTIVE", "PM Risk", "HIGH"),
         ("05 연결 충돌", "Workflow Lane", "PRODUCTION_ACTIVE", "PM Data Check", "CONFLICT"),
         ("06 연결 확인", "Workflow Lane", "PRODUCTION_ACTIVE", "PM Data Check", "REVIEW"),
@@ -1170,12 +1171,22 @@ def setup_views(token, paths, scope="all"):
             pairs=list(zip(spec[1::2],spec[2::2]))
             filtered=bool(pairs and pairs[0][0])
             pending_name = "설정중_" + name if filtered else name
-            view_id = known_views.get(name) or known_views.get(pending_name)
+            legacy = previous_name(name) if table == PROJECT_BOARD_TABLE else None
+            view_id = known_views.get(name) or (known_views.get(legacy) if legacy else None) \
+                or known_views.get(pending_name)
             if not view_id:
                 # Re-list immediately before creating: another writer may have
                 # supplied the missing view since the initial table listing.
                 view_id, _ = resolve_view(token, path, name, filtered)
             view = get_view(token, path, view_id)
+            if legacy and view.get("view_name") == legacy:
+                # Same view ID, numbered name. Never delete or recreate it.
+                api("PATCH",path+"/views/"+urllib.parse.quote(view_id,safe=""),token,
+                    data={"view_name":name},action="metric_view_rename")
+                view = get_view(token, path, view_id)
+                if view.get("view_name") != name:
+                    raise SafeError("METRIC_VIEW_RENAME_READBACK_FAILED")
+                print("METRIC_VIEW_RENAMED="+name)
             if filtered:
                 expected=[]
                 for field_name,target in pairs:
