@@ -76,7 +76,7 @@ def expected_components(chart_name,note_name,kind,source,detail_url=None,preview
             "**결정할 때 필요한 기관·서비스·공정별 샘플수·참고금액·Active 증빙을 같은 목록에서 확인하세요.**\n"
             "체크한 Quote는 목록에 남고, 그래프에서는 바로 제외됩니다. "
             "그래프는 편집형 Quote 원본을 직접 조회하며 GitHub Actions 재실행이 필요하지 않습니다. Feishu 캐시 지연 시 새로고침하세요.\n"
-            "수동 체크를 해제하면 다시 포함되며, Inactive는 체크를 해제해도 합산되지 않습니다.\n\n"
+            "수동 체크를 해제하면 Active 또는 검증 대기 계열에 다시 포함되며, Inactive는 합산되지 않습니다.\n\n"
             +note_config["text"]
         )
     if kind=="line" and source=="Monthly Tax Invoice":
@@ -181,6 +181,54 @@ def verify_currency_preview(dashboard_id,block_id,expected):
     raise RuntimeError("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_FAILED")
 
 
+def quote_config_patch(current,expected):
+    # Compare documented aggregation keys, not styling keys. Never rewrite a
+    # matching native series on each scheduled run (preserve UI styling).
+    if not isinstance(current,dict) or current.get("table_name")!=expected["table_name"]:
+        raise RuntimeError("WEEKLY_COMBO_SOURCE_CONFIG_UNREADABLE")
+    if current.get("count_all") is True:
+        raise RuntimeError("WEEKLY_COMBO_UNEXPECTED_AGGREGATION")
+    patch={}
+    for key,wanted in expected.items():
+        actual=current.get(key)
+        if key=="series" and isinstance(actual,list) and all(isinstance(item,dict) for item in actual):
+            actual=[{k:item.get(k) for k in ("field_name","rollup")} for item in actual]
+        if key=="filter" and isinstance(actual,dict) and isinstance(actual.get("conditions"),list):
+            actual={"conjunction":actual.get("conjunction"),"conditions":actual["conditions"]}
+            ordered=lambda value: sorted(value["conditions"],key=lambda row:json.dumps(row,sort_keys=True,ensure_ascii=False))
+            if actual["conjunction"]==wanted["conjunction"] and ordered(actual)==ordered(wanted):
+                continue
+        if actual!=wanted:
+            patch[key]=wanted
+    return patch
+
+
+def read_quote_combo(dashboard_id,block_id,name):
+    resp=cli("+dashboard-block-get","--base-token",BASE,
+             "--dashboard-id",dashboard_id,"--block-id",block_id)
+    blocks=[node["block"] for node in collect(resp) if isinstance(node.get("block"),dict)]
+    if len(blocks)!=1:
+        raise RuntimeError("WEEKLY_COMBO_BLOCK_UNREADABLE")
+    block=blocks[0]
+    if (block.get("block_id") or block.get("id"))!=block_id or block.get("name")!=name or block.get("type")!="combo":
+        raise RuntimeError("WEEKLY_COMBO_BLOCK_IDENTITY_MISMATCH")
+    return block.get("data_config")
+
+
+def reconcile_quote_series(dashboard_id,block_id,name,expected,allow_write):
+    patch=quote_config_patch(read_quote_combo(dashboard_id,block_id,name),expected)
+    if patch and not allow_write:
+        raise RuntimeError("WEEKLY_COMBO_DATA_CONFIG_DRIFT")
+    if patch:
+        cli("+dashboard-block-update","--base-token",BASE,
+            "--dashboard-id",dashboard_id,"--block-id",block_id,
+            "--data-config",json.dumps(patch,ensure_ascii=False,separators=(",",":")))
+        if quote_config_patch(read_quote_combo(dashboard_id,block_id,name),expected):
+            raise RuntimeError("WEEKLY_COMBO_DATA_CONFIG_READBACK_MISMATCH")
+    print("WEEKLY_COMBO_FOUR_SERIES_READBACK_PASS data_config_writes="+str(int(bool(patch)))+
+          " native_visual_style=UI_VERIFICATION_REQUIRED",flush=True)
+
+
 def verify_components(dashboard_id,expected,allow_create):
     before=cli("+dashboard-block-list","--base-token",BASE,
                "--dashboard-id",dashboard_id)
@@ -191,7 +239,10 @@ def verify_components(dashboard_id,expected,allow_create):
         if existing:
             if existing.get("type")!=kind:
                 raise RuntimeError("CHART_SHORTCUT_WIDGET_TYPE_MISMATCH")
-            if allow_create and kind in ("combo","text"):
+            if kind=="combo" and config.get("table_name")=="Weekly Quote Review":
+                reconcile_quote_series(dashboard_id,existing.get("block_id") or existing.get("id"),
+                                       name,config,allow_create)
+            elif allow_create and kind=="text":
                 cli("+dashboard-block-update","--base-token",BASE,
                     "--dashboard-id",dashboard_id,
                     "--block-id",existing.get("block_id") or existing.get("id"),
@@ -211,6 +262,13 @@ def verify_components(dashboard_id,expected,allow_create):
     for name,kind,config in expected:
         if name not in final or final[name].get("type")!=kind:
             raise RuntimeError("CHART_SHORTCUT_WIDGET_READBACK_MISMATCH")
+        if kind=="combo" and config.get("table_name")=="Weekly Quote Review":
+            if name in indexed:
+                if (final[name].get("block_id") or final[name].get("id"))!=(indexed[name].get("block_id") or indexed[name].get("id")):
+                    raise RuntimeError("WEEKLY_COMBO_BLOCK_REPLACED")
+            else:
+                reconcile_quote_series(dashboard_id,final[name].get("block_id") or final[name].get("id"),
+                                       name,config,False)
         # The current Weekly Quote panel already embeds the editable Grid URL
         # in the chart's note (no extra duplicate widget required). Verify the
         # persisted native widget content, not merely the widget name/type.

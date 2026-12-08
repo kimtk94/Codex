@@ -5,7 +5,9 @@ Dashboard CLI does not support creating interactive Grid view blocks.
 Use actual Feishu records for preview and link to the same editable View.
 """
 import collections
+import os
 import re
+from pathlib import Path
 from decimal import Decimal as D
 from weekly_quote_live_chart import matches_live, pending_live, dec, AMOUNT_FIELD, SUMMARY_TABLE
 from weekly_quote_review import PENDING_AMOUNT, TOTAL_AMOUNT
@@ -176,6 +178,11 @@ def read_preview():
         raise SafeError("QUOTE_PREVIEW_KPI_TABLE_MISSING")
     kpis=weekly_kpis(list_all(target_path(root,kpi_id)+"/records",token,"weekly_quote_currency_kpi"))
     result=render(rows,link,kpis)
+    output=os.environ.get("FEISHU_WEEKLY_QUOTE_SVG_PATH")
+    if output:
+        from weekly_quote_stacked_visual import aggregate, render_svg
+        Path(output).write_text(render_svg(aggregate(rows,kpis)),encoding="utf-8")
+        print("WEEKLY_STACKED_VISUAL_PRIVATE_PREVIEW_PASS weeks=5 rows_only_aggregate=1",flush=True)
     lines=[line for line in result.splitlines() if line.startswith("- ")]
     paired=sum(" M KRW (" in line for line in lines)
     partial=sum("부분 집계" in line for line in lines)

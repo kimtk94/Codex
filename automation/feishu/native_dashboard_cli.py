@@ -63,7 +63,7 @@ TREND_BLOCKS=[
                "각 Quotation의 공정별 Unit Price USD × Sample Quantity를 중복 없이 합산한 값입니다. "
                "**승인 목록은 모두 유지합니다. 검증 완료 및 검증 대기 건수를 분리하고, 수동 제외는 두 계열 모두 제외합니다.** "
                "Quote Status=ACTIVE, Approved AND Active=YES, SFDC IsActive=1이고 "
-               "Weekly Quote Review의 합산 제외 체크가 없는 건만 집계합니다. "
+               "Weekly Quote Review의 합산 제외 체크가 없는 Active 건만 검증 완료 계열에 집계합니다. "
                "이 그래프는 Weekly Quote Review를 직접 조회하므로 수동 체크 변경은 GitHub Actions를 기다리지 않고 Feishu 차트에 반영됩니다. "
                "단, Feishu 자체 화면 캐시의 짧은 지연은 발생할 수 있으며 필요하면 새로고침하세요. "
                "Inactive·수동 제외는 그래프에서 제외합니다. Active 미확인은 검증 대기 건수에 포함되며, 검증된 원본 가격이 있을 때만 총액 확인분에 추가합니다. "

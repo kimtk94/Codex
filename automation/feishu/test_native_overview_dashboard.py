@@ -119,7 +119,7 @@ class OverviewSpecTests(unittest.TestCase):
         self.assertIn({"field_name": "합산 제외", "operator": "is", "value": False},
                       quote["filter"]["conditions"])
         self.assertEqual({row["field_name"] for row in quote["series"]},
-                         {"실시간 집계용 건수", "참고 금액 K USD"})
+                         {"검증 완료 건수", "검증 대기 건수", "참고 금액 K USD", "검증 대기 포함 총액 K USD"})
         monthly = specs["monthly_revenue"]["data_config"]
         self.assertEqual(monthly["table_name"], "Monthly Tax Invoice")
         self.assertEqual({row["field_name"] for row in monthly["series"]},
