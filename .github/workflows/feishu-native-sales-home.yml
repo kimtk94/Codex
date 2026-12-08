@@ -104,7 +104,12 @@ jobs:
         run: |
           printf '%s' "$FEISHU_APP_SECRET" | lark-cli profile add --name css-home-sort --app-id "$FEISHU_APP_ID" --brand feishu --app-secret-stdin
           lark-cli profile use css-home-sort
+      # A withheld Weekly KPI value fails this check by design. The portal,
+      # view order and shortcut audit below do not depend on that value, so
+      # they still run; the chart layouts wait, and the job fails at the end.
       - name: Verify native Weekly and Monthly graph dashboards
+        id: charts
+        continue-on-error: true
         run: python3 automation/feishu/shortcut_chart_dashboards.py
       - name: Build Feishu native internal sales portal
         run: python3 automation/feishu/sales_native_home.py
@@ -114,8 +119,13 @@ jobs:
         if: ${{ env.FEISHU_PORTAL_MODE == 'apply' }}
         run: python3 automation/feishu/shortcut_links_audit.py
       - name: Stack Weekly Quote chart above real record table
-        if: ${{ env.FEISHU_PORTAL_MODE == 'apply' }}
+        if: ${{ env.FEISHU_PORTAL_MODE == 'apply' && steps.charts.outcome == 'success' }}
         run: python3 automation/feishu/weekly_quote_dashboard_layout.py
       - name: Stack native Monthly Revenue list below its chart
-        if: ${{ env.FEISHU_PORTAL_MODE == 'apply' }}
+        if: ${{ env.FEISHU_PORTAL_MODE == 'apply' && steps.charts.outcome == 'success' }}
         run: python3 automation/feishu/monthly_revenue_dashboard_layout.py
+      - name: Fail when the chart check held
+        if: ${{ always() && steps.charts.outcome == 'failure' }}
+        run: |
+          echo "CHART_SHORTCUT_HELD=1 portal_and_shortcuts_refreshed=${{ job.status == 'success' && 'yes' || 'no' }}"
+          exit 1

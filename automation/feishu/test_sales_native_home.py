@@ -212,4 +212,34 @@ class PortalTests(unittest.TestCase):
             with self.assertRaisesRegex(p.SafeError,"REFUSE_NON_SALES_BASE"):p.main()
             a.assert_not_called()
 
+
+
+class SalesHomeWorkflowHoldContract(unittest.TestCase):
+    """A held chart check must not stop the portal, and must still fail the job."""
+
+    def test_chart_hold_is_isolated_but_still_fails(self):
+        import pathlib
+        import re
+        path = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/feishu-native-sales-home.yml"
+        text = path.read_text(encoding="utf-8")
+        home = text.split("\n  home:\n", 1)[1]
+        steps = {}
+        for chunk in re.split(r"\n      - ", home)[1:]:
+            name = re.match(r"name: (.+)", chunk)
+            if name:
+                steps[name.group(1).strip()] = chunk
+        charts = steps["Verify native Weekly and Monthly graph dashboards"]
+        self.assertIn("id: charts", charts)
+        self.assertIn("continue-on-error: true", charts)
+        for name in ("Build Feishu native internal sales portal",
+                     "Save and read back actual Feishu view ordering"):
+            self.assertNotIn("steps.charts", steps[name])
+        for name in ("Stack Weekly Quote chart above real record table",
+                     "Stack native Monthly Revenue list below its chart"):
+            self.assertIn("steps.charts.outcome == 'success'", steps[name])
+        final = list(steps.values())[-1]
+        self.assertIn("always() && steps.charts.outcome == 'failure'", final)
+        self.assertIn("exit 1", final)
+
+
 if __name__=="__main__":unittest.main()
