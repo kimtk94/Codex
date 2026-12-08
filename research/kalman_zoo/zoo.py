@@ -34,10 +34,22 @@ def load(csv=None):
         df = pd.read_csv(csv, index_col=0, parse_dates=True)
     else:
         import yfinance as yf
-        df = yf.download(ETFS + SECTORS + AUX, start="2000-01-01", auto_adjust=True,
-                         progress=False, threads=True)["Close"]
+        want = ETFS + SECTORS + AUX
+        df = yf.download(want, start="2000-01-01", auto_adjust=True,
+                         progress=False, threads=False)["Close"]
+        missing = [c for c in want if c not in df.columns or df[c].notna().sum() == 0]
+        if missing:  # one retry for transient vendor/cache failures
+            extra = yf.download(missing, start="2000-01-01", auto_adjust=True,
+                                progress=False, threads=False)["Close"]
+            if isinstance(extra, pd.Series):
+                extra = extra.to_frame(missing[0])
+            for c in extra.columns:
+                df[c] = extra[c]
     df = df.sort_index()
     df = df[~df.index.duplicated()]
+    missing = [c for c in ETFS + SECTORS + AUX if c not in df.columns or df[c].notna().sum() == 0]
+    if missing:
+        raise SystemExit(f"fail-closed: no data for {missing}")
     ref = df["SPY"].dropna().index
     df = df.reindex(ref)
     prices = df[[c for c in ETFS + SECTORS if c in df.columns]]
