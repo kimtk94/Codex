@@ -10,9 +10,9 @@ the latest tick of its cron at or before now; if no main-branch
 schedule/workflow_dispatch run was created since that tick, it dispatches
 one. Missed ticks therefore catch up once, never in a burst per tick.
 
-Only workflows whose YAML and scripts do not branch on the event name and
-take no dispatch inputs are listed, so a dispatched run behaves exactly like
-a scheduled one. tests keep it that way.
+A workflow is listed either because it does not branch on the event name
+and takes no inputs, or (DISPATCH) because the given inputs reproduce its
+former schedule behavior. test_scheduler.py keeps both rules.
 """
 import datetime as dt
 import json
@@ -27,6 +27,14 @@ LOOKBACK_DAYS = 8
 # workflow file -> cron expressions (UTC), in priority order:
 # mail and SFDC chain first, then sheets/Feishu, then dashboards and audits.
 SCHEDULE = {
+    "css-mail-readonly.yml": ["7,37 * * * *"],
+    "qq-mail-feishu-sync.yml": ["13,43 * * * *"],
+    "bi-mail-review-sync.yml": ["17,47 * * * *"],
+    "feishu-source-change-watcher.yml": ["6-59/10 * * * *"],
+    "feishu-weekly-quote-checkbox.yml": ["4-59/10 * * * *"],
+    "feishu-sources-unified.yml": ["25 0,3,6,9,12,15,18,21 * * *"],
+    "lead-sent-audit-validation.yml": ["17,47 * * * *"],
+    "feishu-lead-action-delta.yml": ["5,35 0-9 * * 1-5"],
     "sfdc-email-decisions-sync.yml": ["7,37 * * * *"],
     "sfdc_api_free_followup.yml": ["7,37 * * * *"],
     "unified-sales-followup.yml": ["17,47 * * * *"],
@@ -76,7 +84,26 @@ SCHEDULE = {
     "sfdc-oppo-quote-popular-patterns.yml": ["15 12 * * *"],
     "sif-evidence-tracker.yml": ["25 1,9 * * *"],
     "sif-po-issue-diagnosis.yml": ["45 2,11 * * *"],
+    "ckd-drive-intake.yml": ["7,37 * * * *"],
 }
+
+# Workflows that branch on the event or need inputs to act like a cron tick.
+# Each declares a ``scheduler_tick`` input and a run-name "scheduled <tick>";
+# these inputs reproduce exactly what their former schedule event did.
+# Health checks count only such runs started by github-actions[bot] as ticks
+# (css_writer_schedule_watchdog.is_scheduled).
+DISPATCH = {
+    "css-mail-readonly.yml": {},
+    "qq-mail-feishu-sync.yml": {"mode": "sync"},
+    "bi-mail-review-sync.yml": {"dry_run": "false"},
+    "feishu-source-change-watcher.yml": {"dispatch": "true"},
+    "feishu-weekly-quote-checkbox.yml": {"apply": "true"},
+    "feishu-sources-unified.yml": {"apply": "true"},
+    "lead-sent-audit-validation.yml": {"apply_audit": "true"},
+    "feishu-lead-action-delta.yml": {"apply": "true"},
+    "ckd-drive-intake.yml": {},
+}
+BOT = "github-actions[bot]"
 
 
 def expand(field, lo, hi):
@@ -137,6 +164,10 @@ def due(workflow, crons, now, runs):
     for r in runs:
         if r.get("head_branch") != "main" or r.get("event") not in ("schedule", "workflow_dispatch"):
             continue
+        # For input-driven workflows a manual run (e.g. a smoke test) is not a tick.
+        if (workflow in DISPATCH and r.get("event") == "workflow_dispatch"
+                and (r.get("triggering_actor") or {}).get("login") != BOT):
+            continue
         created = dt.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         if created >= tick or r.get("status") in ("queued", "in_progress", "waiting", "pending"):
             return False, tick
@@ -165,7 +196,10 @@ def main():
             if not go:
                 skipped += 1
                 continue
-            api("POST", f"/actions/workflows/{workflow}/dispatches", json={"ref": "main"})
+            body = {"ref": "main"}
+            if workflow in DISPATCH:
+                body["inputs"] = dict(DISPATCH[workflow], scheduler_tick=f"{tick:%Y-%m-%dT%H:%MZ}")
+            api("POST", f"/actions/workflows/{workflow}/dispatches", json=body)
             dispatched.append(workflow)
             print(f"SCHEDULER_DISPATCH {workflow} tick={tick:%Y-%m-%dT%H:%MZ}")
         except Exception as exc:  # one workflow's API error must not stop the rest

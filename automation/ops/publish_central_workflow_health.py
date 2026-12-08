@@ -21,7 +21,7 @@ KST=dt.timezone(dt.timedelta(hours=9))
 HEADERS=["Workflow","Domain","Run State","Last Run UTC","Age Hours",
          "GitHub Run URL","Event","Checked KST","Verification Boundary","Workflow File"]
 # A status row never claims user-facing email was sent or SFDC values saved.
-from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC, css_source_health, CSS_SOURCE, CSS_SOURCE_STEPS
+from css_writer_schedule_watchdog import qq_sync_health, QQ_SYNC, css_source_health, CSS_SOURCE, CSS_SOURCE_STEPS, is_scheduled
 
 WORKFLOWS=(
  ("QQ Mail Source","Mail",CSS_SOURCE,1.5,"Scheduled CSS collection/canonical append/heartbeat execution only; manual or push recovery cannot certify schedule; source freshness separately required"),
@@ -268,7 +268,7 @@ def make_rows(fetch, now, job_fetch=None, marker_fetch=None):
         runs=fetch(filename)
         source_runs=runs
         if filename in (QQ_SYNC,CSS_SOURCE):
-            runs=[r for r in runs if r.get("event")=="schedule" and r.get("head_branch")=="main"]
+            runs=[r for r in runs if is_scheduled(r) and r.get("head_branch")=="main"]
         state,time,age,event,run=evaluate_runs(runs,now,threshold)
         url=""
         if run:

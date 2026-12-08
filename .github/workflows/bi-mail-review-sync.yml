@@ -1,4 +1,5 @@
 name: BI Mail Review Sync
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   pull_request:
     paths:
@@ -9,12 +10,15 @@ on:
       - 'automation/css/test_bi_mail_sync_google_integration.py'
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       dry_run:
         description: "Dry run, no changes"
         type: boolean
         default: true
-  schedule:
-    - cron: "17,47 * * * *" # away from top-of-hour Actions queue spikes
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows: ['CSS Web Mail Body Sync', 'SFDC Three Report Mail Digestion']
     types: [completed]

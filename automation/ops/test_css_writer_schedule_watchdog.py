@@ -81,6 +81,16 @@ class RecurringWatchdogTests(unittest.TestCase):
             self.assertIn(clause,tests_if); self.assertIn(clause,monitor_if)
         self.assertIn("needs.tests.result == 'success'",monitor_if)
 
+    def test_only_scheduler_bot_dispatch_counts_as_a_tick(self):
+        from css_writer_schedule_watchdog import is_scheduled
+        bot={"event":"workflow_dispatch","triggering_actor":{"login":"github-actions[bot]"},
+             "display_title":"scheduled 2026-12-08T15:43Z"}
+        self.assertTrue(is_scheduled({"event":"schedule"}))
+        self.assertTrue(is_scheduled(bot))
+        self.assertFalse(is_scheduled(dict(bot,triggering_actor={"login":"kimtk94"})))
+        self.assertFalse(is_scheduled(dict(bot,display_title="Manual smoke")))
+        self.assertFalse(is_scheduled(dict(bot,event="push")))
+
     def test_recent_success_no_new_write(self):
         state=inspect([run(2),run(5)],NOW,6)
         self.assertEqual(state["state"],"RECENT_SCHEDULE_SUCCESS")
@@ -284,20 +294,27 @@ class RecurringWatchdogTests(unittest.TestCase):
         self.assertEqual(css_source_health(records[1:3],NOW,lambda rid:good)["state"],
                          "NO_SCHEDULE_HISTORY_HOLD")
 
-    def test_css_history_reads_only_main_schedule(self):
+    @staticmethod
+    def _history(sched_id, dispatch_id):
+        bot=dict(run(.5),id=dispatch_id,event="workflow_dispatch",
+                 triggering_actor={"login":"github-actions[bot]"},display_title="scheduled 2026-11-08T00:07Z")
+        return [io.BytesIO(json.dumps({"workflow_runs":[dict(run(1),id=sched_id)]}).encode()),
+                io.BytesIO(json.dumps({"workflow_runs":[bot]}).encode())]
+
+    def test_css_history_reads_main_schedule_and_scheduler_dispatch(self):
         with patch("css_writer_schedule_watchdog.urllib.request.urlopen",
-                   return_value=io.BytesIO(json.dumps({"workflow_runs":[dict(run(1),id=301)]}).encode())) as get:
-            self.assertEqual(len(request_json(REPO,CSS_SOURCE,"MOCK")),1)
-            get.assert_called_once()
-            self.assertIn("event=schedule",get.call_args.args[0].full_url)
-            self.assertIn("branch=main",get.call_args.args[0].full_url)
+                   side_effect=self._history(301,302)) as get:
+            self.assertEqual(len(request_json(REPO,CSS_SOURCE,"MOCK")),2)
+            urls=[c.args[0].full_url for c in get.call_args_list]
+            self.assertTrue(any("event=schedule" in u for u in urls))
+            self.assertTrue(any("event=workflow_dispatch" in u for u in urls))
+            self.assertTrue(all("branch=main" in u for u in urls))
 
     def test_qq_sync_history_only_schedule_and_truncated_jobs_hold(self):
         with patch("css_writer_schedule_watchdog.urllib.request.urlopen",
-                   return_value=io.BytesIO(json.dumps({"workflow_runs":[dict(run(1),id=91)]}).encode())) as get:
-            self.assertEqual(len(request_json(REPO,QQ_SYNC,"MOCK")),1)
-            self.assertEqual(get.call_count,1)
-            self.assertIn("event=schedule",get.call_args.args[0].full_url)
+                   side_effect=self._history(91,92)) as get:
+            self.assertEqual(len(request_json(REPO,QQ_SYNC,"MOCK")),2)
+            self.assertEqual(get.call_count,2)
         with patch("css_writer_schedule_watchdog.urllib.request.urlopen",
                    return_value=io.BytesIO(json.dumps({"total_count":2,"jobs":[]}).encode())):
             with self.assertRaisesRegex(RuntimeError,"QQ_SYNC_JOB_HISTORY_INCOMPLETE"):

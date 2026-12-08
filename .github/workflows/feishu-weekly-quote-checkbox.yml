@@ -1,4 +1,5 @@
 name: Feishu Weekly Quote Checkbox Recalculate
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   pull_request:
     paths:
@@ -19,12 +20,15 @@ on:
       - '.github/workflows/feishu-weekly-quote-checkbox.yml'
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply:
         description: 'Check manual exclusions and recalculate if changed'
         type: boolean
         default: false
-  schedule:
-    - cron: '4-59/10 * * * *' # Every 10 minutes at :04,:14,...; GitHub may delay.
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:

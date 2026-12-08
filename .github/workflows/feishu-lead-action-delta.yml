@@ -1,17 +1,19 @@
 name: Feishu Lead Action Queue Delta Refresh
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 # Low-impact Feishu-only polling. Checks manual Lead flags and changes ONLY
 # the computed queue label when necessary. No QQ, CSS, SFDC or Google API reads.
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply:
         description: 'Apply changed Lead priority labels after source and view safety checks'
         type: boolean
         default: false
-  schedule:
-    # 09:05-18:35 KST every 30 minutes on weekdays. Full checks retain
-    # their existing schedule. GitHub schedule may occasionally be delayed.
-    - cron: '5,35 0-9 * * 1-5'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:
