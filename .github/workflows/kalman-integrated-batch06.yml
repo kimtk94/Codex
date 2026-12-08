@@ -1,0 +1,133 @@
+name: Kalman Integrated Quant Research Batch 06 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-data-intelligence-batch05-20261208', main]
+    paths:
+      - 'research/kalman_integrated/**'
+      - '.github/workflows/kalman-integrated-batch06.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-integrated-batch06-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Verify gate, capacity, settlement, risk and inference contracts
+        run: |
+          python -m compileall -q research/kalman_integrated
+          python -m unittest discover -s research/kalman_integrated -p 'test_*.py' -v
+  integrated-engine:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Collect a single shared daily snapshot
+        run: python -u research/kalman_longterm/pilot.py collect --data work/data
+      - name: Fit 32 purged forecast configurations and 3456 integrated portfolios
+        run: |
+          python -u research/kalman_integrated/engine.py --data work/data --out work/integrated --workers 4
+          python -u research/kalman_integrated/validate.py check --input work/integrated
+      - name: Upload aggregated evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalman-integrated-aggregate
+          path: |
+            work/integrated/summary.csv
+            work/integrated/annual.csv
+            work/integrated/monthly.csv
+            work/integrated/folds.csv
+            work/integrated/integrated_receipt.json
+            work/data/data_manifest.json
+          if-no-files-found: warn
+          retention-days: 21
+  joint-robustness:
+    needs: integrated-engine
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        block: [1, 3, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-integrated-aggregate
+          path: work/input
+      - name: Shared-draw centered block max-statistic across all 3456 portfolios
+        run: |
+          python -u research/kalman_integrated/validate.py stress --input work/input/integrated --out work/stress --benchmark ${{ matrix.benchmark }} --block ${{ matrix.block }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integrated-stress-${{ matrix.benchmark }}-${{ matrix.block }}
+          path: work/stress/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [integrated-engine, joint-robustness]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-integrated-aggregate
+          path: work/input
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: integrated-stress-*
+          path: work/stress
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-data-intelligence-validated-results
+          path: work/prior
+          repository: kimtk94/Codex
+          run-id: 47975955445
+          github-token: ${{ github.token }}
+      - name: Reconcile complete experiment grid and prior pinned receipt
+        run: |
+          python -u research/kalman_integrated/validate.py aggregate --input work/input/integrated --stress work/stress --prior work/prior/final_receipt.json --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-integrated-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21

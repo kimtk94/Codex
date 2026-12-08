@@ -294,8 +294,8 @@
     {
       "id": "G03",
       "task": "Direction/return/capital integration",
-      "implementation": "PLANNED",
-      "scientific_status": "NOT_STARTED"
+      "implementation": "PILOT_PARTIAL",
+      "scientific_status": "HOLD"
     },
     {
       "id": "G04",
@@ -346,5 +346,17 @@
     "ci_completion": "PENDING",
     "scientific_status": "HOLD",
     "note": "SEC/B08 and F08 are parser/contract prototypes; independent stock price certification and dynamic delisted universe unresolved; G03 integrated allocation remains planned."
+  },
+  "batch06_candidate": {
+    "parent_pr": 1382,
+    "forecast_configurations": 32,
+    "model_folds": 320,
+    "portfolio_cases": 3456,
+    "annual_rows": 34560,
+    "monthly_rows": 414720,
+    "multiplicity_cells": 20736,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD",
+    "note": "G03 integrated retrospective allocation pilot only; no live execution or scientific acceptance."
   }
 }
