@@ -223,3 +223,7 @@ UI 안내의 이름·종류·본문, Home shortcut, 레코드 값은 이 owner�
 기존 완료·결제 관리 View는 `PAYMENT_FOLLOWUP` + `MY_VERIFIED`만 포함한다. 담당 근거 미확인 기록은 누락이나 입금 완료로 간주하지 않는다. 별도 `14 완료 · 담당 근거 확인` grid의 정확한 필터는 `Workflow Lane=PAYMENT_FOLLOWUP` 및 `Payment Owner Scope=OWNER_UNVERIFIED`다. 이 View만 전용 metadata workflow가 관리하며 기존 metric writer는 수정하지 않는다. 기존 동일 필터 View가 있으면 생성하지 않고, final View의 사용자 설정 차이를 자동 덮어쓰지 않는다. 레코드·담당·결제 증빙 변경은 없다.
 
 진행 중 View의 읽기 전용 검사는 원본 포함 범위, 자동 위험, 수동 담당·확인 상태·확인일을 각각 집계한다. 수동 확인일은 내부 후속 업무 날짜이지 납기나 SLA 위반 증거가 아니다. 확인 완료 상태도 HIGH 위험을 숨기지 않는다. 실제 적용 결과는 Actions 재조회 로그에서 확인한다.
+
+## 진행 중 프로젝트 TAT 근거 검사
+
+`feishu-project-center.yml`의 `active-tat` 모드는 Board·X Registry·AMEA H X SAM Link·기존 TAT 생성 원장만 읽는다. 전체 메일을 다시 스캔하지 않는다. 전체 현재 연결 관계에서 충돌을 검사한 다음 AMEA별 모든 관측된 X가 정확하게 연결되고 H가 일치하며, 생성 스냅샷이 48시간 이내이고 각 하위 공정의 예상일과 근거가 재계산되는 경우에만 부모 프로젝트의 예상 완료일을 평가한다. 예상일은 검증된 하위 예상일 중 가장 늦은 값이며 실제 SLA나 고객 약속이 아니다. 결측·중복·중단·미확인·공정 불일치는 보류한다. 이미 완료 상태는 완료 날짜의 근거로 취급하지 않는다. 실제 프로젝트 ID, 날짜, 금액은 공개 Actions에 출력하지 않는다. 기존 공정 예측은 QC 실패, 고객 대기, 알 수 없는 공정에서 숫자 TAT만으로 확정되지 않도록 제한한다.

@@ -40,7 +40,13 @@ BLOCKED = {
     "resend samples": "RESEND_PENDING",
     "Waiting PO/payment": "PO_PAYMENT_PENDING",
     "Abnormal": "ABNORMAL_REVIEW",
+    "Sample QC Failed": "SAMPLE_QC_FAILED",
+    "Library QC Failed": "LIB_QC_FAILED",
+    "Lib QC Failed": "LIB_QC_FAILED",
+    "QC Failed": "QC_FAILED",
 }
+BLOCKED_CASEFOLD={key.casefold():value for key,value in BLOCKED.items()}
+STAGES_CASEFOLD={key.casefold():key for key in STAGES}
 HEAD = ["Snapshot KST","Sub-Project Number","Contract Number","Contract Name",
         "Project Status","Staging Number","Staging Name","Source Remaining TAT Days",
         "Applied Remaining TAT Days","TAT Basis","Forecast Completion Date",
@@ -83,11 +89,15 @@ def plan(fields,today):
     supplied=numeric(fields.get("Remaining Lead Time-Calendar Days"))
     source_month=dateval(fields.get("Planning Settled Month"))[:7]
     # Blocked states must never count as assured revenue/completion regardless of stale TAT.
-    if state in BLOCKED:
-        return None,None,"BLOCKED_"+BLOCKED[state],"EXCLUDED",source_month,"Resolve "+state
+    if state.casefold() in BLOCKED_CASEFOLD:
+        return None,None,"BLOCKED_"+BLOCKED_CASEFOLD[state.casefold()],"EXCLUDED",source_month,"Resolve "+state
+    state=STAGES_CASEFOLD.get(state.casefold(),state)
     if state in ("Project Completed","Waiting for Settlement","Settled"):
         kind=STAGES[state][1]
         return 0,today,kind,"COMPLETED",source_month,"Confirm settlement separately" if state!="Settled" else "Archive"
+    # A numerical remaining time is not sufficient if the stage is unmapped.
+    if state not in STAGES:
+        return None,None,"UNMAPPED_STAGE","EXCLUDED",source_month,"Map stage and confirm TAT"
     if supplied is not None:
         d=add_days(today,supplied)
         return supplied,d,"SOURCE_REMAINING_TAT","FORECAST",source_month,"Verify stage and delivery"

@@ -4,6 +4,9 @@ on:
     paths:
       - 'automation/feishu/project_center_rules.py'
       - 'automation/feishu/project_health_check.py'
+      - 'automation/feishu/active_project_tat_audit.py'
+      - 'automation/feishu/test_active_project_tat_audit.py'
+      - 'automation/feishu/online_project_tat_forecast.py'
       - 'automation/feishu/test_project_health_check.py'
       - 'automation/feishu/contract_po_tracker.py'
       - 'automation/feishu/project_settlement.py'
@@ -28,7 +31,7 @@ on:
         required: true
         default: plan
         type: choice
-        options: [plan, verify, apply, health, repair-sort, view-order]
+        options: [plan, verify, apply, health, active-tat, repair-sort, view-order]
       expected_dashboard_id:
         description: 'Reviewed page ID from plan (required for view-order, repair-sort or apply to an existing page)'
         required: false
@@ -55,6 +58,8 @@ jobs:
         run: |
           python3 -m unittest discover -s automation/feishu -p 'test_project_center.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_health_check.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_active_project_tat_audit.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_online_project_tat_forecast.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_data_checks.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_progress_board.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_sales_metrics_sync.py' -v
@@ -64,7 +69,7 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_native_payment_dashboard.py' -v
   setup:
     needs: offline
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode != 'health' && needs.offline.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode != 'health' && inputs.mode != 'active-tat' && needs.offline.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 20
@@ -115,3 +120,26 @@ jobs:
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Audit existing project projections and source metadata
         run: python3 automation/feishu/project_health_check.py
+
+  active-tat:
+    needs: offline
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'active-tat' && needs.offline.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 12
+    env:
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+      FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install read-only Sheets client
+        run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Audit exact observed active project chains and TAT coverage
+        run: python3 automation/feishu/active_project_tat_audit.py
