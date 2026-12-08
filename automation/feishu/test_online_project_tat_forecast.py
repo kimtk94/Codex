@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic-only project TAT publishing safety regression."""
 import copy
+import datetime as dt
 import unittest
 from unittest.mock import patch
 import online_project_tat_forecast as m
@@ -17,6 +18,26 @@ def response(detail,summary):
     return {"valueRanges":[
         {"range":"'"+m.DEST+"'!A1:S2000","values":detail},
         {"range":"'"+m.SUMMARY+"'!A1:M2000","values":summary}]}
+
+class ForecastEvidenceTests(unittest.TestCase):
+    def test_blocked_qc_and_customer_wait_override_supplied_tat(self):
+        for stage in ("sample qc failed","Library QC Failed","LIB QC FAILED",
+                      "QC Failed","Resending Sample","Awaiting Feedback(BI form)","abnormal"):
+            with self.subTest(stage=stage):
+                days,date,basis,category,*_=m.plan({"Project Status":stage,
+                      "Remaining Lead Time-Calendar Days":3},dt.date(2026,12,9))
+                self.assertIsNone(days)
+                self.assertIsNone(date)
+                self.assertTrue(basis.startswith("BLOCKED_"))
+                self.assertEqual(category,"EXCLUDED")
+
+    def test_unmapped_not_promoted_by_numeric_tat_and_known_stage_preserved(self):
+        today=dt.date(2026,12,9)
+        self.assertEqual(m.plan({"Project Status":"Unknown stage","Remaining Lead Time-Calendar Days":1},today)[2:4],
+                         ("UNMAPPED_STAGE","EXCLUDED"))
+        self.assertEqual(m.plan({"Project Status":"sequencing","Remaining Lead Time-Calendar Days":3},today)[:4],
+                         (3,dt.date(2026,12,12),"SOURCE_REMAINING_TAT","FORECAST"))
+        self.assertEqual(m.plan({"Project Status":"Sample QC"},today)[2:4],("STAGE_ESTIMATE","FORECAST"))
 
 class GeneratedPublishTests(unittest.TestCase):
     def test_two_tabs_one_atomic_values_batch_no_clear_or_unowned_columns(self):

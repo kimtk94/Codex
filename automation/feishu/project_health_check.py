@@ -301,84 +301,38 @@ def review_health(reasons):
     return "REVIEW" if reasons else "LIMITED_OBSERVED_CHECKS_PASS"
 
 
-def assess(tables, manifest, report_audit, now):
-    """Cross-check stored projections. Results are advisory and non-atomic."""
-    boards = index(tables[BOARD], "Source Key")
-    if not boards:
-        raise HealthError("HEALTH_EMPTY_BOARD")
-    pids = {}
-    for key, row in boards.items():
-        pid = get(row, "AMEA")
-        if not AMEA_RE.fullmatch(pid) or key != "PROJECT:" + pid or pid in pids:
-            raise HealthError("HEALTH_BOARD_IDENTITY_INVALID")
-        pids[pid] = row
-    reg_all = index(tables[REGISTRY], "Source Key")
-    link_all = index(tables[LINKS], "Source Key")
-    inv_all = index(tables[INVOICE], "Source Key")
-    regs = index(current(reg_all.values()), "X Project")
-    links = list(current(link_all.values()))
-    invoices = index(current(inv_all.values()), "CMS Invoice")
-    pos = index(tables[PO], "Project ID")
-    mails = index(tables[MAIL], "Mail Key")
-    if any(not X_RE.fullmatch(x) or get(r, "Source Key") != "X:" + x
-           for x, r in regs.items()):
-        raise HealthError("HEALTH_X_IDENTITY_INVALID")
-    if any(not CMS_RE.fullmatch(k) or get(r, "Source Key") != "INVOICE:" + k
-           for k, r in invoices.items()):
-        raise HealthError("HEALTH_INVOICE_IDENTITY_INVALID")
-    if any(not MAIL_RE.fullmatch(k) for k in mails):
-        raise HealthError("HEALTH_MAIL_KEY_INVALID")
-    regs_by = group(regs.values(), "AMEA")
-    links_by = group(links, "AMEA")
-    invoices_by = group(invoices.values(), "AMEA")
-    mail_by = group(mails.values(), "Project ID")
-    h_owner, x_owner, sam_owner = defaultdict(set), defaultdict(set), defaultdict(set)
-    h_x = set()
-    x_hs, sam_targets = defaultdict(set), defaultdict(set)
-    for l in links:
-        kind = get(l, "Link Type")
-        pid, h, x, sam = (get(l, k) for k in ("AMEA", "H Contract", "X Project", "SAM"))
-        if kind == "AMEA_H" and get(l, "Link State") == "EXACT_CSS":
-            if AMEA_RE.fullmatch(pid) and H_RE.fullmatch(h):
-                h_owner[h].add(pid)
-        elif kind == "H_X" and get(l, "Link State") == "EXACT_FEISHU_ONLINE":
-            if H_RE.fullmatch(h) and X_RE.fullmatch(x):
-                h_x.add((h, x))
-                x_hs[x].add(h)
-        elif kind == "AMEA_X" and AMEA_RE.fullmatch(pid) and X_RE.fullmatch(x):
-            x_owner[x].add(pid)
-        elif kind == "AMEA_SAM" and AMEA_RE.fullmatch(pid) and SAM_RE.fullmatch(sam):
-            sam_owner[sam].add(pid)
-            sam_targets[sam].add((pid, x))
-    board_invoice_owner = defaultdict(set)
-    for pid, board in pids.items():
-        if get(board, COVERAGE) == CURRENT and get(board, "Payment Owner Scope") == MINE:
-            for cms in get(board, "Payment Invoice No").split(";"):
-                if CMS_RE.fullmatch(cms.strip()):
-                    board_invoice_owner[cms.strip()].add(pid)
-    source = manifest_health(manifest, now)
-    reports = sfdc_health(report_audit, now)
-    details = []
-    for pid, b in sorted(pids.items()):
-        coverage = get(b, COVERAGE)
-        lane = get(b, "Workflow Lane")
-        if coverage != CURRENT or lane not in LANES:
-            details.append({"amea": pid, "health": "NOT_CURRENT_OR_UNCLASSIFIED",
-                            "reasons": ["BOARD_NOT_CURRENT_OR_UNCLASSIFIED"],
-                            "projection_health": "NOT_CURRENT_OR_UNCLASSIFIED",
-                            "projection_reasons": ["BOARD_NOT_CURRENT_OR_UNCLASSIFIED"],
-                            "source_metadata_status": "NOT_ASSESSED",
-                            "source_metadata_reasons": [],
-                            "review_basis": "NOT_ASSESSED"})
-            continue
+class LineageEvidence:
+    """The same exact chain proof for full health and the focused active audit."""
+    def __init__(self, regs, links):
+        self.regs = regs
+        self.regs_by = group(regs.values(), "AMEA")
+        self.links_by = group(links, "AMEA")
+        h_owner, x_owner, sam_owner = defaultdict(set), defaultdict(set), defaultdict(set)
+        h_x = set()
+        x_hs, sam_targets = defaultdict(set), defaultdict(set)
+        for l in links:
+            kind = get(l, "Link Type")
+            pid, h, x, sam = (get(l, k) for k in ("AMEA", "H Contract", "X Project", "SAM"))
+            if kind == "AMEA_H" and get(l, "Link State") == "EXACT_CSS":
+                if AMEA_RE.fullmatch(pid) and H_RE.fullmatch(h):
+                    h_owner[h].add(pid)
+            elif kind == "H_X" and get(l, "Link State") == "EXACT_FEISHU_ONLINE":
+                if H_RE.fullmatch(h) and X_RE.fullmatch(x):
+                    h_x.add((h, x))
+                    x_hs[x].add(h)
+            elif kind == "AMEA_X" and AMEA_RE.fullmatch(pid) and X_RE.fullmatch(x):
+                x_owner[x].add(pid)
+            elif kind == "AMEA_SAM" and AMEA_RE.fullmatch(pid) and SAM_RE.fullmatch(sam):
+                sam_owner[sam].add(pid)
+                sam_targets[sam].add((pid, x))
+        self.h_owner, self.x_owner, self.sam_owner = h_owner, x_owner, sam_owner
+        self.h_x, self.x_hs, self.sam_targets = h_x, x_hs, sam_targets
+
+    def check(self, pid):
+        regs, regs_by, links_by = self.regs, self.regs_by, self.links_by
+        h_owner, x_owner, sam_owner = self.h_owner, self.x_owner, self.sam_owner
+        h_x, x_hs, sam_targets = self.h_x, self.x_hs, self.sam_targets
         reasons = set()
-        metadata_reasons = set()
-        data_check = get(b, "PM Data Check")
-        quote = get(b, "PM Quote Link")
-        if data_check == "CONFLICT" or quote.startswith("CONFLICT_"):
-            reasons.add("CONFLICT_BOARD_CONNECTION")
-        elif data_check != "CHECKED" or quote != "EXACT_QUOTE_SNAPSHOT":
-            reasons.add("REVIEW_BOARD_CONNECTION")
         # Compare all current AMEA-X evidence, never join on a display name.
         project_links = links_by.get(pid, [])
         project_regs = regs_by.get(pid, [])
@@ -433,6 +387,76 @@ def assess(tables, manifest, report_audit, now):
             reasons.add("REVIEW_SAM_CHAIN")
         sam_state = ("REVIEW" if sam_review else
                      "EXACT_OBSERVED_SAMPLES" if sam_links else "NOT_OBSERVED")
+        return {"x_state": x_state, "exact_x": exact_x, "exact_h": exact_h,
+                "sam_state": sam_state, "sam_exact": sam_exact,
+                "reasons": reasons, "observed_x": referenced | observed}
+
+
+def assess(tables, manifest, report_audit, now):
+    """Cross-check stored projections. Results are advisory and non-atomic."""
+    boards = index(tables[BOARD], "Source Key")
+    if not boards:
+        raise HealthError("HEALTH_EMPTY_BOARD")
+    pids = {}
+    for key, row in boards.items():
+        pid = get(row, "AMEA")
+        if not AMEA_RE.fullmatch(pid) or key != "PROJECT:" + pid or pid in pids:
+            raise HealthError("HEALTH_BOARD_IDENTITY_INVALID")
+        pids[pid] = row
+    reg_all = index(tables[REGISTRY], "Source Key")
+    link_all = index(tables[LINKS], "Source Key")
+    inv_all = index(tables[INVOICE], "Source Key")
+    regs = index(current(reg_all.values()), "X Project")
+    links = list(current(link_all.values()))
+    invoices = index(current(inv_all.values()), "CMS Invoice")
+    pos = index(tables[PO], "Project ID")
+    mails = index(tables[MAIL], "Mail Key")
+    if any(not X_RE.fullmatch(x) or get(r, "Source Key") != "X:" + x
+           for x, r in regs.items()):
+        raise HealthError("HEALTH_X_IDENTITY_INVALID")
+    if any(not CMS_RE.fullmatch(k) or get(r, "Source Key") != "INVOICE:" + k
+           for k, r in invoices.items()):
+        raise HealthError("HEALTH_INVOICE_IDENTITY_INVALID")
+    if any(not MAIL_RE.fullmatch(k) for k in mails):
+        raise HealthError("HEALTH_MAIL_KEY_INVALID")
+    regs_by = group(regs.values(), "AMEA")
+    links_by = group(links, "AMEA")
+    invoices_by = group(invoices.values(), "AMEA")
+    mail_by = group(mails.values(), "Project ID")
+    lineage = LineageEvidence(regs, links)
+    board_invoice_owner = defaultdict(set)
+    for pid, board in pids.items():
+        if get(board, COVERAGE) == CURRENT and get(board, "Payment Owner Scope") == MINE:
+            for cms in get(board, "Payment Invoice No").split(";"):
+                if CMS_RE.fullmatch(cms.strip()):
+                    board_invoice_owner[cms.strip()].add(pid)
+    source = manifest_health(manifest, now)
+    reports = sfdc_health(report_audit, now)
+    details = []
+    for pid, b in sorted(pids.items()):
+        coverage = get(b, COVERAGE)
+        lane = get(b, "Workflow Lane")
+        if coverage != CURRENT or lane not in LANES:
+            details.append({"amea": pid, "health": "NOT_CURRENT_OR_UNCLASSIFIED",
+                            "reasons": ["BOARD_NOT_CURRENT_OR_UNCLASSIFIED"],
+                            "projection_health": "NOT_CURRENT_OR_UNCLASSIFIED",
+                            "projection_reasons": ["BOARD_NOT_CURRENT_OR_UNCLASSIFIED"],
+                            "source_metadata_status": "NOT_ASSESSED",
+                            "source_metadata_reasons": [],
+                            "review_basis": "NOT_ASSESSED"})
+            continue
+        reasons = set()
+        metadata_reasons = set()
+        data_check = get(b, "PM Data Check")
+        quote = get(b, "PM Quote Link")
+        if data_check == "CONFLICT" or quote.startswith("CONFLICT_"):
+            reasons.add("CONFLICT_BOARD_CONNECTION")
+        elif data_check != "CHECKED" or quote != "EXACT_QUOTE_SNAPSHOT":
+            reasons.add("REVIEW_BOARD_CONNECTION")
+        chain = lineage.check(pid)
+        reasons.update(chain["reasons"])
+        exact_x, exact_h = chain["exact_x"], chain["exact_h"]
+        x_state, sam_state, sam_exact = chain["x_state"], chain["sam_state"], chain["sam_exact"]
         po_state = po_check(pos.get(pid), any(key in pos for key in exact_h | exact_x))
         if po_state.startswith("CONFLICT_"):
             reasons.add("CONFLICT_PO_NOTICE")
@@ -590,10 +614,10 @@ def strict_pages(api, token, path, action, max_pages=DEFAULT_MAX_PAGES):
     raise HealthError("HEALTH_PAGE_BOUND_EXCEEDED")
 
 
-def read_tables(api, token, root):
+def read_tables(api, token, root, schemas=None):
     catalog = group(strict_pages(api, token, root+"/tables", "health_tables"), "name")
     output = {}
-    for name, required in SCHEMAS.items():
+    for name, required in (SCHEMAS if schemas is None else schemas).items():
         matches = catalog.get(name, [])
         if len(matches) != 1:
             raise HealthError("HEALTH_TABLE_MISSING_OR_AMBIGUOUS")

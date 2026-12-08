@@ -202,7 +202,7 @@ class WorkflowPRConcurrencyTests(unittest.TestCase):
         specs = {
             "feishu-project-management-setup.yml": {"setup"},
             "feishu-native-overview-dashboard.yml": {"overview"},
-            "feishu-project-center.yml": {"setup", "health"},
+            "feishu-project-center.yml": {"setup", "health", "active-tat"},
         }
         for filename, expected in specs.items():
             workflow = read_workflow(filename)
@@ -210,7 +210,7 @@ class WorkflowPRConcurrencyTests(unittest.TestCase):
             self.assertEqual(set(jobs), expected)
             for event in ("pull_request", "push", "schedule", "workflow_dispatch"):
                 for branch in ("main", "integration/test"):
-                    for mode in ("plan", "verify", "apply", "health"):
+                    for mode in ("plan", "verify", "apply", "health", "active-tat", "repair-sort", "view-order"):
                         for result in ("success", "failure"):
                             ctx = context(workflow["name"], event, 1053)
                             ctx["github"]["ref"] = "refs/heads/" + branch
@@ -223,7 +223,7 @@ class WorkflowPRConcurrencyTests(unittest.TestCase):
                                 else:
                                     enabled = enabled and event == "workflow_dispatch"
                                 if filename == "feishu-project-center.yml":
-                                    enabled = enabled and ((mode == "health") == (name == "health"))
+                                    enabled = enabled and (name == (mode if mode in {"health", "active-tat"} else "setup"))
                                 with self.subTest(workflow=filename, job=name, event=event,
                                                   branch=branch, mode=mode, result=result):
                                     self.assertEqual(bool(evaluate(job["if"], ctx, expression=True)), enabled)
