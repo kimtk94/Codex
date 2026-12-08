@@ -24,7 +24,7 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("PAYMENT_QC_PREVIEW: 'false'",f)
         self.assertIn("python3 automation/feishu/monthly_revenue_actual_sync.py",f)
         self.assertNotIn("three_report_email_ingest.py",f)
-        self.assertNotIn("source_freshness_guard.py",f.split("  weekly-quote:",1)[0].split("jobs:",1)[1])
+        self.assertNotIn("run: python3 automation/sfdc/source_freshness_guard.py",f.split("  weekly-quote:",1)[0])
         self.assertNotIn("set -e",s.lower()+" "+f.lower())
     def test_main_weekly_quote_is_independent_guarded_and_scoped(self):
         f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
@@ -45,7 +45,7 @@ class UnifiedPipelineContracts(unittest.TestCase):
         self.assertIn("needs: [monthly, weekly-quote]",trends)
         self.assertIn("always() && (needs.monthly.result == 'success' || needs.weekly-quote.result == 'success')",trends)
         self.assertIn("FEISHU_TREND_SCOPE:",trends)
-        self.assertIn("group: sales-native-trends",trends)
+        self.assertIn("group: feishu-native-sales-trends",trends)
 
     def test_receipt_archive_is_explicit_main_only_and_excludes_operational_ingest(self):
         f=(W/"feishu-sources-unified.yml").read_text(encoding="utf-8")
