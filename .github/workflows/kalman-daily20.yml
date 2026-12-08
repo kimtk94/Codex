@@ -12,11 +12,6 @@ on:
         required: false
         type: string
         default: ''
-  push:
-    branches: [main]
-    paths:
-      - 'research/kalman_daily20/**'
-      - '.github/workflows/kalman-daily20.yml'
   schedule:
     # First pass: completed NYSE day, before the next NYSE open.
     - cron: '40 2 * * 2-6'
@@ -36,12 +31,12 @@ permissions:
 concurrency:
   # GitHub Actions retains at most one running and one pending run per group.
   # Separate PR-only numerical research from the protected main writer queue;
-  # preserve serialization of main push/dispatch and BOTH scheduled passes.
+  # preserve serialization of main dispatch and BOTH scheduled passes.
   group: kalman-daily20-research-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'protected-main' }}
   cancel-in-progress: false
   # Default single pending slot replaces older pending runs even with
   # cancel-in-progress false. Explicit queue=max retains up to 100 waiting
-  # runs so later protected-main pushes cannot evict either scheduled seal.
+  # runs so later dispatches cannot evict either scheduled seal.
   queue: max
 
 jobs:
@@ -55,6 +50,9 @@ jobs:
           python-version: '3.11'
       - name: Install minimal test dependencies
         run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=2,<2.4' 'scikit-learn>=1.6,<2' 'exchange-calendars>=4.7' 'pyarrow>=17,<25'
+      - name: Reject non-main manual dispatch before any protected work
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: exit 1
       - name: Fail closed on expired or mismatched explicit recovery before Drive restore
         if: github.event_name == 'workflow_dispatch' && (inputs.recovery_session != '' || inputs.recovery_utc_day != '')
         env:
@@ -104,7 +102,7 @@ jobs:
 
   restore-drive-cache:
     needs: contracts
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 15
@@ -215,7 +213,7 @@ jobs:
 
   daily-research:
     needs: [contracts, restore-drive-cache]
-    if: always() && needs.contracts.result == 'success' && (needs.restore-drive-cache.result == 'success' || needs.restore-drive-cache.result == 'skipped')
+    if: always() && needs.contracts.result == 'success' && ((github.event_name == 'pull_request' && needs.restore-drive-cache.result == 'skipped') || (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.restore-drive-cache.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -471,64 +469,19 @@ jobs:
               --review output/daily20/research/corporate_action_forensics/review_queue.csv \
               --out-dir output/daily20/research/issuer_ca_primary
           fi
-          python - <<'PY'
-          import csv, json
-          from pathlib import Path
-          root=Path("output/daily20/research/issuer_ca_primary")
-          report=json.loads((root/"report.json").read_text())
-          with (root/"unresolved_review.csv").open(newline="") as stream:
-            cases=list(csv.DictReader(stream))
-          assert report["version"] == "daily20-issuer-ca-primary-evidence-v1"
-          assert report["research_only"] is True
-          assert report["production_writes"] is False
-          assert report["strategy_promoted"] is False
-          assert report["source_finality_verified"] == 0
-          assert report["factor_certified"] == 0
-          assert report["issuer_action_payments_certified"] == 0
-          assert report["issuer_identities_certified"] == 0
-          assert report["remaining_review_case_count"] == len(cases)
-          assert len(cases) == report["unresolved_cases_analyzed"]
-          assert report["curated_official_leads"] == 15
-          assert 0 <= report["issuer_fund_historical_document_leads"] <= 1
-          assert 0 <= report["sec_filed_third_party_quote_leads"] <= 3
-          assert 0 <= report["issuer_split_context_leads"] <= 1
-          assert report["split_2025_is_not_cash_2023_attestation"] is True
-          if "${{ github.event_name }}" != "pull_request":
-              # Only protected main has actual Alpaca comparisons: 15 rows.
-              assert report["unresolved_cases_analyzed"] == 15
-              assert report["issuer_fund_historical_document_leads"] == 1
-              assert report["sec_filed_third_party_quote_leads"] == 3
-              assert report["issuer_split_context_leads"] == 1
-          assert report["sec_hosted_third_party_quote_not_issuer_certified"] is True
-          assert all(r["independent_adjustment_factor_certified"] == "False" for r in cases)
-          print("DAILY20_CA_PRIMARY_HOLD",report["unresolved_cases_analyzed"],
-                "pending",report["official_leads_applicable"],"issuer leads",
-                report["live_source_anchor_supported_cases"],"live anchors",
-                report["raw_source_fetch_success"],"source bodies; certified 0/26")
-          PY
+          python research/kalman_daily20/issuer_ca_primary_workflow_gate.py \
+            --comparison-dir output/daily20/research/corporate_actions \
+            --forensic-dir output/daily20/research/corporate_action_forensics \
+            --primary-dir output/daily20/research/issuer_ca_primary \
+            --out output/daily20/research/issuer_ca_primary/workflow_gate.json
       - name: Issuer dividend gap audit (research-only; no promotion)
         run: |
           python research/kalman_daily20/issuer_ca_gap_audit.py \
             --primary-dir output/daily20/research/issuer_ca_primary \
             --out output/daily20/research/issuer_ca_gap_audit.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          r=json.loads(Path("output/daily20/research/issuer_ca_gap_audit.json").read_text())
-          assert r["research_only"] and not r["production_writes"]
-          assert not r["strategy_promoted"]
-          assert r["issuer_payments_certified"] == 0
-          assert r["source_finality_verified"] == 0
-          assert r["unarchived_research_leads_are_certified"] is False
-          assert r["status"] == "ISSUER_DISTRIBUTIONS_2_EVENTS_HOLD"
-          assert {(x["symbol"],x["ex_date"]) for x in r["events"]} == {
-            ("QQQ","2018-06-18"), ("QLD","2023-09-20")}
-          assert all(not x["actual_payment_certified"] for x in r["events"])
-          if "${{ github.event_name }}" != "pull_request":
-              assert r["both_archived_sources_verified"]
-          print("DAILY20_DIVIDEND_GAP_HOLD",r["status"],
-                "archived",r["both_archived_sources_verified"],"0/26")
-          PY
+          python research/kalman_daily20/issuer_ca_gap_workflow_gate.py \
+            --report output/daily20/research/issuer_ca_gap_audit.json \
+            --out output/daily20/research/issuer_ca_gap_workflow_gate.json
       - name: Audit per-asset official-close and issuer-factor proof obligations (HOLD)
         run: |
           python research/kalman_daily20/official_price_proof_obligations.py \
@@ -1084,6 +1037,12 @@ jobs:
             --out output/daily20/research/forward_shadow
       - name: PR-only real-data bear scorer smoke (does not count as forward OOS)
         if: github.event_name == 'pull_request'
+        env:
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          NUMEXPR_NUM_THREADS: '1'
+          BLIS_NUM_THREADS: '1'
         run: |
           python research/kalman_daily20/bear_forward.py \
             --config research/kalman_daily20/universe.json \
@@ -1312,7 +1271,7 @@ jobs:
 
   persist-google-drive:
     needs: daily-research
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 20

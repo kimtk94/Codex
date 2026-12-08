@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import date, datetime, timezone
 import unittest
+from unittest.mock import patch
 
 from scheduled_slot_watchdog import (
     FIRST, SECOND, VERSION, audit_calendar, evaluate, job_evidence,
@@ -317,6 +318,52 @@ class ScheduledSlotWatchdogTests(unittest.TestCase):
         self.assertIsNone(result["first_seal_readback"])
         self.assertFalse(result["remote_drive_readback"] is True and
                          result["session"] == SESSION)
+
+
+class AuditWindowDiagnosticsTests(unittest.TestCase):
+    def test_actual_early_recorded_times_reject_before_io(self):
+        from scheduled_slot_watchdog import create_report, AuditWindowNotDue, failure_report
+        for stamp in ("2026-12-02T03:04:50+00:00", "2026-12-02T04:46:20+00:00"):
+            now = datetime.fromisoformat(stamp)
+            with patch("scheduled_slot_watchdog.audit_calendar") as cal, patch(
+                    "scheduled_slot_watchdog.collect_schedule_runs") as collect:
+                with self.assertRaises(AuditWindowNotDue) as cm:
+                    create_report(now=now, token="unused")
+                cal.assert_not_called()
+                collect.assert_not_called()
+            r = failure_report(now, cm.exception)
+            self.assertEqual(r["status"], "FAIL")
+            self.assertEqual(r["audit_window_status"], "NOT_DUE")
+            self.assertEqual(r["problem_codes"], ["WATCHDOG_AUDIT_NOT_DUE",
+                             "SLOT_WATCHDOG_AUDIT_BEFORE_TWO_SLOTS_DUE"])
+            self.assertEqual(r["observed_at_utc"], stamp)
+            self.assertEqual(r["scientific_approval"], "HOLD")
+            self.assertFalse(r["strategy_promoted"])
+
+    def test_exact_cutoff_still_requires_original_evidence(self):
+        from scheduled_slot_watchdog import create_report
+        now = datetime(2026, 11, 24, 6, 15, tzinfo=timezone.utc)
+        with patch("scheduled_slot_watchdog.audit_calendar", return_value=(SESSION, True)), patch(
+                "scheduled_slot_watchdog.collect_schedule_runs", return_value=[]) as collect:
+            r = create_report(now=now, token="unused")
+            collect.assert_called_once()
+        self.assertEqual(r["status"], "FAIL")
+        self.assertIn("BOTH_SCHEDULED_SLOTS_MISSING", r["problem_codes"])
+
+    def test_no_timezone_fails_before_io(self):
+        from scheduled_slot_watchdog import create_report
+        with patch("scheduled_slot_watchdog.collect_schedule_runs") as collect:
+            with self.assertRaisesRegex(ValueError, "AUDIT_CLOCK_WITHOUT_TIMEZONE"):
+                create_report(now=datetime(2026, 12, 2, 7), token="unused")
+            collect.assert_not_called()
+
+    def test_untrusted_network_exception_not_echoed_or_reclassified(self):
+        from scheduled_slot_watchdog import failure_report
+        r = failure_report(NOW, ValueError("SLOT_WATCHDOG_AUDIT_BEFORE_TWO_SLOTS_DUE SECRET"))
+        self.assertEqual(r["status"], "FAIL")
+        self.assertEqual(r["audit_window_status"], "UNKNOWN")
+        self.assertEqual(r["problem_codes"], ["WATCHDOG_INPUT_OR_NETWORK_UNAVAILABLE", "ValueError"])
+        self.assertNotIn("SECRET", str(r))
 
 
 if __name__ == "__main__":
