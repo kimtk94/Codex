@@ -73,7 +73,7 @@ def receive(run_id, root, key_dir, engine):
             result["blocked"] += 1
             continue
         # A failed collector can still yield a valid partial archive. Keep job statuses.
-        log = gh("run","view",str(run_id),"--repo",REPO,"--job",str(job["id"]),"--log")
+        log = gh("api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{job[\"id\"]}/logs")
         digest = digest_from_log(log)
         inbox = root/"inbox"/str(run_id)/artifact
         inbox.mkdir(parents=True,exist_ok=True)
