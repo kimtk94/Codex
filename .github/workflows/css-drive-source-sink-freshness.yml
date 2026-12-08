@@ -1,5 +1,12 @@
 name: CSS Drive Source-Sink Freshness (Read Only)
 on:
+  workflow_call:
+    # Integrity HOLD Board runs this audit twice a day; HOLD (exit 2) is
+    # recorded there instead of failing this run. ERROR still fails.
+    inputs:
+      board:
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: [main]
@@ -7,9 +14,6 @@ on:
       - 'scripts/css_drive_source_sink_guard.py'
       - 'scripts/test_css_drive_source_sink_guard.py'
       - '.github/workflows/css-drive-source-sink-freshness.yml'
-  schedule:
-    # 08:10 / 12:10 / 17:10 KST
-    - cron: '10 23,3,8 * * *'
   pull_request:
     paths:
       - 'scripts/css_drive_source_sink_guard.py'
@@ -45,4 +49,6 @@ jobs:
       - name: Install read-only Google client
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Compare source mail freshness and WEB_EXPORT
-        run: python3 scripts/css_drive_source_sink_guard.py
+        run: python3 automation/ops/hold_gate.py drive_sink_freshness -- python3 scripts/css_drive_source_sink_guard.py
+        env:
+          HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}

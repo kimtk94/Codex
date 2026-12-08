@@ -498,6 +498,9 @@ def run_cli():
         print("MAIL_ONLY_AUDIT_NOT_COMPLETE="+type(exc).__name__,
               file=sys.stderr)
         print("MAIL_ONLY_FAILURE_STAGE="+stage+" CODE="+code, file=sys.stderr)
+        # Exit 2 = known data blocker (HOLD); 1 = unclassified or source outage.
+        if code != "UNCLASSIFIED" and classify_audit_failure(exc) in {"BLOCK", "STALE"}:
+            return 2
         return 1
 
 

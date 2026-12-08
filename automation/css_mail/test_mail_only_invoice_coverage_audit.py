@@ -44,6 +44,20 @@ class MailOnlyTests(unittest.TestCase):
         for exc, expected in cases:
             self.assertEqual(safe_failure_code(exc), expected)
 
+    def test_cli_known_data_blocker_exits_hold_code(self):
+        import contextlib, io, os, tempfile
+        from pathlib import Path
+        import mail_only_invoice_coverage_audit as audit
+        def fail(mark):
+            mark("LOAD_CANONICAL")
+            raise ValueError("BACKFILL_AUDIT_STALE")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "audit.json"
+            with mock.patch.dict(os.environ, {"INVOICE_AUDIT_SUMMARY_PATH": str(p)}), \
+                 mock.patch.object(audit, "main", side_effect=fail), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(audit.run_cli(), 2)
+
     def test_cli_records_stage_without_private_error_payload(self):
         import contextlib, io, json, os, tempfile
         from pathlib import Path

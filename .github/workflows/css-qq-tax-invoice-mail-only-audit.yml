@@ -1,6 +1,13 @@
 name: CSS QQ Tax Invoice Mail Only Coverage Audit
 
 on:
+  workflow_call:
+    # Integrity HOLD Board runs this audit twice a day; HOLD (exit 2) is
+    # recorded there instead of failing this run. ERROR still fails.
+    inputs:
+      board:
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'automation/css_mail/mail_only_invoice_coverage_audit.py'
@@ -14,15 +21,7 @@ on:
       - 'automation/css_mail/mail_only_invoice_coverage_audit.py'
       - 'automation/css_mail/test_mail_only_invoice_coverage_audit.py'
       - '.github/workflows/css-qq-tax-invoice-mail-only-audit.yml'
-  workflow_run:
-    workflows: ['QQ Historical Tax Invoice Backfill 2026']
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
-  schedule:
-    # Workflow_run after 10:31 KST backfill is primary; 19:50 KST is fallback.
-    # Avoid redundant near-backfill 11:50 KST scans.
-    - cron: '50 10 * * *'
 
 permissions:
   contents: read
@@ -31,15 +30,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  upstream-source-gate:
-    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Block misleading success after failed QQ backfill
-        run: |
-          echo '::error::SOURCE_UNAVAILABLE: upstream QQ historical invoice backfill did not succeed.'
-          exit 1
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -78,7 +68,9 @@ jobs:
       - name: Install read-only dependencies
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Verify actual original CSS Tax Invoice email, UID and filename (read-only)
-        run: python3 automation/css_mail/mail_only_invoice_coverage_audit.py
+        run: python3 automation/ops/hold_gate.py mail_only_invoice -- python3 automation/css_mail/mail_only_invoice_coverage_audit.py
+        env:
+          HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
       - name: Publish redacted operational counters to run summary
         if: always()
         run: |

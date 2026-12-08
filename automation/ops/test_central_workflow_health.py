@@ -190,7 +190,7 @@ class PublisherTests(unittest.TestCase):
                   "css-vercel-build-scope-guard.yml",
                   "css-operational-acceptance.yml",
                   "sales-payment-reconciliation.yml",
-                  "feishu-payment-audit.yml"}
+                  "integrity-hold-board.yml"}
         refs=[entry[2] for entry in WORKFLOWS]
         self.assertEqual(len(refs),len(set(refs)))
         self.assertTrue(expected.issubset(set(refs)))

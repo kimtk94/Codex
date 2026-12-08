@@ -33,7 +33,7 @@ WORKFLOWS=(
  ("Revenue / Parallel QA","Revenue","parallel-sales-verification.yml",12,"Read-only 4-track verification; not bank receipt"),
  ("Verified Net Revenue VAT","Revenue","css-revenue-net-vat.yml",12,"Source invoice filename + monthly gross parity; VAT-exclusive; not cash receipt"),
  ("Feishu Schema Audit","Payment","feishu-latest-four-schema.yml",4,"Raw table schema QA; failures block payment certification"),
- ("Feishu Payment/eTax Base Proof","Payment","feishu-payment-audit.yml",24,"Payment schema separate from eTax monthly proof; failed eTax Base must remain visible"),
+ ("Integrity HOLD Board","Payment","integrity-hold-board.yml",12,"Runs payment/eTax, parity, quote, 3-report, mail-only and Drive freshness audits; HOLD blockers listed in Integrity HOLD tab; red only for NEW blocker or ERROR"),
  ("Feishu Project Sync","Projects","feishu-project-sync.yml",24,"Legacy workflow; replaced by Feishu Unified; not current project source proof"),
  ("Feishu Unified Writer","Payment","feishu-sources-unified.yml",6,"ACTIVE schedule 8/day. Exact source-to-mirror postcheck required; successful CI-only dispatch is NOT a writer materialization, no bank proof"),
  ("Feishu Recovery Watchdog","Automation","css-recurring-sources-watchdog.yml",6,"ACTIVE 3h check plus independent workflow_run; completed tests alone do not prove monitor/dispatch or source parity"),
