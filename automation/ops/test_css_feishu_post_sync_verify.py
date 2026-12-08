@@ -1,7 +1,10 @@
 """Post-writer verification is a read-only, fail-closed snapshot gate."""
 import unittest
 
-from css_feishu_post_sync_verify import evaluate
+from css_feishu_post_sync_verify import evaluate, verify_with_retry, safe_http_status
+from unittest.mock import Mock
+from requests import Response
+from requests.exceptions import HTTPError
 
 NAMES=("Payment Outstanding", "Payment Receipt", "Prepayments", "eTax Invoice")
 CATEGORIES=("SOURCE_FILLED_MIRROR_EMPTY","MIRROR_FILLED_SOURCE_EMPTY",
@@ -67,6 +70,60 @@ class PostWriterProofTests(unittest.TestCase):
         self.assertEqual(r["formats"]["eTax Invoice"]["triage"],
                          "SOURCE_VERSION_OR_METADATA_REVIEW")
         self.assertFalse(r["projection_equal"])
+
+    @staticmethod
+    def http_error(status):
+        response = Response()
+        response.status_code = status
+        return HTTPError("private@example.invalid", response=response)
+
+    def test_transient_http_retries_fresh_complete_probe(self):
+        probe = Mock(side_effect=[self.http_error(429), self.http_error(503), self.base()])
+        session = Mock(side_effect=[object(), object(), object()])
+        sleep = Mock()
+        result = verify_with_retry(probe, session, sleep)
+        self.assertEqual(result["state"], "PASS_SNAPSHOT_PROJECTION_ONLY")
+        self.assertEqual(result["verification_attempts"], 3)
+        self.assertEqual(session.call_count, 3)
+        self.assertEqual(probe.call_count, 3)
+        self.assertEqual([x.args[0] for x in sleep.call_args_list], [2, 5])
+        self.assertFalse(result["finance_authority_verified"])
+
+    def test_permission_failure_and_parity_mismatch_do_not_retry(self):
+        for status in (401, 403, 404):
+            probe = Mock(side_effect=self.http_error(status))
+            sleep = Mock()
+            result = verify_with_retry(probe, Mock(), sleep)
+            self.assertEqual(result["http_status"], status)
+            self.assertEqual(result["state"], "SOURCE_UNAVAILABLE")
+            self.assertEqual(result["verification_attempts"], 1)
+            self.assertNotIn("private@", str(result))
+            sleep.assert_not_called()
+        mismatch = self.base()
+        mismatch["mirror_projection_status"] = "SINK_LAG"
+        probe = Mock(return_value=mismatch)
+        sleep = Mock()
+        self.assertEqual(verify_with_retry(probe, Mock(), sleep)["state"], "SOURCE_MIRROR_HOLD")
+        sleep.assert_not_called()
+
+    def test_retry_exhaustion_stays_fail_closed(self):
+        probe = Mock(side_effect=self.http_error(429))
+        result = verify_with_retry(probe, Mock(), Mock())
+        self.assertEqual(result["verification_attempts"], 3)
+        self.assertEqual(result["state"], "SOURCE_UNAVAILABLE")
+        self.assertFalse(result["projection_equal"])
+        self.assertFalse(result["bank_receipt_verified"])
+        self.assertEqual(result["customer_data_writes"], 0)
+
+    def test_only_exact_sanitized_feishu_http_code_is_accepted(self):
+        self.assertEqual(safe_http_status(RuntimeError("HTTP_STATUS_503_FEISHU_CODE_UNKNOWN")),
+                         (503, "FEISHU_HTTP"))
+        self.assertEqual(safe_http_status(RuntimeError("HTTP_STATUS_503_FEISHU_CODE_1 private")),
+                         (None, "UNCLASSIFIED"))
+        probe = Mock(side_effect=[RuntimeError("HTTP_STATUS_503_FEISHU_CODE_UNKNOWN"), self.base()])
+        result = verify_with_retry(probe, Mock(), Mock())
+        self.assertEqual(result["verification_attempts"], 2)
+        self.assertTrue(result["projection_equal"])
 
 
 if __name__=="__main__":
