@@ -383,5 +383,19 @@
     "ci_completion": "PENDING",
     "scientific_status": "HOLD",
     "note": "Follow-up candidate; cross-batch diagnostic uses separate vendor snapshots; no dynamic portfolio or live execution."
+  },
+  "batch09_candidate": {
+    "parent_pr": 1387,
+    "dynamic_cases": 2592,
+    "nested_cases": 108,
+    "static_controls": 162,
+    "portfolio_cases": 2862,
+    "monthly_rows": 233658,
+    "nested_choice_rows": 540,
+    "joint_cells": 8100,
+    "ci_jobs": 14,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD",
+    "note": "Hypothetical monthly fund-of-simulated-sleeves, not security-level switching, independent holdout or live execution."
   }
 }
