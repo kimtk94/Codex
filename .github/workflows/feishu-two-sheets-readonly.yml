@@ -7,7 +7,7 @@ on:
       - "automation/feishu/two_sheets_readonly.py"
   workflow_dispatch:
   schedule:
-    - cron: "12,42 * * * *"
+    - cron: "45 2,8,14,20 * * *" # Every 6 hours (read-only probe; was every 30 minutes).
 permissions:
   contents: read
 concurrency:

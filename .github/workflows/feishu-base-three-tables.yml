@@ -7,7 +7,7 @@ on:
       - ".github/workflows/feishu-base-three-tables.yml"
       - "automation/feishu/base_three_tables_readonly.py"
   schedule:
-    - cron: "17,47 * * * *"
+    - cron: "35 1,7,13,19 * * *" # Every 6 hours (read-only probe; was every 30 minutes).
 permissions:
   contents: read
 concurrency:

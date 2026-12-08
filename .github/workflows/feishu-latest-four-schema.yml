@@ -20,7 +20,7 @@ on:
       - 'automation/feishu/test_latest_four_mirror_parity.py'
       - '.github/workflows/feishu-latest-four-schema.yml'
   schedule:
-    - cron: "17,47 * * * *"
+    - cron: "35 */2 * * *" # Every 2 hours; Central Workflow Health expects a run within 4 hours (was every 30 minutes).
 permissions:
   contents: read
 jobs:
