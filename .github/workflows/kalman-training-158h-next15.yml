@@ -1,0 +1,115 @@
+name: Kalman bounded 158h training continuation (research only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-training-158h-next15.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-training-158h-next15'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    concurrency:
+      group: kalman-training-158h-next15
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original unit tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Verify immutable source archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15492465569 sha256:4e2e63ab5a603d37f7d20dc67dcadc6f4ad6aecd5d821161c8a7f98bc6997954 training-old
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15510848363 sha256:6c02fba0ea009b3e32e4104e7d7f39f832cc5e774cb29abb6f20ba79a008f602 warmup-source
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15509773596 sha256:d52827e7e573ef0526aacbb5479e81f23eb49a60d99482e400db8f8c91462fcb lineage-source
+      - name: Acquire next fifteen planned training hours and rebind warmup without network
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          from backfill_resume import validate_restore
+          from backfill_runner import run, atomic_json
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_rebind import rebind
+          from checkpoint_lineage import quote_inventory, compare_inventory, training_holds, compare_holds, warmup_holds
+          from backfill_plan import build_plan
+          def require(ok,msg):
+              if not ok:
+                  raise ValueError(msg)
+          old=validate_restore("training-old")
+          require(old=={"reusable_uncertified":158,"prior_hold":12,"pending":190},"training source HOLD")
+          strict_old=audit("training-old")
+          require((strict_old["strict_eligible"],strict_old["strict_hold"])==(157,1),"strict source HOLD")
+          w=validate_checkpoint("training-old","warmup-source")
+          lineage=json.loads(Path("lineage-source/warmup-lineage.json").read_text())
+          require(lineage["training_artifact"]==15492465569 and lineage["new"]==w and lineage["automatic_pin_promotion"] is False,"warmup source lineage HOLD")
+          require((w["warmup_pairs"],w["held"],w["readiness"]["READY_UNCERTIFIED"])==(53,11,25),"warmup source HOLD")
+          require(lineage["quotes"]=={"preserved":102,"added":4} and lineage["holds"]=={"preserved":11,"added":0},"warmup source counts HOLD")
+          root=Path("training-old")
+          expected=[]
+          for row in build_plan()["rows"]:
+              if row["split"]!="train":
+                  continue
+              p=root/"train"/row["symbol"]/row["hour_utc"]
+              if not p.exists() and not p.with_suffix(".hold.json").exists():
+                  expected.append((row["symbol"],row["hour_utc"]))
+          require(len(expected)==190,"pending inventory HOLD")
+          expected=expected[:15]
+          require(sum(h.startswith("2024-06-19") for s,h in expected)==10 and sum(h.startswith("2024-07-01") for s,h in expected)==5,"frozen batch identity HOLD")
+          shutil.copytree(root,"training-candidate")
+          result=run("training-candidate",limit=15,retry_hold=False,retry_transient=False)
+          new=validate_restore("training-candidate")
+          successes=[(r["symbol"],r["hour_utc"]) for r in result["rows"] if r["status"]=="FETCHED_UNCERTIFIED"]
+          failures=[(r["symbol"],r["hour_utc"]) for r in result["rows"] if r["status"]=="HOLD_FETCH"]
+          attempted=[(r["symbol"],r["hour_utc"]) for r in result["rows"] if r["status"] in ("FETCHED_UNCERTIFIED","HOLD_FETCH")]
+          require(result["attempts"]==15 and attempted==expected,"unexpected acquisition scope HOLD")
+          require(len(successes)+len(failures)==15 and not result["counts"].get("HOLD_CORRUPT",0),"acquisition accounting HOLD")
+          quotes=compare_inventory(quote_inventory(root),quote_inventory("training-candidate"))
+          holds=compare_holds(training_holds(root),training_holds("training-candidate"))
+          require(quotes=={"preserved":316,"added":2*len(successes)} and holds=={"preserved":12,"added":len(failures)},"training lineage HOLD")
+          require(new=={"reusable_uncertified":158+len(successes),"prior_hold":12+len(failures),"pending":175},"restore count HOLD")
+          strict_new=audit("training-candidate")
+          require(strict_new["strict_eligible"]>=157 and strict_new["strict_hold"]>=1,"strict regression HOLD")
+          proof=rebind("training-old","training-candidate","warmup-source","warmup-rebound",158,new["reusable_uncertified"],53)
+          require(proof["transitions"]["ready_preserved"]==25 and proof["warmup_files_preserved"]==106 and proof["warmup_holds"]=={"preserved":11,"added":0},"warmup preservation HOLD")
+          require(warmup_holds("warmup-source")==warmup_holds("warmup-rebound"),"warmup HOLD mutation")
+          record=dict(status="EXPLORATORY_ONLY",source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",training_artifact=15492465569,warmup_artifact=15510848363,warmup_lineage_artifact=15509773596,old=old,new=new,strict_old={k:strict_old[k] for k in ("strict_eligible","strict_hold")},strict_new={k:strict_new[k] for k in ("strict_eligible","strict_hold")},attempted=attempted,successes=successes,failures=failures,quotes=quotes,holds=holds,rebind=proof,automatic_pin_promotion=False)
+          atomic_json(Path("training-lineage.json"),record)
+          print("TRAINING_NEXT15 "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-training-next15-candidate
+          path: training-candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-training-next15-rebound-warmup
+          path: warmup-rebound/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-training-next15-lineage
+          path: training-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve acquisition failure status
+        run: |
+          python - <<'PY'
+          import json
+          if json.load(open("training-lineage.json"))["failures"]:
+              raise SystemExit("training acquisition HOLD; candidate preserved")
+          PY
