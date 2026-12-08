@@ -217,3 +217,9 @@ UI 안내의 이름·종류·본문, Home shortcut, 레코드 값은 이 owner�
 프로젝트·Invoice 식별자, 메일 본문, 담당자 배정값을 fixture나 로그에 넣지
 않습니다. 범위별 기존 테스트와 신규 두 test module을 함께 실행하며,
 `google-auth`와 `requests` 등 기존 테스트 의존성은 기존 CI와 같이 설치합니다.
+
+## 완료 프로젝트의 담당 근거 확인 (2026-12-09)
+
+기존 완료·결제 관리 View는 `PAYMENT_FOLLOWUP` + `MY_VERIFIED`만 포함한다. 담당 근거 미확인 기록은 누락이나 입금 완료로 간주하지 않는다. 별도 `14 완료 · 담당 근거 확인` grid의 정확한 필터는 `Workflow Lane=PAYMENT_FOLLOWUP` 및 `Payment Owner Scope=OWNER_UNVERIFIED`다. 이 View만 전용 metadata workflow가 관리하며 기존 metric writer는 수정하지 않는다. 기존 동일 필터 View가 있으면 생성하지 않고, final View의 사용자 설정 차이를 자동 덮어쓰지 않는다. 레코드·담당·결제 증빙 변경은 없다.
+
+진행 중 View의 읽기 전용 검사는 원본 포함 범위, 자동 위험, 수동 담당·확인 상태·확인일을 각각 집계한다. 수동 확인일은 내부 후속 업무 날짜이지 납기나 SLA 위반 증거가 아니다. 확인 완료 상태도 HIGH 위험을 숨기지 않는다. 실제 적용 결과는 Actions 재조회 로그에서 확인한다.

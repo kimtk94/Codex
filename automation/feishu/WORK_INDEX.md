@@ -44,6 +44,8 @@ TH의 예약 작업명은 `TH QQ Schedule Recovery`다. 30분 간격으로 CSS�
 - 테스트 `automation/ops/test_css_feishu_post_sync_verify.py`, `automation/css_mail/test_project_lifecycle_chain.py`
 - 근거 [PR #1233](https://github.com/kimtk94/Codex/pull/1233) · [PR #1234](https://github.com/kimtk94/Codex/pull/1234) · [run 46853124813](https://github.com/kimtk94/Codex/actions/runs/46853124813) · [run 47022904253](https://github.com/kimtk94/Codex/actions/runs/47022904253) · [run 47259924463](https://github.com/kimtk94/Codex/actions/runs/47259924463) · [run 47440078541](https://github.com/kimtk94/Codex/actions/runs/47440078541) · [run 47470216019](https://github.com/kimtk94/Codex/actions/runs/47470216019)
 
+2026-12-09 프로젝트 관리 전용 후속: `automation/feishu/project_view_coverage_readonly.py`의 진행 중 업무 triage와 `automation/feishu/project_owner_review_view.py`, `.github/workflows/feishu-project-owner-evidence-view.yml`은 현재 원장 범위를 확인하는 별도 metadata/read-only 경로다. 담당 근거 미확인 View는 결제 상태나 담당 값을 변경하지 않는다. 현행 실행 근거는 main의 dispatch 결과를 확인한다.
+
 ## P0.3 Weekly Quote
 
 검색어 주간, 승인, 주차, G:H, Active Quote
