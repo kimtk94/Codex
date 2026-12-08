@@ -105,6 +105,16 @@ DISPATCH = {
 }
 BOT = "github-actions[bot]"
 
+# Verified workflow-level production concurrency groups. GitHub allows only
+# one pending run per group; submitting all members together cancels work.
+SHARED_GROUPS = (
+    ("css-mail-readonly.yml", "css-web-body-sync.yml"),
+    ("feishu-weekly-quote-checkbox.yml", "sfdc_api_free_followup.yml",
+     "unified-sales-followup.yml", "sfdc-quotation-email-import.yml"),
+)
+GROUP_FOR = {w: g for g in SHARED_GROUPS for w in g}
+STALE_QUEUE_AGE = dt.timedelta(hours=12)
+
 
 def expand(field, lo, hi):
     out = set()
@@ -188,26 +198,113 @@ def api(method, path, **kw):
     return r
 
 
+def utc_time(value):
+    return dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
+def production_run(r):
+    return r.get("head_branch") == "main" and r.get("event") != "pull_request"
+
+
+def superseded_empty_queue(run, history, now, job_count):
+    """Ignore only a demonstrably superseded, jobless old queued entry.
+
+    A real job, an unknown state, recent update, or any unavailable evidence
+    retains the original hold. Never cancel or mutate a workflow run here.
+    """
+    if (not production_run(run) or run.get("status") != "queued"
+            or type(run.get("id")) is not int or not run.get("updated_at")):
+        return False
+    updated = utc_time(run["updated_at"])
+    if now - updated < STALE_QUEUE_AGE:
+        return False
+    if not any(production_run(x) and x.get("event") in ("schedule", "workflow_dispatch")
+               and x.get("status") == "completed" and x.get("conclusion") == "success"
+               and utc_time(x["created_at"]) > updated for x in history):
+        return False
+    count = job_count(run["id"])
+    return type(count) is int and count == 0
+
+
+def clean_history(history, now, job_count):
+    result = []
+    for r in history:
+        if superseded_empty_queue(r, history, now, job_count):
+            print("SCHEDULER_SUPERSEDED_EMPTY_QUEUE run_id=" + str(r["id"]))
+        else:
+            result.append(r)
+    return result
+
+
+def shared_group_pick(group, histories, now):
+    # Include workflow_run and push runs that may use the same production lock.
+    # A queued/running member means no new member of this group is dispatched.
+    if any(production_run(r) and r.get("status") != "completed"
+           for w in group for r in histories[w]):
+        return None
+    candidates = []
+    for order, w in enumerate(group):
+        go, tick = due(w, SCHEDULE[w], now, histories[w])
+        if not go:
+            continue
+        # Prefer least recently completed non-cancelled production attempt.
+        # This avoids a frequently due checkbox starving the other writers.
+        starts = [utc_time(r["created_at"]) for r in histories[w]
+                  if production_run(r) and r.get("status") == "completed"
+                  and r.get("event") in ("schedule", "workflow_dispatch", "workflow_run")
+                  and r.get("conclusion") not in ("cancelled", "skipped", None)]
+        last = max(starts, default=dt.datetime.min.replace(tzinfo=UTC))
+        candidates.append((last, tick, order, w))
+    return min(candidates)[-1] if candidates else None
+
+
 def main():
     now = dt.datetime.now(UTC)
     dispatched, skipped, errors = [], 0, []
-    for workflow, crons in SCHEDULE.items():
+    histories, processed_groups = {}, set()
+
+    def count_jobs(run_id):
+        return api("GET", f"/actions/runs/{run_id}/jobs",
+                   params={"per_page": 1}).json()["total_count"]
+
+    def history(workflow):
+        if workflow not in histories:
+            rows = api("GET", f"/actions/workflows/{workflow}/runs",
+                       params={"branch": "main", "per_page": 20}).json()["workflow_runs"]
+            histories[workflow] = clean_history(rows, now, count_jobs)
+        return histories[workflow]
+
+    def dispatch(workflow):
+        go, tick = due(workflow, SCHEDULE[workflow], now, history(workflow))
+        if not go:
+            return False
+        body = {"ref": "main"}
+        if workflow in DISPATCH:
+            body["inputs"] = dict(DISPATCH[workflow], scheduler_tick=f"{tick:%Y-%m-%dT%H:%MZ}")
+        api("POST", f"/actions/workflows/{workflow}/dispatches", json=body)
+        dispatched.append(workflow)
+        print(f"SCHEDULER_DISPATCH {workflow} tick={tick:%Y-%m-%dT%H:%MZ}")
+        return True
+
+    for workflow in SCHEDULE:
         if len(dispatched) >= MAX_DISPATCH_PER_RUN:
             break
+        group = GROUP_FOR.get(workflow)
+        if group is not None and group in processed_groups:
+            continue
         try:
-            runs = api("GET", f"/actions/workflows/{workflow}/runs",
-                       params={"branch": "main", "per_page": 20}).json()["workflow_runs"]
-            go, tick = due(workflow, crons, now, runs)
-            if not go:
+            if group is not None:
+                processed_groups.add(group)
+                pick = shared_group_pick(group, {w: history(w) for w in group}, now)
+                if pick is None:
+                    skipped += len(group)
+                    print("SCHEDULER_SHARED_GROUP_HOLD " + group[0])
+                    continue
+                skipped += len(group) - 1
+                dispatch(pick)
+            elif not dispatch(workflow):
                 skipped += 1
-                continue
-            body = {"ref": "main"}
-            if workflow in DISPATCH:
-                body["inputs"] = dict(DISPATCH[workflow], scheduler_tick=f"{tick:%Y-%m-%dT%H:%MZ}")
-            api("POST", f"/actions/workflows/{workflow}/dispatches", json=body)
-            dispatched.append(workflow)
-            print(f"SCHEDULER_DISPATCH {workflow} tick={tick:%Y-%m-%dT%H:%MZ}")
-        except Exception as exc:  # one workflow's API error must not stop the rest
+        except Exception as exc:  # incomplete group evidence must fail closed
             errors.append(workflow)
             print(f"SCHEDULER_ERROR {workflow} {type(exc).__name__}")
     print("SCHEDULER_SUMMARY " + json.dumps({"dispatched": len(dispatched), "not_due": skipped,
