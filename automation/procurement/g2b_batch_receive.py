@@ -16,6 +16,7 @@ WORKFLOWS = {
     ".github/workflows/g2b-procurement-2026-backfill.yml": "2026",
     ".github/workflows/g2b-procurement-coverage-probe.yml": "probe",
     ".github/workflows/g2b-procurement-2025-pilot.yml": "2025-pilot",
+    ".github/workflows/g2b-procurement-2025-nov.yml": "2025-nov",
 }
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -34,6 +35,10 @@ def artifact_for(mode, name):
             return "g2b-2026-"+m.group(1)+"-encrypted"
     if mode == "2025-pilot" and re.fullmatch(r"collect \(dec, 2025-12-01, 2025-12-31, 100\)", name):
         return "g2b-2025-dec-encrypted"
+    if mode == "2025-nov":
+        m = re.fullmatch(r"collect \((nov17|nov24), 2025-11-(17|24), 2025-11-(23|30), 25\)", name)
+        if m:
+            return "g2b-2025-"+m.group(1)+"-encrypted"
     if mode == "probe" and name == "collect":
         return "g2b-coverage-probe-encrypted"
     raise ValueError("unexpected job identity")
@@ -94,11 +99,13 @@ def receive(run_id, root, key_dir, engine):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id",type=int,nargs="+")
-    parser.add_argument("--root",type=Path,default=Path(os.environ.get("LOCALAPPDATA","."))/"G2BProcurement")
-    parser.add_argument("--key-dir",type=Path)
+    parser.add_argument("--root",type=Path,required=True,help="Fresh verified Drive working directory")
+    parser.add_argument("--key-dir",type=Path,required=True)
     args=parser.parse_args()
     engine=Path(__file__).resolve().parent
-    key_dir=args.key_dir or args.root/"transfer-20261208-01"
+    key_dir=args.key_dir
+    if not (args.root/"MANIFEST.json").is_file():
+        parser.error("working directory must be restored from a Drive snapshot")
     for run in args.run_id:
         print(json.dumps(receive(run,args.root,key_dir,engine),ensure_ascii=True))
 
