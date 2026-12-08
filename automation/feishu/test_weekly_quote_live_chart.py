@@ -38,14 +38,14 @@ def fixtures():
     return items,kpis
 
 class LiveQuoteTests(unittest.TestCase):
-    def test_direct_table_checkbox_filter_and_four_sums(self):
+    def test_direct_table_checkbox_filter_and_safe_three_sums(self):
         cfg=q.config()
         self.assertEqual(cfg["table_name"],"Weekly Quote Review")
         self.assertEqual(cfg["series"],[
             {"field_name":q.VERIFIED_COUNT,"rollup":"SUM"},
             {"field_name":q.PENDING_COUNT,"rollup":"SUM"},
-            {"field_name":q.AMOUNT_FIELD,"rollup":"SUM"},
-            {"field_name":q.TOTAL_AMOUNT,"rollup":"SUM"}])
+            {"field_name":q.AMOUNT_FIELD,"rollup":"SUM"}])
+        self.assertNotIn(q.TOTAL_AMOUNT,[row["field_name"] for row in cfg["series"]])
         self.assertNotIn("count_all",cfg)
         filters=cfg["filter"]["conditions"]
         self.assertIn({"field_name":"합산 제외","operator":"is","value":False},filters)

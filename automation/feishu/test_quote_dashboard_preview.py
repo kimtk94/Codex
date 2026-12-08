@@ -42,6 +42,26 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(p.currency_pair([row,missing],kpi),"금액 미확인")
         self.assertNotIn("0 M KRW",p.currency_pair([row,missing],kpi))
 
+    def test_missing_pending_price_withholds_total_not_verified_amount(self):
+        from weekly_quote_review import TOTAL_AMOUNT, PENDING_AMOUNT
+        row=record("a0P"+"A"*12,"2026-11-06")["fields"]
+        row[TOTAL_AMOUNT]=1
+        pending=record("a0P"+"B"*12,"2026-11-06")["fields"]
+        pending.update({"Quote Status":"UNKNOWN","Approved AND Active":"UNVERIFIED",
+                        "SFDC IsActive":"UNVERIFIED",p.AMOUNT_FIELD:None,
+                        TOTAL_AMOUNT:None,PENDING_AMOUNT:None})
+        kpi={"Reporting KRW Per USD":1500}
+        text=p.pending_summary([row,pending],kpi)
+        self.assertIn("총액 미확인 (점선 미표시)",text)
+        self.assertIn("확인된 금액 1.5 M KRW (1 K USD)",text)
+        self.assertIn("금액 미확인 1건",text)
+        self.assertNotIn("총액 1.5",text)
+        pending[TOTAL_AMOUNT]=2
+        self.assertIn("총액 4.5 M KRW (3 K USD)",p.pending_summary([row,pending],kpi))
+        pending[TOTAL_AMOUNT]=None
+        pending["합산 제외"]=True
+        self.assertIn("총액 1.5 M KRW",p.pending_summary([row,pending],kpi))
+
     def test_bad_source_rejected(self):
         row=record("a0P"+"A"*12,"2026-11-06")
         with self.assertRaisesRegex(SafeError,"DUPLICATE"):

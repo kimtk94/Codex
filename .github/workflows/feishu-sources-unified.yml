@@ -38,6 +38,8 @@ on:
       - 'automation/feishu/sales_native_trends.py'
       - 'automation/feishu/test_sales_native_trends.py'
       - 'automation/feishu/weekly_quote_live_chart.py'
+      - 'automation/feishu/weekly_quote_stacked_visual.py'
+      - 'automation/feishu/test_weekly_quote_stacked_visual.py'
       - 'automation/feishu/weekly_quote_review.py'
       - 'automation/feishu/weekly_quote_review_layout.py'
       - 'automation/sfdc/source_freshness_guard.py'
@@ -95,6 +97,7 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_quote_dashboard_preview.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_shortcut_chart_dashboards.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_live_chart.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_stacked_visual.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_quote_process_amount.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_native_quote_combo.py' -v
@@ -391,14 +394,9 @@ jobs:
         env:
           FEISHU_WEEKLY_QUOTE_SVG_PATH: ${{ runner.temp }}/weekly-quote-stacked.svg
         run: python3 automation/feishu/shortcut_chart_dashboards.py
-      - name: Upload private aggregate chart acceptance preview
+      - name: Discard internal chart preview (public repository)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: weekly-quote-stacked-private
-          path: ${{ runner.temp }}/weekly-quote-stacked.svg
-          if-no-files-found: ignore
-          retention-days: 3
+        run: rm -f "${{ runner.temp }}/weekly-quote-stacked.svg"
       - name: Verify existing chart layout
         run: python3 automation/feishu/weekly_quote_dashboard_layout.py
       - name: Confirm Weekly Quote source-to-sink status

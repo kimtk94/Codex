@@ -25,7 +25,10 @@ def aggregate(rows,kpis):
             return (sum(nums,D(0)) if nums else None,len(records)-len(nums))
         v,vm=known(active,AMOUNT_FIELD)
         t,tm=known(active+pending,TOTAL_AMOUNT)
-        out.append(dict(week=week,active=len(active),pending=len(pending),verified=v,total=t,
+        # The total is a point only when EVERY included price is known.
+        # Keep the known subtotal for the text explanation, never for the dashed line.
+        out.append(dict(week=week,active=len(active),pending=len(pending),verified=v,
+                        total=t if tm==0 else None,total_known=t,
                         verified_missing=vm,total_missing=tm,fx=fx))
     return out
 
@@ -36,7 +39,12 @@ def render_svg(data):
     x0,x1,y0,y1=75,860,75,355
     cmax=max(5,max(r["active"]+r["pending"] for r in data))
     cmax=((cmax+4)//5)*5
-    vals=[r[key]*r["fx"]/1000 for r in data for key in ("verified","total") if r[key] is not None]
+    def plotted(r,key):
+        if key=="total" and r["total_missing"]:
+            return None
+        return r[key]
+    vals=[plotted(r,key)*r["fx"]/1000 for r in data for key in ("verified","total")
+          if plotted(r,key) is not None]
     vmax=max([D(1),*vals])
     vmax=float(vmax)*1.16
     xs=[x0+(x1-x0)*(i+.5)/5 for i in range(5)]
@@ -63,7 +71,7 @@ def render_svg(data):
     for key,color,dash in [("verified","#c85568",""),("total","#e4a32c",' stroke-dasharray="8 5"')]:
         points=[]
         for x,r in zip(xs,data):
-            v=r[key]
+            v=plotted(r,key)
             if v is None:
                 points.append(None)
                 continue
@@ -86,9 +94,9 @@ def render_svg(data):
             krw=value*r["fx"]/1000
             out.append(f'<circle cx="{x:.1f}" cy="{yy:.1f}" r="4" fill="{color}"/>')
             out.append(text(x,yy+(-9 if key=="total" else 17),f"{krw:.1f} ({value:.1f}k USD)",fill=color,size=11))
-    for x,label,color,dash in [(90,"Verified count","#5387c6",""),(290,"Pending count","#edb85b",""),(485,"Verified amount","#c85568",""),(680,"Total known amount","#e4a32c",' stroke-dasharray="8 5"')]:
+    for x,label,color,dash in [(90,"Verified count","#5387c6",""),(290,"Pending count","#edb85b",""),(485,"Verified amount","#c85568",""),(680,"Complete total","#e4a32c",' stroke-dasharray="8 5"')]:
         out.append(f'<path d="M{x} 445h27" stroke="{color}" stroke-width="5"{dash}/>')
         out.append(text(x+33,449,label,size=13,anchor="start"))
-    out.append(text(480,478,"Total = verified + priced pending; unpriced records counted, not imputed.",size=12))
+    out.append(text(480,478,"Total = verified + pending; any missing price suppresses that week\u0027s dashed point.",size=12))
     out.append("</svg>")
     return "\n".join(out)
