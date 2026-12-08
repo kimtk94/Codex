@@ -31,9 +31,9 @@ jobs:
     needs: secret-check
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # The key is documented as an Environment secret (TaehoonServer); use that environment
-    # only when the repository-level secret is absent.
-    environment: ${{ needs.secret-check.outputs.repo_key == 'yes' && '' || 'TaehoonServer' }}
+    # The key is documented (research/kalman_market_refresh/FRED_SECRET_VERIFY_RUNBOOK.md)
+    # as an Environment secret of TaehoonServer. Only FRED_API_KEY is passed to steps.
+    environment: TaehoonServer
     defaults:
       run:
         working-directory: research/kalman_v4data
