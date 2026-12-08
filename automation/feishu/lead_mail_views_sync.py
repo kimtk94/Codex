@@ -54,24 +54,61 @@ def filter_definition(field_ids, description, mail_class=MAIL_CLASS):
         })
     return {"conjunction": "and", "conditions": conditions}
 
-def filter_matches(observed, wanted):
-    if not isinstance(observed, dict) or observed.get("conjunction") != "and":
-        return False
-    def to_conditions(value):
-        result = set()
-        for item in value.get("conditions") or []:
+def filter_diagnostics(observed, wanted):
+    """Fixed reason codes and counts only; never log native IDs or values."""
+    def canonical(value):
+        if not isinstance(value, dict):
+            return None, "NOT_OBJECT"
+        if value.get("conjunction") != "and":
+            return None, "CONJUNCTION"
+        conditions = value.get("conditions")
+        if not isinstance(conditions, list) or not conditions:
+            return None, "CONDITIONS_SHAPE"
+        result = {}
+        for item in conditions:
+            if not isinstance(item, dict):
+                return None, "TERM_SHAPE"
             if item.get("operator") != "is":
-                return None
+                return None, "OPERATOR"
+            field = item.get("field_id")
+            if not isinstance(field, str) or not field:
+                return None, "FIELD_SHAPE"
+            if field in result:
+                return None, "DUPLICATE_FIELD"
+            if item.get("conditions") or item.get("children"):
+                return None, "NESTED_TERM"
             val = item.get("value")
             try:
                 parsed = json.loads(val) if isinstance(val, str) else val
             except (TypeError, ValueError):
-                return None
-            if not isinstance(parsed, list) or len(parsed) != 1:
-                return None
-            result.add((item.get("field_id"), parsed[0]))
+                return None, "VALUE_JSON"
+            if (not isinstance(parsed, list) or len(parsed) != 1
+                    or not isinstance(parsed[0], str) or not parsed[0]):
+                return None, "VALUE_SHAPE"
+            result[field] = parsed[0]
+        return result, "VALID"
+
+    expected, expected_state = canonical(wanted)
+    actual, actual_state = canonical(observed)
+    result = {"state": "MATCH", "observed_state": actual_state,
+              "expected_state": expected_state, "missing_fields": None,
+              "extra_fields": None, "value_mismatches": None}
+    if expected is None or actual is None:
+        result["state"] = "INVALID_EXPECTED" if expected is None else "INVALID_OBSERVED"
         return result
-    return to_conditions(observed) == to_conditions(wanted)
+    result["missing_fields"] = len(expected.keys() - actual.keys())
+    result["extra_fields"] = len(actual.keys() - expected.keys())
+    result["value_mismatches"] = sum(
+        actual[k] != expected[k] for k in actual.keys() & expected.keys())
+    if actual != expected:
+        result["state"] = "CONTRACT_MISMATCH"
+    return result
+
+
+def filter_matches(observed, wanted):
+    """Compare the exact flat filter contract; malformed or duplicate terms never pass."""
+    return filter_diagnostics(observed, wanted)["state"] == "MATCH"
+
 
 def check_parity(source, feishu):
     if len(source) < 450 or len(source) != len(feishu):
@@ -113,6 +150,45 @@ def get_one_view(root, token, view_id):
     if view.get("view_id") != view_id:
         raise RuntimeError("LEAD_VIEW_READBACK_ID_MISMATCH")
     return view
+
+def visible_ids(records):
+    """Return unique visible Lead keys; never emit keys in diagnostic output."""
+    actual = set()
+    for record in records:
+        key = lead.norm((record.get("fields") or {}).get("Lead ID"))
+        if not key or key in actual:
+            raise RuntimeError("LEAD_VIEW_DUPLICATE_OR_MISSING_KEY")
+        actual.add(key)
+    return actual
+
+
+def membership_delta(actual, expected, universe):
+    """Counts only. A preview cannot certify an incorrect filter."""
+    if not actual <= universe or not expected <= universe:
+        raise RuntimeError("LEAD_VIEW_PREVIEW_OUTSIDE_SOURCE")
+    return {"visible": len(actual), "expected": len(expected),
+            "matched": len(actual & expected),
+            "extra": len(actual - expected), "missing": len(expected - actual),
+            "filter_verified": False, "source_writes": 0, "target_writes": 0}
+
+
+def final_view_acceptance(before, after, expected, visible, filters_verified):
+    """Pure value/record-preservation gate. Exact all-four partition required."""
+    names={x[0] for x in VIEWS}
+    if set(expected)!=names or set(visible)!=names or set(filters_verified)!=names:
+        raise RuntimeError("LEAD_REPAIR_VIEW_SCOPE_HOLD")
+    if before!=after:
+        raise RuntimeError("LEAD_REPAIR_RECORDS_CHANGED")
+    if any(filters_verified[n] is not True or expected[n]!=visible[n] for n in names):
+        raise RuntimeError("LEAD_REPAIR_VIEW_MEMBERSHIP_HOLD")
+    if any(not expected[n]<=set(before) for n in names):
+        raise RuntimeError("LEAD_REPAIR_OUTSIDE_SOURCE")
+    if sum(len(expected[n]) for n in names)!=len(set().union(*expected.values())):
+        raise RuntimeError("LEAD_REPAIR_VIEW_OVERLAP")
+    return {"records_preserved":len(before),"views_verified":len(names),
+            "visible_total":sum(len(x) for x in visible.values()),
+            "record_writes":0,"view_scope_only":True}
+
 
 def main(apply=False, require_verified=False):
     # Google source freshness is checked before ANY Feishu write.
@@ -172,9 +248,18 @@ def main(apply=False, require_verified=False):
         view = get_one_view(root, token, view_id)
         if view.get("view_type") != "grid" or view.get("view_name") != name:
             raise RuntimeError("LEAD_VIEW_TYPE_OR_NAME_CHANGED")
-        if not filter_matches((view.get("property") or {}).get("filter_info"), wanted):
+        diagnostic = filter_diagnostics((view.get("property") or {}).get("filter_info"), wanted)
+        if diagnostic["state"] != "MATCH":
+            print("LEAD_VIEW_FILTER_DIAGNOSTIC=" + json.dumps(diagnostic, sort_keys=True), flush=True)
             if not apply:
                 print("LEAD_VIEW_FILTER_NEEDS_UPDATE=" + name, flush=True)
+                before = (view.get("property") or {}).get("filter_info")
+                actual = visible_ids(pages(root + "/records", token, {"view_id": view_id}))
+                after = get_one_view(root, token, view_id)
+                if (after.get("property") or {}).get("filter_info") != before:
+                    raise RuntimeError("LEAD_VIEW_PREVIEW_FILTER_CHANGED")
+                delta = membership_delta(actual, expected_ids(source, description, mail_class), set(source))
+                print("LEAD_VIEW_MEMBERSHIP_PREVIEW=" + json.dumps(delta, sort_keys=True), flush=True)
                 continue
             view_call("PATCH_FILTER", root + "/views/" + view_id,
                 token, body={"property": {"filter_info": wanted}})
@@ -194,6 +279,35 @@ def main(apply=False, require_verified=False):
         print("LEAD_VIEW_VERIFIED=" + json.dumps({"view": name, "count": len(expected),
             "url": f"https://ocnz4cb25scn.feishu.cn/base/{BASE}?table={table_id}&view={view_id}"},
             ensure_ascii=False), flush=True)
+    if apply:
+        # Do not certify a partially applied or concurrently changed set.
+        final_source=lead.sheets_data()
+        if final_source!=source or age.today_kst()!=today:
+            raise RuntimeError("LEAD_REPAIR_SOURCE_CHANGED")
+        final_records={}
+        for rec in pages(root+"/records",token):
+            key=lead.norm((rec.get("fields") or {}).get("Lead ID"))
+            if not key or key in final_records or not rec.get("record_id"):
+                raise RuntimeError("LEAD_REPAIR_RECORD_KEY_HOLD")
+            final_records[key]=rec
+        initial_records={lead.norm((r.get("fields") or {}).get("Lead ID")):r for r in originals}
+        final_views=list(pages(root+"/views",token))
+        expected,visible,verified={},{},{}
+        for name,mail_class,description in VIEWS:
+            found=[v for v in final_views if v.get("view_name")==name]
+            if len(found)!=1 or not found[0].get("view_id"):
+                raise RuntimeError("LEAD_REPAIR_VIEW_SCOPE_HOLD")
+            vid=found[0]["view_id"]
+            first=get_one_view(root,token,vid)
+            visible[name]=visible_ids(pages(root+"/records",token,{"view_id":vid}))
+            second=get_one_view(root,token,vid)
+            wanted=filter_definition(ids,description,mail_class)
+            verified[name]=(first==second and first.get("view_type")=="grid"
+                and first.get("view_name")==name
+                and filter_matches((first.get("property") or {}).get("filter_info"),wanted))
+            expected[name]=expected_ids(source,description,mail_class)
+        result=final_view_acceptance(initial_records,final_records,expected,visible,verified)
+        print("LEAD_REPAIR_FINAL_ACCEPTANCE="+json.dumps(result,sort_keys=True),flush=True)
     complete = verified_count == len(VIEWS)
     print(f"LEAD_VIEW_AUDIT_PASS={int(complete)} MODE=" + ("APPLY" if apply else "READ_ONLY"), flush=True)
     print(f"LEAD_VIEW_COUNT_VERIFIED={verified_count}", flush=True)

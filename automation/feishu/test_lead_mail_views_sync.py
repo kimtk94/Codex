@@ -162,6 +162,85 @@ class ViewTests(unittest.TestCase):
         self.assertFalse(v.filter_matches({"conjunction":"and","conditions":[
           dict(needed["conditions"][0],value='["발송 확인 (Lead 생성 후)"]'), needed["conditions"][1]]},needed))
 
+    def test_filter_contract_rejects_malformed_or_duplicate_terms(self):
+        fields={"연락 구분":"fldMail","Description 있음":"fldDesc",v.age.ELIGIBILITY_FIELD:"fldEligible"}
+        needed=v.filter_definition(fields,"있음")
+        terms=needed["conditions"]
+        self.assertTrue(v.filter_matches({"conjunction":"and","conditions":list(reversed(terms))},needed))
+        self.assertTrue(v.filter_matches({"conjunction":"and","conditions":[
+            dict(t,value=v.json.loads(t["value"])) for t in terms]},needed))
+        for malformed in (
+            terms+[terms[0]], [None]+terms[1:], "not a list",
+            [dict(terms[0],field_id=[])] + terms[1:],
+            [dict(terms[0],value='[{}]')] + terms[1:],
+            [dict(terms[0],conditions=[terms[1]])] + terms[1:],
+            [dict(terms[0],field_id=terms[1]["field_id"])] + terms[1:],
+            [],
+        ):
+            with self.subTest(malformed=malformed):
+                self.assertFalse(v.filter_matches({"conjunction":"and","conditions":malformed},needed))
+        self.assertFalse(v.filter_matches(None,None))
+
+    def test_final_acceptance_exact_scope_preservation_and_partition(self):
+        names=[x[0] for x in v.VIEWS]
+        records={str(i):{"private":i} for i in range(4)}
+        expected={n:{str(i)} for i,n in enumerate(names)}
+        visible={n:set(x) for n,x in expected.items()}
+        flags={n:True for n in names}
+        result=v.final_view_acceptance(records,records,expected,visible,flags)
+        self.assertEqual((result["records_preserved"],result["views_verified"],result["visible_total"]),(4,4,4))
+        self.assertNotIn("private",str(result))
+        for bad,reason in [
+            ((records,{},expected,visible,flags),"RECORDS_CHANGED"),
+            ((records,records,expected,{n:set() for n in names},flags),"MEMBERSHIP"),
+            ((records,records,expected,visible,{}),"VIEW_SCOPE"),
+            ((records,records,expected,visible,dict(flags,**{names[0]:False})),"MEMBERSHIP"),
+            ((records,records,{n:{"0"} for n in names},{n:{"0"} for n in names},flags),"OVERLAP"),
+        ]:
+            with self.assertRaisesRegex(RuntimeError,reason):
+                v.final_view_acceptance(*bad)
+
+    def test_membership_preview_aggregate_only(self):
+        d = v.membership_delta({"private_a","private_b"}, {"private_b","private_c"},
+                               {"private_a","private_b","private_c"})
+        self.assertEqual((d["visible"],d["expected"],d["matched"],d["extra"],d["missing"]),
+                         (2,2,1,1,1))
+        self.assertFalse(d["filter_verified"])
+        self.assertEqual(d["source_writes"]+d["target_writes"],0)
+        self.assertNotIn("private_",v.json.dumps(d))
+        with self.assertRaisesRegex(RuntimeError,"PREVIEW_OUTSIDE_SOURCE"):
+            v.membership_delta({"unmapped"},set(),{"known"})
+        self.assertEqual(v.visible_ids([{"fields":{"Lead ID":"private_a"}}]),{"private_a"})
+        for rows in ([{"fields":{"Lead ID":"private_a"}}]*2,[{"fields":{}}]):
+            with self.assertRaisesRegex(RuntimeError,"DUPLICATE_OR_MISSING_KEY"):
+                v.visible_ids(rows)
+
+    def test_filter_diagnostics_safe_reason_counts(self):
+        wanted = {"conjunction": "and", "conditions": [
+            {"field_id": "private_field_a", "operator": "is", "value": '["private_value_a"]'},
+            {"field_id": "private_field_b", "operator": "is", "value": '["private_value_b"]'}]}
+        observed = {"conjunction": "and", "conditions": [
+            {"field_id": "private_field_a", "operator": "is", "value": '["other_private_value"]'},
+            {"field_id": "private_field_c", "operator": "is", "value": '["private_value_c"]'}]}
+        d = v.filter_diagnostics(observed, wanted)
+        self.assertEqual(d["state"], "CONTRACT_MISMATCH")
+        self.assertEqual((d["missing_fields"], d["extra_fields"], d["value_mismatches"]), (1, 1, 1))
+        self.assertNotIn("private_", v.json.dumps(d))
+        for obs, reason in [(None, "NOT_OBJECT"),
+                ({"conjunction":"or"}, "CONJUNCTION"),
+                ({"conjunction":"and","conditions":[]}, "CONDITIONS_SHAPE"),
+                ({"conjunction":"and","conditions":[None]}, "TERM_SHAPE"),
+                ({"conjunction":"and","conditions":[dict(wanted["conditions"][0],operator="contains")]}, "OPERATOR"),
+                ({"conjunction":"and","conditions":[dict(wanted["conditions"][0],value="not-json")]}, "VALUE_JSON"),
+                ({"conjunction":"and","conditions":[wanted["conditions"][0]]*2}, "DUPLICATE_FIELD")]:
+            with self.subTest(reason=reason):
+                d = v.filter_diagnostics(obs, wanted)
+                self.assertEqual(d["observed_state"], reason)
+                self.assertFalse(v.filter_matches(obs, wanted))
+                self.assertNotIn("private_", v.json.dumps(d))
+        self.assertEqual(v.filter_diagnostics(wanted,wanted)["state"], "MATCH")
+        self.assertEqual(v.filter_diagnostics(wanted,None)["state"], "INVALID_EXPECTED")
+
     def test_parity_requires_exact_keys_and_values(self):
         source={str(i):row(str(i),"있음") for i in range(450)}
         observed={key:dict(value) for key,value in source.items()}
