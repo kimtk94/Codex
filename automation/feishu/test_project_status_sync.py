@@ -57,6 +57,34 @@ class TransportRetries(unittest.TestCase):
         self.assertEqual(session.request.call_count,1)
         sleep.assert_not_called()
 
+    def test_429_waits_for_quota_window_and_honors_retry_after(self):
+        busy=Mock(ok=False,status_code=429,content=b"",headers={"Retry-After":"60"})
+        good=Mock(ok=True,status_code=200,content=b"{}")
+        good.json.return_value={}
+        session=Mock()
+        session.request.side_effect=[busy,good]
+        with patch("project_status_sync.time.sleep") as sleep, \
+             patch("project_status_sync.random.uniform",return_value=0):
+            api(session,"GET","/values/test")
+        sleep.assert_called_once_with(60)
+        session=Mock()
+        session.request.return_value=busy
+        busy.headers={"Retry-After":"120"}
+        with patch("project_status_sync.time.sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError,"SHEETS_HTTP_429"):
+                api(session,"GET","/values/test")
+        self.assertEqual(session.request.call_count,1)
+        sleep.assert_not_called()
+
+    def test_429_nonidempotent_post_not_replayed(self):
+        session=Mock()
+        session.request.return_value=Mock(ok=False,status_code=429,headers={})
+        with patch("project_status_sync.time.sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError,"SHEETS_HTTP_429"):
+                api(session,"POST",":batchUpdate",json={"requests":[]})
+        self.assertEqual(session.request.call_count,1)
+        sleep.assert_not_called()
+
     def test_retryable_503_and_nonretryable_post_503(self):
         failed=Mock(ok=False,status_code=503,content=b'')
         good=Mock(ok=True,status_code=200,content=b'{}')

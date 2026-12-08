@@ -51,7 +51,9 @@ jobs:
       - name: Test latest source selection and safe evidence semantics
         run: python3 -m unittest discover -s automation/feishu -p 'test_latest_source_sync.py'
       - name: Validate safe Sheets transport retries and project flags
-        run: python3 -m unittest discover -s automation/feishu -p 'test_project_status_sync.py' -v
+        run: |
+          python3 -m unittest discover -s automation/feishu -p 'test_project_status_sync.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_online_project_tat_forecast.py' -v
       - name: Test latest dated source selection
         run: python3 automation/feishu/test_latest_four_formats.py
       - name: Validate source integration

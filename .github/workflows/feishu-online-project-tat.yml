@@ -25,7 +25,10 @@ jobs:
       - name: Install Sheets dependencies
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Validate invoice-forecast deduplication rules
-        run: python3 -m unittest discover -s automation/feishu -p "test_tax_invoice_forecast_reconcile.py"
+        run: |
+          python3 -m unittest discover -s automation/feishu -p "test_tax_invoice_forecast_reconcile.py"
+          python3 -m unittest discover -s automation/feishu -p "test_online_project_tat_forecast.py"
+          python3 -m unittest discover -s automation/feishu -p "test_project_status_sync.py"
       - name: Read Feishu and refresh private monthly forecast
         run: python3 automation/feishu/online_project_tat_forecast.py
       - name: Verify linked project and billing rules

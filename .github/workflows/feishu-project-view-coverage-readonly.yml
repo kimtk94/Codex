@@ -35,7 +35,7 @@ jobs:
 
   production-metadata-read:
     needs: offline-tests
-    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.offline-tests.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.offline-tests.result == 'success' }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 18
@@ -57,5 +57,5 @@ jobs:
             echo '## Feishu view coverage is not payment or quote certification'
             echo 'Only view membership, aggregate project states and view filter metadata were read.'
             echo 'No customer details, Invoice amounts, Feishu business writes or SFDC saves.'
-            echo 'Any unclassified count is an unassigned view membership, NOT a deleted project.'
+            echo 'The three operational views are not all Base views. Exact owner-scope categories distinguish other-owner records from evidence and membership review; none imply settlement.'
           } >> "$GITHUB_STEP_SUMMARY"

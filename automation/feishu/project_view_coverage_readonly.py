@@ -122,6 +122,37 @@ def membership(original, views):
     return all_records, view_keys, outside
 
 
+def operational_exclusion_reasons(original_index, outside):
+    """Classify exact owner/lane labels, never infer payment or new assignment.
+
+    Three operational views are not the entire Base. Other-owner projects are
+    deliberately outside the verified-owner billing/archive views; preserve
+    unknown owners separately from the explicit OTHER_SALES scope.
+    """
+    reasons = collections.Counter()
+    coverage = collections.Counter()
+    for key in outside:
+        fields = original_index[key].get("fields") or {}
+        lane = value(fields.get("Workflow Lane")).strip()
+        owner = value(fields.get("Payment Owner Scope")).strip()
+        source = value(fields.get("PM Source Coverage")).strip()
+        coverage[source if source in {"CURRENT_INPUT", "CARRYOVER_REVIEW"} else "UNCLASSIFIED"] += 1
+        if lane == "PRODUCTION_ACTIVE":
+            reason = "ACTIVE_MEMBERSHIP_REVIEW"
+        elif lane in {"PAYMENT_FOLLOWUP", "PAID_ARCHIVED"}:
+            reason = {
+                "MY_VERIFIED": "VERIFIED_OWNER_MEMBERSHIP_REVIEW",
+                "OTHER_SALES": "OTHER_OWNER_SCOPE",
+                "OWNER_UNVERIFIED": "OWNER_EVIDENCE_REVIEW",
+            }.get(owner, "OWNER_SCOPE_UNCLASSIFIED")
+        else:
+            reason = "LANE_UNCLASSIFIED"
+        reasons[reason] += 1
+    if sum(reasons.values()) != len(outside) or sum(coverage.values()) != len(outside):
+        raise RuntimeError("PROJECT_OUTSIDE_PARTITION_INCOMPLETE")
+    return dict(sorted(reasons.items())), dict(sorted(coverage.items()))
+
+
 def payment_bucket(raw):
     v = value(raw).lower().strip()
     if not v:
@@ -356,6 +387,14 @@ def audit(token, root):
     print("PROJECT_COVERAGE_OUTSIDE_PCT=" +
           str(round(100 * len(outside) / len(all_records), 2)))
     print("PROJECT_COVERAGE_KEY_UNIQUENESS_PASS=1")
+    print("PROJECT_COVERAGE_OUTSIDE_THREE_OPERATIONAL_VIEWS="+str(len(outside)))
+    reasons, coverage = operational_exclusion_reasons(original_index, outside)
+    for reason, count in reasons.items():
+        print("PROJECT_OUTSIDE_REASON_"+reason+"="+str(count))
+    for label, count in coverage.items():
+        print("PROJECT_OUTSIDE_SOURCE_COVERAGE_"+label+"="+str(count))
+    print("PROJECT_OUTSIDE_REVIEW_REQUIRED="+str(len(outside)-reasons.get("OTHER_OWNER_SCOPE",0)))
+    print("PROJECT_OUTSIDE_PARTITION_PASS no_owner_assignment=1 no_payment_inference=1")
     for label in ("OUTSIDE", "ACTIVE", "BILLING", "ARCHIVED"):
         keys = outside if label == "OUTSIDE" else view_keys[label]
         records = [original_index[key] for key in keys]

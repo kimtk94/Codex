@@ -11,7 +11,7 @@ import urllib.parse
 from zoneinfo import ZoneInfo
 from base_readonly_probe import request, require
 from payment_table_audit import list_pages
-from project_status_sync import google, api, sheet, values
+from project_status_sync import google, api, safe_failure_reason
 
 SOURCE = "Online-Project"
 DEST = "Feishu Project TAT Forecast"
@@ -96,6 +96,110 @@ def plan(fields,today):
         return days,add_days(today,days),"STAGE_ESTIMATE","FORECAST",source_month,"Review TAT fallback"
     return None,None,"UNMAPPED_STAGE","EXCLUDED",source_month,"Map stage and confirm TAT"
 
+CAPACITY=2000
+TARGETS=((DEST,HEAD,"S"),(SUMMARY,SUMHEAD,"M"))
+
+
+def normalized_grid(rows, width):
+    result=[]
+    for row in rows:
+        if not isinstance(row,list) or len(row)>width:
+            raise RuntimeError("TAT_GENERATED_GRID_INVALID")
+        result.append(["" if cell is None else cell for cell in row]+[""]*(width-len(row)))
+    while result and all(cell=="" for cell in result[-1]):
+        result.pop()
+    return result
+
+
+def target_metadata(session):
+    meta=api(session,"GET","?fields=sheets.properties")
+    wanted={title for title,_,_ in TARGETS}
+    found={}
+    for item in meta.get("sheets",[]):
+        props=item.get("properties") or {}
+        title=props.get("title")
+        if title not in wanted:
+            continue
+        if title in found:
+            raise RuntimeError("TAT_GENERATED_TAB_DUPLICATE")
+        found[title]=props
+    return found
+
+
+def read_generated(session,metadata):
+    ranges=[]
+    for title,head,end in TARGETS:
+        grid=metadata[title].get("gridProperties") or {}
+        if grid.get("rowCount",0)<CAPACITY or grid.get("columnCount",0)<len(head):
+            raise RuntimeError("TAT_GENERATED_GRID_TOO_SMALL")
+        ranges.append("'"+title+"'!A1:"+end+str(CAPACITY))
+    query=urllib.parse.urlencode([("ranges",r) for r in ranges]+[("valueRenderOption","UNFORMATTED_VALUE")])
+    response=api(session,"GET","/values:batchGet?"+query)
+    value_ranges=response.get("valueRanges")
+    if not isinstance(value_ranges,list) or len(value_ranges)!=len(TARGETS):
+        raise RuntimeError("TAT_GENERATED_READBACK_INCOMPLETE")
+    result={}
+    for (title,head,_),item in zip(TARGETS,value_ranges):
+        span=str(item.get("range",""))
+        if span.split("!",1)[0].strip("'")!=title:
+            raise RuntimeError("TAT_GENERATED_READBACK_IDENTITY_MISMATCH")
+        result[title]=normalized_grid(item.get("values",[]),len(head))
+    return result
+
+
+def publish_generated(session,output,sums):
+    """Replace only the two generated owned ranges in one values batch.
+
+    All rows, schema and prior contents are validated before writing.
+    No destructive clear, no retry of ambiguous POST, no writes to formula or
+    manual columns outside the owned detail/summary grids. A failed preflight
+    leaves the previous data intact.
+    """
+    desired={DEST:output,SUMMARY:sums}
+    for title,head,_ in TARGETS:
+        rows=desired[title]
+        if not rows or rows[0]!=head or len(rows)>CAPACITY or any(len(r)!=len(head) for r in rows):
+            raise RuntimeError("TAT_GENERATED_OUTPUT_SCHEMA_OR_CAPACITY")
+    metadata=target_metadata(session)
+    changes=[]
+    for title,head,_ in TARGETS:
+        if title not in metadata:
+            changes.append({"addSheet":{"properties":{"title":title,"gridProperties":{
+                "rowCount":CAPACITY,"columnCount":len(head),"frozenRowCount":1}}}})
+            continue
+        props=metadata[title]
+        grid=props.get("gridProperties") or {}
+        target={}
+        if grid.get("rowCount",0)<CAPACITY:target["rowCount"]=CAPACITY
+        if grid.get("columnCount",0)<len(head):target["columnCount"]=len(head)
+        if target:
+            changes.append({"updateSheetProperties":{"properties":{"sheetId":props["sheetId"],
+                "gridProperties":target},"fields":",".join("gridProperties."+k for k in target)}})
+    if changes:
+        api(session,"POST",":batchUpdate",json={"requests":changes})
+        metadata=target_metadata(session)
+    if set(metadata)!=set(desired):
+        raise RuntimeError("TAT_GENERATED_TAB_MISSING")
+    prior=read_generated(session,metadata)
+    data=[]
+    for title,head,end in TARGETS:
+        old=prior[title]
+        if old and old[0]!=head:
+            raise RuntimeError("TAT_GENERATED_EXISTING_HEADER_MISMATCH")
+        rows=desired[title]
+        # Explicit blanks remove only old trailing rows in the same generated
+        # range; never clear a sheet before the replacement is accepted.
+        padded=rows+[[""]*len(head) for _ in range(max(0,len(old)-len(rows)))]
+        data.append({"range":"'"+title+"'!A1:"+end+str(len(padded)),
+                     "majorDimension":"ROWS","values":padded})
+    api(session,"POST","/values:batchUpdate",json={"valueInputOption":"RAW","data":data})
+    readback=read_generated(session,metadata)
+    for title,head,_ in TARGETS:
+        if readback[title]!=normalized_grid(desired[title],len(head)):
+            raise RuntimeError("TAT_GENERATED_CONTENT_READBACK_MISMATCH")
+    print("TAT_GENERATED_TWO_TAB_READBACK_PASS tabs=2 clear_calls=0 source_writes=0",flush=True)
+
+
 def main():
     now=dt.datetime.now(KST)
     today=now.date()
@@ -155,21 +259,7 @@ def main():
                      round(v["done_usd"]*FX),round(v["forecast_usd"]*FX),
                      round(v["done_usd"]/1000,3),round(v["forecast_usd"]/1000,3)])
     session=google()
-    sheet(session,DEST);sheet(session,SUMMARY)
-    meta=api(session,"GET","?fields=sheets.properties")
-    resize=[]
-    for tab in meta.get("sheets",[]):
-        props=tab.get("properties") or {}
-        needed=20 if props.get("title")==DEST else 14 if props.get("title")==SUMMARY else None
-        if needed and (props.get("gridProperties") or {}).get("columnCount",0)<needed:
-            resize.append({"updateSheetProperties":{"properties":{"sheetId":props["sheetId"],"gridProperties":{"columnCount":needed}},"fields":"gridProperties.columnCount"}})
-    if resize:api(session,"POST",":batchUpdate",json={"requests":resize})
-    # Replace generated destination tabs only; other source/history tabs remain untouched.
-    for title in (DEST,SUMMARY):
-        range_name=urllib.parse.quote("'"+title+"'!A1:S2000",safe="")
-        api(session,"POST","/values/"+range_name+":clear",json={})
-    values(session,DEST,"A1",output)
-    values(session,SUMMARY,"A1",sums)
+    publish_generated(session,output,sums)
     # Refresh issued-invoice actuals and deduplicated forecast after source snapshot is written.
     from tax_invoice_forecast_reconcile import publish
     publish(session)
@@ -182,5 +272,8 @@ def main():
 if __name__=="__main__":
     try:main()
     except Exception as exc:
-        print("TAT_FORECAST_FAILED:",type(exc).__name__,file=sys.stderr)
+        reason=str(exc)
+        if not (isinstance(exc,RuntimeError) and reason.startswith("TAT_GENERATED_")):
+            reason=safe_failure_reason(exc)
+        print("TAT_FORECAST_FAILED:",reason,file=sys.stderr)
         sys.exit(1)
