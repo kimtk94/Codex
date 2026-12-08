@@ -1,0 +1,23 @@
+name: Kalman EURUSD batch validation CI (synthetic only)
+on:
+  pull_request:
+    paths:
+      - 'research/kalman_eurusd_validation_v1/**'
+      - '.github/workflows/kalman-eurusd-batch-ci.yml'
+permissions:
+  contents: read
+jobs:
+  batch-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: research/kalman_eurusd_validation_v1
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Synthetic full-window batch mechanics
+        run: python -m unittest -v test_validation_batch

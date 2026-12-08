@@ -1,0 +1,5 @@
+# Storage boundary draft
+
+Drive transport uses injected service, media factory and bounded download helper. No live authentication or credential configuration. The leaf-to-root folder chain and exact user permission IDs/roles must be independently approved and supplied at runtime; do not put private folder IDs or identity data in this public repository. Reject broad sharing, unknown users, missing permission visibility, shared drives, wrong parent and unexpected readback. Requires permission visibility via canShare; may fail for limited writer accounts. This is intentional fail-closed behavior, not a request to broaden access.
+
+SQLite head provides same-database CAS and append-only receipt history. It is not durable across ephemeral runners without a separately approved durable transactional store. Do not put SQLite database on a naive synchronized Drive filesystem or use Drive name uniqueness as a lock. Remote receipt head, credentialed transport, durable runner coordination, orphan recovery, and independent approval remain HOLD. No schedule, scoring, OOS access, or trading.

@@ -1,0 +1,29 @@
+# Draft only: intended location .github/workflows/kalman-eurusd-validation-adapter-ci.yml
+name: Kalman EURUSD validation adapter CI (offline only)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research/kalman_eurusd_validation_v1/**'
+      - '.github/workflows/kalman-eurusd-validation-adapter-ci.yml'
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: research/kalman_eurusd_validation_v1
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Frozen contract tests
+        run: python kalman_eurusd_sma20_freeze_v1.py --self-test
+      - name: Session mechanics tests
+        run: python -m unittest -v test_kalman_eurusd_session_engine_v1
+      - name: Offline provider adapter tests
+        run: python -m unittest -v test_validation_adapter

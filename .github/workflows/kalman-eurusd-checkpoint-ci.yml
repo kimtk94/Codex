@@ -1,0 +1,23 @@
+name: Kalman EURUSD checkpoint CI (synthetic only)
+on:
+  pull_request:
+    paths:
+      - 'research/kalman_eurusd_validation_v1/**'
+      - '.github/workflows/kalman-eurusd-checkpoint-ci.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: research/kalman_eurusd_validation_v1
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test checkpoint and incremental restore
+        run: python -m unittest -v test_validation_checkpoint

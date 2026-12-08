@@ -1,0 +1,28 @@
+{
+  "status": "LOCAL_OFFLINE_ADAPTER_PASS_NOT_OPERATIONALLY_CERTIFIED",
+  "provider_git_blob": "fcda438e033c1c57605b933f944c549220df9e03",
+  "provider_commit": "7549c90e4a4bf757ea33eab1fb5e8cc71ecdf309",
+  "tests": {
+    "adapter": 15,
+    "freeze": 17,
+    "engine": 18
+  },
+  "network_requests": 0,
+  "actual_validation_hours": 0,
+  "oos_reads": 0,
+  "workflow_registered": false,
+  "files": {
+    "adapter_tests.log": "e1b738449b11cc42f58f1ce0904f45184bed9dd316f485f438a89254ea806b9b",
+    "download_hour.py": "17c4213cabc5c5ed941d62b3b3842eb0e9a139ca5e71eee0033b8f0219c8830e",
+    "engine_regression.log": "737383535a788666728e9efaac42165305581884cd691386e55202cf805c10c7",
+    "freeze_regression.log": "a66c5833b66b5ff5eda2f580781145d17581e9641ad73c17c8a1622eef6b6dbe",
+    "kalman_eurusd_session_acquisition_plan.json": "2c4d3c709276933adb3503ad81c7b8b8986c59ba4594cf323dd4c25a9a60cfe7",
+    "kalman_eurusd_session_engine_v1.py": "fe1dcdd94df335e4d581e64f1604c6cdaa5f308ed45dda919f616c815851b113",
+    "kalman_eurusd_sma20_freeze_v1.json": "33bab72b37c9220522679b8cbf5a0df9912131791d4c6e48280c53e9d8237c63",
+    "kalman_eurusd_sma20_freeze_v1.py": "fe5905387281bc0d29c343cfebbe3ec603641714e81536183768aad8fd788576",
+    "test_kalman_eurusd_session_engine_v1.py": "4812b56d6bedf551966f7c662e65fd3d835bfd16668bb0507f265c5ab64db0f8",
+    "test_validation_adapter.py": "c46457ef4940dffbbda893ae784de8fe0f5936e5616375f5faac29bca41211b3",
+    "validation_adapter.py": "97dd1aeb98a0fb2bd4bcc6d5112adbcf7365e77abeaf0d6ed9cbf90c742f1e90",
+    "workflow-candidate.yml": "4cc327d64ed628f4cc5e751ae295948ed994ca06b59147566e4b588a8a801435"
+  }
+}
