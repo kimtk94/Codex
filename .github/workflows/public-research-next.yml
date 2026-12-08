@@ -1,0 +1,190 @@
+name: Public Research Next V6
+on:
+  pull_request:
+    paths:
+      - 'automation/public_research_batch/next_batch.py'
+      - 'automation/public_research_batch/next_registry.json'
+      - 'automation/public_research_batch/test_next_batch.py'
+      - '.github/workflows/public-research-next.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: public-research-next-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      reuse: ${{ steps.plan.outputs.reuse }}
+      salt: ${{ steps.plan.outputs.salt }}
+      network: ${{ steps.plan.outputs.network }}
+      dependent: ${{ steps.plan.outputs.dependent }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python -m unittest discover -s automation/public_research_batch -p 'test_*.py' -v
+      - id: plan
+        run: |
+          echo "reuse=$(python automation/public_research_batch/next_batch.py plan --group reuse)" >> "$GITHUB_OUTPUT"
+          echo "salt=$(python automation/public_research_batch/next_batch.py plan --group salt)" >> "$GITHUB_OUTPUT"
+          echo "network=$(python automation/public_research_batch/next_batch.py plan --group network)" >> "$GITHUB_OUTPUT"
+          echo "dependent=$(python automation/public_research_batch/next_batch.py plan --group dependent)" >> "$GITHUB_OUTPUT"
+  reuse:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.reuse) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-v5-complete-results
+          path: inputs/v5
+          github-token: ${{ github.token }}
+          run-id: 47851676648
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/next_batch.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  salt:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.salt) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/next_batch.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  network:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.network) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/next_batch.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  dependent:
+    needs: [plan, salt]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.dependent) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: v6-result-gsm*-salt-qc
+          path: inputs/salt
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/next_batch.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  summarize:
+    needs: [plan, reuse, salt, network, dependent]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: v6-result-*
+          path: collected
+      - run: python automation/public_research_batch/next_batch.py collect --input collected --out summary
+      - if: always()
+        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-v6-complete-results
+          path: |
+            summary/
+            collected/
+          if-no-files-found: error
+          retention-days: 30
