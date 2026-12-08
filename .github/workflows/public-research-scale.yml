@@ -1,0 +1,197 @@
+name: Public Research Scale V7
+on:
+  pull_request:
+    paths:
+      - 'automation/public_research_batch/scale.py'
+      - 'automation/public_research_batch/scale_registry.json'
+      - 'automation/public_research_batch/test_scale.py'
+      - '.github/workflows/public-research-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: public-research-scale-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      reuse: ${{ steps.plan.outputs.reuse }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      network: ${{ steps.plan.outputs.network }}
+      group: ${{ steps.plan.outputs.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - run: python -m unittest discover -s automation/public_research_batch -p 'test_*.py' -v
+      - id: plan
+        run: |
+          echo "reuse=$(python automation/public_research_batch/scale.py plan --group reuse)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(python automation/public_research_batch/scale.py plan --group matrix)" >> "$GITHUB_OUTPUT"
+          echo "network=$(python automation/public_research_batch/scale.py plan --group network)" >> "$GITHUB_OUTPUT"
+          echo "group=$(python automation/public_research_batch/scale.py plan --group group)" >> "$GITHUB_OUTPUT"
+  reuse:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.reuse) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-v4-complete-results
+          path: inputs/v4
+          github-token: ${{ github.token }}
+          run-id: 47842321182
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: research-v6-complete-results
+          path: inputs/v6
+          github-token: ${{ github.token }}
+          run-id: 47975913573
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/scale.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v7-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  matrix:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/scale.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v7-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  network:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.network) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/scale.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v7-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  group:
+    needs: [plan, matrix]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.group) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: v7-result-gsm*-depth-codetection
+          path: inputs/matrix
+      - env:
+          TASK_ID: ${{ matrix.id }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: python automation/public_research_batch/scale.py run --id "$TASK_ID" --input inputs --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v7-result-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  summarize:
+    needs: [plan, reuse, matrix, network, group]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r automation/public_research_batch/requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: v7-result-*
+          path: collected
+      - run: python automation/public_research_batch/scale.py collect --input collected --out summary
+      - if: always()
+        run: if test -f summary/summary.md; then cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-v7-complete-results
+          path: |
+            summary/
+            collected/
+          if-no-files-found: error
+          retention-days: 30
