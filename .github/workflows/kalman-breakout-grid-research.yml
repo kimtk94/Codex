@@ -1,0 +1,2496 @@
+name: Kalman breakout grid research checks
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'research/kalman_breakout_grid/**'
+      - '.github/workflows/kalman-breakout-grid-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Research-only synthetic tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+  quote-pilot:
+    permissions:
+      contents: read
+      actions: read
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46261334938
+          name: uncertified-xauusd-grid-pilot
+          path: results/
+      - name: Verify archived gold CSV hash
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          p=Path("results/xauusd.csv")
+          m=json.loads(p.with_suffix(".manifest.json").read_text())
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==m["csv_sha256"]
+          PY
+      - name: Run baseline sensitivity pilot
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          for step in (.3,.6,1.2):
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/baseline.py",
+                  "results/xauusd.csv","--symbol","XAUUSD","--source","Dukascopy pilot",
+                  "--out",f"results/grid-{step}.json","--step",str(step),
+                  "--units","1","--levels","11","--max-positions","11",
+                  "--fee-per-unit-side",".05","--slippage",".03",
+                  "--take","5","--stop","5","--max-seconds","300",
+                  "--max-gap","120","--max-spread-ratio",".25","--capital","500"],check=True)
+          PY
+      - name: Causal breakout event pilot on gold
+        run: python research/kalman_breakout_grid/event_study.py results/xauusd.csv results/event-study.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uncertified-xauusd-grid-pilot
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
+  cross-asset-pilot:
+    if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'grid-cross-asset')
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        symbol: [XAUUSD, EURUSD, USDJPY]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch matched UTC hours
+        env:
+          SYMBOL: ${{ matrix.symbol }}
+        run: |
+          python - <<'PY'
+          import subprocess,sys,os
+          from pathlib import Path
+          symbol=os.environ["SYMBOL"]
+          import json
+          root=Path("cross")/symbol
+          root.mkdir(parents=True,exist_ok=True)
+          records=[]
+          for date in ("2024-01-15","2024-06-12","2024-10-18"):
+              for hour in ("01","10","15"):
+                  stamp=f"{date}T{hour}"
+                  output=root/f"{stamp}.csv"
+                  proc=subprocess.run([sys.executable,"research/kalman_breakout_grid/download_hour.py",
+                                  symbol,stamp,str(output)],check=False)
+                  ok=proc.returncode==0 and output.exists() and output.with_suffix(".manifest.json").exists()
+                  if not ok:
+                      output.unlink(missing_ok=True)
+                  records.append({"hour":stamp,"status":"FETCHED" if ok else "HOLD","returncode":proc.returncode})
+                  (root/"fetch_status.json").write_text(json.dumps(records,indent=2))
+          print("FETCH_STATUS "+json.dumps(records),flush=True)
+          if any(r["status"]=="HOLD" for r in records):
+              sys.exit("one or more hours missing; partial results are not comparable")
+          PY
+      - name: Compare matched hours in basis points
+        env:
+          SYMBOL: ${{ matrix.symbol }}
+        run: python research/kalman_breakout_grid/compare_hours.py "$SYMBOL" "cross/$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-grid-${{ matrix.symbol }}
+          path: cross/
+          retention-days: 14
+          if-no-files-found: warn
+  archived-fx-replay:
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46264493985
+          pattern: cross-grid-*
+          path: archived-quotes
+      - name: Replay common FX hours without provider requests
+        run: python research/kalman_breakout_grid/replay_archives.py archived-quotes fx-replay.json
+      - name: Replay matched gold and FX hours
+        run: python research/kalman_breakout_grid/replay_archives.py archived-quotes three-asset-replay.json --include-gold
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exploratory-fx-replay
+          path: |
+            fx-replay.json
+            three-asset-replay.json
+          if-no-files-found: warn
+          retention-days: 14
+  crypto-quote-pilot:
+    if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'grid-crypto-fetch')
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bounded crypto CFD quote pilot
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          from datetime import datetime
+          root=Path("crypto-pilot")
+          root.mkdir(exist_ok=True)
+          statuses=[]
+          for symbol in ("BTCUSD","ETHUSD"):
+              for hour in ("2024-06-12T10","2024-06-12T15"):
+                  out=root/symbol/f"{hour}.csv"
+                  rc=subprocess.run([sys.executable,"research/kalman_breakout_grid/download_hour.py",symbol,hour,str(out)]).returncode
+                  statuses.append(dict(symbol=symbol,hour=hour,returncode=rc,status="FETCHED" if rc==0 else "HOLD"))
+                  (root/"status.json").write_text(json.dumps(statuses,indent=2))
+          print("CRYPTO_FETCH "+json.dumps(statuses),flush=True)
+          if any(s["returncode"] for s in statuses):
+              sys.exit("crypto quote coverage HOLD")
+          PY
+      - name: Analyze crypto quote quality and baseline
+        run: |
+          python research/kalman_breakout_grid/compare_hours.py BTCUSD crypto-pilot/BTCUSD
+          python research/kalman_breakout_grid/compare_hours.py ETHUSD crypto-pilot/ETHUSD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uncertified-crypto-cfd-quotes
+          path: crypto-pilot/
+          retention-days: 14
+          if-no-files-found: warn
+  archived-adaptive-pilot:
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46264493985
+          pattern: cross-grid-*
+          path: archived-quotes
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46266032737
+          name: uncertified-crypto-cfd-quotes
+          path: archived-crypto
+      - name: Compare adaptive grids on the common five-asset hour
+        run: python research/kalman_breakout_grid/adaptive_pilot.py archived-quotes archived-crypto adaptive.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exploratory-adaptive-pilot
+          path: adaptive.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  training-backfill-smoke:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-training-backfill-smoke'
+    needs: synthetic-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire at most five frozen training hours
+        run: python research/kalman_breakout_grid/backfill_runner.py training-backfill --limit 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-backfill-smoke
+          path: training-backfill/
+          retention-days: 14
+          if-no-files-found: error
+
+  training-backfill-resume:
+    if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'grid-training-resume-')
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: grid-training-resume-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve explicitly selected same-branch source run
+        id: source
+        env:
+          LABEL: ${{ github.event.label.name }}
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, re, subprocess
+          label = os.environ["LABEL"]
+          match = re.fullmatch(r"grid-training-resume-([1-9][0-9]{0,19})", label)
+          if not match:
+              raise SystemExit("invalid resume label")
+          run_id = match.group(1)
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/actions/runs/{run_id}"]))
+          if (run["status"] != "completed" or run["event"] != "pull_request"
+              or run["head_branch"] != os.environ["EXPECTED_BRANCH"]
+              or run["head_repository"]["full_name"] != repo
+              or run["path"].split("@")[0] != ".github/workflows/kalman-breakout-grid-research.yml"):
+              raise SystemExit("source run boundary HOLD")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              print("run_id=" + run_id, file=f)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Validate restored quote pairs before network calls
+        run: python research/kalman_breakout_grid/backfill_resume.py training-backfill
+      - name: Acquire at most five training hours including one eligible transient retry
+        id: acquire
+        run: python research/kalman_breakout_grid/backfill_runner.py training-backfill --limit 5 --retry-transient
+      - name: Compute training quote quality diagnostics
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/quote_quality.py training-backfill quote-quality.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-quote-quality
+          path: quote-quality.json
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        with:
+          name: training-backfill-smoke
+          path: training-backfill/
+          retention-days: 14
+          if-no-files-found: error
+
+  training-cost-gate-pilot:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46285703151
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Paired training-only cost gate pilot on frozen eight-hour archive
+        run: python research/kalman_breakout_grid/cost_gate.py training-backfill cost-gate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-cost-gate-pilot
+          path: cost-gate.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-indicator-gate-pilot:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46285703151
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Common-warmup indicator ablation on frozen eight-hour archive
+        run: python research/kalman_breakout_grid/indicator_gate.py training-backfill indicator-gate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-indicator-gate-pilot
+          path: indicator-gate.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-readiness:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Read-only readiness on latest validated nine-hour checkpoint
+        run: python research/kalman_breakout_grid/warmup_readiness.py training-backfill warmup-cache warmup-readiness.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-readiness
+          path: warmup-readiness.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-smoke:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-smoke-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Fetch at most two causal warmup hours for existing targets
+        run: python research/kalman_breakout_grid/warmup_runner.py training-backfill warmup-workspace warmup-acquire.json --limit 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-warmup-smoke
+          path: |
+            warmup-workspace/
+            warmup-acquire.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-resume:
+    if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'grid-warmup-resume-')
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve explicit completed same-branch warmup checkpoint
+        id: source
+        env:
+          LABEL: ${{ github.event.label.name }}
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, re, subprocess
+          m = re.fullmatch(r"grid-warmup-resume-([1-9][0-9]{0,19})", os.environ["LABEL"])
+          if not m:
+              raise SystemExit("invalid resume label")
+          rid = m.group(1)
+          repo = os.environ["GITHUB_REPOSITORY"]
+          def get(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{rid}{path}"]))
+          run = get("")
+          if (run["status"] != "completed" or run["event"] != "pull_request"
+              or run["head_branch"] != os.environ["EXPECTED_BRANCH"]
+              or run["head_repository"]["full_name"] != repo
+              or run["path"].split("@")[0] != ".github/workflows/kalman-breakout-grid-research.yml"):
+              raise SystemExit("source run boundary HOLD")
+          jobs = get("/jobs?per_page=100")["jobs"]
+          if not any(j["name"] in ("training-warmup-smoke","training-warmup-resume")
+                     and j["conclusion"] in ("success","failure") for j in jobs):
+              raise SystemExit("source acquisition job HOLD")
+          artifacts = [a for a in get("/artifacts?per_page=100")["artifacts"]
+                       if a["name"] == "training-warmup-smoke" and not a["expired"]]
+          if len(artifacts) != 1:
+              raise SystemExit("source artifact HOLD")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("run_id="+rid,file=f)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46355046292
+          name: training-backfill-smoke
+          path: training-backfill/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          name: training-warmup-smoke
+          path: restored/
+      - name: Validate cumulative checkpoint before acquisition
+        run: python research/kalman_breakout_grid/warmup_resume.py training-backfill restored
+      - name: Acquire at most two missing warmup hours
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py training-backfill restored/warmup-workspace restored/warmup-acquire.json --limit 2 --retry-transient
+      - name: Validate new cumulative checkpoint
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        id: validate
+        run: python research/kalman_breakout_grid/warmup_resume.py training-backfill restored
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.validate.outcome == 'success'
+        with:
+          name: training-warmup-smoke
+          path: |
+            restored/warmup-workspace/
+            restored/warmup-acquire.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-sensitivity:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare synthetic initialization lengths
+        run: python research/kalman_breakout_grid/warmup_sensitivity.py synthetic-sensitivity.json
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46355046292
+          name: training-backfill-smoke
+          path: training-backfill/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46349164595
+          name: training-warmup-smoke
+          path: warmup-checkpoint/
+      - name: Evaluate only complete archived training blocks
+        run: python research/kalman_breakout_grid/warmup_sensitivity.py archive-sensitivity.json --training training-backfill --bundle warmup-checkpoint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-sensitivity
+          path: |
+            synthetic-sensitivity.json
+            archive-sensitivity.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-entry-expanded:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46349160286
+          name: training-backfill-smoke
+          path: training-backfill/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46349152226
+          name: training-breakout-entry-policy
+          path: reference/
+      - name: Reconcile previous events and inspect newly acquired training events
+        run: python research/kalman_breakout_grid/entry_expanded.py training-backfill reference/entry-policy.json entry-expanded.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-entry-expanded
+          path: entry-expanded.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-breakout-entry-policy:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Compare causal entry policies and complete-case horizons
+        run: python research/kalman_breakout_grid/breakout_entry_policy.py training-backfill entry-policy.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-breakout-entry-policy
+          path: entry-policy.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-breakout-horizons:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Compare 1 to 15 minute breakout outcomes with gap and censor guards
+        run: python research/kalman_breakout_grid/breakout_horizons.py training-backfill breakout-horizons.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-breakout-horizons
+          path: breakout-horizons.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-kalman-benchmark:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Benchmark random-walk forecasts and matched direction strategies
+        run: python research/kalman_breakout_grid/kalman_benchmark.py training-backfill kalman-benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-kalman-benchmark
+          path: kalman-benchmark.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-kalman-covariance:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Fit early dates and score fixed covariance on later training dates
+        run: python research/kalman_breakout_grid/kalman_covariance.py training-backfill kalman-covariance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-kalman-covariance
+          path: kalman-covariance.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-session-factorial:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46346647546
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Evaluate paired cost thresholds on 71 frozen training hours
+        run: python research/kalman_breakout_grid/cost_gate.py training-backfill cost-gate-expanded.json
+      - name: Separate session and cost gates with chronological strata
+        run: |
+          python - <<'PY'
+          import json, math
+          from collections import defaultdict
+          from pathlib import Path
+          src = json.loads(Path("cost-gate-expanded.json").read_text())
+          if src["source_coverage"] != dict(reusable_uncertified=71, prior_hold=10, pending=279):
+              raise ValueError("source coverage HOLD")
+          if len(src["rows"]) != 71 or any(r["status"] != "EXPLORATORY_ONLY" for r in src["rows"]):
+              raise ValueError("incomplete paired hours HOLD")
+          groups = defaultdict(list)
+          seen = set()
+          detail = []
+          for r in src["rows"]:
+              s,h = r["symbol"],r["hour_utc"]
+              if (s,h) in seen or r["split"] != "train" or h[-2:] not in ("01","10","15"):
+                  raise ValueError("invalid hour identity HOLD")
+              seen.add((s,h))
+              profiles = defaultdict(dict)
+              for v in r["scenarios"]:
+                  k = (v["fee"],v["slip"])
+                  if v["threshold"] in profiles[k]:
+                      raise ValueError("duplicate threshold HOLD")
+                  profiles[k][v["threshold"]] = v
+              if set(profiles) != {(.25,.1),(.5,.25)}:
+                  raise ValueError("cost profile HOLD")
+              for (fee,slip), p in profiles.items():
+                  if set(p) != {0.,1.,2.,4.}:
+                      raise ValueError("threshold coverage HOLD")
+                  for session in (False,True):
+                      for gate in (False,True):
+                          active = not session or h[-2:] == "15"
+                          v = p[2. if gate else 0.]
+                          row = dict(symbol=s,hour=h,fee=fee,slip=slip,session=session,cost_gate=gate,
+                                     active=active,pnl=v["pnl"] if active else 0.,
+                                     fills=v["fills"] if active else 0,
+                                     placements=v["placements"] if active else 0)
+                          detail.append(row)
+                          period = "early" if h[:10] < "2024-03-01" else "late"
+                          for partition in (period,"all"):
+                              groups[s,fee,slip,partition,session,gate].append(row)
+          if len(detail) != 568:
+              raise ValueError("factorial coverage HOLD")
+          summary=[]
+          for (s,fee,slip,part,session,gate),v in sorted(groups.items()):
+              ctrl=groups[s,fee,slip,part,False,False]
+              if {x["hour"] for x in v} != {x["hour"] for x in ctrl}:
+                  raise ValueError("unmatched hours HOLD")
+              pnl=math.fsum(x["pnl"] for x in v)
+              fills=sum(x["fills"] for x in v)
+              summary.append(dict(symbol=s,fee=fee,slip=slip,partition=part,session=session,
+                  cost_gate=gate,hours=len(v),active_hours=sum(x["active"] for x in v),
+                  traded_hours=sum(x["fills"]>0 for x in v),fills=fills,
+                  placements=sum(x["placements"] for x in v),pnl=pnl,
+                  delta_control=pnl-math.fsum(x["pnl"] for x in ctrl),
+                  pnl_per_fill=pnl/fills if fills else None))
+          out=dict(status="EXPLORATORY_ONLY",source_run=46346647546,cutoff="2024-03-01",
+                   coverage=src["source_coverage"],rows=detail,summary=summary,
+                   note="Post-hoc fixed UTC15 and ATR/cost>=2 hypotheses, chronological descriptive strata inside already inspected training data, NOT OOS. Independent-hour resets allow session mask without modifying fills. No selection; no-trade not success.")
+          Path("session-factorial.json").write_text(json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("SESSION_FACTORIAL "+json.dumps(summary,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-session-factorial
+          path: |
+            cost-gate-expanded.json
+            session-factorial.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-session-cost-expanded:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46344961554
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Duration weighted session diagnostics on 61 frozen training hours
+        run: python research/kalman_breakout_grid/session_cost.py training-backfill session-cost-expanded.json
+      - name: Aggregate matched UTC session strata without selection
+        env:
+          PYTHONPATH: research/kalman_breakout_grid
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from collections import defaultdict
+          from session_cost import summarize, UNIVERSE
+          src = json.loads(Path("session-cost-expanded.json").read_text())
+          if src["coverage"] != dict(reusable_uncertified=61, prior_hold=10, pending=289):
+              raise ValueError("frozen coverage HOLD")
+          groups = defaultdict(list)
+          hours = defaultdict(set)
+          for r in src["rows"]:
+              key = (r["symbol"], r["hour_utc"][-2:])
+              groups[key].extend(r["minutes"])
+              hours[key].add(r["hour_utc"])
+          rows = [dict(symbol=s,utc_hour=h,hours=len(hours[s,h]),**summarize(v))
+                  for (s,h),v in sorted(groups.items())]
+          common = defaultdict(list)
+          for r in src["matched"]:
+              if r["status"] == "EXPLORATORY_ONLY":
+                  common[r["hour_utc"][-2:]].append(r)
+          paired = []
+          for h, group in sorted(common.items()):
+              for s in UNIVERSE:
+                  v = [x["symbols"][s] for x in group]
+                  secs = sum(x["seconds"] for x in v)
+                  paired.append(dict(symbol=s,utc_hour=h,hours=len(group),
+                      minutes=sum(x["observed"] for x in v),seconds=secs,
+                      **{k:sum(x[k]*x["seconds"] for x in v)/secs
+                         for k in ("mean_spread","share_ge1","share_ge2")}))
+          result = dict(status="EXPLORATORY_ONLY", source_run=46344961554,
+              coverage=src["coverage"], all_observed=rows, matched_five_symbol=paired,
+              note="UTC-hour descriptive strata, not session-calendar attribution or profitable trade probabilities. No threshold fitting; incomplete minutes excluded.")
+          Path("session-strata.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("SESSION_STRATA "+json.dumps(result,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-session-cost-expanded
+          path: |
+            session-cost-expanded.json
+            session-strata.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-crypto-trigger-audit:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46344961554
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Reconcile frozen crypto CFD touch and fill diagnostics
+        env:
+          PYTHONPATH: research/kalman_breakout_grid
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from collections import Counter
+          from backfill_resume import validate_restore
+          from backfill_plan import build_plan
+          from baseline import load_ticks
+          from trigger_diagnostics import evaluate, summarize
+          from directional_grid import evaluate as reference
+          root = Path("training-backfill")
+          coverage = validate_restore(root)
+          if coverage != dict(reusable_uncertified=61, prior_hold=10, pending=289):
+              raise ValueError("frozen training coverage HOLD")
+          rows, counts = [], Counter()
+          for h in build_plan()["rows"]:
+              s,t = h["symbol"],h["hour_utc"]
+              if h["split"] != "train" or s not in ("BTCUSD","ETHUSD"):
+                  continue
+              p = root/"train"/s/t/(t+".csv")
+              if not p.exists():
+                  continue
+              ticks = list(load_ticks(p))
+              actual, expected = evaluate(ticks), reference(ticks)
+              for a,b in zip(actual,expected,strict=True):
+                  if any(a[k] != b[k] for k in ("model","spacing","fee","slip","placements","fills","pnl")):
+                      raise ValueError("independent replay mismatch HOLD")
+                  rows.append(dict(a,symbol=s,hour_utc=t))
+              counts[s] += 1
+          if dict(counts) != {"BTCUSD":11,"ETHUSD":14} or len(rows) != 400:
+              raise ValueError("crypto scenario coverage HOLD")
+          result = dict(status="EXPLORATORY_ONLY",instrument_class="crypto_cfd_quote",
+                        source_run=46344961554,coverage=coverage,hours=dict(counts),
+                        rows=rows,summary=summarize(rows),
+                        note="Fixed training-only hypotheses; observed first-level quote touches, not guaranteed fills or independent returns. No selection.")
+          Path("crypto-trigger-audit.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("CRYPTO_TRIGGER_AUDIT "+json.dumps(result["summary"],allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-crypto-trigger-audit
+          path: crypto-trigger-audit.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-regime-features:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synthetic feature diagnostics
+        run: python research/kalman_breakout_grid/regime_features.py synthetic-regime.json
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Descriptive features on nine archived training hours
+        run: python research/kalman_breakout_grid/regime_features.py archive-regime.json --training training-backfill
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-regime-features
+          path: |
+            synthetic-regime.json
+            archive-regime.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-regime-audit:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synthetic redundancy and regime contracts
+        run: python research/kalman_breakout_grid/regime_audit.py synthetic-audit.json
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: training-backfill/
+      - name: Within-hour exploratory feature audit on frozen nine-hour training archive
+        run: python research/kalman_breakout_grid/regime_audit.py archive-audit.json --training training-backfill
+      - name: Link completed-minute regime to directional breakout outcomes
+        run: python research/kalman_breakout_grid/regime_outcomes.py training-backfill regime-outcomes.json
+      - name: Reconcile actual simulated grid baskets by regime and cost
+        run: python research/kalman_breakout_grid/basket_attribution.py training-backfill basket-attribution.json
+      - name: Compare first-side OCO against bidirectional control
+        run: python research/kalman_breakout_grid/oco_pilot.py training-backfill oco-pilot.json
+      - name: Paired cost-aware spacing sensitivity on frozen training archive
+        run: python research/kalman_breakout_grid/grid_spacing.py training-backfill grid-spacing.json
+      - name: Duration weighted matched-session quote cost diagnostics
+        run: python research/kalman_breakout_grid/session_cost.py training-backfill session-cost.json
+      - name: Paired causal Kalman directional grid
+        run: python research/kalman_breakout_grid/directional_grid.py training-backfill directional-grid.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-regime-audit
+          path: |
+            synthetic-audit.json
+            archive-audit.json
+            regime-outcomes.json
+            basket-attribution.json
+            oco-pilot.json
+            grid-spacing.json
+            session-cost.json
+            directional-grid.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-checkpoint-comparison:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286068904
+          name: training-backfill-smoke
+          path: old-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: new-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291330361
+          name: training-regime-audit
+          path: prior-results/
+      - name: Compare frozen directional-grid checkpoints without refitting
+        env:
+          PYTHONPATH: research/kalman_breakout_grid
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          from backfill_resume import validate_restore
+          from directional_grid import archive, aggregate
+          old, new = Path("old-checkpoint"), Path("new-checkpoint")
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+          require(validate_restore(old) == dict(reusable_uncertified=9,prior_hold=6,pending=345), "old coverage HOLD")
+          require(validate_restore(new) == dict(reusable_uncertified=13,prior_hold=7,pending=340), "new coverage HOLD")
+          require((old/"plan.json").read_bytes() == (new/"plan.json").read_bytes(), "plan bytes HOLD")
+          pairs = list(old.glob("train/*/*/*.csv")) + list(old.glob("train/*/*/*.manifest.json"))
+          require(len(pairs)==18, "old pair count HOLD")
+          for f in pairs:
+              require(f.read_bytes() == (new/f.relative_to(old)).read_bytes(), "old pair changed HOLD")
+          prior = json.loads(Path("prior-results/directional-grid.json").read_text())
+          fresh = archive(new)
+          def index(rows):
+              out = {(r["symbol"],r["hour_utc"]):r for r in rows}
+              require(len(out)==len(rows), "duplicate hour HOLD")
+              return out
+          prev, now = index(prior["rows"]), index(fresh["rows"])
+          require(len(prev)==9 and len(now)==13 and prev.keys() <= now.keys(), "nested coverage HOLD")
+          for k, v in prev.items():
+              require(v==now[k], "prior scenario replay mismatch HOLD: "+str(k))
+          added = [v for k,v in now.items() if k not in prev]
+          require(len(added)==4, "increment coverage HOLD")
+          result = dict(status="EXPLORATORY_ONLY", old_run=46286068904,
+                        new_run=46291578420, prior_result_run=46291330361,
+                        unchanged_hours=len(prev), new_hours=[list(k) for k in now if k not in prev],
+                        old=aggregate(list(prev.values())), increment=aggregate(added),
+                        cumulative=fresh["summary"], by_symbol=fresh["by_symbol"],
+                        increment_rows=added,
+                        note="Training-only independent-hour normalized PnL; not portfolio returns or OOS. Zero fills are not success. No parameter selection.")
+          for a,b,c in zip(result["old"],result["increment"],result["cumulative"],strict=True):
+              require(all(a[k]==b[k]==c[k] for k in ("model","spacing","fee","slip")), "scenario order HOLD")
+              require(a["fills"]+b["fills"]==c["fills"] and math.isclose(a["pnl"]+b["pnl"],c["pnl"],abs_tol=1e-8), "increment reconciliation HOLD")
+          Path("checkpoint-comparison.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("CHECKPOINT_COMPARISON "+json.dumps({k:result[k] for k in ("unchanged_hours","new_hours","old","increment","cumulative")},allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-checkpoint-comparison
+          path: checkpoint-comparison.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-trigger-diagnostics:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: training-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46325365504
+          name: training-checkpoint-comparison
+          path: reference/
+      - name: Diagnose first-level touches using unchanged simulator
+        run: python research/kalman_breakout_grid/trigger_diagnostics.py training-checkpoint reference/checkpoint-comparison.json trigger-diagnostics.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-trigger-diagnostics
+          path: trigger-diagnostics.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-matched-horizons:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: training-checkpoint/
+      - name: Matched fixed-anchor quote touch diagnostics
+        run: python research/kalman_breakout_grid/matched_horizons.py training-checkpoint matched-horizons.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-matched-horizons
+          path: matched-horizons.json
+          retention-days: 14
+          if-no-files-found: error
+
+  histdata-source-pilot:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-histdata-eurusd-202401-v3'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: grid-histdata-eurusd-202401
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire one independent training-only provider month
+        run: python research/kalman_breakout_grid/histdata_pilot.py histdata-pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: histdata-eurusd-202401-pilot
+          path: histdata-pilot/
+          retention-days: 14
+          if-no-files-found: error
+
+  training-contrarian-grid:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: training-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46325365504
+          name: training-checkpoint-comparison
+          path: reference/
+      - name: Paired contrarian direction ablation
+        run: python research/kalman_breakout_grid/contrarian_grid.py training-checkpoint reference/checkpoint-comparison.json contrarian-grid.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-contrarian-grid
+          path: contrarian-grid.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-timeout-grid:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291578420
+          name: training-backfill-smoke
+          path: training-checkpoint/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46327599408
+          name: training-contrarian-grid
+          path: reference/
+      - name: Compare fixed basket timeout scenarios
+        run: python research/kalman_breakout_grid/timeout_grid.py training-checkpoint reference/contrarian-grid.json timeout-grid.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-timeout-grid
+          path: timeout-grid.json
+          retention-days: 14
+          if-no-files-found: error
+
+  checkpoint-discovery:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Discover candidate archive metadata without modifying pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: python research/kalman_breakout_grid/checkpoint_discovery.py "$GITHUB_REPOSITORY" "$EXPECTED_BRANCH" checkpoint-discovery.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-discovery
+          path: checkpoint-discovery.json
+          retention-days: 14
+          if-no-files-found: error
+
+  checkpoint-lineage:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: checkpoint-discovery
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: checkpoint-discovery
+          path: discovery/
+      - name: Select complete metadata candidates for audit only
+        id: candidates
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report=json.loads(Path("discovery/checkpoint-discovery.json").read_text())
+          if report["status"] != "CANDIDATE_ONLY":
+              raise SystemExit("discovery boundary HOLD")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for key,name in (("training","training-backfill-smoke"),("warmup","training-warmup-smoke")):
+                  item=report["candidates"][name]
+                  candidate=item["candidate"]
+                  if item["truncated"] or not candidate or type(candidate["run_id"]) is not int:
+                      raise SystemExit("candidate unavailable or truncated HOLD")
+                  import re
+                  if type(candidate.get("artifact_id")) is not int or candidate["artifact_id"] <= 0:
+                      raise SystemExit("artifact ID HOLD")
+                  if not re.fullmatch(r"sha256:[0-9a-f]{64}",candidate.get("digest") or ""):
+                      raise SystemExit("artifact digest HOLD")
+                  print(key+"_id="+str(candidate["artifact_id"]),file=f)
+                  print(key+"_digest="+candidate["digest"],file=f)
+          PY
+      - name: Verify baseline and candidate original ZIP bytes before extraction
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAINING_ID: ${{ steps.candidates.outputs.training_id }}
+          TRAINING_DIGEST: ${{ steps.candidates.outputs.training_digest }}
+          WARMUP_ID: ${{ steps.candidates.outputs.warmup_id }}
+          WARMUP_DIGEST: ${{ steps.candidates.outputs.warmup_digest }}
+        run: |
+          python - <<'PY'
+          import os, subprocess, sys
+          entries=[
+            ("15347946611","sha256:c52ddb4e987ab67d303bc0ac8b86560b6c5e324f516fd361c7f8269878a8e2af","lineage-old-training"),
+            ("15345935602","sha256:b5fde966bdb5f42e8fe86d47434b69f575bedce8d9c898db0606593987a6c96c","lineage-old-warmup"),
+            (os.environ["TRAINING_ID"],os.environ["TRAINING_DIGEST"],"lineage-new-training"),
+            (os.environ["WARMUP_ID"],os.environ["WARMUP_DIGEST"],"lineage-new-warmup"),
+          ]
+          for aid,digest,dest in entries:
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",
+                              os.environ["GITHUB_REPOSITORY"],aid,digest,dest],check=True)
+          PY
+      - name: Verify historical 83-hour checkpoint ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15347304336 sha256:486be1a167fcc44e06ea294385163d4e4531f7ae13e69dd43336562245592a56 lineage-historical-training
+      - name: Replay known 83-to-88-hour training recovery against frozen evidence
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from checkpoint_lineage import (quote_inventory, compare_inventory,
+              training_holds, training_recoveries, validate_restore)
+          old=Path("lineage-historical-training")
+          new=Path("lineage-old-training")
+          before,after=validate_restore(old),validate_restore(new)
+          oq,nq=quote_inventory(old),quote_inventory(new)
+          quotes=compare_inventory(oq,nq)
+          holds=training_recoveries(old,training_holds(old),training_holds(new),oq,nq)
+          if before != {"reusable_uncertified":83,"prior_hold":12,"pending":265}:
+              raise ValueError("historical source counts mismatch")
+          if after != {"reusable_uncertified":88,"prior_hold":11,"pending":261}:
+              raise ValueError("historical destination counts mismatch")
+          recovered=holds["recovery_compatible"]
+          if (quotes != {"preserved":166,"added":10}
+              or holds["preserved"]!=11 or holds["added"]!=0
+              or holds["retry_counter_advanced"] or len(recovered)!=1
+              or recovered[0]["key"]!="train/XAUUSD/2024-04-15T01.hold.json"):
+              raise ValueError("historical recovery evidence mismatch")
+          result=dict(status="HISTORICAL_RECOVERY_COMPATIBLE_NOT_CERTIFIED",
+                      old_artifact_id=15347304336,new_artifact_id=15347946611,
+                      before=before,after=after,quotes=quotes,holds=holds)
+          Path("checkpoint-recovery-replay.json").write_text(
+              json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("CHECKPOINT_RECOVERY_REPLAY "+json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-recovery-replay
+          path: checkpoint-recovery-replay.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Audit cumulative quote and HOLD preservation without changing pins
+        run: python research/kalman_breakout_grid/checkpoint_lineage.py lineage-old-training lineage-new-training lineage-old-warmup lineage-new-warmup checkpoint-lineage.json
+      - name: Evaluate verified candidate archives in research only
+        env:
+          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref }}
+          TRAINING_ID: ${{ steps.candidates.outputs.training_id }}
+          TRAINING_DIGEST: ${{ steps.candidates.outputs.training_digest }}
+          WARMUP_ID: ${{ steps.candidates.outputs.warmup_id }}
+          WARMUP_DIGEST: ${{ steps.candidates.outputs.warmup_digest }}
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from warmup_sensitivity import archive
+          d=json.loads(Path("discovery/checkpoint-discovery.json").read_text())
+          lineage_path=Path("checkpoint-lineage.json")
+          lineage=json.loads(lineage_path.read_text())
+          if (d["status"]!="CANDIDATE_ONLY" or d["repository"]!=os.environ["GITHUB_REPOSITORY"]
+              or d["branch"]!=os.environ["EXPECTED_BRANCH"]
+              or lineage["status"]!="LINEAGE_ONLY_NOT_CERTIFIED"):
+              raise ValueError("candidate provenance HOLD")
+          for key,name in (("TRAINING","training-backfill-smoke"),("WARMUP","training-warmup-smoke")):
+              item=d["candidates"][name]
+              c=item["candidate"]
+              if (item["truncated"] or not c
+                  or str(c["artifact_id"])!=os.environ[key+"_ID"]
+                  or c["digest"]!=os.environ[key+"_DIGEST"]):
+                  raise ValueError("verified candidate mismatch")
+          result=archive("lineage-new-training","lineage-new-warmup")
+          if (result["status"]!="EXPLORATORY_ONLY" or not result["rows"]
+              or result["readiness"]!=lineage["warmup"]["new"]["readiness"]
+              or len(result["rows"])!=result["readiness"]["READY_UNCERTIFIED"]):
+              raise ValueError("candidate analysis readiness HOLD")
+          out=dict(status="VALIDATED_INPUT_EXPLORATORY_ONLY",
+                   source_commit=os.environ["GITHUB_SHA"],
+                   source_run=os.environ["GITHUB_RUN_ID"],
+                   candidates=d["candidates"],
+                   lineage_sha256=hashlib.sha256(lineage_path.read_bytes()).hexdigest(),
+                   result=result)
+          Path("checkpoint-validated-sensitivity.json").write_text(
+              json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("CHECKPOINT_VALIDATED_SENSITIVITY "+json.dumps(
+              dict(status=out["status"],blocks=len(result["rows"]),readiness=result["readiness"])))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-validated-sensitivity
+          path: checkpoint-validated-sensitivity.json
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-lineage
+          path: checkpoint-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-cost-gate-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-cost-gate-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: grid-cost-gate-93h-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact frozen training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+      - name: Evaluate fixed paired causal cost gates on 93 training hours
+        run: |
+          python - <<'PY'
+          import json, math, sys
+          from pathlib import Path
+          sys.path.insert(0, "research/kalman_breakout_grid")
+          from cost_gate import report, THRESHOLDS
+          from adaptive_pilot import COST_PROFILES
+
+          result = report(Path("candidate-93h"))
+          expected = dict(reusable_uncertified=93, prior_hold=10, pending=257)
+          if result["source_coverage"] != expected:
+              raise ValueError("source coverage HOLD")
+          rows = result["rows"]
+          identities = {(r["symbol"], r["hour_utc"]) for r in rows}
+          if len(rows) != 93 or len(identities) != 93:
+              raise ValueError("duplicate or missing hour HOLD")
+          keys = {(float(f), float(s), float(t)) for f,s in COST_PROFILES for t in THRESHOLDS}
+          for row in rows:
+              if row["split"] != "train" or row["status"] != "EXPLORATORY_ONLY":
+                  raise ValueError("training row HOLD")
+              values = row["scenarios"]
+              if len(values) != len(keys) or {(v["fee"], v["slip"], v["threshold"]) for v in values} != keys:
+                  raise ValueError("paired scenario coverage HOLD")
+              for v in values:
+                  if not math.isfinite(v["pnl"]) or (v["fills"] == 0 and v["pnl"] != 0):
+                      raise ValueError("PnL accounting HOLD")
+          output = dict(status="EXPLORATORY_ONLY", source_run_id=46358847814,
+                        source_artifact_id=15349054378,
+                        source_digest="sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8",
+                        scenarios=sum(len(r["scenarios"]) for r in rows),
+                        result=result)
+          Path("cost-gate-93h.json").write_text(json.dumps(output, indent=2, allow_nan=False)+"\n")
+          print("COST_GATE_93H " + json.dumps(dict(hours=len(rows), scenarios=output["scenarios"], aggregate=result["aggregate"]), allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-cost-gate-93h
+          path: cost-gate-93h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-order-latency-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-order-latency-93h-15349054378-v2'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify frozen training artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+      - name: Paired activation and cancellation latency stress
+        run: python research/kalman_breakout_grid/order_latency_pilot.py candidate-93h order-latency-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-order-latency-93h
+          path: order-latency-93h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-cost-attribution-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-cost-attribution-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify frozen training and paired control artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15350960614 sha256:e82c6da077649efee48b608f46a690b9ed32d99cf807901de8120fe2095d99fb cost-control
+      - name: Trace identical cost gate and reconcile every scenario
+        run: python research/kalman_breakout_grid/cost_attribution_pilot.py candidate-93h cost-control/cost-gate-93h.json cost-attribution-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-cost-attribution-93h
+          path: cost-attribution-93h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-stop-geometry-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-stop-geometry-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact training and controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15350960614 sha256:e82c6da077649efee48b608f46a690b9ed32d99cf807901de8120fe2095d99fb cost-control
+      - name: Diagnose zero-mid same-timestamp stops
+        run: python research/kalman_breakout_grid/stop_geometry_pilot.py candidate-93h cost-control/cost-gate-93h.json stop-geometry-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-stop-geometry-93h
+          path: stop-geometry-93h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-placement-risk-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-placement-risk-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact training and control archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15350960614 sha256:e82c6da077649efee48b608f46a690b9ed32d99cf807901de8120fe2095d99fb cost-control
+      - name: Compare fixed-stop placement risk budgets
+        run: python research/kalman_breakout_grid/placement_risk_pilot.py candidate-93h cost-control/cost-gate-93h.json placement-risk-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-placement-risk-93h
+          path: placement-risk-93h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-dynamic-capacity-93h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-dynamic-capacity-93h-15349054378'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact training and control archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15349054378 sha256:cbe469ba524fb510d5b8e383fb4a90e5eb4a1aadf5af5e1db4dba42744c8aff8 candidate-93h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15350960614 sha256:e82c6da077649efee48b608f46a690b9ed32d99cf807901de8120fe2095d99fb cost-control
+      - name: Compare frozen dynamic basket capacities
+        run: python research/kalman_breakout_grid/dynamic_capacity_pilot.py candidate-93h cost-control/cost-gate-93h.json dynamic-capacity-93h.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-dynamic-capacity-93h
+          path: dynamic-capacity-93h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-rebind-98h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-rebind-98h-15351009370'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact old and expanded training plus warmup archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15347946611 sha256:c52ddb4e987ab67d303bc0ac8b86560b6c5e324f516fd361c7f8269878a8e2af old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352230334 sha256:59cf6f5eecefdeb1f80b2e4520c0ff56413c344f67ae3f78bbdde71ca084d113 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15351009370 sha256:9bc0b6e5d05f8391d7fc9e0d618969723248779895e13a5395cd4fbe07c14e43 prior-warmup
+      - name: Rebind readiness without acquisition or plan rewrite
+        run: python research/kalman_breakout_grid/warmup_rebind.py old-training new-training prior-warmup rebound-warmup warmup-rebind.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-rebound-98h
+          path: rebound-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-rebind-audit
+          path: warmup-rebind.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-resume-98h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-98h-resume-15352101769'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable 98h training and rebound warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352230334 sha256:59cf6f5eecefdeb1f80b2e4520c0ff56413c344f67ae3f78bbdde71ca084d113 training-98h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352101769 sha256:d64325b3cbca4bd3c8dd1f8feb7e7b78ae0f145613be632223448da1d55f63cb prior-warmup
+      - name: Validate source checkpoint and copy to separate workspace
+        run: |
+          python research/kalman_breakout_grid/warmup_resume.py training-98h prior-warmup
+          cp -a prior-warmup candidate-warmup
+      - name: Acquire at most two warmup hours on 98h training
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py training-98h candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2 --retry-transient
+      - name: Validate cumulative candidate
+        id: validate
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_resume.py training-98h candidate-warmup
+      - name: Check preserved quote inventory and explicit HOLD transitions
+        if: always() && steps.validate.outcome == 'success'
+        run: |
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_breakout_grid")
+          from checkpoint_lineage import quote_inventory,compare_inventory,warmup_holds,warmup_recoveries
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          a,b=Path("prior-warmup"),Path("candidate-warmup")
+          t=Path("training-98h")
+          old,new=quote_inventory(a),quote_inventory(b)
+          p,q=validate_checkpoint(t,a),validate_checkpoint(t,b)
+          out=dict(status="EXPLORATORY_ONLY",training_artifact=15352230334,parent_warmup_artifact=15352101769,
+              old=p,new=q,quotes=compare_inventory(old,new),
+              holds=warmup_recoveries(warmup_holds(a),warmup_holds(b),old,new),
+              readiness=compare_readiness(report(t,a/"warmup-workspace/cache"),report(t,b/"warmup-workspace/cache")))
+          if q["warmup_pairs"]-p["warmup_pairs"] not in (0,1,2):
+              raise ValueError("acquisition bound HOLD")
+          Path("warmup-98h-lineage.json").write_text(json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("WARMUP_98H_LINEAGE "+json.dumps(out,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.validate.outcome == 'success'
+        with:
+          name: training-warmup-candidate-98h
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.validate.outcome == 'success'
+        with:
+          name: training-warmup-lineage-98h
+          path: warmup-98h-lineage.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  training-warmup-resume-103h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-103h-resume-15352172644'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable training and latest HOLD-bearing warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352230334 sha256:59cf6f5eecefdeb1f80b2e4520c0ff56413c344f67ae3f78bbdde71ca084d113 old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15351828886 sha256:08a1e8f122be1c4751c9008448f66cac5df24e68a0ce0d7d2161707a9891a526 training-103h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352172644 sha256:ce928080672e9b51928cc4a03938976676f965467f343490a156a88686e8c0a8 prior-warmup
+      - name: Rebind readiness preserving all HOLDs
+        run: |
+          python research/kalman_breakout_grid/warmup_rebind.py old-training training-103h prior-warmup rebound-warmup rebind-103h.json --expected-old 98 --expected-new 103 --expected-warmup 20
+          cp -a rebound-warmup candidate-warmup
+      - name: Acquire at most two warmup hours with bounded retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py training-103h candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2 --retry-transient
+      - name: Validate cumulative candidate
+        id: validate
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_resume.py training-103h candidate-warmup
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && steps.validate.outcome == 'success'
+        run: |
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_breakout_grid")
+          from checkpoint_lineage import quote_inventory,compare_inventory,warmup_holds,warmup_recoveries
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import compare_readiness
+          a,b=Path("rebound-warmup"),Path("candidate-warmup")
+          t=Path("training-103h")
+          old,new=quote_inventory(a),quote_inventory(b)
+          p,q=validate_checkpoint(t,a),validate_checkpoint(t,b)
+          out=dict(status="EXPLORATORY_ONLY",training_artifact=15351828886,parent_warmup_artifact=15352172644,
+              old=p,new=q,quotes=compare_inventory(old,new),
+              holds=warmup_recoveries(warmup_holds(a),warmup_holds(b),old,new),
+              readiness=compare_readiness(report(t,a/"warmup-workspace/cache"),report(t,b/"warmup-workspace/cache")))
+          if q["warmup_pairs"]-p["warmup_pairs"] not in (0,1,2):
+              raise ValueError("acquisition bound HOLD")
+          Path("warmup-103h-lineage.json").write_text(json.dumps(out,indent=2,allow_nan=False)+"\n")
+          print("WARMUP_103H_LINEAGE "+json.dumps(out,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-candidate-103h
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-lineage-103h
+          path: |
+            rebind-103h.json
+            warmup-103h-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-chain:
+    if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'grid-warmup-chain-')
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve explicitly selected sources and verify lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_LABEL: ${{ github.event.label.name }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          python research/kalman_breakout_grid/warmup_chain.py prepare "$GITHUB_REPOSITORY" "$SOURCE_BRANCH" "$SOURCE_LABEL"
+          cp -a rebound-warmup candidate-warmup
+      - name: Acquire at most two warmup hours with bounded retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2 --retry-transient
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-candidate-chain
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-warmup-lineage-chain
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-sensitivity-108h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-sensitivity-108h-15352239885'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable 108h training and 24h warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15353165299 sha256:0bea694e169fd8f7cf97e36b17f448280421a9b16d34ae539b0eb819957794e4 training-108h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15352239885 sha256:2c0c527c5f4e1bc3ca8d463469b0a92c151c3e0b6a7b23de1bef5f0b66c479a5 warmup-24h
+      - name: Reuse frozen causal initialization and indicator ablation
+        run: python research/kalman_breakout_grid/warmup_sensitivity.py sensitivity-108h.json --training training-108h --bundle warmup-24h
+      - name: Check complete block and scenario inventory
+        run: |
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_breakout_grid")
+          from warmup_sensitivity import LENGTHS,RULES,COST_PROFILES,EXIT_LATENCIES_MS,LATENCY_RULES
+          from backfill_resume import validate_restore
+          from warmup_resume import validate_checkpoint
+          if validate_restore("training-108h")!=dict(reusable_uncertified=108,prior_hold=10,pending=242):
+              raise ValueError("source training inventory HOLD")
+          w=validate_checkpoint("training-108h","warmup-24h")
+          r=json.loads(Path("sensitivity-108h.json").read_text())
+          rows=r["rows"]
+          if w["warmup_pairs"]!=24 or r["status"]!="EXPLORATORY_ONLY" or len(rows)!=10 or len({(x["symbol"],x["hour_utc"]) for x in rows})!=10 or r["readiness"]!=w["readiness"]:
+              raise ValueError("source block inventory HOLD")
+          expected=len(LENGTHS)*len(RULES)*len(COST_PROFILES)
+          latency=len(EXIT_LATENCIES_MS)*len(LATENCY_RULES)*len(COST_PROFILES)
+          if any(x["result"]["scored_minutes"]!=60 or len(x["result"]["scenarios"])!=expected or len(x["result"]["exit_latency"])!=latency for x in rows):
+              raise ValueError("scenario inventory HOLD")
+          print("SENSITIVITY_108H_INVENTORY "+json.dumps(dict(blocks=len(rows),scenarios=len(rows)*expected,latency_scenarios=len(rows)*latency,scored_ticks=sum(x["result"]["scored_ticks"] for x in rows),status="EXPLORATORY_ONLY")))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-sensitivity-108h
+          path: sensitivity-108h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-warmup-sensitivity-118h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-sensitivity-118h-15354521461'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable 118h training and 26h warmup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15354062173 sha256:529d2ce65cdf7ae49969a95f0bc3562be62d870f15bb9230ccb0e8b8190cbdb2 training-118h
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15354521461 sha256:4d1cd687c651bce3d5c1cb3ac713e6119eac5edcc4c17dc99cdedbcd1818df52 warmup-26h
+      - name: Reuse frozen causal initialization and indicator ablation
+        run: python research/kalman_breakout_grid/warmup_sensitivity.py sensitivity-118h.json --training training-118h --bundle warmup-26h
+      - name: Check complete block and scenario inventory
+        run: |
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"research/kalman_breakout_grid")
+          from warmup_sensitivity import LENGTHS,RULES,COST_PROFILES,EXIT_LATENCIES_MS,LATENCY_RULES
+          from backfill_resume import validate_restore
+          from warmup_resume import validate_checkpoint
+          if validate_restore("training-118h")!=dict(reusable_uncertified=118,prior_hold=10,pending=232):
+              raise ValueError("source training inventory HOLD")
+          w=validate_checkpoint("training-118h","warmup-26h")
+          r=json.loads(Path("sensitivity-118h.json").read_text())
+          rows=r["rows"]
+          if w["warmup_pairs"]!=26 or r["status"]!="EXPLORATORY_ONLY" or len(rows)!=11 or len({(x["symbol"],x["hour_utc"]) for x in rows})!=11 or r["readiness"]!=w["readiness"]:
+              raise ValueError("source block inventory HOLD")
+          expected=len(LENGTHS)*len(RULES)*len(COST_PROFILES)
+          latency=len(EXIT_LATENCIES_MS)*len(LATENCY_RULES)*len(COST_PROFILES)
+          if any(x["result"]["scored_minutes"]!=60 or len(x["result"]["scenarios"])!=expected or len(x["result"]["exit_latency"])!=latency for x in rows):
+              raise ValueError("scenario inventory HOLD")
+          print("SENSITIVITY_118H_INVENTORY "+json.dumps(dict(blocks=len(rows),scenarios=len(rows)*expected,latency_scenarios=len(rows)*latency,scored_ticks=sum(x["result"]["scored_ticks"] for x in rows),status="EXPLORATORY_ONLY")))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-warmup-sensitivity-118h
+          path: sensitivity-118h.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-strict-rebound-136h-37w:
+    if: github.event.action == 'synchronize'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact training and warmup lineage archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15373741262 sha256:7b7ba3792fcf21632c4e65691499a39a48f72e910e53b36d33268810ca400609 old-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15460323368 sha256:721fdb362a93800fe127001b0e512fcf0d0838b62caa44ac70ce9c99fa73eb65 old-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15461165978 sha256:74fbd8d478b3d2a0ba20f2571f710b75042814d5b05a71d0bb281667ac8b95dd source-lineage
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15460816641 sha256:039cd530871b20067dd9183384a53c9dea8a144b93ddecc68dad9fc97e478733 prior-replay
+      - name: Audit strict quality, verify source binding and rebind without fetching
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from test_training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_rebind import rebind
+          source=json.loads(Path("source-lineage/warmup-chain-lineage.json").read_text())
+          if (source["status"]!="EXPLORATORY_ONLY" or source["training_artifact"]!=15373741262
+              or source["new"]!=validate_checkpoint("old-training","old-warmup")):
+              raise ValueError("source lineage binding HOLD")
+          strict=audit("new-training")
+          if strict["archive_restore"]!={"reusable_uncertified":136,"prior_hold":14,"pending":210}:
+              raise ValueError("training inventory HOLD")
+          excluded=[r for r in strict["rows"] if not r["eligible"]]
+          if (strict["strict_eligible"]!=135 or len(excluded)!=1
+              or (excluded[0]["symbol"],excluded[0]["hour_utc"])!=("EURUSD","2024-05-17T01")
+              or excluded[0]["missing_minutes"]!=[8]):
+              raise ValueError("strict eligibility inventory HOLD")
+          result=rebind("old-training","new-training","old-warmup","rebound-warmup",123,136,37)
+          Path("strict-eligibility.json").write_text(json.dumps(strict,indent=2,allow_nan=False)+"\n")
+          Path("warmup-rebind-136h.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("STRICT_REBIND "+json.dumps({"strict_eligible":strict["strict_eligible"],"excluded":excluded,"warmup":result["new_warmup"]}))
+          PY
+      - name: Verify strict eligibility of every scored target and warmup part, then replay
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json
+          from pathlib import Path
+          from warmup_readiness import report, read_pair, timestamp
+          from warmup_plan import build_warmup_plan
+          from test_training_eligibility import strict_quality
+          from warmup_sensitivity import archive,LENGTHS,RULES,COST_PROFILES,EXIT_LATENCIES_MS,LATENCY_RULES
+          t=Path("new-training")
+          w=Path("rebound-warmup")
+          cache=w/"warmup-workspace"/"cache"
+          readiness=report(t,cache)
+          ready={(r["symbol"],r["hour_utc"]) for r in readiness["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          if len(ready)!=17:
+              raise ValueError("ready inventory HOLD")
+          for b in build_warmup_plan()["blocks"]:
+              if (b["symbol"],b["hour_utc"]) not in ready:
+                  continue
+              for h in b["warmup_hours_utc"]:
+                  if not strict_quality(read_pair(cache,dict(b,hour_utc=h)),timestamp(h))["eligible"]:
+                      raise ValueError("strict warmup HOLD")
+              if not strict_quality(read_pair(t/"train",b),timestamp(b["hour_utc"]))["eligible"]:
+                  raise ValueError("strict target HOLD")
+          result=archive(t,w,latency_rules=(*LATENCY_RULES,"cost2_adx"))
+          additional=[]
+          for row in result["rows"]:
+              data=row["result"]
+              extra=[x for x in data["exit_latency"] if x["rule"]=="cost2_adx"]
+              expected={(fee,slip,delay) for fee,slip in COST_PROFILES for delay in EXIT_LATENCIES_MS}
+              if len(extra)!=len(expected) or {(x["fee"],x["slip"],x["delay_ms"]) for x in extra}!=expected:
+                  raise ValueError("cost ADX latency inventory HOLD")
+              for x in extra:
+                  if x["delay_ms"]==0:
+                      ref=next(y for y in data["scenarios"] if y["length"]==120 and y["rule"]=="cost2_adx" and y["fee"]==x["fee"] and y["slip"]==x["slip"])
+                      if not x["same_path"] or x["delta_pnl"]!=0 or x["pnl"]!=ref["pnl"] or x["path"]!=ref["path"]:
+                          raise ValueError("cost ADX zero delay parity HOLD")
+              additional.append(dict(symbol=row["symbol"],hour_utc=row["hour_utc"],rows=extra))
+              data["exit_latency"]=[x for x in data["exit_latency"] if x["rule"] in LATENCY_RULES]
+          rows=result["rows"]
+          if (result["status"]!="EXPLORATORY_ONLY" or result["readiness"]!=readiness["counts"]
+              or len(rows)!=len(ready) or {(r["symbol"],r["hour_utc"]) for r in rows}!=ready):
+              raise ValueError("replay identity HOLD")
+          if any(r["result"]["scored_minutes"]!=60 or
+                 len(r["result"]["scenarios"])!=len(LENGTHS)*len(RULES)*len(COST_PROFILES) or
+                 len(r["result"]["exit_latency"])!=len(EXIT_LATENCIES_MS)*len(LATENCY_RULES)*len(COST_PROFILES)
+                 for r in rows):
+              raise ValueError("scenario inventory HOLD")
+          prior=json.loads(Path("prior-replay/strict-rebound-sensitivity.json").read_text())
+          old={(r["symbol"],r["hour_utc"]):r for r in prior["rows"]}
+          new={(r["symbol"],r["hour_utc"]):r for r in rows}
+          if len(old)!=16 or len(new)!=17 or not old.keys()<=new.keys():
+              raise ValueError("prior replay inventory HOLD")
+          # Compare identical JSON representations: integer dict keys become
+          # strings and tuples become arrays after writing the prior artifact.
+          # No rounding, tolerance, dropped fields or ignored differences.
+          def canonical(row):
+              return json.dumps(json.loads(json.dumps(row,allow_nan=False)),
+                                sort_keys=True,separators=(",",":"),allow_nan=False)
+          fixture={34:[("buy",1.25)]}
+          assert canonical(fixture)==canonical({"34":[["buy",1.25]]})
+          assert canonical(fixture)!=canonical({"34":[["buy",1.26]]})
+          mismatches=[k for k,v in old.items() if canonical(new[k])!=canonical(v)]
+          if mismatches:
+              print("PRIOR_REPLAY_MISMATCH "+json.dumps(mismatches))
+              raise ValueError("prior strategy result changed HOLD")
+          added=sorted(new.keys()-old.keys())
+          if added!=[("ETHUSD","2024-02-13T01")]:
+              raise ValueError("unexpected added target HOLD")
+          prior_latency=json.loads(Path("prior-replay/cost-adx-exit-latency.json").read_text())
+          old_latency={(r["symbol"],r["hour_utc"]):r for r in prior_latency["rows"]}
+          new_latency={(r["symbol"],r["hour_utc"]):r for r in additional}
+          if (len(old_latency)!=16 or len(new_latency)!=17 or set(old_latency)!=set(old)
+              or set(new_latency)!=set(new) or any(canonical(new_latency[k])!=canonical(v)
+                                                   for k,v in old_latency.items())):
+              raise ValueError("prior Cost ADX latency result changed HOLD")
+          comparison=dict(status="TRAINING_ONLY",prior_blocks=len(old),current_blocks=len(new),
+                          preserved_latency=len(old_latency),
+                          preserved=len(old),added=added,added_rows=[new[k] for k in added])
+          Path("paired-increment.json").write_text(json.dumps(comparison,indent=2,allow_nan=False)+"\n")
+          print("PAIRED_INCREMENT "+json.dumps({k:v for k,v in comparison.items() if k!="added_rows"}))
+          Path("cost-adx-exit-latency.json").write_text(json.dumps(dict(status="TRAINING_EXIT_ONLY",rows=additional),indent=2,allow_nan=False)+"\n")
+          Path("strict-rebound-sensitivity.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+          print("STRICT_REBOUND_REPLAY "+json.dumps({"blocks":len(rows),"scored_ticks":sum(r["result"]["scored_ticks"] for r in rows),"status":"EXPLORATORY_ONLY"}))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-strict-rebound-136h-37w
+          path: |
+            strict-eligibility.json
+            warmup-rebind-136h.json
+            strict-rebound-sensitivity.json
+            paired-increment.json
+            cost-adx-exit-latency.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-pinned-rebind-136h-37w-six-holds:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact failed-source candidate and rebind without provider requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: python research/kalman_breakout_grid/pinned_warmup_rebind.py "$GITHUB_REPOSITORY" "$SOURCE_BRANCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-pinned-rebind-136h-37w-six-holds
+          path: rebound-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-pinned-rebind-proof
+          path: pinned-rebind-proof.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-pinned-warmup-acquire-136h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-pinned-136h-15463136094' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify successful exact rebind source and immutable inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463136094 sha256:17e7e73265f63db098162c35f94e8622ff512f41c7a05b5efe50fcb625ec5e82 rebound-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462872319 sha256:9cd5837c16147058f6f8e8fb37987af12136a09676f5baad8623425063892c53 rebind-proof
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          from warmup_chain import check_run,require_job
+          from pinned_warmup_rebind import PINS,select_pinned,full_page
+          from warmup_resume import validate_checkpoint
+          from training_eligibility import audit
+          from checkpoint_lineage import warmup_holds
+          repo=os.environ["GITHUB_REPOSITORY"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          rid=46598526930
+          r=api(f"runs/{rid}")
+          check_run(r,repo,"research/kalman-breakout-grid-tick-v1")
+          if r["id"]!=rid or r["conclusion"]!="success" or r["head_sha"]!="88b876a990746cda272c737928e6375239361c9b":
+              raise ValueError("rebind source run HOLD")
+          require_job(full_page(api(f"runs/{rid}/jobs?per_page=100"),"jobs"),{"training-pinned-rebind-136h-37w-six-holds"})
+          items=full_page(api(f"runs/{rid}/artifacts?per_page=100"),"artifacts")
+          select_pinned(items,"training-pinned-rebind-136h-37w-six-holds",15463136094,"17e7e73265f63db098162c35f94e8622ff512f41c7a05b5efe50fcb625ec5e82")
+          select_pinned(items,"training-pinned-rebind-proof",15462872319,"9cd5837c16147058f6f8e8fb37987af12136a09676f5baad8623425063892c53")
+          p=json.loads(Path("rebind-proof/pinned-rebind-proof.json").read_text())
+          if p["pins"]!=json.loads(json.dumps(PINS)) or p["status"]!="EXPLORATORY_ONLY" or p["source_conclusions"]["46444626586"]!="failure" or p["provider_acquisitions"]!=0:
+              raise ValueError("rebind proof HOLD")
+          strict=audit("new-training")
+          w=validate_checkpoint("new-training","rebound-warmup")
+          if strict["strict_eligible"]!=135 or strict["strict_hold"]!=1 or w!=p["rebound"]["new_warmup"] or w["held"]!=6 or w["warmup_pairs"]!=37 or w["readiness"]["READY_UNCERTIFIED"]!=17:
+              raise ValueError("source inventory HOLD")
+          if len(warmup_holds("rebound-warmup"))!=6:
+              raise ValueError("HOLD inventory mismatch")
+          shutil.copytree("rebound-warmup","candidate-warmup")
+          Path("warmup-chain-rebind.json").write_text(json.dumps(dict(training_artifact=15390852768,parent_warmup_artifact=15463136094,source_proof_artifact=15462872319,source_run=rid,source_conclusion="success",original_training_conclusion="failure"),indent=2)+"\n")
+          PY
+      - name: Acquire at most two strict-eligible warmup hours without retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-candidate
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-pinned-warmup-retry-136h:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-warmup-retry-15462992770' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact failed acquisition and preserved retry checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463136094 sha256:17e7e73265f63db098162c35f94e8622ff512f41c7a05b5efe50fcb625ec5e82 prior-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462992770 sha256:737d1203c4f1fae9e9a4fc5d2ff270d43a0e5e7dd087ca76c7d36af7a01c349c rebound-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462279960 sha256:fdb3022ea78f55f2e80fb46056947e6f8fa4c9c172e3c3f151795f0e49769d25 source-lineage
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          from warmup_chain import check_run,require_job
+          from pinned_warmup_rebind import select_pinned,full_page
+          from warmup_resume import validate_checkpoint
+          from training_eligibility import audit
+          from checkpoint_lineage import warmup_holds,compare_holds,quote_inventory,compare_inventory
+          from warmup_runner import warmup_retry_count
+          repo=os.environ["GITHUB_REPOSITORY"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          rid=46599194627
+          r=api(f"runs/{rid}")
+          check_run(r,repo,"research/kalman-breakout-grid-tick-v1")
+          if r["id"]!=rid or r["conclusion"]!="failure" or r["head_sha"]!="131d20aa640c76fc596777b5bbb96be072b4e662":
+              raise ValueError("retry source run HOLD")
+          jobs=full_page(api(f"runs/{rid}/jobs?per_page=100"),"jobs")
+          require_job(jobs,{"training-pinned-warmup-acquire-136h"},"Verify quote lineage and HOLD transitions")
+          job=next(j for j in jobs if j["name"]=="training-pinned-warmup-acquire-136h" and j["conclusion"]!="skipped")
+          if job["conclusion"]!="failure" or not any(s["name"]=="Acquire at most two strict-eligible warmup hours without retry" and s["conclusion"]=="failure" for s in job["steps"]):
+              raise ValueError("retry failure identity HOLD")
+          items=full_page(api(f"runs/{rid}/artifacts?per_page=100"),"artifacts")
+          select_pinned(items,"training-pinned-warmup-candidate",15462992770,"737d1203c4f1fae9e9a4fc5d2ff270d43a0e5e7dd087ca76c7d36af7a01c349c")
+          select_pinned(items,"training-pinned-warmup-lineage",15462279960,"fdb3022ea78f55f2e80fb46056947e6f8fa4c9c172e3c3f151795f0e49769d25")
+          old=validate_checkpoint("new-training","prior-warmup")
+          new=validate_checkpoint("new-training","rebound-warmup")
+          lineage=json.loads(Path("source-lineage/warmup-chain-lineage.json").read_text())
+          if lineage["status"]!="EXPLORATORY_ONLY" or lineage["training_artifact"]!=15390852768 or lineage["parent_warmup_artifact"]!=15463136094 or lineage["old"]!=old or lineage["new"]!=new:
+              raise ValueError("retry source lineage HOLD")
+          if new["warmup_pairs"]!=37 or new["held"]!=7 or new["readiness"]["READY_UNCERTIFIED"]!=17 or audit("new-training")["strict_eligible"]!=135:
+              raise ValueError("retry source inventory HOLD")
+          a,b=warmup_holds("prior-warmup"),warmup_holds("rebound-warmup")
+          q=compare_inventory(quote_inventory("prior-warmup"),quote_inventory("rebound-warmup"))
+          h=compare_holds(a,b)
+          if q!={"preserved":74,"added":0} or q!=lineage["quotes"] or h!={"preserved":6,"added":1} or lineage["holds"]!=dict(h,recovery_compatible=[],retry_counter_advanced=[]):
+              raise ValueError("retry source transition HOLD")
+          key=("USDJPY","2024-05-16T23")
+          if set(b)-set(a)!={"|".join(key)} or warmup_retry_count(b["|".join(key)],key)!=0:
+              raise ValueError("retry eligibility HOLD")
+          if b["|".join(key)]["failure"]["http_status"]!=503:
+              raise ValueError("retry HTTP identity HOLD")
+          if any(warmup_retry_count(v,tuple(k.split("|"))) is not None for k,v in a.items()):
+              raise ValueError("unexpected alternative retry candidate")
+          shutil.copytree("rebound-warmup","candidate-warmup")
+          Path("warmup-chain-rebind.json").write_text(json.dumps(dict(training_artifact=15390852768,parent_warmup_artifact=15462992770,source_lineage_artifact=15462279960,source_run=rid,source_conclusion="failure"),indent=2)+"\n")
+          PY
+      - name: Acquire at most two hours with existing bounded transient retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2 --retry-transient
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-retry-candidate
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-retry-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-strict-replay-136h-39w:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned training, recovered warmup, lineage and prior replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462992770 sha256:737d1203c4f1fae9e9a4fc5d2ff270d43a0e5e7dd087ca76c7d36af7a01c349c old-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463601560 sha256:29ac2a7459061be32a9d41abb717fd75adb01cfa231b0e15953f5d9c48bf3b7f recovered-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462979255 sha256:24d7cee78b8d8000d89c7d62559c7625e9f56968b9ebafb1128b467bd8b538d2 recovery-lineage
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15462980824 sha256:85b61927bada15655a53dc9ae8e5187f707b8a7885f01e773cb58d906020d7ce prior-replay
+      - name: Replay frozen training strategy and verify exact prior path parity
+        run: PYTHONPATH=research/kalman_breakout_grid python research/kalman_breakout_grid/replay_recovered_warmup.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-strict-replay-136h-39w
+          path: |
+            strict-replay-39w.json
+            strict-replay-39w-increment.json
+            cost-adx-exit-latency-39w.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-kalman-direction-paired-39w:
+    if: github.event.action == 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify immutable paired training inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15390852768 sha256:367829d7f4f4cf311eb07ec24d6fa29a8adb766d37892a9af2a45cd4a8c12483 new-training
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15463601560 sha256:29ac2a7459061be32a9d41abb717fd75adb01cfa231b0e15953f5d9c48bf3b7f recovered-warmup
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15464037101 sha256:c7bf943f125d9e8bde3be90f344118661d9c3f6577f50ed23fde2c22e2d187e6 prior-replay
+      - name: Compare frozen Cost ADX with causal one-sided Kalman direction
+        run: python research/kalman_breakout_grid/kalman_direction_paired.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-kalman-direction-paired-39w
+          path: kalman-direction-paired.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-pinned-warmup-next-136h:
+    if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'grid-warmup-next-') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify explicit same-training source, pinned anchor and lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          SOURCE_LABEL: ${{ github.event.label.name }}
+        run: python research/kalman_breakout_grid/warmup_next.py "$GITHUB_REPOSITORY" "$SOURCE_BRANCH" "$SOURCE_LABEL"
+      - name: Acquire at most two strict-eligible warmup hours without retry
+        id: acquire
+        run: python research/kalman_breakout_grid/warmup_runner.py new-training candidate-warmup/warmup-workspace candidate-warmup/warmup-acquire.json --limit 2
+      - name: Verify quote lineage and HOLD transitions
+        id: lineage
+        if: always() && (steps.acquire.outcome == 'success' || steps.acquire.outcome == 'failure')
+        run: python research/kalman_breakout_grid/warmup_chain.py lineage
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-next-candidate
+          path: candidate-warmup/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.lineage.outcome == 'success'
+        with:
+          name: training-pinned-warmup-next-lineage
+          path: |
+            warmup-chain-rebind.json
+            warmup-chain-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+
+  training-pinned-rebind-141h-43w:
+    if: github.event.action == 'labeled' && github.event.label.name == 'grid-rebind-141h-43w-15467162926-15465918944' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-breakout-grid-tick-v1'
+    needs: synthetic-tests
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: grid-warmup-smoke-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify pinned 141h training and 43h warmup lineage without acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          python - <<'PY'
+          import json, os, sys, subprocess
+          from pathlib import Path
+          sys.path.insert(0, "research/kalman_breakout_grid")
+          from warmup_chain import check_run, require_job
+          from pinned_warmup_rebind import full_page, select_pinned
+          from warmup_next import prepare
+          from warmup_rebind import rebind
+          from training_eligibility import audit
+          repo, branch = os.environ["GITHUB_REPOSITORY"], os.environ["SOURCE_BRANCH"]
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"],timeout=120))
+          def pin(rid, name, aid, digest, job):
+              run = api(f"runs/{rid}")
+              check_run(run,repo,branch)
+              if run["id"] != rid or run["conclusion"] != "success":
+                  raise ValueError("source run HOLD")
+              require_job(full_page(api(f"runs/{rid}/jobs?per_page=100"),"jobs"),{job})
+              select_pinned(full_page(api(f"runs/{rid}/artifacts?per_page=100"),"artifacts"),name,aid,digest)
+          td = "3906bca828c1dbc059afe477f7ac0159a5139ec98577c191734e2a30c277905f"
+          wd = "fa39e1ebfdbb167d7d2df1833c2a8f91d7ee6f7feb3c5641ff8c1addbe77836f"
+          ld = "28b86e14d42721d30558f72940199ec53a20eb648f226e6ac313954b0969a968"
+          pin(46608280557,"training-backfill-smoke",15467162926,td,"training-backfill-resume")
+          pin(46607871035,"training-pinned-warmup-next-candidate",15465918944,wd,"training-pinned-warmup-next-136h")
+          pin(46607871035,"training-pinned-warmup-next-lineage",15466243214,ld,"training-pinned-warmup-next-136h")
+          prepare(repo,branch,"grid-warmup-next-46607871035-15465918944")
+          Path("new-training").rename("old-training")
+          subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",repo,"15467162926","sha256:"+td,"new-training"],check=True,timeout=180)
+          old, new = audit("old-training"), audit("new-training")
+          if (old["strict_eligible"],old["strict_hold"],new["strict_eligible"],new["strict_hold"]) != (135,1,140,1):
+              raise ValueError("strict inventory HOLD")
+          prior = {(r["symbol"],r["hour_utc"]):r for r in old["rows"]}
+          latest = {(r["symbol"],r["hour_utc"]):r for r in new["rows"]}
+          if any(latest.get(k)!=v for k,v in prior.items()):
+              raise ValueError("strict eligibility regression HOLD")
+          result = rebind("old-training","new-training","candidate-warmup","rebound-141h-43w",136,141,43)
+          if result["new_warmup"]["held"]!=6 or result["transitions"]["ready_preserved"]!=20 or result["new_warmup"]["readiness"]["READY_UNCERTIFIED"]!=20 or result["warmup_files_preserved"]!=86:
+              raise ValueError("warmup lineage HOLD")
+          proof = dict(status="EXPLORATORY_ONLY",training_artifact=15467162926,prior_training_artifact=15390852768,warmup_artifact=15465918944,warmup_lineage_artifact=15466243214,strict_eligible=140,strict_hold=1,provider_acquisitions=0,rebound=result)
+          Path("rebind-141h-43w-proof.json").write_text(json.dumps(proof,indent=2,allow_nan=False)+"\n")
+          print("REBIND_141H_43W "+json.dumps(proof,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-pinned-rebind-141h-43w
+          path: rebound-141h-43w/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-pinned-rebind-141h-43w-proof
+          path: rebind-141h-43w-proof.json
+          retention-days: 14
+          if-no-files-found: error

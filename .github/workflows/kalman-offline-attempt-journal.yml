@@ -1,0 +1,31 @@
+name: Kalman offline attempt-journal contract
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths:
+      - '.github/workflows/kalman-offline-attempt-journal.yml'
+      - 'research/kalman_breakout_grid/offline_attempt_journal_contract.py'
+permissions:
+  contents: read
+jobs:
+  offline-contract:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-offline-attempt-journal-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run synthetic-only journal contracts
+        run: python3 research/kalman_breakout_grid/offline_attempt_journal_contract.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-offline-attempt-journal-report
+          path: offline-attempt-journal-report.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,53 @@
+name: Kalman offline cross-runner journal restore
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths:
+      - '.github/workflows/kalman-cross-runner-journal.yml'
+      - 'research/kalman_breakout_grid/cross_runner_journal_contract.py'
+permissions:
+  contents: read
+jobs:
+  produce:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-offline-attempt-journal-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      manifest_sha: ${{ steps.fixture.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: fixture
+        name: Create synthetic journals and immutable manifest
+        run: python3 research/kalman_breakout_grid/cross_runner_journal_contract.py produce journal-snapshot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-journal-snapshot
+          path: journal-snapshot/
+          if-no-files-found: error
+          retention-days: 14
+  restore:
+    needs: produce
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-journal-snapshot
+          path: restored-journal
+      - name: Verify snapshot and block replay across runner boundary
+        env:
+          EXPECTED_MANIFEST_SHA: ${{ needs.produce.outputs.manifest_sha }}
+        run: python3 research/kalman_breakout_grid/cross_runner_journal_contract.py consume restored-journal "$EXPECTED_MANIFEST_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-cross-runner-journal-report
+          path: cross-runner-report.json
+          if-no-files-found: error
+          retention-days: 14

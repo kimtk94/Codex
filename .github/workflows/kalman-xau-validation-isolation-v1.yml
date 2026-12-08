@@ -1,0 +1,91 @@
+name: Kalman XAU validation isolation (synthetic only)
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['research/kalman_breakout_grid/validation_isolation.py', '.github/workflows/kalman-xau-validation-isolation-v1.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-xau-validation-isolation-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Frozen plan and synthetic isolation contracts
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import unittest,tempfile,json
+          from pathlib import Path
+          from unittest.mock import patch
+          from test_warmup_runner import dense
+          from test_backfill_runner import fake
+          from validation_isolation import inventory,rehearse,STATUS
+          from backfill_runner import atomic_json
+          class Contracts(unittest.TestCase):
+              def test_inventory(self):
+                  b,h=inventory()
+                  self.assertEqual((len(b),len(h)),(61,5))
+                  self.assertEqual(sum(map(len,b.values())),183)
+                  self.assertTrue(all(r["split"]=="validation" and r["symbol"]=="XAUUSD" for rows in b.values() for r in rows))
+              def test_success(self):
+                  with tempfile.TemporaryDirectory() as d:
+                      root=Path(d)/"isolated"
+                      r=rehearse(root,next(iter(inventory()[0])),dense)
+                      self.assertTrue(r["ready"])
+                      self.assertEqual((r["history_ticks"],r["target_ticks"]),(120,60))
+                      self.assertEqual(r["status"],STATUS)
+                      self.assertEqual(r,json.loads((root/"ledger.json").read_text()))
+              def test_forbidden_targets(self):
+                  with tempfile.TemporaryDirectory() as d:
+                      for target in ["2024-01-10T01","2026-03-13T01","2025-03-17T01","2025-02-06T02"]:
+                          with self.assertRaises(ValueError):
+                              rehearse(Path(d)/"forbidden",target,lambda *a:self.fail("callback called"))
+                      self.assertFalse((Path(d)/"forbidden").exists())
+              def test_partial_failure(self):
+                  with tempfile.TemporaryDirectory() as d:
+                      root=Path(d)/"isolated"
+                      calls=[]
+                      def callback(row,path):
+                          calls.append(row["hour_utc"])
+                          if len(calls)==2: raise TimeoutError("synthetic")
+                          dense(row,path)
+                      r=rehearse(root,next(iter(inventory()[0])),callback)
+                      self.assertEqual(len(calls),2)
+                      self.assertFalse(r["ready"])
+                      self.assertEqual(r["attempts"][-1]["failure"]["category"],"TIMEOUT")
+                      self.assertEqual(len(list(root.rglob("*.csv"))),1)
+                      with self.assertRaises(ValueError): rehearse(root,r["target"],lambda *a:self.fail("retry"))
+              def test_sparse(self):
+                  with tempfile.TemporaryDirectory() as d:
+                      root=Path(d)/"isolated"
+                      r=rehearse(root,next(iter(inventory()[0])),fake)
+                      self.assertFalse(r["ready"])
+                      self.assertEqual(r["attempts"][0]["failure"]["category"],"DATA_VALIDATION")
+                      self.assertFalse(list(root.rglob("*.csv")))
+              def test_existing_root(self):
+                  with tempfile.TemporaryDirectory() as d:
+                      with self.assertRaises(ValueError):
+                          rehearse(Path(d),next(iter(inventory()[0])),lambda *a:self.fail("overwrite"))
+          with patch("socket.create_connection",side_effect=AssertionError("network prohibited")),patch("socket.socket.connect",side_effect=AssertionError("network prohibited")),patch("subprocess.run",side_effect=AssertionError("subprocess prohibited")):
+              r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Contracts))
+          atomic_json(Path("validation-isolation-report.json"),dict(tests=r.testsRun,failures=len(r.failures),errors=len(r.errors),passed=r.wasSuccessful(),status=STATUS,actual_provider_access=False,oos_access=False,activation=False))
+          if not r.wasSuccessful(): raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-xau-validation-isolation-synthetic
+          path: validation-isolation-report.json
+          if-no-files-found: error
+          retention-days: 14
