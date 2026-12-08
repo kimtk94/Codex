@@ -25,6 +25,12 @@ def scope(row):
         return status,"upstream lifecycle or facility filter"
     if any(x in title for x in ("타당성조사","예비타당성","건물관리","시설관리","시설신규허가","시설검증")):
         return "excluded_nonproduction","feasibility or facility management"
+    maintenance=any(x in title for x in ("유지보수","유지관리","정기점검","정기검교정","장비교정"))
+    asset=any(x in title for x in ("장비","시스템","분석기","데이터베이스","기기","시설","장치","sequencer"))
+    explicit_production=any(x in title for x in ("데이터생산","정보생산","서열생산","시료분석","검체분석","샘플분석","시료시퀀싱"))
+    if maintenance and asset:
+        if explicit_production:return "review_mixed","possible mixed production and asset maintenance"
+        return "excluded_nonproduction","asset maintenance or database operation"
     if any(x in title for x in ("장비임차","장비렌탈","장비유지보수","장비구매","장비수리","분석기구매","분석기임차","분석기유지보수")):
         return "excluded_nonproduction","equipment procurement or rental"
     if any(x in title for x in ("데이터베이스구축","인공지능기반기술구축","재분석","통합품질검증","변이추출지원")):
@@ -93,6 +99,10 @@ class Tests(unittest.TestCase):
     def test_nonproduction(self):
         for t in ("유전체분석센터 건립 타당성조사","DNA서열분석기 장비 임차"):
             self.assertEqual(scope({"title":t,"analysis_state":"candidate"})[0],"excluded_nonproduction")
+    def test_maintenance(self):
+        for title in ("차세대염기서열분석장비 정기 유지보수","단백체 질량분석 시스템 유지보수","마이크로바이옴 데이터베이스 및 분석시스템 운영 유지관리","대사체 분석용 질량분석기 유지보수"):
+            self.assertEqual(scope({"title":title,"analysis_state":"candidate"})[0],"excluded_nonproduction")
+        self.assertEqual(scope({"title":"시료분석 및 장비 유지보수","analysis_state":"candidate"})[0],"review_mixed")
     def test_mixed(self):
         self.assertEqual(scope({"title":"유전체 분석 및 수입정액 구매 대행","analysis_state":"candidate"})[0],"review_mixed")
     def test_direct(self):
