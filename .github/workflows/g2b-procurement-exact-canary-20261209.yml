@@ -1,0 +1,124 @@
+name: G2B exact plan live canary - December 9
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-exact-canary-20261209.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: g2b-collection-20261209
+  cancel-in-progress: false
+jobs:
+  quota:
+    name: quota-check
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify prior notice and award usage and prevent repeat execution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(TZ=Asia/Seoul date +%F)" = "2026-12-09"
+          cd automation/procurement
+          python3 - <<'PY'
+          import datetime as dt, os, json
+          from g2b_quota import scan,meta,REPO,BRANCH
+          ids=[48102386857,48104209218,48105675149]
+          for rid in ids:
+              m=meta(f"repos/{REPO}/actions/runs/{rid}")
+              assert m["status"]=="completed" and m["conclusion"]=="success" and m["run_attempt"]==1
+          own=meta(f"repos/{REPO}/actions/workflows/g2b-procurement-exact-canary-20261209.yml/runs?branch={BRANCH}&per_page=100")
+          assert own["total_count"]==1 and str(own["workflow_runs"][0]["id"])==os.environ["RUN_ID"]
+          report=scan(ids,dt.date(2026,12,9),1000,100)
+          assert not report["unknown_jobs"] and report["observed_calls"]==887 and report["additional_cap"]>=8
+          print(json.dumps({k:v for k,v in report.items() if k!="jobs"}))
+          PY
+  collect:
+    name: collect-exact-canary
+    needs: quota
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Execute five exact uncovered queries under eight-call cap
+        env:
+          G2B_API_KEY: ${{ secrets.G2B_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(TZ=Asia/Seoul date +%F)" = "2026-12-09"
+          test -n "$G2B_API_KEY"
+          cd automation/procurement
+          python3 - <<'PY'
+          import json,hashlib,os,subprocess,sys
+          from pathlib import Path
+          from g2b_exact_plan_runner import read_plan,validate
+          p=read_plan(Path("plans/coverage_wave_20261209.json"),"f365f055efff5e3d87e47fe65e04b39433766e6c701cdc9fb57b3470862e2369")
+          s=next(x for x in p["shards"] if x["id"]=="historical-01")
+          s={**s,"jobs":s["jobs"][:5],"min_requests":5,"max_calls":8}
+          subset={**p,"shards":[s],"planned_jobs":5,"shard_count":1,"requested_cap":8,"call_limit":8,"by_group":{"historical":1}}
+          validate(subset)
+          path=Path(os.environ["RUNNER_TEMP"])/"canary-plan.json"
+          raw=json.dumps(subset).encode("utf-8");path.write_bytes(raw)
+          subprocess.run([sys.executable,"g2b_exact_plan_runner.py","--plan-file",str(path),"--sha256",hashlib.sha256(raw).hexdigest(),"--shard",s["id"],"--out",str(path.parent/"g2b-batch"),"--execute-date","2026-12-09"],check=True)
+          PY
+      - name: Encrypt for local handoff
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/g2b-batch/notices.sqlite"
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID2DCCAkCgAwIBAgIUMKAnxdfh7U6GLbatOQDx+CMk50cwDQYJKoZIhvcNAQEL
+          BQAwJjEkMCIGA1UEAwwbRzJCIGxvY2FsIHRyYW5zZmVyIDIwMjYxMjA4MB4XDTI2
+          MTIwODAzMTYzM1oXDTI2MTIxNTAzMjEzM1owJjEkMCIGA1UEAwwbRzJCIGxvY2Fs
+          IHRyYW5zZmVyIDIwMjYxMjA4MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKC
+          AYEAq/vlBV+lvTP6BiFMsoNNSlHe465VwpCamMCG6xtqYZCudcHJmm7m7Ct+ZC3K
+          YYMXSuUWrOoCJ2LfdqCKolrVobaVT/neE2M0Dn95euTN1HueyMBdU1YblQ4qt5W+
+          bwA/yCQMDahwVPpdNnqnbE0OQoagLoZdFTIfvYkLF4JP3QFFlYhaC0kTBVMNke6U
+          fCjlgwDGX2aZ41drko3agMJvYZDbgsJuNzjZV61LETSk4j/xVsH3YyGjwz7wJe3o
+          Pu6+MQ1ipVICPqP6H8bhhhRxQNVwJXkPrx6N4RwROX1FIlXJ/kjDDS0Fav3PkBw/
+          R3Wm1YToHtnY4anJaELg7VdyZGaBbXGCAGkkKzw7gQQp6op6kQLRyuQ+qcGncZKl
+          /MxYOOAaRai7BULIDB6ylzqA0e1Xwd70d/jZItQtjeodveqEsjptaZk5gmZ0itSR
+          +RUeowNd/uxCshojIUn6fNHwcfMJXa5mvuYu5J0yB3g6xyhU60AOg+k7Q8oiPix9
+          fTLdAgMBAAEwDQYJKoZIhvcNAQELBQADggGBAAf3VIIRcl0o/h1n/tFfljnaDLiA
+          GV1V4F403NFDy4qv2tNw87L0u6aIZVmNV8xaDl1GYbnEBKSokHX/QzIXjzbVqQNi
+          7+QjcS1GCTzupZnFOHvReP3qPL4nQcfM4ZSU09iM8EoNqrXK4lyEys6d9kfjdj2d
+          wjk/6f5mdircHAJxBwt801r4Sgr7zEqGt5ENYGZIJhYHjyrd3qvFxvk6hmYthUz/
+          K1W4h51x4fvIUWI3/nyi7CpQudIV7l5ZevBwTwX51ImdxWz2LL/qH5q7vlVXD56j
+          Vv3zMjWi3XZuQIc4jIwHuR8QZ6mYbofyxA/niQCxjl+5XIZ+JWJSdR9/MzOpk8ud
+          zIbyrfND+0ad6Z9yVe5p3wmupXpW5/I9ER6mEowXwsf94YTaqMtRiY8HsFiNlmgD
+          yLzcl1PSRuBSQXyTPcMX6kgWuos8/qq98hN+ENynGUnFqpoABzsuwXRqj2WkmCxb
+          EzZopF2MSAaj825K2g9Q42dtjwmy98LF1n7RtQ==
+          -----END CERTIFICATE-----
+          CERT
+          tar -C "$RUNNER_TEMP/g2b-batch" -czf "$RUNNER_TEMP/batch.tar.gz" .
+          printf 'PLAINTEXT_SHA256: '
+          sha256sum "$RUNNER_TEMP/batch.tar.gz" | cut -d' ' -f1
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/batch.tar.gz" -out "$RUNNER_TEMP/g2b-batch.cms" "$RUNNER_TEMP/recipient.pem"
+      - name: Upload encrypted shard
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g2b-exact-canary-20261209-encrypted
+          path: ${{ runner.temp }}/g2b-batch.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove temporary plaintext
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/g2b-batch" "$RUNNER_TEMP/batch.tar.gz" "$RUNNER_TEMP/recipient.pem"
