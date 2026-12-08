@@ -58,8 +58,10 @@ def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=(),aw
         for rid in quota_runs:args+=["--run",rid]
         result["quota"]=script("g2b_quota.py",*args)
     result["dashboard"]=script("g2b_dashboard.py","--work",work)
+    result["dashboard_view"]=script("g2b_dashboard_view.py","--work",work)
+    result["next_wave_plan"]=script("g2b_next_wave_plan.py","--work",work,"--through-date",min(through,dt.date(2026,12,31)))
     # No business identifiers or raw rows written to the console.
-    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage","spec_candidates","opportunities","quota","commercial_review","award_imports","award_queue","spec_review","dashboard")}
+    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage","spec_candidates","opportunities","quota","commercial_review","award_imports","award_queue","spec_review","dashboard","dashboard_view","next_wave_plan")}
     compact["market"]={k:result["market"].get(k) for k in ("raw_versions","distinct_notices","attachment_links")}
     compact["award"]={k:result["award"].get(k) for k in ("returned_award_rows","exact_notice_matches","complete_jobs")}
     compact["intelligence"]={k:result["intelligence"].get(k) for k in ("profiles","award_krw","repeat_title_groups","primary_services")}
