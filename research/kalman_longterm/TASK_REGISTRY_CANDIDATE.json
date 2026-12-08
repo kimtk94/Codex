@@ -358,5 +358,17 @@
     "ci_completion": "PENDING",
     "scientific_status": "HOLD",
     "note": "G03 integrated retrospective allocation pilot only; no live execution or scientific acceptance."
+  },
+  "batch07_candidate": {
+    "parent_pr": 1383,
+    "alpha_models": 96,
+    "annual_folds": 960,
+    "selection_cells": 864,
+    "selection_annual_rows": 8640,
+    "stability_cells": 56448,
+    "rank_persistence_cells": 168,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD",
+    "note": "Extension of original 48-task denominator, no new canonical completion claim."
   }
 }

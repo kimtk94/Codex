@@ -1,0 +1,131 @@
+name: Kalman Alpha Research Batch 07 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-integrated-batch06-20261208', main]
+    paths:
+      - 'research/kalman_alpha/**'
+      - '.github/workflows/kalman-alpha-batch07.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-alpha-batch07-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Check causal beta, purges, unresolved outcomes and time ranks
+        run: |
+          python -m compileall -q research/kalman_alpha
+          python -m unittest discover -s research/kalman_alpha -p 'test_*.py' -v
+  alpha-forecast:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Collect one common hashed retrospective vendor snapshot
+        run: python -u research/kalman_longterm/pilot.py collect --data work/data
+      - name: 96 relative-return models, 960 folds, 864 selection conditions
+        run: |
+          python -u research/kalman_alpha/alpha.py --data work/data --out work/alpha --workers 4
+          python -u research/kalman_alpha/aggregate.py check --input work/alpha
+          cp work/data/data_manifest.json work/alpha/input_manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-alpha-aggregate
+          path: work/alpha/
+          if-no-files-found: warn
+          retention-days: 21
+  temporal-stability:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        cost: [20, 40, 80]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Restore pinned completed Batch02 aggregate monthly paths
+        uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/input
+          repository: kimtk94/Codex
+          run-id: 47813844968
+          github-token: ${{ github.token }}
+      - name: 9408 calendar-window cells and 28 prior-rank persistence diagnostics
+        run: |
+          python -u research/kalman_alpha/stability.py --input work/input/capital --out work/stability --benchmark ${{ matrix.benchmark }} --cost ${{ matrix.cost }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-stability-${{ matrix.benchmark }}-${{ matrix.cost }}
+          path: work/stability/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [alpha-forecast, temporal-stability]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-alpha-aggregate
+          path: work/alpha
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: alpha-stability-*
+          path: work/stability
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-strategy-validated-results
+          path: work/prior
+          repository: kimtk94/Codex
+          run-id: 47842106649
+          github-token: ${{ github.token }}
+      - name: Check exact denominators, time provenance and prior scientific HOLD
+        run: |
+          python -u research/kalman_alpha/aggregate.py aggregate --alpha work/alpha --stability work/stability --prior work/prior/final_receipt.json --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-alpha-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21
