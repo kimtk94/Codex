@@ -32,6 +32,17 @@ class PublisherTests(unittest.TestCase):
             name = next(line.removeprefix("name: ") for line in source if line.startswith("name: "))
             self.assertEqual(trigger.count(f"      - '{name}'"), 1)
 
+    def test_push_upstream_completions_skip_tests_and_publish(self):
+        import yaml
+        workflows = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        wf = yaml.safe_load((workflows / "css-central-workflow-health.yml").read_text(encoding="utf-8"))
+        for job in ("offline-tests", "publish"):
+            cond = wf["jobs"][job]["if"]
+            for event in ("schedule", "workflow_dispatch", "workflow_run"):
+                self.assertIn(f"github.event.workflow_run.event == '{event}'", cond)
+            self.assertNotIn("== 'push'", cond)
+        self.assertEqual(wf["jobs"]["publish"]["needs"], "offline-tests")
+
     def test_only_timestamped_aggregate_lines_enter_mail_evidence(self):
         stamp="2026-10-29T23:00:00.1234567Z "
         sync="FEISHU_MAIL_SYNC_PASS added=0 scanned=0"

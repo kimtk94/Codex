@@ -64,6 +64,22 @@ class RecurringWatchdogTests(unittest.TestCase):
         # that would cause self-sustaining workflow_run/test-only chains.
         self.assertNotIn("'CSS Recurring Source Writer Watchdog (Safe Recovery)'",publisher)
 
+    def test_non_qualifying_upstream_completions_skip_whole_run(self):
+        import pathlib, yaml
+        root=pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
+        watchdog=yaml.safe_load((root/"css-recurring-sources-watchdog.yml").read_text(encoding="utf-8"))
+        trigger=watchdog[True]["workflow_run"]
+        self.assertEqual(trigger["branches"],["main"])
+        tests_if=watchdog["jobs"]["tests"]["if"]
+        monitor_if=watchdog["jobs"]["monitor"]["if"]
+        # The tests gate admits exactly the workflow_run cases the monitor acts on.
+        self.assertIn("github.event_name != 'workflow_run'",tests_if)
+        for clause in ("github.event.workflow_run.event == 'schedule'",
+                       "github.event.workflow_run.conclusion == 'success'",
+                       "github.event.workflow_run.head_branch == 'main'"):
+            self.assertIn(clause,tests_if); self.assertIn(clause,monitor_if)
+        self.assertIn("needs.tests.result == 'success'",monitor_if)
+
     def test_recent_success_no_new_write(self):
         state=inspect([run(2),run(5)],NOW,6)
         self.assertEqual(state["state"],"RECENT_SCHEDULE_SUCCESS")

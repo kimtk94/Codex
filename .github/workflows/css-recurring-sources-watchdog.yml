@@ -24,6 +24,7 @@ on:
       - 'CSS Live Freshness Evidence (Mirror vs Original Gate)'
       - 'CSS Central Workflow Health Publisher'
     types: [completed]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
@@ -31,6 +32,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   tests:
+    # Most upstream completions are not scheduled successes and can never reach
+    # the monitor. Skip the whole run for those instead of testing for nothing.
+    if: ${{ github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'schedule' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == 'kimtk94/Codex' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
