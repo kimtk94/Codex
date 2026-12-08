@@ -17,8 +17,8 @@ The recommended notebook is `MasterOS_Vault/MasterOS_Colab_v2.ipynb`.
 
 - CSS current state: `Novogene_All_Emails` → `CSS Project Dashboard`, `CSS Action Center`, `CSS Customer 360`, `WEB_EXPORT`
 - CSS lifecycle/invoices: `Novogene_CSS/state/css_project_manager.sqlite3`
-- CKD research results: `MyDrive/IS_Analysis_V3/results/ckd`
-- Public research documentation: GitHub `kimtk94/IS_Analysis_V3`
+- CKD research results: `MyDrive/Master_Degree/results/ckd`
+- Public research documentation: GitHub `kimtk94/Master_Degree`
 - Vault: generated projection only; source systems remain authoritative
 - Phase 1 is one-way: **source systems → Vault**
 
@@ -60,7 +60,7 @@ This avoids silently rewriting an already-correct `mRNA-Seq` project just becaus
 
 ## CKD Drive ingestion
 
-`drive_research_to_vault.py` reads `MyDrive/IS_Analysis_V3/results/ckd` directly. It does not require the research server.
+`drive_research_to_vault.py` reads `MyDrive/Master_Degree/results/ckd` directly. It does not require the research server.
 
 It generates:
 
@@ -89,7 +89,7 @@ Stage notes inventory all result files and preview small summary/QC/evidence art
 3. Read canonical CSS Sheet.
 4. Read CSS SQLite directly from Drive.
 5. Normalize institutions/services and regenerate `02_CSS`.
-6. Clone the public `IS_Analysis_V3` repo for research documentation snapshots.
+6. Clone the public `Master_Degree` repo (formerly IS_Analysis_V3) for research documentation snapshots.
 7. Read every top-level CKD result directory directly from Drive, including Stage4/KoGES/thesis-ready directories when they are synced there.
 8. Regenerate CKD stage notes and the seed-restricted candidate panel; stale candidate notes are deleted on every refresh.
 9. Write coverage warnings in `CKD_MASTER.md` when Stage4 EAS, KoGES or thesis-ready outputs are not yet present in Drive.

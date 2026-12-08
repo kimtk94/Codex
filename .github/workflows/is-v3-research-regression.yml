@@ -16,7 +16,7 @@ jobs:
       - name: Checkout research source
         uses: actions/checkout@v4
         with:
-          repository: kimtk94/IS_Analysis_V3
+          repository: kimtk94/Master_Degree
           path: research_source
           persist-credentials: false
       - uses: actions/setup-python@v5
