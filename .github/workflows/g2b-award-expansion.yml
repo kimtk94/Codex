@@ -1,0 +1,86 @@
+name: G2B award closed notice expansion
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-award-expansion.yml'
+permissions:
+  contents: read
+jobs:
+  award:
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - shard: s1
+            notices: 'R25BK01255287 R26BK01265654 R26BK01270433 R26BK01275333 R26BK01275335 R26BK01275357 R26BK01275362 R26BK01292701 R26BK01295693 R26BK01296460 R26BK01309291 R26BK01309463 R26BK01316452 R26BK01324376 R26BK01330363 R26BK01334370 R26BK01337437 R26BK01345401 R26BK01345557 R26BK01349650 R26BK01351401 R26BK01358340 R26BK01363566 R26BK01368072 R26BK01368209 R26BK01380410 R26BK01381831 R26BK01385695 R26BK01388858 R26BK01390322 R26BK01399628 R26BK01404577 R26BK01419054 R26BK01425402 R26BK01427476 R26BK01433059 R26BK01438932 R26BK01439397 R26BK01454181 R26BK01457357 R26BK01459074 R26BK01461030 R26BK01461951 R26BK01466420 R26BK01471590 R26BK01473332 R26BK01499061 R26BK01501180 R26BK01506121 R26BK01507357 R26BK01513526 R26BK01514715 R26BK01517683 R26BK01521043 R26BK01524250 R26BK01525278 R26BK01526508 R26BK01526888 R26BK01530206 R26BK01530873 R26BK01543680'
+          - shard: s2
+            notices: 'R26BK01547735 R26BK01555504 R26BK01563028 R26BK01563937 R26BK01567412 R26BK01568993 R26BK01570622 R26BK01571484 R26BK01583154 R26BK01583232 R26BK01587065 R26BK01594285 R26BK01599035 R26BK01618537 R26BK01622482 R26BK01623018 R26BK01625388 R26BK01643832 R26BK01649884 R26BK01656720 R26BK01657638 R26BK01667695 R26BK01673039 R26BK01680456 R26BK01685203 R26BK01687751 R26BK01692111 R26BK01696229 R26BK01699828 R26BK01702177 R26BK01706489 R26BK01713382 R26BK01716595 R26BK01719651 R26BK01719972 R26BK01720573 R26BK01722404 R26BK01723038 R26BK01724976 R26BK01728068 R26BK01729051 R26BK01729079 R26BK01729093 R26BK01730673 R26BK01730860 R26BK01732675 R26BK01735737 R26BK01735781 R26BK01739406 R26BK01739673 R26BK01741126 R26BK01741340 R26BK01743453 R26BK01747169 R26BK01747198 R26BK01747242 R26BK01747442 R26BK01748360 R26BK01750811 R26BK01751930 R26BK01751957'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Award unit tests
+        run: python3 automation/procurement/g2b_award.py --self-test
+      - name: Collect bounded known notices
+        env:
+          G2B_AWARD_API_KEY: ${{ secrets.G2B_AWARD_API_KEY }}
+          PUBLIC_NOTICE_IDS: ${{ matrix.notices }}
+        run: |
+          set -euo pipefail
+          test -n "$G2B_AWARD_API_KEY"
+          umask 077
+          args=()
+          for id in $PUBLIC_NOTICE_IDS; do
+            [[ "$id" =~ ^[A-Z0-9]+$ ]] || exit 2
+            args+=(--notice "service:$id")
+          done
+          python3 automation/procurement/g2b_award.py "${args[@]}" --max-calls 75 --output "$RUNNER_TEMP/award.json"
+      - name: Encrypt local transfer
+        if: always()
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/award.json"
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID2DCCAkCgAwIBAgIUMKAnxdfh7U6GLbatOQDx+CMk50cwDQYJKoZIhvcNAQEL
+          BQAwJjEkMCIGA1UEAwwbRzJCIGxvY2FsIHRyYW5zZmVyIDIwMjYxMjA4MB4XDTI2
+          MTIwODAzMTYzM1oXDTI2MTIxNTAzMjEzM1owJjEkMCIGA1UEAwwbRzJCIGxvY2Fs
+          IHRyYW5zZmVyIDIwMjYxMjA4MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKC
+          AYEAq/vlBV+lvTP6BiFMsoNNSlHe465VwpCamMCG6xtqYZCudcHJmm7m7Ct+ZC3K
+          YYMXSuUWrOoCJ2LfdqCKolrVobaVT/neE2M0Dn95euTN1HueyMBdU1YblQ4qt5W+
+          bwA/yCQMDahwVPpdNnqnbE0OQoagLoZdFTIfvYkLF4JP3QFFlYhaC0kTBVMNke6U
+          fCjlgwDGX2aZ41drko3agMJvYZDbgsJuNzjZV61LETSk4j/xVsH3YyGjwz7wJe3o
+          Pu6+MQ1ipVICPqP6H8bhhhRxQNVwJXkPrx6N4RwROX1FIlXJ/kjDDS0Fav3PkBw/
+          R3Wm1YToHtnY4anJaELg7VdyZGaBbXGCAGkkKzw7gQQp6op6kQLRyuQ+qcGncZKl
+          /MxYOOAaRai7BULIDB6ylzqA0e1Xwd70d/jZItQtjeodveqEsjptaZk5gmZ0itSR
+          +RUeowNd/uxCshojIUn6fNHwcfMJXa5mvuYu5J0yB3g6xyhU60AOg+k7Q8oiPix9
+          fTLdAgMBAAEwDQYJKoZIhvcNAQELBQADggGBAAf3VIIRcl0o/h1n/tFfljnaDLiA
+          GV1V4F403NFDy4qv2tNw87L0u6aIZVmNV8xaDl1GYbnEBKSokHX/QzIXjzbVqQNi
+          7+QjcS1GCTzupZnFOHvReP3qPL4nQcfM4ZSU09iM8EoNqrXK4lyEys6d9kfjdj2d
+          wjk/6f5mdircHAJxBwt801r4Sgr7zEqGt5ENYGZIJhYHjyrd3qvFxvk6hmYthUz/
+          K1W4h51x4fvIUWI3/nyi7CpQudIV7l5ZevBwTwX51ImdxWz2LL/qH5q7vlVXD56j
+          Vv3zMjWi3XZuQIc4jIwHuR8QZ6mYbofyxA/niQCxjl+5XIZ+JWJSdR9/MzOpk8ud
+          zIbyrfND+0ad6Z9yVe5p3wmupXpW5/I9ER6mEowXwsf94YTaqMtRiY8HsFiNlmgD
+          yLzcl1PSRuBSQXyTPcMX6kgWuos8/qq98hN+ENynGUnFqpoABzsuwXRqj2WkmCxb
+          EzZopF2MSAaj825K2g9Q42dtjwmy98LF1n7RtQ==
+          -----END CERTIFICATE-----
+          CERT
+          printf 'AWARD_PLAINTEXT_SHA256: '
+          sha256sum "$RUNNER_TEMP/award.json" | cut -d' ' -f1
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/award.json" -out "$RUNNER_TEMP/award.cms" "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: g2b-award-${{ matrix.shard }}-encrypted
+          path: ${{ runner.temp }}/award.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Cleanup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/award.json" "$RUNNER_TEMP/recipient.pem"
