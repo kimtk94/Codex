@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install fixture test dependency
-        run: python3 -m pip install 'openpyxl>=3.1,<4'
+        run: python3 -m pip install -r research_source/requirements-test.txt
       - name: Check fail-closed research permission
         run: python3 -m automation_policy.gate '{"action":"research.analysis_qc"}'
       - name: Compile research modules

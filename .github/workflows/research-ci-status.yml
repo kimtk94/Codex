@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install fixture test dependency
-        run: python3 -m pip install 'openpyxl>=3.1,<4'
+        run: python3 -m pip install -r research_source/requirements-test.txt
       - name: Compile actual research code
         run: python3 -m compileall -q research_source/scripts research_source/workflow
       - name: Run actual research fixture regression
