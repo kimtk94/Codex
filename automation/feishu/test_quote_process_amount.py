@@ -139,6 +139,38 @@ class ProcessQuoteTests(unittest.TestCase):
         data["SFDC Email Ingest Audit"][0]["Source Received KST"]="2026-10-24 12:00:00 KST"
         self.assertEqual(q.validate_source(data,NOW),"WITHHELD_3REPORT_STALE")
 
+    def test_conflicting_approval_crosswalk_stays_held_for_all_row_orders(self):
+        from itertools import product
+        for length in range(1,7):
+            for order in product((QID,QID2),repeat=length):
+                with self.subTest(order=order):
+                    data=fixture()
+                    # Both QIDs are independently priceable; no historic
+                    # portfolio guard can mask a crosswalk defect.
+                    more=[dict(row, **{"SFDC Quotation ID":QID2})
+                          for row in data["SFDC Email Quotation Raw"]]
+                    data["SFDC Email Quotation Raw"]+=more
+                    data["Quote Portfolio"]=[]
+                    template=data["Quote Approval Dedup"][0]
+                    data["Quote Approval Dedup"]=[
+                        dict(template, **{"Quotation Name":qid+" approved"})
+                        for qid in order]
+                    rows,source=q.weekly_calculations(finalize(data),NOW)
+                    result=rows["2026-10-30"]
+                    self.assertEqual(source["source_state"],"SOURCE_QQ_REPORT_VERIFIED")
+                    self.assertEqual(source["candidate_quote_ids"],2)
+                    self.assertEqual(result["approval_ids"],1)
+                    if len(set(order))==1:
+                        self.assertEqual(result["calculated_count"],1)
+                        self.assertEqual(result["candidate_usd"],q.D("154"))
+                        self.assertNotIn("conflicting_sf_id_qid",result["issues"])
+                    else:
+                        self.assertEqual(result["calculated_count"],0)
+                        self.assertEqual(result["candidate_usd"],q.D(0))
+                        self.assertEqual(result["amount_by_sid"],{})
+                        self.assertEqual(result["issues"]["conflicting_sf_id_qid"],1)
+                        self.assertEqual(result["issues"]["qid_sf_crosswalk_ambiguous"],1)
+
     def test_quote_qid_requires_exact_one(self):
         self.assertIsNone(q.quote_id(QID+" "+QID2))
         self.assertEqual(q.quote_id("Approval "+QID),QID)
