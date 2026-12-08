@@ -1,5 +1,12 @@
 name: QQ CSS Invoice Parity Audit
 on:
+  workflow_call:
+    # Integrity HOLD Board runs this audit twice a day; HOLD (exit 2) is
+    # recorded there instead of failing this run. ERROR still fails.
+    inputs:
+      board:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       probe_mime_headers:
@@ -10,8 +17,6 @@ on:
         description: 'Opt-in bounded PDF fields candidate proof (also requires probe_mime_headers=true; no writes)'
         type: boolean
         default: false
-  schedule:
-    - cron: '20 2 * * *'
   pull_request:
     paths:
       - 'automation/css_mail/qq_invoice_parity_audit.py'
@@ -103,8 +108,9 @@ jobs:
       - name: Check syntax
         run: python3 -m py_compile automation/css_mail/qq_invoice_parity_audit.py
       - name: Compare historical QQ invoice keys and CSS canonical invoice keys
-        run: python3 automation/css_mail/qq_invoice_parity_audit.py
-
+        run: python3 automation/ops/hold_gate.py parity_keys -- python3 automation/css_mail/qq_invoice_parity_audit.py
+        env:
+          HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
   source-freshness-monitor:
     needs: audit
     # Serialize shared Sheets quota use; HOLD in earlier audit must not skip this job.
@@ -127,7 +133,9 @@ jobs:
       - name: Install read-only Sheets dependencies
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Audit Extract vs QQ Backfill vs CSS ledger timing (read-only)
-        run: python3 automation/css_mail/invoice_source_freshness_monitor.py
+        run: python3 automation/ops/hold_gate.py parity_freshness -- python3 automation/css_mail/invoice_source_freshness_monitor.py
+        env:
+          HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
       - name: Summarize aggregate stage counts without exposing invoice identifiers
         if: always()
         run: |
@@ -190,7 +198,9 @@ jobs:
       - name: Test import and syntax
         run: python3 -m py_compile automation/css_mail/qq_targeted_backfill_proof.py
       - name: Diagnose prior-cursor original invoices and blank issue-month metadata (no writes)
-        run: python3 automation/css_mail/qq_targeted_backfill_proof.py
+        run: python3 automation/ops/hold_gate.py parity_targeted_proof -- python3 automation/css_mail/qq_targeted_backfill_proof.py
+        env:
+          HOLD_BOARD: ${{ inputs.board == true && 'true' || 'false' }}
       - name: Summarize aggregate original proof only
         if: always()
         run: |
