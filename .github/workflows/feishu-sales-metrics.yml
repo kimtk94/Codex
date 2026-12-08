@@ -7,6 +7,8 @@ on:
       - 'automation/feishu/test_approval_mail_weekly_bridge.py'
       - 'automation/feishu/project_progress_board.py'
       - 'automation/feishu/project_settlement.py'
+      - 'automation/feishu/project_sif_decision.py'
+      - 'automation/feishu/test_project_sif_decision.py'
       - 'automation/feishu/latest_payment_bridge.py'
       - 'automation/feishu/test_latest_payment_bridge.py'
       - 'automation/feishu/test_project_progress_board.py'
@@ -57,6 +59,7 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review_layout.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_sales_metrics_sync.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_progress_board.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_project_sif_decision.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_latest_payment_bridge.py' -v
       - name: Validate sync syntax
         run: python3 -m py_compile automation/feishu/sales_metrics_sync.py automation/feishu/quote_process_amount.py automation/feishu/weekly_quote_review.py automation/feishu/weekly_quote_review_layout.py automation/feishu/project_progress_board.py automation/feishu/project_settlement.py automation/feishu/latest_payment_bridge.py
@@ -85,13 +88,17 @@ jobs:
       - name: Sync source-verified KPIs to new Feishu Sales Base
         run: python3 automation/feishu/sales_metrics_sync.py
       - uses: actions/setup-node@v4
+        if: ${{ env.FEISHU_METRIC_SCOPE != 'operations' }}
         with:
           node-version: '22'
       - name: Install Feishu native view layout CLI
+        if: ${{ env.FEISHU_METRIC_SCOPE != 'operations' }}
         run: npm install --global '@larksuite/cli@1.0.99'
       - name: Authenticate Feishu CLI for Quote list layout
+        if: ${{ env.FEISHU_METRIC_SCOPE != 'operations' }}
         run: |
           printf '%s' "$FEISHU_APP_SECRET" | lark-cli profile add --name quote-review-layout --app-id "$FEISHU_APP_ID" --brand feishu --app-secret-stdin
           lark-cli profile use quote-review-layout
       - name: Save and verify Quote list filters groups and sorting
+        if: ${{ env.FEISHU_METRIC_SCOPE != 'operations' }}
         run: python3 automation/feishu/weekly_quote_review_layout.py

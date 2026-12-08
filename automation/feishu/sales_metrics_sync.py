@@ -22,6 +22,9 @@ from qq_mail_ingest import auth, api, list_all, SafeError
 from project_progress_board import prepare_project_board
 from project_board_views import TABLE as PROJECT_BOARD_TABLE, previous_name
 from project_center_rules import SIGNAL_FIELDS, derive_signals
+from project_sif_decision import (DECISION as SIF_DECISION, ROUTE as SIF_ROUTE,
+    STATUS as SIF_REVIEW_STATUS, SCHEMA as SIF_DECISION_SCHEMA, CHOICE_SPEC as SIF_CHOICE_SPEC,
+    VIEW_NAMES as SIF_VIEW_NAMES, VIEWS as SIF_VIEWS, derive as derive_sif_decision)
 from project_data_checks import DATA_FIELDS, COVERAGE, CURRENT, carryover_fields, AMEA_RE
 from project_settlement import (
     EVIDENCE_FIELDS, SOURCE_RECEIPT, SOURCE_RECHECK_STATUS,
@@ -48,7 +51,7 @@ D = decimal.Decimal
 # User-managed workbench fields are provisioned in Feishu and never written by
 # source syncs, even if a future projector accidentally includes them.
 PROJECT_MANAGEMENT_FIELDS=frozenset({
-    "관리 담당", "관리 우선순위", "관리 상태", "다음 확인일", "관리 메모",
+    "관리 담당", "관리 우선순위", "관리 상태", "다음 확인일", "관리 메모", SIF_DECISION,
 })
 
 # All other fields remain Feishu text to preserve audit/evidence labels.
@@ -78,6 +81,7 @@ SCHEMAS = {
         ("Outstanding Source Snapshot Date", 1),
         ("Last Sync KST", 1),
         *((name, 1) for name in (*SIGNAL_FIELDS, *DATA_FIELDS)),
+        *SIF_DECISION_SCHEMA,
     ],
     "Monthly Tax Invoice": [
         ("Source Key", 1), ("Month", 1), ("Invoice Count", 2),
@@ -818,14 +822,14 @@ def ensure_tables(token,root,scope="all"):
         if scope=="operations" and name==QUOTE_REVIEW_TABLE:
             spec=[item for item in spec if item[0] not in stack_names]
         if scope=="quote" and name=="Project Progress Board":
-            spec=[item for item in spec if item[0] not in (*SIGNAL_FIELDS, *DATA_FIELDS)]
+            spec=[item for item in spec if item[0] not in (*SIGNAL_FIELDS, *DATA_FIELDS,*(n for n,_ in SIF_DECISION_SCHEMA))]
         ids=catalog.get(name,[])
         if len(ids)>1:raise SafeError("DUPLICATE_METRIC_TABLE_"+name.replace(" ","_"))
         if not ids:
             api("POST",root+"/tables",token,data={"table":{
                 "name":name,"default_view_name":("전체 Quote 목록"
                                                 if name==QUOTE_REVIEW_TABLE else "All"),
-                "fields":[{"field_name":f,"type":t} for f,t in spec],
+                "fields":[SIF_CHOICE_SPEC if f==SIF_DECISION else {"field_name":f,"type":t} for f,t in spec],
             }},action="metric_create_table")
             catalog=table_catalog(token,root)
             ids=catalog.get(name,[])
@@ -835,15 +839,15 @@ def ensure_tables(token,root,scope="all"):
         fields=list_all(p+"/fields",token,"metric_schema")
         names={f.get("field_name"):f.get("type") for f in fields}
         if scope!="quote" and name=="Project Progress Board":
-            for field_name in (*SIGNAL_FIELDS, *DATA_FIELDS):
+            for field_name,field_type in (*((n,1) for n in (*SIGNAL_FIELDS,*DATA_FIELDS)),*SIF_DECISION_SCHEMA):
                 matches=[f for f in fields if f.get("field_name")==field_name]
-                if len(matches)>1 or (matches and matches[0].get("type")!=1):
+                if len(matches)>1 or (matches and matches[0].get("type")!=field_type):
                     raise SafeError("PROJECT_SIGNAL_SCHEMA_REVIEW_REQUIRED")
         schema_changed=False
         allowed={
             "Project Display Name","Completion Evidence",
             "Workflow Lane","Payment State","Payment Owner Scope","Progress Phase","Invoice Gross KRW","Invoice Gross M KRW",
-            "Outstanding Balance KRW","Outstanding Balance M KRW",*EVIDENCE_FIELDS,*SIGNAL_FIELDS,*DATA_FIELDS,
+            "Outstanding Balance KRW","Outstanding Balance M KRW",*EVIDENCE_FIELDS,*SIGNAL_FIELDS,*DATA_FIELDS,*(n for n,_ in SIF_DECISION_SCHEMA),
         }
         for field_name,field_type in spec:
             if field_name in names:
@@ -865,7 +869,7 @@ def ensure_tables(token,root,scope="all"):
                     name=="Monthly Tax Invoice" and field_name in
                     {"Net Revenue M KRW"}):
                 api("POST",p+"/fields",token,
-                    data={"field_name":field_name,"type":field_type},
+                    data=SIF_CHOICE_SPEC if field_name==SIF_DECISION else {"field_name":field_name,"type":field_type},
                     action="metric_project_payment_field_add")
                 schema_changed=True
                 print("METRIC_PAYMENT_FIELD_CREATED="+field_name)
@@ -878,6 +882,14 @@ def ensure_tables(token,root,scope="all"):
         names={f.get("field_name"):f.get("type") for f in fields}
         if any(names.get(f)!=t for f,t in spec):
             raise SafeError("METRIC_SCHEMA_MISMATCH_"+name.replace(" ","_"))
+        if scope!="quote" and name==PROJECT_BOARD_TABLE:
+            choices=[item for item in fields if item.get("field_name")==SIF_DECISION]
+            if len(choices)!=1 or choices[0].get("type")!=3:
+                raise SafeError("PROJECT_SIF_CHOICE_SCHEMA_READBACK")
+            opts=(choices[0].get("property") or {}).get("options") or []
+            expected={item["name"] for item in SIF_CHOICE_SPEC["property"]["options"]}
+            if len(opts)!=len(expected) or {item.get("name") for item in opts if isinstance(item,dict)}!=expected:
+                raise SafeError("PROJECT_SIF_CHOICE_OPTIONS_REVIEW_REQUIRED")
         ensure_integer_field_display(token,p,name,fields,scope=scope)
         paths[name]=p
     return paths
@@ -976,6 +988,8 @@ def sync_board_table(token,path,desired,payment_matches=None,billing_context=Non
                 # Partial/unverified evidence remains visible for human review.
                 evidence=original
             row=finalize(row,evidence)
+            if "SIF State" in row:
+                row.update(derive_sif_decision(row,original,evidence,billing))
             row.update(derive_signals(row))
             if manual:
                 # Invoice number and snapshot dates also belong to the manual
@@ -1026,6 +1040,12 @@ def sync_board_table(token,path,desired,payment_matches=None,billing_context=Non
                        data={"records":chunk},action="project_board_"+verb)
             if len(result.get("records") or [])!=len(chunk):
                 raise SafeError("PROJECT_BOARD_BATCH_WRITE_NOT_CONFIRMED")
+    if final_rows and all(SIF_ROUTE in r for r in final_rows):
+        for label,n in sorted(collections.Counter(r[SIF_ROUTE] for r in final_rows).items()):
+            print("PROJECT_SIF_ROUTE_"+label+"="+str(n))
+        for label,n in sorted(collections.Counter(r[SIF_REVIEW_STATUS] for r in final_rows).items()):
+            print("PROJECT_SIF_STATUS_"+label+"="+str(n))
+        print("PROJECT_SIF_DECISIONS_USER_OWNED=1 payment_evidence_writes_by_sif=0")
     if final_rows and all("Workflow Lane" in r for r in final_rows):
         lanes=counts(final_rows)
         print("PROJECT_LANE_COUNTS active="+str(lanes["PRODUCTION_ACTIVE"])+
@@ -1124,6 +1144,7 @@ VIEW_SPECS = {
         ("05 연결 충돌", "Workflow Lane", "PRODUCTION_ACTIVE", "PM Data Check", "CONFLICT"),
         ("06 연결 확인", "Workflow Lane", "PRODUCTION_ACTIVE", "PM Data Check", "REVIEW"),
         ("07 이전 원본 보존", "Workflow Lane", "PRODUCTION_ACTIVE", "PM Source Coverage", "CARRYOVER_REVIEW"),
+        *SIF_VIEWS,
     ),
     "Project SIF Monitor": (
         ("프로젝트 진행 · SIF", None, None),
@@ -1172,7 +1193,7 @@ def setup_views(token, paths, scope="all"):
         for spec in specs:
             name=spec[0]
             if scope=="quote" and table=="Project Progress Board" and name in {
-                    "04 위험 검토","05 연결 충돌","06 연결 확인","07 이전 원본 보존"}:
+                    "04 위험 검토","05 연결 충돌","06 연결 확인","07 이전 원본 보존",*SIF_VIEW_NAMES}:
                 continue
             pairs=list(zip(spec[1::2],spec[2::2]))
             filtered=bool(pairs and pairs[0][0])

@@ -693,6 +693,7 @@ class ProjectPaymentWriteTests(unittest.TestCase):
         "관리 담당":[{"id":"ou_manual_owner"}],
         "관리 우선순위":"높음", "관리 상태":"대기",
         "다음 확인일":1795474800000, "관리 메모":"고객 확인 후 다음 일정 합의",
+        m.SIF_DECISION:"Prepayment",
     }
 
     def row(self,completion="CSS_EXPLICIT_FINAL_HANDOFF"):
@@ -886,7 +887,7 @@ class ProjectPaymentWriteTests(unittest.TestCase):
                     self.assertEqual(stored[field],previous[field])
                 self.assertTrue(set(m.EVIDENCE_FIELDS).isdisjoint(writes[0][0]["fields"]))
 
-    def test_five_manual_workbench_fields_never_enter_record_payload(self):
+    def test_manual_workbench_fields_never_enter_record_payload(self):
         self.assertEqual(set(self.MANAGEMENT),m.PROJECT_MANAGEMENT_FIELDS)
         for existing in (False,True):
             with self.subTest(existing=existing):
@@ -908,6 +909,24 @@ class ProjectPaymentWriteTests(unittest.TestCase):
                         self.assertNotIn(name,stored)
                 self.assertEqual(stored["Payment Owner Scope"],"OTHER_SALES")
                 self.assertEqual(desired,{**self.row(),**injected})
+
+    def test_prepaid_before_start_is_not_archived_and_user_choice_is_preserved(self):
+        row={**self.row(completion="NOT_VERIFIED"),"PM Source Coverage":"CURRENT_INPUT",
+             "SIF State":"NOT_VERIFIED","Prepayment":"NOT_VERIFIED",
+             "Progress Phase":"01 계약/SIF","Current Stage":"Contract Ready"}
+        previous={**self.previous(),m.SIF_DECISION:"Prepayment"}
+        matches,billing=self.current()
+        stored,writes,_,_=self.sync(previous,desired=row,matches=matches,billing=billing)
+        self.assertEqual(stored["Workflow Lane"],"PRODUCTION_ACTIVE")
+        self.assertEqual(stored[m.SIF_ROUTE],"PREPAYMENT_PATH")
+        self.assertEqual(stored[m.SIF_REVIEW_STATUS],"PREPAYMENT_PAID_VERIFIED")
+        self.assertEqual(stored["SIF State"],"NOT_VERIFIED")
+        self.assertEqual(stored[m.SIF_DECISION],"Prepayment")
+        self.assertTrue(all(m.SIF_DECISION not in rec["fields"] for batch in writes for rec in batch))
+        # Receipt evidence is not a prerequisite for choosing the type.
+        stored,_,_,_=self.sync(previous,desired=row,matches={},billing={})
+        self.assertEqual(stored[m.SIF_REVIEW_STATUS],"PREPAYMENT_PAYMENT_UNVERIFIED")
+        self.assertEqual(stored["Workflow Lane"],"PRODUCTION_ACTIVE")
 
     def test_manual_only_edit_and_reopened_archive_are_idempotent(self):
         _,billing=self.current(balance="1100000")
@@ -959,7 +978,7 @@ class MetadataTests(unittest.TestCase):
     @staticmethod
     def fields(table):
         return [{"field_name":name,"type":kind,"field_id":"fld"+str(i),
-                 "property":{"formatter":"0" if name in
+                 "property":copy.deepcopy(m.SIF_CHOICE_SPEC["property"]) if name==m.SIF_DECISION else {"formatter":"0" if name in
                      m.COUNT_FIELD_FORMATS.get(table,set()) else "0.00"}}
                 for i,(name,kind) in enumerate(m.SCHEMAS[table])]
 
@@ -978,8 +997,8 @@ class MetadataTests(unittest.TestCase):
                 "conjunction":"and","conditions":conditions}}}
         return catalog,details
 
-    def test_one_page_steady_state_uses_46_metadata_reads_without_writes(self):
-        """43 prior optimized reads + three data-check view details."""
+    def test_one_page_steady_state_uses_48_metadata_reads_without_writes(self):
+        """Prior 46 reads + two SIF work-queue view details."""
         root="/base";catalog=[];responses={};details={};reads=[]
         for i,table in enumerate(m.SCHEMAS):
             tid="tbl"+str(i);path=root+"/tables/"+tid
@@ -1006,16 +1025,16 @@ class MetadataTests(unittest.TestCase):
             paths=m.ensure_tables("token",root)
             m.setup_views("token",paths)
         self.assertEqual(set(paths),set(m.SCHEMAS))
-        self.assertEqual(len(reads),46)
+        self.assertEqual(len(reads),48)
         self.assertEqual(sum(url.endswith("/views") for _,url in reads),10)
-        self.assertEqual(sum(action=="GET" for action,_ in reads),25)
+        self.assertEqual(sum(action=="GET" for action,_ in reads),27)
 
     def test_quote_scope_does_not_provision_pm_fields_or_risk_view(self):
         table="Project Progress Board"
         fields=[row for row in self.fields(table)
-                if row["field_name"] not in (*m.SIGNAL_FIELDS,*m.DATA_FIELDS)]
+                if row["field_name"] not in (*m.SIGNAL_FIELDS,*m.DATA_FIELDS,*(n for n,_ in m.SIF_DECISION_SCHEMA))]
         specs=tuple(spec for spec in m.VIEW_SPECS[table] if spec[0] not in {
-            "04 위험 검토","05 연결 충돌","06 연결 확인","07 이전 원본 보존"})
+            "04 위험 검토","05 연결 충돌","06 연결 확인","07 이전 원본 보존",*m.SIF_VIEW_NAMES})
         with mock.patch.dict(m.SCHEMAS,{table:m.SCHEMAS[table]},clear=True), \
              mock.patch.object(m,"table_catalog",return_value={table:["tbl1"]}), \
              mock.patch.object(m,"list_all",return_value=fields), \
@@ -1048,6 +1067,22 @@ class MetadataTests(unittest.TestCase):
             with self.assertRaisesRegex(SafeError,"PROJECT_SIGNAL_SCHEMA_REVIEW_REQUIRED"):
                 m.ensure_tables("token","/base",scope="operations")
             mutation.assert_not_called()
+
+    def test_sif_schema_migration_preserves_other_fields_and_choice_options(self):
+        table=m.PROJECT_BOARD_TABLE;complete=self.fields(table)
+        new={name for name,_ in m.SIF_DECISION_SCHEMA}
+        before=[row for row in complete if row["field_name"] not in new]
+        with mock.patch.dict(m.SCHEMAS,{table:m.SCHEMAS[table]},clear=True), \
+             mock.patch.object(m,"table_catalog",return_value={table:["tbl1"]}), \
+             mock.patch.object(m,"list_all",side_effect=[before,complete]), \
+             mock.patch.object(m,"api",return_value={}) as api:
+            m.ensure_tables("token","/base",scope="operations")
+            self.assertEqual(api.call_count,3)
+            self.assertEqual({c.kwargs["data"]["field_name"] for c in api.call_args_list},new)
+            choice=next(c.kwargs["data"] for c in api.call_args_list if c.kwargs["data"]["field_name"]==m.SIF_DECISION)
+            self.assertEqual(choice,m.SIF_CHOICE_SPEC)
+            self.assertNotIn("default_value",choice)
+        self.assertEqual([v[-1] for v in m.SIF_VIEWS],["SIF_REVIEW","PREPAYMENT_PATH"])
 
     def test_weekly_stack_migration_creates_only_five_declared_fields(self):
         table=m.QUOTE_REVIEW_TABLE;complete=self.fields(table)
