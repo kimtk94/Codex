@@ -27,9 +27,11 @@ def sha(p):
         for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
     return h.hexdigest()
 
+VIEW="analysis/dashboard/dashboard.html"
+
 def valid_path(s):
     p=PurePosixPath(s)
-    if p.is_absolute() or len(p.parts)<2 or p.parts[0] not in SECTIONS or ".." in p.parts or "\\" in s or ":" in s or p.suffix.lower() not in EXT:
+    if p.is_absolute() or len(p.parts)<2 or p.parts[0] not in SECTIONS or ".." in p.parts or "\\" in s or ":" in s or (p.suffix.lower() not in EXT and str(p)!=VIEW):
         raise ValueError("invalid manifest path")
     return p
 
@@ -98,8 +100,10 @@ class Drive:
             d=Path(tmp)/stamp;d.mkdir()
             for section in SECTIONS:
                 for src in (work/section).rglob("*"):
-                    if not src.is_file() or src.is_symlink() or src.suffix.lower() not in EXT:continue
-                    rel=src.relative_to(work).as_posix();valid_path(rel)
+                    if not src.is_file() or src.is_symlink():continue
+                    rel=src.relative_to(work).as_posix()
+                    if src.suffix.lower() not in EXT and rel!=VIEW:continue
+                    valid_path(rel)
                     dst=d/rel;dst.parent.mkdir(parents=True,exist_ok=True)
                     if src.suffix==".sqlite":
                         with closing(sqlite3.connect(src.resolve().as_uri()+"?mode=ro",uri=True)) as s,closing(sqlite3.connect(dst)) as t:s.backup(t)
@@ -120,6 +124,8 @@ class Tests(unittest.TestCase):
         for p in ("../private.pem","data/../../secret.csv","data/a.pem","data/C:/key.csv"):
             with self.assertRaises(ValueError):valid_path(p)
         self.assertEqual(str(valid_path("analysis/a.csv")),"analysis/a.csv")
+        self.assertEqual(str(valid_path(VIEW)),VIEW)
+        with self.assertRaises(ValueError):valid_path("attachments/a.html")
     def test_pointer(self):
         p=pointer("snapshot_20261208_125734_KST","a"*64,41)
         self.assertEqual(parse_pointer(encode(p)),p)
