@@ -489,7 +489,9 @@ def build_zip(source_root, output_zip, manifest):
         for p in files:
             if p.resolve() == output_zip.resolve() or root not in p.resolve().parents:
                 continue
-            relative = str(p.relative_to(root))
+            # ZIP member identifiers are POSIX paths, including on Windows.
+            # Use one canonical identifier for the archive and its SHA manifest.
+            relative = p.relative_to(root).as_posix()
             zipf.write(p, relative)
             per_file_hash[relative] = sha256_file(p)
         mf = {**manifest, "payload_hashes_sha256": per_file_hash}
@@ -497,6 +499,9 @@ def build_zip(source_root, output_zip, manifest):
     with ZipFile(output_zip) as z:
         if z.testzip() is not None or "drive_manifest.json" not in z.namelist():
             raise RuntimeError("ZIP_INTEGRITY_ERROR")
+        names = z.namelist()
+        if len(names) != len(set(names)) or set(per_file_hash) != set(names) - {"drive_manifest.json"}:
+            raise RuntimeError("ZIP_HASH_MANIFEST_PATH_MISMATCH")
         if "research/official_directory/report.json" in z.namelist():
             # A full copy of every sealed Nasdaq Trader source must exist
             # before uploading a new pinned results archive to Drive.
