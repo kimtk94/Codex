@@ -56,6 +56,46 @@ class DueTests(unittest.TestCase):
             self.assertTrue(scheduler.due("x.yml", ["7,37 * * * *"], self.now, [r])[0])
 
 
+class QueueAndGroupTests(unittest.TestCase):
+    now = at(2026, 12, 8, 16, 30)
+
+    def test_only_old_jobless_queue_with_later_success_is_ignored(self):
+        old = dict(run("2026-12-07T19:27:57Z", status="queued"),
+                   id=123, updated_at="2026-12-07T19:27:57Z")
+        later = dict(run("2026-12-08T15:57:47Z"), conclusion="success")
+        self.assertTrue(scheduler.superseded_empty_queue(old, [old, later], self.now, lambda _: 0))
+        for changed in (dict(old, status="in_progress"),
+                        dict(old, updated_at="2026-12-08T16:10:00Z"),
+                        dict(old, id=None)):
+            self.assertFalse(scheduler.superseded_empty_queue(changed, [changed, later], self.now, lambda _: 0))
+        self.assertFalse(scheduler.superseded_empty_queue(old, [old], self.now, lambda _: 0))
+        self.assertFalse(scheduler.superseded_empty_queue(old, [old, later], self.now, lambda _: 1))
+        with self.assertRaises(RuntimeError):
+            scheduler.clean_history([old, later], self.now, lambda _: (_ for _ in ()).throw(RuntimeError()))
+
+    def test_shared_group_holds_active_workflow_run_or_manual_job(self):
+        group = scheduler.SHARED_GROUPS[1]
+        histories = {w: [] for w in group}
+        histories[group[2]] = [run("2026-12-08T16:00:00Z", event="workflow_run", status="in_progress")]
+        self.assertIsNone(scheduler.shared_group_pick(group, histories, self.now))
+        histories[group[2]] = [run("2026-12-08T16:00:00Z", status="queued")]
+        self.assertIsNone(scheduler.shared_group_pick(group, histories, self.now))
+
+    def test_shared_group_selects_only_oldest_eligible_member(self):
+        group = scheduler.SHARED_GROUPS[1]
+        histories = {w: [dict(run("2026-12-08T15:50:00Z"), conclusion="success",
+                              triggering_actor={"login": scheduler.BOT})] for w in group}
+        histories[group[2]] = [dict(run("2026-12-08T13:00:00Z"), conclusion="success")]
+        self.assertEqual(scheduler.shared_group_pick(group, histories, self.now), group[2])
+
+    def test_group_names_remain_grounded_in_workflow_declarations(self):
+        expected = ("css-qq-mail-readonly", "sales-weekly-writer")
+        for group, name in zip(scheduler.SHARED_GROUPS, expected):
+            for w in group:
+                self.assertIn(w, scheduler.SCHEDULE)
+                self.assertIn(name, (W / w).read_text(encoding="utf-8"))
+
+
 class MigrationContractTests(unittest.TestCase):
     def test_every_scheduled_workflow_has_no_own_cron_and_is_dispatchable(self):
         for name, crons in scheduler.SCHEDULE.items():
