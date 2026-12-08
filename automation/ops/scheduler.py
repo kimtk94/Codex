@@ -271,7 +271,10 @@ def main():
         if workflow not in histories:
             rows = api("GET", f"/actions/workflows/{workflow}/runs",
                        params={"branch": "main", "per_page": 20}).json()["workflow_runs"]
-            histories[workflow] = clean_history(rows, now, count_jobs)
+            # Restrict stale-queue recovery to verified shared production locks.
+            # All other workflows keep the original conservative active-run gate.
+            histories[workflow] = (clean_history(rows, now, count_jobs)
+                                   if workflow in GROUP_FOR else rows)
         return histories[workflow]
 
     def dispatch(workflow):
