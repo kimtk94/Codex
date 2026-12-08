@@ -73,6 +73,7 @@ def main():
     p.add_argument("--out",type=Path)
     p.add_argument("--limit",type=int,default=5)
     p.add_argument("--max-mib",type=int,default=20)
+    p.add_argument("--preserve-order",action="store_true",help="Retain a validated pre-ranked inventory order")
     p.add_argument("--self-test",action="store_true")
     a=p.parse_args()
     if a.self_test:
@@ -90,7 +91,8 @@ def main():
                     completed[r["url_sha256"]]=r
     with a.inventory.open(encoding="utf-8-sig",newline="") as f:
         rows=list(csv.DictReader(f))
-    rows.sort(key=lambda r:(Path(r["file_name"]).suffix.lower()!=".pdf",r["bid_no"],r["bid_order"],r["file_name"]))
+    if not a.preserve_order:
+        rows.sort(key=lambda r:(Path(r["file_name"]).suffix.lower()!=".pdf",r["bid_no"],r["bid_order"],r["file_name"]))
     result={"attempted":0,"downloaded":0,"failed":0,"already_downloaded":0}
     seen=set()
     opener=build_opener(OfficialRedirect())
