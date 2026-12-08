@@ -8,6 +8,7 @@ or changes positions, colors, UI-owned rich text, other dashboards, or Home shor
 import copy
 import json
 import os
+import re
 import sys
 
 from native_dashboard_cli import BASE, BLOCKS as PROJECT_BLOCKS, cli, collect
@@ -212,18 +213,27 @@ def read_block(runner, ident):
     return row
 
 
+def safe_type(value):
+    """Return a log-safe block type: a short lowercase token, else a fixed code."""
+    if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,24}", value):
+        return value
+    return "unreadable"
+
+
 def resolve_inventory(rows, specs):
     managed_ids = {}
     for spec in specs:
         matches = [(ident, row) for ident, row in rows.items()
                    if row.get("name") == spec["name"]]
         if not matches:
-            raise RuntimeError("OVERVIEW_MANAGED_BLOCK_MISSING")
+            raise RuntimeError("OVERVIEW_MANAGED_BLOCK_MISSING key=" + spec["key"])
         if len(matches) != 1:
-            raise RuntimeError("OVERVIEW_DUPLICATE_NAMED_BLOCK")
+            raise RuntimeError("OVERVIEW_DUPLICATE_NAMED_BLOCK key=" + spec["key"])
         ident, row = matches[0]
         if row.get("type") != spec["type"]:
-            raise RuntimeError("OVERVIEW_BLOCK_TYPE_MISMATCH")
+            raise RuntimeError("OVERVIEW_BLOCK_TYPE_MISMATCH key=" + spec["key"] +
+                               " expected=" + spec["type"] +
+                               " observed=" + safe_type(row.get("type")))
         managed_ids[spec["key"]] = ident
     return managed_ids
 

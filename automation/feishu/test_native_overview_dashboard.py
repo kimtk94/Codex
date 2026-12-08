@@ -244,9 +244,22 @@ class OverviewReconcileTests(unittest.TestCase):
     def test_type_mismatch_fails_before_any_write(self):
         self.backend.blocks[self.backend.ids["project_phase"]]["data_config"]["filter"] = {}
         self.backend.blocks[self.backend.ids["weekly_quote"]]["type"] = "column"
-        with self.assertRaisesRegex(RuntimeError, "TYPE_MISMATCH"):
+        with self.assertRaisesRegex(
+                RuntimeError,
+                "^OVERVIEW_BLOCK_TYPE_MISMATCH key=weekly_quote expected=combo observed=column$"):
             self.run_mode("apply")
         self.assertEqual(self.backend.writes, [])
+
+    def test_type_mismatch_never_logs_free_text_type(self):
+        self.backend.blocks[self.backend.ids["payment_state"]]["type"] = "Customer Name 123"
+        with self.assertRaisesRegex(
+                RuntimeError, "key=payment_state expected=pie observed=unreadable$"):
+            self.run_mode("verify")
+
+    def test_missing_block_names_its_key(self):
+        del self.backend.blocks[self.backend.ids["monthly_revenue"]]
+        with self.assertRaisesRegex(RuntimeError, "MANAGED_BLOCK_MISSING key=monthly_revenue$"):
+            self.run_mode("verify")
 
     def test_wrong_dashboard_title_or_id_fails_closed(self):
         for key in ("name", "dashboard_id"):
