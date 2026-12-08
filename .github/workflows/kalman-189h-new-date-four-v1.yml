@@ -1,0 +1,156 @@
+name: Kalman targeted four-date training acquisition (research only)
+on:
+  pull_request:
+    types: [opened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths: ['.github/workflows/kalman-189h-new-date-four-v1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  targeted:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-189h-new-date-four-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash {0}
+    concurrency:
+      group: kalman-189h-new-date-four-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0ad2180172bdd19a681700b5f6a863ca4e9ce800
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original research tests
+        run: python -m unittest discover -s research/kalman_breakout_grid -p 'test_*.py' -v
+      - name: Verify pinned inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os,sys,subprocess
+          for aid,dest,digest in [(15524554728,"source-training","668cc02aa9bb492af866e268dec5cbdbcc186db39ca1a9131e977c1bcb898c6b"),(15536823926,"source-warmup","9a45f615472682f4e5d76826d5c8fd700c556fcbcd7d87439cf00f43de76b789"),(15536484343,"source-lineage","3291bee750ad5ef3c1bcf9906cb6795dff9652d33253eaf0ebace766107ae70c")]:
+              subprocess.run([sys.executable,"research/kalman_breakout_grid/verified_artifact.py",os.environ["GITHUB_REPOSITORY"],str(aid),"sha256:"+digest,dest],check=True)
+          PY
+      - name: Bounded targeted acquisition and strict rebind
+        run: |
+          PYTHONPATH=research/kalman_breakout_grid python - <<'PY'
+          import json,hashlib,shutil,subprocess,tempfile,collections
+          from pathlib import Path
+          from backfill_plan import build_plan,canonical_bytes
+          from backfill_resume import validate_restore
+          from backfill_runner import fetch,inspect,atomic_json,failure_record
+          from training_eligibility import audit
+          from warmup_resume import validate_checkpoint
+          from warmup_readiness import report
+          from warmup_rebind import rebind
+          from warmup_plan import build_warmup_plan
+          from checkpoint_lineage import quote_inventory,compare_inventory,training_holds,compare_holds,warmup_holds
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          old=Path("source-training"); new=Path("candidate-training"); warm=Path("source-warmup")
+          before=validate_restore(old); strict0=audit(old); w0=validate_checkpoint(old,warm)
+          lineage=json.loads(Path("source-lineage/warmup-lineage.json").read_text())
+          require(before=={"reusable_uncertified":189,"prior_hold":19,"pending":152},"training inventory HOLD")
+          require((strict0["strict_eligible"],strict0["strict_hold"])==(188,1),"strict inventory HOLD")
+          require(lineage["training_artifact"]==15524554728 and lineage["new"]==w0 and lineage["automatic_pin_promotion"] is False,"warmup lineage HOLD")
+          require((w0["warmup_pairs"],w0["held"],w0["readiness"]["READY_UNCERTIFIED"])==(64,12,30),"warmup inventory HOLD")
+          plan=build_plan(); rows=[r for r in plan["rows"] if r["split"]=="train"]
+          index={(r["symbol"],r["hour_utc"]):r for r in rows}
+          targets=[("XAUUSD","2024-08-13T01"),("EURUSD","2024-08-20T01"),("XAUUSD","2024-09-03T01"),("XAUUSD","2024-09-26T01")]
+          ready_dates={r["hour_utc"][:10] for r in report(old,warm/"warmup-workspace/cache")["rows"] if r["status"]=="READY_UNCERTIFIED"}
+          blocks={(r["symbol"],r["hour_utc"]):r for r in build_warmup_plan()["blocks"]}
+          holds=warmup_holds(warm)
+          # Recompute date-first, original plan-order selection without returns.
+          selected={}
+          for r in rows:
+              s,h=r["symbol"],r["hour_utc"]
+              if h[:10] in ready_dates or (old/"train"/s/h).exists() or (old/"train"/s/(h+".hold.json")).exists(): continue
+              b=blocks[s,h]
+              if b["status"]=="HOLD_CALENDAR" or any(s+"|"+p in holds for p in b["warmup_hours_utc"]): continue
+              selected.setdefault(h[:10],(s,h))
+          require([selected[d] for d in sorted(selected)[:4]]==targets,"quote-blind selection mismatch")
+          for s,h in targets:
+              require((s,h) in index and h[:10] not in ready_dates,"target outside new-date plan")
+              require(not (old/"train"/s/h).exists() and not (old/"train"/s/(h+".hold.json")).exists(),"existing quote or hold")
+              require(blocks[s,h]["status"]!="HOLD_CALENDAR" and not any(s+"|"+p in holds for p in blocks[s,h]["warmup_hours_utc"]),"warmup calendar or HOLD")
+          require(len(set(targets))==4 and len(ready_dates)==14,"target count HOLD")
+          shutil.copytree(old,new)
+          outcomes={}
+          # New targeted orchestration, unchanged original provider and QC.
+          for key in targets:
+              row=index[key]; s,h=key; parent=new/"train"/s; parent.mkdir(parents=True,exist_ok=True)
+              dest=parent/h; hold=parent/(h+".hold.json")
+              require(not dest.exists() and not hold.exists(),"refuse overwrite")
+              stage_name="fetch"
+              try:
+                  with tempfile.TemporaryDirectory(prefix=".target-stage-",dir=parent) as tmp:
+                      staged=Path(tmp)/h; staged.mkdir(); p=staged/(h+".csv")
+                      fetch(row,p)
+                      stage_name="validate"
+                      require({x.name for x in staged.iterdir()}=={p.name,p.with_suffix(".manifest.json").name} and not any(x.is_symlink() or not x.is_file() for x in staged.iterdir()),"unexpected staged files")
+                      count=inspect(p,row)
+                      stage_name="publish"
+                      require(not dest.exists(),"refuse overwrite")
+                      staged.rename(dest)
+                  outcomes[key]=dict(row,status="FETCHED_UNCERTIFIED",rows=count)
+              except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+                  failure=failure_record(exc,stage_name)
+                  outcomes[key]=dict(row,status="HOLD_FETCH",error=failure["category"],failure=failure)
+                  atomic_json(hold,outcomes[key])
+          # Rebuild status without additional fetches; preserve original hold files.
+          summary=[]
+          for row in rows:
+              s,h=row["symbol"],row["hour_utc"]; p=new/"train"/s/h/(h+".csv")
+              if (s,h) in outcomes: v=outcomes[s,h]
+              elif p.exists(): v=dict(row,status="REUSED_UNCERTIFIED",rows=inspect(p,row))
+              elif (new/"train"/s/(h+".hold.json")).exists(): v=dict(row,status="HOLD_PRIOR_FAILURE")
+              else: v=dict(row,status="PENDING")
+              summary.append(v)
+          counts=dict(collections.Counter(r["status"] for r in summary))
+          atomic_json(new/"training_status.json",dict(plan_sha256=hashlib.sha256(canonical_bytes(plan)).hexdigest(),split="train",attempts=len(targets),status="EXPLORATORY_ONLY",counts=counts,rows=summary))
+          fetched=counts.get("FETCHED_UNCERTIFIED",0); failed=counts.get("HOLD_FETCH",0)
+          require(fetched+failed==4,"attempt accounting HOLD")
+          after=validate_restore(new); strict1=audit(new)
+          q=compare_inventory(quote_inventory(old),quote_inventory(new)); h=compare_holds(training_holds(old),training_holds(new))
+          require(q=={"preserved":378,"added":2*fetched} and h=={"preserved":19,"added":failed},"training lineage HOLD")
+          require(after=={"reusable_uncertified":189+fetched,"prior_hold":19+failed,"pending":148},"inventory accounting HOLD")
+          result=rebind(old,new,warm,"candidate-warmup",189,189+fetched,64)
+          require(result["warmup_files_preserved"]==128 and result["warmup_holds"]=={"preserved":12,"added":0},"warmup lineage HOLD")
+          require(result["transitions"]["ready_preserved"]==30 and result["transitions"]["ready_added"]==0,"readiness HOLD")
+          strict_targets=[r for r in strict1["rows"] if (r["symbol"],r["hour_utc"]) in targets]
+          record=dict(status="EXPLORATORY_ONLY",training_artifact=15524554728,parent_warmup_artifact=15536823926,parent_lineage_artifact=15536484343,source_commit="0ad2180172bdd19a681700b5f6a863ca4e9ce800",targets=targets,acquired=fetched,failed=failed,training_before=before,training_after=after,strict_before=strict0["strict_eligible"],strict_after=strict1["strict_eligible"],strict_targets=strict_targets,quotes=q,holds=h,rebind=result,automatic_pin_promotion=False,validation_oos_access=False)
+          atomic_json(Path("targeted-lineage.json"),record)
+          print("TARGETED_TRAINING "+json.dumps(record,allow_nan=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-189h-new-date-training-candidate
+          path: candidate-training/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-189h-new-date-rebound-warmup
+          path: candidate-warmup/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-189h-new-date-training-lineage
+          path: targeted-lineage.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve acquisition and strict-QC failure status
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open("targeted-lineage.json"))
+          if r["failed"] or any(not x["eligible"] for x in r["strict_targets"]):
+              raise SystemExit("targeted acquisition or strict QC HOLD")
+          PY
