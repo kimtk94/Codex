@@ -1,0 +1,156 @@
+name: G2B December 9 gated 15-shard collection
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-wave-20261209.yml'
+permissions:
+  contents: read
+concurrency:
+  group: g2b-collection-20261209
+  cancel-in-progress: false
+jobs:
+  canary:
+    name: collect-canary
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify global wave budget
+        run: python3 automation/procurement/g2b_live_wave_20261209.py --self-test
+      - name: Collect bounded shard
+        env:
+          G2B_API_KEY: ${{ secrets.G2B_API_KEY }}
+          SHARD: canary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$G2B_API_KEY"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/g2b-batch"
+          python3 automation/procurement/g2b_live_wave_20261209.py --shard "$SHARD" --out "$RUNNER_TEMP/g2b-batch"
+      - name: Encrypt for local handoff
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/g2b-batch/notices.sqlite"
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID2DCCAkCgAwIBAgIUMKAnxdfh7U6GLbatOQDx+CMk50cwDQYJKoZIhvcNAQEL
+          BQAwJjEkMCIGA1UEAwwbRzJCIGxvY2FsIHRyYW5zZmVyIDIwMjYxMjA4MB4XDTI2
+          MTIwODAzMTYzM1oXDTI2MTIxNTAzMjEzM1owJjEkMCIGA1UEAwwbRzJCIGxvY2Fs
+          IHRyYW5zZmVyIDIwMjYxMjA4MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKC
+          AYEAq/vlBV+lvTP6BiFMsoNNSlHe465VwpCamMCG6xtqYZCudcHJmm7m7Ct+ZC3K
+          YYMXSuUWrOoCJ2LfdqCKolrVobaVT/neE2M0Dn95euTN1HueyMBdU1YblQ4qt5W+
+          bwA/yCQMDahwVPpdNnqnbE0OQoagLoZdFTIfvYkLF4JP3QFFlYhaC0kTBVMNke6U
+          fCjlgwDGX2aZ41drko3agMJvYZDbgsJuNzjZV61LETSk4j/xVsH3YyGjwz7wJe3o
+          Pu6+MQ1ipVICPqP6H8bhhhRxQNVwJXkPrx6N4RwROX1FIlXJ/kjDDS0Fav3PkBw/
+          R3Wm1YToHtnY4anJaELg7VdyZGaBbXGCAGkkKzw7gQQp6op6kQLRyuQ+qcGncZKl
+          /MxYOOAaRai7BULIDB6ylzqA0e1Xwd70d/jZItQtjeodveqEsjptaZk5gmZ0itSR
+          +RUeowNd/uxCshojIUn6fNHwcfMJXa5mvuYu5J0yB3g6xyhU60AOg+k7Q8oiPix9
+          fTLdAgMBAAEwDQYJKoZIhvcNAQELBQADggGBAAf3VIIRcl0o/h1n/tFfljnaDLiA
+          GV1V4F403NFDy4qv2tNw87L0u6aIZVmNV8xaDl1GYbnEBKSokHX/QzIXjzbVqQNi
+          7+QjcS1GCTzupZnFOHvReP3qPL4nQcfM4ZSU09iM8EoNqrXK4lyEys6d9kfjdj2d
+          wjk/6f5mdircHAJxBwt801r4Sgr7zEqGt5ENYGZIJhYHjyrd3qvFxvk6hmYthUz/
+          K1W4h51x4fvIUWI3/nyi7CpQudIV7l5ZevBwTwX51ImdxWz2LL/qH5q7vlVXD56j
+          Vv3zMjWi3XZuQIc4jIwHuR8QZ6mYbofyxA/niQCxjl+5XIZ+JWJSdR9/MzOpk8ud
+          zIbyrfND+0ad6Z9yVe5p3wmupXpW5/I9ER6mEowXwsf94YTaqMtRiY8HsFiNlmgD
+          yLzcl1PSRuBSQXyTPcMX6kgWuos8/qq98hN+ENynGUnFqpoABzsuwXRqj2WkmCxb
+          EzZopF2MSAaj825K2g9Q42dtjwmy98LF1n7RtQ==
+          -----END CERTIFICATE-----
+          CERT
+          tar -C "$RUNNER_TEMP/g2b-batch" -czf "$RUNNER_TEMP/batch.tar.gz" .
+          printf 'PLAINTEXT_SHA256: '
+          sha256sum "$RUNNER_TEMP/batch.tar.gz" | cut -d' ' -f1
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/batch.tar.gz" -out "$RUNNER_TEMP/g2b-batch.cms" "$RUNNER_TEMP/recipient.pem"
+      - name: Upload encrypted shard
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g2b-wave-20261209-canary-encrypted
+          path: ${{ runner.temp }}/g2b-batch.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove temporary plaintext
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/g2b-batch" "$RUNNER_TEMP/batch.tar.gz" "$RUNNER_TEMP/recipient.pem"
+
+  collect:
+    name: collect-${{ matrix.shard }}
+    needs: canary
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [hist-nov, hist-oct, hist-sep, hist-aug, hist-jul, hist-jun, ext-01, ext-02, ext-03, ext-04, goods-01, goods-02, recent-base, recent-ext]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify global wave budget
+        run: python3 automation/procurement/g2b_live_wave_20261209.py --self-test
+      - name: Collect bounded shard
+        env:
+          G2B_API_KEY: ${{ secrets.G2B_API_KEY }}
+          SHARD: ${{ matrix.shard }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$G2B_API_KEY"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/g2b-batch"
+          python3 automation/procurement/g2b_live_wave_20261209.py --shard "$SHARD" --out "$RUNNER_TEMP/g2b-batch"
+      - name: Encrypt for local handoff
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/g2b-batch/notices.sqlite"
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID2DCCAkCgAwIBAgIUMKAnxdfh7U6GLbatOQDx+CMk50cwDQYJKoZIhvcNAQEL
+          BQAwJjEkMCIGA1UEAwwbRzJCIGxvY2FsIHRyYW5zZmVyIDIwMjYxMjA4MB4XDTI2
+          MTIwODAzMTYzM1oXDTI2MTIxNTAzMjEzM1owJjEkMCIGA1UEAwwbRzJCIGxvY2Fs
+          IHRyYW5zZmVyIDIwMjYxMjA4MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKC
+          AYEAq/vlBV+lvTP6BiFMsoNNSlHe465VwpCamMCG6xtqYZCudcHJmm7m7Ct+ZC3K
+          YYMXSuUWrOoCJ2LfdqCKolrVobaVT/neE2M0Dn95euTN1HueyMBdU1YblQ4qt5W+
+          bwA/yCQMDahwVPpdNnqnbE0OQoagLoZdFTIfvYkLF4JP3QFFlYhaC0kTBVMNke6U
+          fCjlgwDGX2aZ41drko3agMJvYZDbgsJuNzjZV61LETSk4j/xVsH3YyGjwz7wJe3o
+          Pu6+MQ1ipVICPqP6H8bhhhRxQNVwJXkPrx6N4RwROX1FIlXJ/kjDDS0Fav3PkBw/
+          R3Wm1YToHtnY4anJaELg7VdyZGaBbXGCAGkkKzw7gQQp6op6kQLRyuQ+qcGncZKl
+          /MxYOOAaRai7BULIDB6ylzqA0e1Xwd70d/jZItQtjeodveqEsjptaZk5gmZ0itSR
+          +RUeowNd/uxCshojIUn6fNHwcfMJXa5mvuYu5J0yB3g6xyhU60AOg+k7Q8oiPix9
+          fTLdAgMBAAEwDQYJKoZIhvcNAQELBQADggGBAAf3VIIRcl0o/h1n/tFfljnaDLiA
+          GV1V4F403NFDy4qv2tNw87L0u6aIZVmNV8xaDl1GYbnEBKSokHX/QzIXjzbVqQNi
+          7+QjcS1GCTzupZnFOHvReP3qPL4nQcfM4ZSU09iM8EoNqrXK4lyEys6d9kfjdj2d
+          wjk/6f5mdircHAJxBwt801r4Sgr7zEqGt5ENYGZIJhYHjyrd3qvFxvk6hmYthUz/
+          K1W4h51x4fvIUWI3/nyi7CpQudIV7l5ZevBwTwX51ImdxWz2LL/qH5q7vlVXD56j
+          Vv3zMjWi3XZuQIc4jIwHuR8QZ6mYbofyxA/niQCxjl+5XIZ+JWJSdR9/MzOpk8ud
+          zIbyrfND+0ad6Z9yVe5p3wmupXpW5/I9ER6mEowXwsf94YTaqMtRiY8HsFiNlmgD
+          yLzcl1PSRuBSQXyTPcMX6kgWuos8/qq98hN+ENynGUnFqpoABzsuwXRqj2WkmCxb
+          EzZopF2MSAaj825K2g9Q42dtjwmy98LF1n7RtQ==
+          -----END CERTIFICATE-----
+          CERT
+          tar -C "$RUNNER_TEMP/g2b-batch" -czf "$RUNNER_TEMP/batch.tar.gz" .
+          printf 'PLAINTEXT_SHA256: '
+          sha256sum "$RUNNER_TEMP/batch.tar.gz" | cut -d' ' -f1
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/batch.tar.gz" -out "$RUNNER_TEMP/g2b-batch.cms" "$RUNNER_TEMP/recipient.pem"
+      - name: Upload encrypted shard
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g2b-wave-20261209-${{ matrix.shard }}-encrypted
+          path: ${{ runner.temp }}/g2b-batch.cms
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove temporary plaintext
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/g2b-batch" "$RUNNER_TEMP/batch.tar.gz" "$RUNNER_TEMP/recipient.pem"
