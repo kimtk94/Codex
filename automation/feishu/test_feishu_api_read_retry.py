@@ -113,6 +113,24 @@ class ReadThrottleTests(unittest.TestCase):
                 call.assert_called_once()
                 sleep.assert_not_called()
 
+    def test_dashboard_read_failure_identifies_only_fixed_source_name(self):
+        tables = {name: "private-table-" + str(i)
+                  for i, name in enumerate(dashboard.SRC)}
+        for name in dashboard.SRC:
+            stage = "dashboard_source_read_" + name.replace(" ", "_")
+            def read(path, token, action):
+                if action == stage:
+                    raise q.SafeError(action + "_NETWORK_ERROR")
+                return []
+            with self.subTest(source=name), \
+                 mock.patch.object(dashboard, "list_all", side_effect=read) as calls, \
+                 mock.patch.object(dashboard, "list_views", return_value={}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(q.SafeError, stage + "_NETWORK_ERROR") as err:
+                    dashboard.load("private-token", "/base", tables)
+                self.assertNotIn("private-", str(err.exception))
+                self.assertEqual(sum(c.args[2] == stage for c in calls.call_args_list), 1)
+
     def test_unavailable_source_stops_dashboard_before_any_write(self):
         with mock.patch.dict(q.os.environ, {
                 "FEISHU_BASE_APP_TOKEN": dashboard.EXPECTED_BASE,
