@@ -39,6 +39,9 @@ SERIES = {
     "DFF": ("D", 1, "effective federal funds rate"),
     "BAMLH0A0HYM2": ("D", 1, "ICE BofA US high yield OAS"),
     "BAMLC0A0CM": ("D", 1, "ICE BofA US corporate (IG) OAS"),
+    "BAA10Y": ("D", 1, "Moody's Baa minus 10-year Treasury (credit spread, long history)"),
+    "AAA10Y": ("D", 1, "Moody's Aaa minus 10-year Treasury"),
+    "T10Y3M": ("D", 1, "10-year minus 3-month Treasury"),
     "DTWEXBGS": ("D", 1, "broad trade-weighted dollar"),
     "VIXCLS": ("D", 1, "CBOE VIX close"),
     "USEPUINDXD": ("D", 1, "daily news-based economic policy uncertainty"),
@@ -55,42 +58,71 @@ def sha(b: bytes) -> str:
 
 
 # ---------------------------------------------------------------- FRED / ALFRED
-def fred_vintages(series_id: str, key: str, session=None, retries: int = 3) -> tuple[pd.DataFrame, str]:
-    """All vintages of one series: columns date, realtime_start, realtime_end, value."""
+REALTIME_WINDOWS = [("1776-07-04", "1999-12-31")] + [
+    (f"{y}-01-01", f"{y + 2}-12-31") for y in range(2000, 2024, 3)] + [("2024-01-01", "9999-12-31")]
+SKIPPED_WINDOWS: dict[str, list[str]] = {}
+
+
+def _get(s, params, retries=3):
+    err = ""
+    for attempt in range(retries):
+        try:
+            r = s.get(API, params=params, timeout=60)
+            if r.status_code == 200:
+                return r
+            try:   # FRED error text never echoes the key
+                err = f"HTTP {r.status_code}: {r.json().get('error_message', '')[:160]}"
+            except Exception:  # noqa: BLE001
+                err = f"HTTP {r.status_code}"
+            if r.status_code == 400:
+                break
+        except Exception as e:  # noqa: BLE001
+            err = type(e).__name__
+        time.sleep(2 * (attempt + 1))
+    raise RuntimeError(err)
+
+
+def fred_vintages(series_id: str, key: str, session=None) -> tuple[pd.DataFrame, str]:
+    """All vintages of one series: columns date, realtime_start, realtime_end, value.
+
+    FRED caps the number of vintage dates per request (daily series exceed it),
+    so the real-time axis is requested in 3-year windows. A row that spans a
+    window edge appears in both windows; rows are de-duplicated on
+    (date, value) keeping the earliest realtime_start and latest realtime_end.
+    """
     import requests
     s = session or requests.Session()
-    rows, offset, digest = [], 0, hashlib.sha256()
-    while True:
-        params = {"series_id": series_id, "api_key": key, "file_type": "json",
-                  "observation_start": START, "realtime_start": "1776-07-04",
-                  "realtime_end": "9999-12-31", "limit": 100000, "offset": offset}
-        for attempt in range(retries):
+    rows, digest = [], hashlib.sha256()
+    for rs, re_ in REALTIME_WINDOWS:
+        offset = 0
+        while True:
+            params = {"series_id": series_id, "api_key": key, "file_type": "json",
+                      "observation_start": START, "realtime_start": rs,
+                      "realtime_end": re_, "limit": 100000, "offset": offset}
             try:
-                r = s.get(API, params=params, timeout=60)
-                if r.status_code == 200:
-                    break
-                err = f"HTTP {r.status_code}"
-            except Exception as e:  # noqa: BLE001  (message never includes the key)
-                err = type(e).__name__
-            time.sleep(2 * (attempt + 1))
-        else:
-            raise RuntimeError(f"{series_id}: {err}")
-        digest.update(r.content)
-        js = r.json()
-        obs = js.get("observations", [])
-        rows += obs
-        if len(obs) < 100000:
-            break
-        offset += 100000
+                r = _get(s, params)
+            except RuntimeError as e:   # e.g. window outside the series' real-time history
+                SKIPPED_WINDOWS.setdefault(series_id, []).append(f"{rs}..{re_}: {e}")
+                break
+            digest.update(r.content)
+            obs = r.json().get("observations", [])
+            rows += obs
+            if len(obs) < 100000:
+                break
+            offset += 100000
+        time.sleep(0.6)
     df = pd.DataFrame(rows)
     if df.empty:
         raise RuntimeError(f"{series_id}: no observations")
-    df = df.rename(columns={"date": "date"})[["date", "realtime_start", "realtime_end", "value"]]
+    df = df[["date", "realtime_start", "realtime_end", "value"]]
     df["date"] = pd.to_datetime(df["date"])
     df["realtime_start"] = pd.to_datetime(df["realtime_start"])
     df["realtime_end"] = pd.to_datetime(df["realtime_end"].replace("9999-12-31", "2262-04-11"))
     df["missing_marker"] = df["value"].eq(".")
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
+    df = (df.sort_values(["date", "realtime_start"])
+            .groupby(["date", "value", "missing_marker"], dropna=False, as_index=False)
+            .agg(realtime_start=("realtime_start", "min"), realtime_end=("realtime_end", "max")))
     return df, digest.hexdigest()
 
 
@@ -258,7 +290,6 @@ def main(argv=None):
                                     "revisions": revision_audit(fr)}
             except Exception as e:  # noqa: BLE001
                 rep["errors"].append(f"fred:{sid}: {e}")
-            time.sleep(0.6)  # stay well under 120 requests/minute
     else:
         rep["errors"].append("FRED_API_KEY not available to this job")
 
@@ -295,6 +326,9 @@ def main(argv=None):
         # internal consistency: curve from components vs FRED T10Y2Y is not fetched; check sign sanity only
         curve = (fred_latest["DGS10"] - fred_latest["DGS2"]).dropna()
         rep["cross_checks"]["curve_10y2y_inverted_share"] = round(float((curve < 0).mean()), 4)
+    if "DGS10" in fred_latest and "DGS3MO" in fred_latest and "T10Y3M" in fred_latest:
+        rep["cross_checks"]["T10Y3M~DGS10-DGS3MO"] = cross_check(
+            fred_latest["T10Y3M"], fred_latest["DGS10"] - fred_latest["DGS3MO"], 0.011)
 
     # look-ahead guard: as-of values at month ends never use observations dated after the decision
     if "NFCI" in fred_firsts:
@@ -302,6 +336,7 @@ def main(argv=None):
         bad = int((fr["first_public"] < fr.index).sum())
         rep["lookahead_guard"] = {"NFCI_public_before_observation": bad}
 
+    rep["skipped_realtime_windows"] = SKIPPED_WINDOWS
     with open(a.out, "w") as f:
         json.dump(rep, f, indent=1, default=str)
     print("BEGIN_V4DATA_REPORT")
