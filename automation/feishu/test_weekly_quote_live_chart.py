@@ -38,17 +38,38 @@ def fixtures():
     return items,kpis
 
 class LiveQuoteTests(unittest.TestCase):
-    def test_direct_table_checkbox_filter_and_two_sums(self):
+    def test_direct_table_checkbox_filter_and_four_sums(self):
         cfg=q.config()
         self.assertEqual(cfg["table_name"],"Weekly Quote Review")
         self.assertEqual(cfg["series"],[
-            {"field_name":"실시간 집계용 건수","rollup":"SUM"},
-            {"field_name":"참고 금액 K USD","rollup":"SUM"}])
+            {"field_name":q.VERIFIED_COUNT,"rollup":"SUM"},
+            {"field_name":q.PENDING_COUNT,"rollup":"SUM"},
+            {"field_name":q.AMOUNT_FIELD,"rollup":"SUM"},
+            {"field_name":q.TOTAL_AMOUNT,"rollup":"SUM"}])
         self.assertNotIn("count_all",cfg)
         filters=cfg["filter"]["conditions"]
         self.assertIn({"field_name":"합산 제외","operator":"is","value":False},filters)
-        self.assertEqual(len(filters),5)
+        self.assertEqual(len(filters),2)
         self.assertEqual(cfg["group_by"][0]["field_name"],"Week Start")
+
+    def test_pending_unknown_amount_remains_null_and_manual_exclusion_live(self):
+        row=review(WEEKS[0],999)["fields"]
+        row.update({"Quote Status":"UNKNOWN","Approved AND Active":"UNVERIFIED",
+                    "SFDC IsActive":"UNVERIFIED",q.VERIFIED_COUNT:0,q.PENDING_COUNT:1,
+                    q.AMOUNT_FIELD:None,q.PENDING_AMOUNT:None,q.TOTAL_AMOUNT:None,
+                    q.PENDING_EVIDENCE:"NO_VALUE"})
+        q.audit_stack_fields(row)
+        self.assertTrue(q.pending_live(row))
+        self.assertFalse(q.matches_live(row))
+        row[q.PENDING_AMOUNT]=3
+        row[q.TOTAL_AMOUNT]=3
+        row[q.PENDING_EVIDENCE]="SOURCE_QQ_PROCESS_OWNER_PARITY_ACTIVE_PENDING"
+        q.audit_stack_fields(row)
+        row["합산 제외"]=True
+        self.assertFalse(q.pending_live(row))
+        row[q.TOTAL_AMOUNT]=5
+        with self.assertRaisesRegex(SafeError,"STACK_TOTAL_PARITY_FAILED"):
+            q.audit_stack_fields(row)
 
     def test_one_time_source_and_kpi_parity(self):
         rows,kpis=fixtures()

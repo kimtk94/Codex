@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 import re
 
 from qq_mail_ingest import SafeError, auth, list_all, plain_field
-from weekly_quote_review import checkbox
+from weekly_quote_review import checkbox, VERIFIED_COUNT, PENDING_COUNT, PENDING_AMOUNT, TOTAL_AMOUNT, PENDING_EVIDENCE
 
 BASE_NAME="IpMkbUD0vaFqtYs93a3csXtdn1b"
 SOURCE_TABLE="Weekly Quote Review"
@@ -27,16 +27,21 @@ INCLUDED_FILTERS=(
 CHECKBOX_FIELD="합산 제외"
 
 def config():
-    """Two native SUM series avoid unsupported count_all+series combination."""
+    """Four source-backed measures; style is a separate native UI setting.
+    
+    Preserve the existing verified USD field. Do not filter Active globally:
+    pending rows contribute only to pending count and known total amount.
+    """
     return {
         "table_name":SOURCE_TABLE,
-        "series":[{"field_name":COUNT_FIELD,"rollup":"SUM"},
-                  {"field_name":AMOUNT_FIELD,"rollup":"SUM"}],
+        "series":[{"field_name":VERIFIED_COUNT,"rollup":"SUM"},
+                  {"field_name":PENDING_COUNT,"rollup":"SUM"},
+                  {"field_name":AMOUNT_FIELD,"rollup":"SUM"},
+                  {"field_name":TOTAL_AMOUNT,"rollup":"SUM"}],
         "group_by":[{"field_name":"Week Start","mode":"integrated",
                      "sort":{"type":"group","order":"asc"}}],
         "filter":{"conjunction":"and","conditions":[
-            *[{"field_name":field,"operator":"is","value":expected}
-              for field,expected in INCLUDED_FILTERS],
+            {"field_name":"Chart Window","operator":"is","value":WINDOW},
             {"field_name":CHECKBOX_FIELD,"operator":"is","value":False},
         ]},
     }
@@ -62,10 +67,42 @@ def matches_live(row):
     return all(plain(row.get(field))==desired for field,desired in INCLUDED_FILTERS) and not checkbox(
         row.get(CHECKBOX_FIELD))
 
-def audit_rows(review_records,kpi_records,enforce_kpi_parity=True):
+def pending_live(row):
+    return (plain(row.get("Chart Window"))==WINDOW and
+            plain(row.get("Quote Status"))=="UNKNOWN" and
+            plain(row.get("Approved AND Active"))=="UNVERIFIED" and
+            plain(row.get("SFDC IsActive"))=="UNVERIFIED" and
+            not checkbox(row.get(CHECKBOX_FIELD)))
+
+
+def audit_stack_fields(fields):
+    state=(plain(fields.get("Quote Status")),plain(fields.get("Approved AND Active")),
+           plain(fields.get("SFDC IsActive")))
+    active=state==("ACTIVE","YES","1")
+    pending=state==("UNKNOWN","UNVERIFIED","UNVERIFIED")
+    inactive=state==("INACTIVE","NO","0")
+    if not (active or pending or inactive):
+        raise SafeError("LIVE_QUOTE_STACK_STATUS_INCONSISTENT")
+    if dec(fields.get(VERIFIED_COUNT))!=int(active) or dec(fields.get(PENDING_COUNT))!=int(pending):
+        raise SafeError("LIVE_QUOTE_STACK_COUNT_PARITY_FAILED")
+    verified=dec(fields.get(AMOUNT_FIELD))
+    provisional=dec(fields.get(PENDING_AMOUNT))
+    total=dec(fields.get(TOTAL_AMOUNT))
+    if (verified is not None and not active) or (provisional is not None and not pending):
+        raise SafeError("LIVE_QUOTE_STACK_NONMEMBER_AMOUNT")
+    if provisional is not None and plain(fields.get(PENDING_EVIDENCE))!="SOURCE_QQ_PROCESS_OWNER_PARITY_ACTIVE_PENDING":
+        raise SafeError("LIVE_QUOTE_STACK_PENDING_AMOUNT_EVIDENCE_MISSING")
+    if total!=(verified if active else provisional if pending else None):
+        raise SafeError("LIVE_QUOTE_STACK_TOTAL_PARITY_FAILED")
+
+
+def audit_rows(review_records,kpi_records,enforce_kpi_parity=True,require_stacked=False):
     keys=set()
     weeks=collections.defaultdict(lambda:{"count":0,"usd":Decimal(0),"no_amount":0})
     window_weeks=set()
+    pending_count=0
+    pending_known=0
+    pending_missing=0
     for rec in review_records:
         fields=rec.get("fields") or {}
         key=plain(fields.get("Source Key"))
@@ -75,6 +112,14 @@ def audit_rows(review_records,kpi_records,enforce_kpi_parity=True):
         unit=dec(fields.get(COUNT_FIELD))
         if unit!=1:
             raise SafeError("LIVE_QUOTE_COUNT_UNIT_NOT_BACKFILLED")
+        if require_stacked:
+            audit_stack_fields(fields)
+        if pending_live(fields):
+            pending_count+=1
+            if dec(fields.get(PENDING_AMOUNT)) is None:
+                pending_missing+=1
+            else:
+                pending_known+=1
         if plain(fields.get("Chart Window"))==WINDOW:
             week=plain(fields.get("Week Start"))
             if not re.fullmatch(r"20\d\d-\d\d-\d\d",week):
@@ -125,6 +170,10 @@ def audit_rows(review_records,kpi_records,enforce_kpi_parity=True):
         "week_count":len(summaries),
         "included_quote_count":sum(v["count"] for v in weeks.values()),
         "checkbox_filters":1,
+        "pending_quote_count":pending_count,
+        "pending_priced_count":pending_known,
+        "pending_unpriced_count":pending_missing,
+        "stacked_source_parity_enforced":require_stacked,
         "amount_withheld_cases":sum(v["no_amount"] for v in weeks.values()),
         "source_writes":0,
         "kpi_parity_enforced":enforce_kpi_parity,
@@ -143,13 +192,14 @@ def preflight(strict=False):
         COUNT_FIELD:2,AMOUNT_FIELD:2,
         CHECKBOX_FIELD:7,"Week Start":1,"Chart Window":1,
         "SFDC IsActive":1,"Quote Status":1,"Approved AND Active":1,
+        VERIFIED_COUNT:2,PENDING_COUNT:2,PENDING_AMOUNT:2,TOTAL_AMOUNT:2,PENDING_EVIDENCE:1,
     }
     if any(types.get(k)!=v for k,v in required.items()):
         raise SafeError("LIVE_QUOTE_SOURCE_SCHEMA_NOT_READY")
     review=list_all(review_path+"/records",token,"live_quote_review_source")
     summary=list_all(target_path(root,tables[SUMMARY_TABLE])+"/records",token,
                      "live_quote_weekly_kpi")
-    out=audit_rows(review,summary,enforce_kpi_parity=strict)
+    out=audit_rows(review,summary,enforce_kpi_parity=strict,require_stacked=True)
     print("WEEKLY_LIVE_CHART_PREFLIGHT_PASS "+
           " ".join(str(k)+"="+str(v) for k,v in out.items()),flush=True)
     return out

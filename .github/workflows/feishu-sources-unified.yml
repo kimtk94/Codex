@@ -95,6 +95,8 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_shortcut_chart_dashboards.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_live_chart.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_quote_process_amount.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_native_quote_combo.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review_layout.py' -v
           python3 -m unittest discover -s automation/sfdc -p 'test_source_freshness_guard.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_center.py' -v

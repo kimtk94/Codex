@@ -69,6 +69,25 @@ class ProcessQuoteTests(unittest.TestCase):
         self.assertEqual(rows["2026-10-30"]["candidate_usd"],q.D("154.00"))
         self.assertEqual(rows["2026-10-30"]["amount_by_sid"][SF],q.D("154.00"))
 
+    def test_pending_price_is_separate_and_strict_verified_amount_unchanged(self):
+        data=fixture()
+        for row in data["SFDC Email Quotation Raw"]:
+            row["Active"]=""
+        data=finalize(data)
+        strict,_=q.weekly_calculations(data,NOW)
+        provisional,_=q.weekly_calculations(data,NOW,allow_pending=True)
+        self.assertEqual(strict["2026-10-30"]["calculated_count"],0)
+        self.assertEqual(provisional["2026-10-30"]["amount_by_sid"][SF],q.D("154"))
+        data["SFDC Email Quotation Raw"][0]["Active"]="0"
+        data=finalize(data)
+        result,_=q.weekly_calculations(data,NOW,allow_pending=True)
+        self.assertEqual(result["2026-10-30"]["calculated_count"],0)
+        for row in data["SFDC Email Quotation Raw"]:
+            row["Active"]=""
+        data["SFDC Email Opportunities Raw"][0]["Opportunity Owner"]="Other"
+        result,_=q.weekly_calculations(finalize(data),NOW,allow_pending=True)
+        self.assertEqual(result["2026-10-30"]["calculated_count"],0)
+
     def test_same_process_id_with_different_price_is_additional_charge(self):
         data=fixture()
         data["SFDC Email Quotation Raw"][2]["Process Name: SFDC Process ID"]="PROC-1"
