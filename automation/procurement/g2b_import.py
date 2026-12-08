@@ -1,5 +1,6 @@
 """Import a G2B encrypted batch on the authorized local PC and merge validated SQLite data."""
 import argparse
+from contextlib import closing
 import hashlib
 import io
 import json
@@ -34,7 +35,7 @@ def extract_db(payload, expected, path):
             path.write_bytes(source.read())
 
 def merge(dest, source, digest, run_id):
-    with sqlite3.connect(source.resolve().as_uri()+"?mode=ro",uri=True) as src, connect(dest) as db:
+    with closing(sqlite3.connect(source.resolve().as_uri()+"?mode=ro",uri=True)) as src, closing(connect(dest)) as db, db:
         db.executescript(SCHEMA)
         if src.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise ValueError("source SQLite integrity check failed")
@@ -90,7 +91,7 @@ def main():
         source=Path(temp)/"source.sqlite"
         extract_db(payload,a.sha256,source)
         imported=merge(a.db,source,a.sha256,a.run_id)
-    with connect(a.db) as db:
+    with closing(connect(a.db)) as db:
         result=summary(db)
         result["new_import"]=imported
         tmp=a.export.with_suffix(a.export.suffix+".tmp")
