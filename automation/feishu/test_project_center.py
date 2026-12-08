@@ -26,6 +26,19 @@ class RiskTests(unittest.TestCase):
         early["Prepayment"] = "YES"
         self.assertEqual(derive_signals(early)["PM Risk"], "MONITOR")
 
+    def test_approved_prepayment_followup_and_later_stage_priority(self):
+        early=row(**{"Prepayment":"YES","SIF State":"APPROVED",
+                    "SIF 관리 구분":"SIF_APPROVED_FOLLOWUP",
+                    "Progress Phase":"01 계약/SIF","Current Stage":"SIF Approved"})
+        self.assertEqual(derive_signals(early)["PM Issue"],"SIF_APPROVED_START_FOLLOWUP")
+        self.assertEqual(derive_signals(early)["PM Risk"],"MEDIUM")
+        early.update({"Progress Phase":"04 시퀀싱","Current Stage":"Sequencing"})
+        self.assertEqual(derive_signals(early)["PM Issue"],"STAGE_MONITOR")
+        early["Current Stage"]="Sample QC Failed"
+        self.assertEqual(derive_signals(early)["PM Risk"],"HIGH")
+        early["Current Stage"]="Awaiting Feedback(BI form)"
+        self.assertEqual(derive_signals(early)["PM Issue"],"BI_FORM_FEEDBACK")
+
     def test_blockers(self):
         for stage in ("Awaiting Feedback(Project Start)", "Awaiting Feedback(BI form)",
                       "Waiting PO/payment", "Add-seq"):

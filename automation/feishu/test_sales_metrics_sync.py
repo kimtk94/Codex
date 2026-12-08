@@ -928,6 +928,24 @@ class ProjectPaymentWriteTests(unittest.TestCase):
         self.assertEqual(stored[m.SIF_REVIEW_STATUS],"PREPAYMENT_PAYMENT_UNVERIFIED")
         self.assertEqual(stored["Workflow Lane"],"PRODUCTION_ACTIVE")
 
+    def test_prepaid_sif_approval_transitions_to_followup_without_reopening_payment(self):
+        row={**self.row(completion="NOT_VERIFIED"),"PM Source Coverage":"CURRENT_INPUT",
+             "SIF State":"NOT_VERIFIED","Prepayment":"YES","Prepayment Evidence":"CSS_PREPAYMENT_FLAG",
+             "Progress Phase":"01 계약/SIF","Current Stage":"Contract Ready"}
+        matches,billing=self.current()
+        previous={**self.previous(),m.SIF_DECISION:"Prepayment"}
+        stored,_,_,_=self.sync(previous,desired=row,matches=matches,billing=billing)
+        self.assertEqual(stored[m.SIF_ROUTE],"PREPAYMENT_PATH")
+        before=copy.deepcopy(stored)
+        row.update({"SIF State":"APPROVED","Current Stage":"SIF Approved"})
+        stored,writes,_,_=self.sync(stored,desired=row,matches=matches,billing=billing)
+        self.assertEqual(stored[m.SIF_ROUTE],"SIF_APPROVED_FOLLOWUP")
+        self.assertEqual(stored["PM Issue"],"SIF_APPROVED_START_FOLLOWUP")
+        self.assertEqual(stored["Workflow Lane"],"PRODUCTION_ACTIVE")
+        for name in ("Payment State","Verified Received KRW","Receipt Verification Status",m.SIF_DECISION):
+            self.assertEqual(stored[name],before[name])
+        self.assertTrue(all(m.SIF_DECISION not in rec["fields"] for batch in writes for rec in batch))
+
     def test_manual_only_edit_and_reopened_archive_are_idempotent(self):
         _,billing=self.current(balance="1100000")
         stored,_,_,_=self.sync(self.previous(),billing=billing)
@@ -997,8 +1015,8 @@ class MetadataTests(unittest.TestCase):
                 "conjunction":"and","conditions":conditions}}}
         return catalog,details
 
-    def test_one_page_steady_state_uses_48_metadata_reads_without_writes(self):
-        """Prior 46 reads + two SIF work-queue view details."""
+    def test_one_page_steady_state_uses_49_metadata_reads_without_writes(self):
+        """Prior 46 reads + three SIF work-queue view details."""
         root="/base";catalog=[];responses={};details={};reads=[]
         for i,table in enumerate(m.SCHEMAS):
             tid="tbl"+str(i);path=root+"/tables/"+tid
@@ -1025,9 +1043,9 @@ class MetadataTests(unittest.TestCase):
             paths=m.ensure_tables("token",root)
             m.setup_views("token",paths)
         self.assertEqual(set(paths),set(m.SCHEMAS))
-        self.assertEqual(len(reads),48)
+        self.assertEqual(len(reads),49)
         self.assertEqual(sum(url.endswith("/views") for _,url in reads),10)
-        self.assertEqual(sum(action=="GET" for action,_ in reads),27)
+        self.assertEqual(sum(action=="GET" for action,_ in reads),28)
 
     def test_quote_scope_does_not_provision_pm_fields_or_risk_view(self):
         table="Project Progress Board"
@@ -1082,7 +1100,7 @@ class MetadataTests(unittest.TestCase):
             choice=next(c.kwargs["data"] for c in api.call_args_list if c.kwargs["data"]["field_name"]==m.SIF_DECISION)
             self.assertEqual(choice,m.SIF_CHOICE_SPEC)
             self.assertNotIn("default_value",choice)
-        self.assertEqual([v[-1] for v in m.SIF_VIEWS],["SIF_REVIEW","PREPAYMENT_PATH"])
+        self.assertEqual([v[-1] for v in m.SIF_VIEWS],["SIF_REVIEW","PREPAYMENT_PATH","SIF_APPROVED_FOLLOWUP"])
 
     def test_weekly_stack_migration_creates_only_five_declared_fields(self):
         table=m.QUOTE_REVIEW_TABLE;complete=self.fields(table)

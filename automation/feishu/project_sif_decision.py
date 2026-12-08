@@ -16,10 +16,11 @@ STATUS="SIF 관리 상태"
 CHOICES=("Prepayment","일반 SIF","확인 보류")
 CHOICE_SPEC={"field_name":DECISION,"type":3,"property":{"options":[{"name":n} for n in CHOICES]}}
 SCHEMA=((DECISION,3),(ROUTE,1),(STATUS,1))
-VIEW_NAMES=("15 SIF 미제출 · 유형 확인","16 Prepayment · 결제·착수")
+VIEW_NAMES=("15 SIF 미제출 · 유형 확인","16 Prepayment · 결제·착수","17 SIF 승인 · 진행 팔로업")
 VIEWS=((VIEW_NAMES[0],"Workflow Lane","PRODUCTION_ACTIVE","PM Source Coverage","CURRENT_INPUT",ROUTE,"SIF_REVIEW"),
-       (VIEW_NAMES[1],"Workflow Lane","PRODUCTION_ACTIVE","PM Source Coverage","CURRENT_INPUT",ROUTE,"PREPAYMENT_PATH"))
-SUBMITTED={"APPROVED","SUBMITTED","SUBMITTED_EVIDENCE"}
+       (VIEW_NAMES[1],"Workflow Lane","PRODUCTION_ACTIVE","PM Source Coverage","CURRENT_INPUT",ROUTE,"PREPAYMENT_PATH"),
+       (VIEW_NAMES[2],"Workflow Lane","PRODUCTION_ACTIVE","PM Source Coverage","CURRENT_INPUT",ROUTE,"SIF_APPROVED_FOLLOWUP"))
+SUBMITTED={"SUBMITTED","SUBMITTED_EVIDENCE"}
 KNOWN_PREPAY_EVIDENCE={"CSS_PREPAYMENT_FLAG","FEISHU_EXACT_QUOTE","FEISHU_UNIQUE_X"}
 
 def selected(raw):
@@ -73,6 +74,10 @@ def derive(row,original,evidence,billing):
     if cell(row,"Workflow Lane")!="PRODUCTION_ACTIVE":
         return out("OUT_OF_SCOPE","NON_ACTIVE")
     sif=cell(row,"SIF State")
+    # Approval overrides any prepayment hiding rule, including verified paid.
+    # Never use mere submission as approval or change payment/production status.
+    if sif=="APPROVED":
+        return out("SIF_APPROVED_FOLLOWUP","SIF_APPROVED_PRODUCTION_FOLLOWUP")
     if sif in SUBMITTED:
         return out("SIF_CONFIRMED","SIF_SUBMISSION_EVIDENCE")
     choice=selected((original or {}).get(DECISION))

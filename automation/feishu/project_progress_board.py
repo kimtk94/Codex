@@ -169,6 +169,8 @@ def prepare_project_board(sources, project_rows):
         next_action = value(row, "Next Action")
         if prepay and not submitted:
             next_action = "SIF 면제(Prepayment) · 샘플 입고/실제 진행 단계 확인"
+        elif approved and (not next_action or re.search(r"SIF", next_action, re.I)):
+            next_action = "SIF 승인 확인 · 실제 착수/샘플 입고/후속 공정 팔로업"
         elif submitted and (not next_action or re.search(r"SIF", next_action, re.I)):
             next_action = "SIF 접수 확인 · 샘플 입고/후속 공정 확인"
         elif pct is not None and pct >= 40 and re.search(r"SIF", next_action, re.I):

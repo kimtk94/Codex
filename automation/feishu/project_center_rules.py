@@ -58,6 +58,8 @@ def derive_signals(row):
     if stage in WAIT_STAGES:
         return result("MEDIUM", *WAIT_STAGES[stage])
     phase = get("Progress Phase")
+    if phase == "01 계약/SIF" and get("SIF State") == "APPROVED":
+        return result("MEDIUM","SIF_APPROVED_START_FOLLOWUP","SIF 승인 확인 · 착수 조건, 샘플 준비 및 접수 일정 확인")
     if phase == "01 계약/SIF" and get("SIF 관리 구분") == "PREPAYMENT_PATH":
         if get("SIF 관리 상태") in {"PREPAYMENT_PAID_VERIFIED","PAID_SIF_EXCEPTION"}:
             return result("MONITOR","PREPAYMENT_START_REVIEW","입금 확인 · 샘플 준비 및 실제 착수 확인")
