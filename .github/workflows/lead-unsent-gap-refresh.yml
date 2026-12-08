@@ -7,6 +7,10 @@ on:
         description: 'Refresh exact personal sent-mail evidence (never send mail or write SFDC)'
         type: boolean
         default: false
+      preview_views:
+        description: 'Read-only Lead derived view repair plan (no apply, no writes)'
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['SFDC Three Report Mail Digestion']
     types: [completed]
@@ -16,6 +20,8 @@ on:
     paths:
       - 'automation/css/lead_my_sent_refresh.py'
       - 'automation/css/test_lead_my_sent_refresh.py'
+      - 'automation/css/lead_view_range_preview.py'
+      - 'automation/css/test_lead_view_range_preview.py'
       - '.github/workflows/lead-unsent-gap-refresh.yml'
   push:
     branches: [main]
@@ -30,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: personal-lead-sent-qq-review
+  # Keep credential-free PR tests independent of the serialized live queue.
+  group: ${{ github.event_name == 'pull_request' && format('personal-lead-sent-qq-review-pr-{0}', github.event.pull_request.number) || 'personal-lead-sent-qq-review' }}
   cancel-in-progress: false
 
 jobs:
@@ -49,8 +56,10 @@ jobs:
         run: python -m pip install 'google-api-python-client>=2.0,<3' 'google-auth>=2.20,<3'
       - name: Test personal QQ evidence and schedule guard offline
         run: python -m unittest discover -s automation/css -p 'test_lead_my_sent_refresh.py' -v
+      - name: Test Lead derived view repair preview
+        run: python -m unittest discover -s automation/css -p 'test_lead_view_range_preview.py' -v
   audit-and-review:
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
+    if: ${{ github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.preview_views) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 18
@@ -103,3 +112,28 @@ jobs:
             echo '- NO_PERSONAL_OUTBOUND_EVIDENCE is not proof of no phone, BCC or in-person contact.'
             echo '- No outbound email, SFDC write, or Lead decision edits.'
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  preview-views:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_views == true }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 10
+    steps:
+      - name: Reject simultaneous apply request
+        env:
+          APPLY_REQUESTED: ${{ inputs.apply_snapshot }}
+        run: test "$APPLY_REQUESTED" = false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install read-only client and test preview
+        run: |
+          python -m pip install 'google-api-python-client>=2.0,<3' 'google-auth>=2.20,<3'
+          python -m unittest discover -s automation/css -p 'test_lead_view_range_preview.py' -v
+      - name: Preview derived views (read-only scope)
+        env:
+          NBA_GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+        run: python automation/css/lead_view_range_preview.py
