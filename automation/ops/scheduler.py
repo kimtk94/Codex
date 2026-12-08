@@ -164,12 +164,17 @@ def due(workflow, crons, now, runs):
     for r in runs:
         if r.get("head_branch") != "main" or r.get("event") not in ("schedule", "workflow_dispatch"):
             continue
+        # Any active main-branch dispatch blocks another writer, including
+        # the TH recovery task and a manually triggered sync. A completed
+        # manual smoke/probe still does not certify the scheduled tick.
+        if r.get("status") != "completed":
+            return False, tick
         # For input-driven workflows a manual run (e.g. a smoke test) is not a tick.
         if (workflow in DISPATCH and r.get("event") == "workflow_dispatch"
                 and (r.get("triggering_actor") or {}).get("login") != BOT):
             continue
         created = dt.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-        if created >= tick or r.get("status") in ("queued", "in_progress", "waiting", "pending"):
+        if created >= tick:
             return False, tick
     return True, tick
 
