@@ -1,0 +1,62 @@
+name: Kalman reconstructed union training continuation (research only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [research/kalman-breakout-grid-tick-v1]
+    paths:
+      - '.github/workflows/kalman-union182-next10-v1.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    if: github.repository == 'kimtk94/Codex' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'research/kalman-union182-next10-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    concurrency:
+      group: kalman-union182-next10-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore pinned historical research sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15514391377 sha256:c9adcfe05399107d7a626467a1fb7010eb5dbc20cbe285dcb695172183c90263 training180 &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15506876309 sha256:e2757bc71300b2fa39b1c4b36e6c2d50d3146010295e297cac9f5f275f849d7a training161 &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15513578154 sha256:d4ff483704debb4db26f3478bdfdfc5f535e3806d9d85757c815a8a5b1791bd7 warmup55 &&
+          python research/kalman_breakout_grid/verified_artifact.py "$GITHUB_REPOSITORY" 15507822172 sha256:3a17df3d037404b6dfd0581c970d8a7cd217e33139b5fa64b431ec011d881610 warmup58
+      - name: Reconstruct and acquire at most ten pending training hours
+        run: python research/kalman_breakout_grid/union182_resume.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-union182-reconstruction-audit
+          path: union-reconstruction.json
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-union182-next10-training
+          path: training-next/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-union182-next10-warmup
+          path: warmup-next/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-union182-next10-lineage
+          path: next-lineage.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Preserve partial failure status
+        run: python -c "import json; raise SystemExit(1 if json.load(open('next-lineage.json'))['failures'] else 0)"
