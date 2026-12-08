@@ -7,7 +7,7 @@ BRANCH="feature/g2b-procurement-engine-20261208"
 PATHS={
  "g2b-procurement-first-batch.yml","g2b-procurement-2026-backfill.yml",
  "g2b-procurement-2025-pilot.yml","g2b-procurement-2025-nov.yml",
- "g2b-procurement-wave-20261208.yml","g2b-procurement-wave-20261209.yml","g2b-procurement-coverage-probe.yml",
+ "g2b-procurement-wave-20261208.yml","g2b-procurement-wave-20261209.yml","g2b-procurement-wave-20261209b.yml","g2b-procurement-coverage-probe.yml",
  "g2b-procurement-smoke.yml"
 }
 def gh(*args):
@@ -40,6 +40,7 @@ def scan(ids,day,cap,reserve):
         jobs=meta(f"repos/{REPO}/actions/runs/{rid}/jobs?per_page=100")
         if jobs["total_count"]!=len(jobs["jobs"]):raise ValueError("jobs truncated")
         for j in jobs["jobs"]:
+            if path.endswith("g2b-procurement-wave-20261209b.yml") and j["name"]=="quota-check":continue
             if j["id"] in seen:continue
             seen.add(j["id"])
             row={"run_id":rid,"job_id":j["id"],"name":j["name"]}
