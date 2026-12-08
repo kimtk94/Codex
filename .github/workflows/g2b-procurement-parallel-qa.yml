@@ -1,0 +1,52 @@
+name: G2B parallel module and integration QA
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-parallel-qa.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: qa-${{ matrix.module }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        module: [g2b_collector, g2b_coverage, g2b_market_analysis, g2b_attachment_download, g2b_award, g2b_scope_audit, g2b_intelligence, g2b_drive_store, g2b_batch_plan, g2b_drive_batch, g2b_live_wave, test_g2b_integration]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run offline module tests
+        env:
+          MODULE: ${{ matrix.module }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd automation/procurement
+          python3 -m py_compile "$MODULE.py"
+          case "$MODULE" in
+            g2b_drive_store) python3 "$MODULE.py" self-test ;;
+            test_g2b_integration) python3 "$MODULE.py" ;;
+            *) python3 "$MODULE.py" --self-test ;;
+          esac
+  windows-integration:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test Windows path and SQLite behavior
+        shell: pwsh
+        run: |
+          python automation/procurement/test_g2b_integration.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python automation/procurement/g2b_drive_store.py self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python automation/procurement/g2b_drive_batch.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
