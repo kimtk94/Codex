@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Isolated regression tests for Feishu chart-only dashboard shortcuts."""
 import unittest
+import tempfile
+from pathlib import Path
 from unittest import mock
 import shortcut_chart_dashboards as s
 
@@ -36,9 +38,45 @@ class ChartShortcutTests(unittest.TestCase):
         good={"block":{"data_config":expected[0][2]}}
         with mock.patch.object(s,"cli",side_effect=[existing,{"ok":True},existing,good]):
             self.assertEqual(s.verify_components("blkWeek",expected,True),0)
-        with mock.patch.object(s,"cli",side_effect=[existing,{"ok":True},existing,{"block":{"data_config":{"text":"old"}}}]):
+        stale={"block":{"data_config":{"text":"old"}}}
+        with mock.patch.object(s,"cli",side_effect=[existing,{"ok":True},existing]+[stale]*4), \
+             mock.patch.object(s.time,"sleep"):
             with self.assertRaisesRegex(RuntimeError,"CURRENCY_PREVIEW_READBACK_FAILED"):
                 s.verify_components("blkWeek",expected,True)
+
+    def test_currency_preview_requires_all_exact_week_rows(self):
+        header="읽기 전용 · 합산 제외 · M KRW (K USD)"
+        rows=["- 2026-11-"+str(day).zfill(2)+" 시작: 승인 2건 / 합산 1건 / 체크 제외 1건 / 1.5 M KRW (1 K USD) / 1 USD=1500 KRW"
+              for day in (2,9,16,23,30)]
+        text="\n".join([header,*rows])
+        normalized="<p>"+header+"</p>"+ "".join("<p>"+row.replace("- ","",1)+"</p>" for row in rows)
+        self.assertTrue(s.preview_readback_matches(text,normalized))
+        self.assertFalse(s.preview_readback_matches(text,normalized.replace("1.5 M KRW","1.6 M KRW",1)))
+        self.assertFalse(s.preview_readback_matches(text,"\n".join([header,*rows[:-1]])))
+        self.assertFalse(s.preview_readback_matches(text,text+"\n"+rows[0]))
+        self.assertFalse(s.preview_readback_matches(text,text.replace("합산 1건","합산 0건",1)))
+
+    def test_readback_retries_only_reads_until_content_matches(self):
+        text="M KRW (K USD) / 1.5 M KRW (1 K USD)"
+        old={"block":{"data_config":{"text":"old"}}}
+        new={"block":{"data_config":{"text":text}}}
+        with mock.patch.object(s,"cli",side_effect=[old,new]) as cli, \
+             mock.patch.object(s.time,"sleep") as sleep:
+            s.verify_currency_preview("blkWeek","blkText",text)
+        self.assertEqual(cli.call_count,2)
+        self.assertTrue(all(call.args[0]=="+dashboard-block-get" for call in cli.call_args_list))
+        sleep.assert_called_once_with(2)
+
+    def test_existing_identity_export_does_not_assert_content_success(self):
+        dashboards={"items":[{"name":row[2],"dashboard_id":"blk"+str(i)}
+                             for i,row in enumerate(s.CHARTS)]}
+        ids=s.existing_dashboard_ids(dashboards,s.CHARTS)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"env"
+            with mock.patch.dict(s.os.environ,{"GITHUB_ENV":str(path)}):
+                s.export_dashboard_ids(ids)
+            self.assertEqual(set(path.read_text().splitlines()),{
+                row[1]+"=blk"+str(i) for i,row in enumerate(s.CHARTS)})
 
     def test_missing_widgets_created_then_verified(self):
         name,kind,config=s.expected_components(
