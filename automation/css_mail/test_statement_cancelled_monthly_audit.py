@@ -57,5 +57,42 @@ class CancellationTest(unittest.TestCase):
         life[1][1]=33001
         with self.assertRaisesRegex(ValueError,"CANONICAL_PARITY"):
             management_rows(report,net,life,now)
+    def test_transport_retry_does_not_retry_writes_or_validation(self):
+        from unittest import mock
+        import requests
+        import statement_cancelled_monthly_audit as mod
+        import revenue_net_vat_publish as retry_mod
+        from unified_followup_sync import DST
+        # No live requests; use existing retry implementation with injected sleep.
+        original=retry_mod.read_with_retry
+        for phase,expected_puts in (("NET_SOURCE",0),("POST_WRITE",1)):
+            for recover in (False,True):
+                with self.subTest(phase=phase,recover=recover):
+                    output=[HEAD,["2026-10",1,11000,10000,0,0,0,1,11000,10000,"MANAGEMENT_ONLY","stamp"]]
+                    calls={}
+                    def get(session,book,tab,area):
+                        key=(book,tab)
+                        calls[key]=calls.get(key,0)+1
+                        is_net=tab=="BI Revenue Net VAT Monthly"
+                        is_post=tab==mod.TAB and calls[key]>1
+                        if (phase=="NET_SOURCE" and is_net) or (phase=="POST_WRITE" and is_post):
+                            if not recover or (is_net and calls[key]==1) or (is_post and calls[key]==2):
+                                raise requests.exceptions.ReadTimeout("private")
+                        return output if is_post else []
+                    with mock.patch("incremental_sync.authorize",return_value=object()), \
+                         mock.patch("unified_followup_sync.get",side_effect=get), \
+                         mock.patch("unified_followup_sync.ensure"), \
+                         mock.patch("unified_followup_sync.put") as put, \
+                         mock.patch.object(mod,"audit",return_value={}), \
+                         mock.patch.object(mod,"management_rows",return_value=output), \
+                         mock.patch.object(retry_mod,"read_with_retry",side_effect=lambda read,p:original(read,p,sleep=lambda _:None)):
+                        if recover:
+                            mod.main()
+                            self.assertEqual(put.call_count,1)
+                        else:
+                            with self.assertRaisesRegex(RuntimeError,"CANCELLATION_"+phase):
+                                mod.main()
+                            self.assertEqual(put.call_count,expected_puts)
+
 if __name__=="__main__":
     unittest.main()
