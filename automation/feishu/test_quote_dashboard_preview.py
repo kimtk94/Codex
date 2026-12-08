@@ -7,7 +7,7 @@ def record(key,week,checked=False,status="INCLUDED"):
     return {"fields":{"Source Key":"QUOTE_REVIEW:"+key,"Chart Window":"RECENT_4_PLUS_CURRENT",
       "Quote Name":"Test Quote","기관":"Test Institute","서비스·공정":"mRNA",
       "샘플수(공정별)":"4","참고 견적 USD":"1000","합산 제외":checked,
-      "합산 상태":status,"SFDC IsActive":"1","Week Start":week,
+      "합산 상태":status,"SFDC IsActive":"1","Quote Status":"ACTIVE","Approved AND Active":"YES","참고 금액 K USD":1,"Week Start":week,
       "Approval KST":week+" 10:00:00"}}
 class PreviewTests(unittest.TestCase):
     def test_verified_rows_and_link(self):
@@ -19,6 +19,29 @@ class PreviewTests(unittest.TestCase):
             self.assertIn(term,text)
         for fake_control in ("☐","☑","| 제외 |","[견적 목록 열기"):
             self.assertNotIn(fake_control,text)
+    def test_dual_currency_uses_existing_kpi_and_live_checkbox(self):
+        row=record("a0P"+"A"*12,"2026-11-06")["fields"]
+        kpi={"Approved Quote Count":1,"Included Quote Count":1,
+             "Calculated Quote Value K USD":1,"Calculated Quote Value M KRW FX":1.5,
+             "Reporting KRW Per USD":1500}
+        self.assertIn("1.5 M KRW (1 K USD)",p.currency_pair([row],kpi))
+        row["합산 제외"]=True
+        self.assertIn("검증 대기",p.currency_pair([row],kpi))
+        row["합산 제외"]=False
+        kpi["Calculated Quote Value M KRW FX"]=2
+        self.assertIn("검증 대기",p.currency_pair([row],kpi))
+
+    def test_unknown_price_is_not_zero_and_partial_is_labeled(self):
+        row=record("a0P"+"A"*12,"2026-11-06")["fields"]
+        missing=dict(record("a0P"+"B"*12,"2026-11-06")["fields"],**{"참고 금액 K USD":None})
+        kpi={"Approved Quote Count":2,"Included Quote Count":2,
+             "Calculated Quote Value K USD":1,"Calculated Quote Value M KRW FX":1.5,
+             "Reporting KRW Per USD":1500}
+        self.assertIn("부분 집계 1/2건",p.currency_pair([row,missing],kpi))
+        kpi["Calculated Quote Value K USD"]=None
+        self.assertEqual(p.currency_pair([row,missing],kpi),"금액 미확인")
+        self.assertNotIn("0 M KRW",p.currency_pair([row,missing],kpi))
+
     def test_bad_source_rejected(self):
         row=record("a0P"+"A"*12,"2026-11-06")
         with self.assertRaisesRegex(SafeError,"DUPLICATE"):

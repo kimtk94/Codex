@@ -110,8 +110,11 @@ BOT = "github-actions[bot]"
 SHARED_GROUPS = (
     ("css-mail-readonly.yml", "css-web-body-sync.yml"),
     ("feishu-weekly-quote-checkbox.yml", "sfdc_api_free_followup.yml",
-     "unified-sales-followup.yml", "sfdc-quotation-email-import.yml"),
+     "unified-sales-followup.yml", "sfdc-quotation-email-import.yml",
+     "feishu-sources-unified.yml"),
 )
+# Independent QQ report subscription is not rescheduled here, but shares the writer lock.
+SHARED_EXTERNAL_GUARDS = {"feishu-weekly-quote-checkbox.yml": ("sfdc-three-report-email-digestion.yml",)}
 GROUP_FOR = {w: g for g in SHARED_GROUPS for w in g}
 STALE_QUEUE_AGE = dt.timedelta(hours=12)
 
@@ -298,7 +301,11 @@ def main():
         try:
             if group is not None:
                 processed_groups.add(group)
-                pick = shared_group_pick(group, {w: history(w) for w in group}, now)
+                external_busy = any(production_run(r) and r.get("status") != "completed"
+                                    for name in SHARED_EXTERNAL_GUARDS.get(group[0], ())
+                                    for r in history(name))
+                pick = None if external_busy else shared_group_pick(
+                    group, {w: history(w) for w in group}, now)
                 if pick is None:
                     skipped += len(group)
                     print("SCHEDULER_SHARED_GROUP_HOLD " + group[0])

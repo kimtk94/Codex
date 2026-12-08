@@ -159,6 +159,22 @@ def verify_components(dashboard_id,expected,allow_create):
                     expected_url in stored_text(item) for item in fields):
                 raise RuntimeError("CHART_SHORTCUT_EDITABLE_LINK_READBACK_FAILED")
             print("CHART_SHORTCUT_EDITABLE_LIST_LINK_READBACK_PASS",flush=True)
+        if name==BLOCK_NAME and kind=="text" and "M KRW (K USD)" in config.get("text",""):
+            block_id=final[name].get("block_id") or final[name].get("id")
+            snapshot=cli("+dashboard-block-get","--base-token",BASE,
+                         "--dashboard-id",dashboard_id,"--block-id",block_id)
+            expected_text=config["text"].strip()
+            stored=[]
+            for node in collect(snapshot):
+                value=node.get("data_config")
+                if isinstance(value,str):
+                    try:value=json.loads(value)
+                    except json.JSONDecodeError:continue
+                if isinstance(value,dict) and isinstance(value.get("text"),str):
+                    stored.append(value["text"].strip())
+            if expected_text not in stored:
+                raise RuntimeError("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_FAILED")
+            print("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_PASS",flush=True)
     return created
 
 
@@ -182,17 +198,26 @@ def ensure_graph_dashboard(title,expected,mode,dashboards):
     return dashboard_id
 
 
+def selected_charts(scope):
+    if scope=="all":
+        return CHARTS
+    if scope=="weekly":
+        return tuple(row for row in CHARTS if row[0]=="WEEKLY_TREND")
+    raise RuntimeError("CHART_SHORTCUT_UNSUPPORTED_SCOPE")
+
+
 def main():
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
         raise RuntimeError("CHART_SHORTCUT_REFUSE_OTHER_BASE")
     mode=os.environ.get("FEISHU_PORTAL_MODE","plan")
     if mode not in ("plan","apply"):
         raise RuntimeError("CHART_SHORTCUT_UNSUPPORTED_MODE")
+    selected=selected_charts(os.environ.get("FEISHU_SHORTCUT_CHART_SCOPE","all"))
     if mode=="apply":
         live_quote_preflight()  # Source validation before any chart updates.
     dashboards=cli("+dashboard-list","--base-token",BASE)
     ids={}
-    for key,env_key,title,chart_name,note_name,kind,source in CHARTS:
+    for key,env_key,title,chart_name,note_name,kind,source in selected:
         detail_url=editable_quote_url() if kind=="combo" else None
         preview=read_preview() if kind=="combo" else None
         expected=expected_components(chart_name,note_name,kind,source,detail_url,preview)
@@ -202,7 +227,7 @@ def main():
             print("CHART_SHORTCUT_URL_"+key+"=https://ocnz4cb25scn.feishu.cn/base/"
                   +BASE+"?table="+dash_id)
     if mode=="apply":
-        if len(ids)!=len(CHARTS):
+        if len(ids)!=len(selected):
             raise RuntimeError("CHART_SHORTCUT_DASHBOARD_PAIR_INCOMPLETE")
         env_path=os.environ.get("GITHUB_ENV")
         if not env_path:
@@ -210,7 +235,7 @@ def main():
         with open(env_path,"a",encoding="utf-8") as stream:
             for name,dash_id in ids.items():
                 stream.write(name+"="+dash_id+"\n")
-        print("CHART_SHORTCUT_LINK_EXPORT_PASS count=2")
+        print("CHART_SHORTCUT_LINK_EXPORT_PASS count="+str(len(ids)))
 
 
 if __name__=="__main__":

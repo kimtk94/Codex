@@ -1,6 +1,7 @@
 name: Feishu Sources Payment Online Monthly Unified
 run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
-# Independent of SFDC 09/12/17 report subscriptions. One ordered source-to-sink run.
+# Keep SFDC report ingestion independent; Weekly Quote consumes only verified staged reports.
+# Payment, Revenue and Quote have separate ownership and failure boundaries.
 on:
   pull_request:
     paths:
@@ -30,6 +31,16 @@ on:
       - 'automation/feishu/test_unified_workflow_contracts.py'
       - 'automation/css_mail/project_lifecycle_refresh.py'
       - 'automation/feishu/test_sales_metrics_scope.py'
+      - 'automation/feishu/quote_dashboard_preview.py'
+      - 'automation/feishu/test_quote_dashboard_preview.py'
+      - 'automation/feishu/shortcut_chart_dashboards.py'
+      - 'automation/feishu/test_shortcut_chart_dashboards.py'
+      - 'automation/feishu/sales_native_trends.py'
+      - 'automation/feishu/test_sales_native_trends.py'
+      - 'automation/feishu/weekly_quote_live_chart.py'
+      - 'automation/feishu/weekly_quote_review.py'
+      - 'automation/feishu/weekly_quote_review_layout.py'
+      - 'automation/sfdc/source_freshness_guard.py'
   workflow_dispatch:
     inputs:
       scheduler_tick:
@@ -37,7 +48,7 @@ on:
         type: string
         default: ''
       apply:
-        description: 'Write verified Feishu sources, Payment, Online and Monthly'
+        description: 'Write verified Feishu sources, Payment, Online, Monthly and Weekly Quote'
         type: boolean
         default: false
       receipt_archive_only:
@@ -80,6 +91,12 @@ jobs:
         run: |
           python3 -m unittest discover -s automation/feishu -p 'test_unified_workflow_contracts.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_sales_metrics_scope.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_quote_dashboard_preview.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_shortcut_chart_dashboards.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_live_chart.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review_layout.py' -v
+          python3 -m unittest discover -s automation/sfdc -p 'test_source_freshness_guard.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_center.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_data_checks.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_progress_board.py' -v
@@ -290,10 +307,8 @@ jobs:
         run: python3 automation/css_mail/revenue_source_authority.py
       - name: Write verified issued Monthly Revenue to Sales Base
         run: python3 automation/feishu/monthly_revenue_actual_sync.py
-      - name: Refresh trend sources with current Monthly and Weekly data
-        run: python3 automation/feishu/sales_native_trends.py
       - name: Confirm Monthly source-to-sink status
-        run: echo 'FEISHU_MONTHLY_UNIFIED_PASS=vat,authority,feishu_monthly,trends; lifecycle=separate' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'FEISHU_MONTHLY_UNIFIED_PASS=vat,authority,feishu_monthly; lifecycle=separate' >> "$GITHUB_STEP_SUMMARY"
 
   lifecycle:
     needs: ingest
@@ -322,3 +337,81 @@ jobs:
         run: python3 automation/css_mail/revenue_lifecycle_monthly.py
       - name: Confirm lifecycle review
         run: echo 'FEISHU_LIFECYCLE_UNIFIED_PASS=no_shrink,latest_source,pending_forecast' >> "$GITHUB_STEP_SUMMARY"
+
+
+  weekly-quote:
+    name: Weekly Quote (M KRW / K USD)
+    needs: tests
+    # Do not let Payment/Revenue HOLD or special recovery modes write Quote.
+    concurrency:
+      group: sales-weekly-writer
+      cancel-in-progress: false
+    if: ${{ needs.tests.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply == true && inputs.receipt_archive_only == false && inputs.receipt_recovery_mode == 'off' && inputs.flat_source == 'off' && inputs.flat_mode == 'off')) }}
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 25
+    env:
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+      SFDC_UNIFIED_SHEET_ID: 1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+      FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+      FEISHU_METRIC_SCOPE: quote
+      FEISHU_METRIC_MODE: apply
+      FEISHU_PORTAL_MODE: apply
+      FEISHU_SHORTCUT_CHART_SCOPE: weekly
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install verified Quote source clients
+        run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
+      - name: Require latest staged QQ SFDC report slot
+        run: python3 automation/sfdc/source_freshness_guard.py
+      - name: Refresh only Weekly Quote KPI and Review, preserving manual exclusions
+        run: python3 automation/feishu/sales_metrics_sync.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Feishu CLI
+        run: npm install --global '@larksuite/cli@1.0.99'
+      - name: Configure ephemeral Quote dashboard identity
+        run: |
+          printf '%s' "$FEISHU_APP_SECRET" | lark-cli profile add --name feishu-unified-weekly-quote --app-id "$FEISHU_APP_ID" --brand feishu --app-secret-stdin
+          lark-cli profile use feishu-unified-weekly-quote
+      - name: Verify editable five-week Quote decision grid
+        run: python3 automation/feishu/weekly_quote_review_layout.py
+      - name: Refresh only Weekly native chart and dual-currency summary
+        run: python3 automation/feishu/shortcut_chart_dashboards.py
+      - name: Verify existing chart layout
+        run: python3 automation/feishu/weekly_quote_dashboard_layout.py
+      - name: Confirm Weekly Quote source-to-sink status
+        run: echo 'FEISHU_WEEKLY_QUOTE_UNIFIED_PASS=verified_staged_reports,quote_review,kpi,dual_currency_summary; no_revenue_writes' >> "$GITHUB_STEP_SUMMARY"
+
+  trends:
+    needs: [monthly, weekly-quote]
+    if: ${{ always() && (needs.monthly.result == 'success' || needs.weekly-quote.result == 'success') }}
+    concurrency:
+      group: feishu-native-sales-trends
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: TaehoonServer
+    timeout-minutes: 15
+    env:
+      FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+      FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+      FEISHU_BASE_APP_TOKEN: ${{ vars.FEISHU_SALES_BASE_APP_TOKEN }}
+      FEISHU_TREND_MODE: apply
+      FEISHU_TREND_SCOPE: ${{ needs.monthly.result == 'success' && (needs.weekly-quote.result == 'success' && 'all' || 'monthly') || 'weekly' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Refresh trend rows only from successful source jobs
+        run: python3 automation/feishu/sales_native_trends.py

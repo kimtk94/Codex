@@ -6,6 +6,8 @@ Use actual Feishu records for preview and link to the same editable View.
 """
 import collections
 import re
+from decimal import Decimal as D
+from weekly_quote_live_chart import matches_live, dec, AMOUNT_FIELD, SUMMARY_TABLE
 from qq_mail_ingest import SafeError,auth,list_all,plain_field
 from setup_sales_web import list_views
 from sales_native_home import table_map,target_path
@@ -44,7 +46,54 @@ def extract(records):
         raise SafeError("QUOTE_PREVIEW_WINDOW_OVER_FIVE_WEEKS")
     return rows
 
-def render(rows,link):
+def display_number(value):
+    formatted = format(value, "f")
+    return formatted.rstrip("0").rstrip(".") if "." in formatted else formatted
+
+
+def weekly_kpis(records):
+    result = {}
+    for record in records:
+        f = record.get("fields") or {}
+        if val(f, "Chart Window") != WINDOW:
+            continue
+        week = val(f, "Week Start")
+        if not re.fullmatch(r"20\d\d-\d\d-\d\d", week) or week in result:
+            raise SafeError("QUOTE_PREVIEW_KPI_WEEK_INVALID_OR_DUPLICATE")
+        result[week] = f
+    if len(result) != 5:
+        raise SafeError("QUOTE_PREVIEW_KPI_EXPECT_FIVE_WEEKS")
+    return result
+
+
+def currency_pair(group, kpi):
+    """Reuse both source-backed KPI units and the recorded reporting FX.
+
+    A changed checkbox, missing amount or mismatched KPI is not zero.
+    """
+    if kpi is None:
+        return "금액 검증 대기"
+    included = [f for f in group if matches_live(f)]
+    if (dec(kpi.get("Approved Quote Count")) != len(group) or
+            dec(kpi.get("Included Quote Count")) != len(included)):
+        return "금액 검증 대기 (KPI/원본 건수 불일치)"
+    prices = [dec(f.get(AMOUNT_FIELD)) for f in included]
+    known = [v for v in prices if v is not None]
+    usd = dec(kpi.get("Calculated Quote Value K USD"))
+    krw = dec(kpi.get("Calculated Quote Value M KRW FX"))
+    fx = dec(kpi.get("Reporting KRW Per USD"))
+    if not known or usd is None or krw is None or fx is None or fx <= 0:
+        return "금액 미확인" if included else "금액 없음 (합산 대상 0건)"
+    # Per-quote chart amounts and weekly totals are rounded to 4 decimals.
+    if (abs(sum(known, D(0)) - usd) > max(D("0.01"), D("0.00005") * len(known))
+            or abs(krw - usd * fx / 1000) > max(D("0.0002"), fx * D("0.0000001") + D("0.0001"))):
+        return "금액 검증 대기 (통화/원본 합계 불일치)"
+    suffix = " / 부분 집계 " + str(len(known)) + "/" + str(len(included)) + "건" if len(known) < len(included) else ""
+    return (display_number(krw) + " M KRW (" + display_number(usd) + " K USD)"
+            + " / 1 USD=" + display_number(fx) + " KRW" + suffix)
+
+
+def render(rows,link,kpis=None):
     """Operational summary, NOT a fake editable markdown grid.
 
     A real edit/popup route now exists in 00 영업 홈 > 바로가기 > 바로 편집.
@@ -62,18 +111,23 @@ def render(rows,link):
         "그리드에서 '합산 제외' 체크박스를 수정하거나 Quote Name 셀 오른쪽의 아이콘으로 상세 팝업을 열어 수정할 수 있습니다.",
         "Active 확인 없는 Quote는 체크를 해제해도 합산되지 않습니다. 금액은 예상 견적이며 실제 Revenue가 아닙니다.",
         "",
-        "### 최근 5주 원본 건수 (읽기 전용 요약)",
+        "### 최근 5주 원본 건수 및 금액 · M KRW (K USD) (읽기 전용 요약)",
     ]
     grouped=collections.defaultdict(list)
     for week,_,_,fields in rows:
         grouped[week].append(fields)
-    for week in sorted(grouped,reverse=True):
+    kpis = kpis or {}
+    if kpis and not set(grouped).issubset(kpis):
+        raise SafeError("QUOTE_PREVIEW_REVIEW_WEEK_NOT_IN_KPI")
+    for week in sorted(set(grouped) | set(kpis), reverse=True):
         group=grouped[week]
-        included=sum(val(f,"합산 상태")=="INCLUDED" for f in group)
+        included=sum(matches_live(f) for f in group)
         excluded=sum(checkbox(f.get("합산 제외")) for f in group)
+        kpi=kpis.get(week)
+        approved = str(len(group)) if kpi is None or dec(kpi.get("Approved Quote Count")) == len(group) else "미확인"
         headings.append(
-            "- "+week+" 시작: 승인 "+str(len(group))+"건 / 합산 "+str(included)+
-            "건 / 체크 제외 "+str(excluded)+"건"
+            "- "+week+" 시작: 승인 "+approved+"건 / 합산 "+str(included)+
+            "건 / 체크 제외 "+str(excluded)+"건 / "+currency_pair(group,kpi)
         )
     headings.append("")
     headings.append("그래프는 원본 Quote Review의 합산 제외 체크를 직접 반영합니다. "
@@ -96,7 +150,16 @@ def read_preview():
     link="https://ocnz4cb25scn.feishu.cn/base/IpMkbUD0vaFqtYs93a3csXtdn1b?table="+tid+"&view="+view
     records=list_all(path+"/records",token,"weekly_quote_dashboard_preview")
     rows=extract(records)
-    result=render(rows,link)
+    kpi_id=catalog.get(SUMMARY_TABLE)
+    if not kpi_id:
+        raise SafeError("QUOTE_PREVIEW_KPI_TABLE_MISSING")
+    kpis=weekly_kpis(list_all(target_path(root,kpi_id)+"/records",token,"weekly_quote_currency_kpi"))
+    result=render(rows,link,kpis)
+    lines=[line for line in result.splitlines() if line.startswith("- ")]
+    paired=sum(" M KRW (" in line for line in lines)
+    partial=sum("부분 집계" in line for line in lines)
+    print("QUOTE_PREVIEW_DUAL_CURRENCY weeks="+str(len(kpis))+" paired="+str(paired)+
+          " partial="+str(partial)+" withheld_or_empty="+str(len(kpis)-paired)+" source_writes=0",flush=True)
     print("QUOTE_PREVIEW_SOURCE_PASS rows="+str(len(rows))+
           " weeks="+str(len(set(x[0] for x in rows)))+
           " latest="+rows[0][0]+" edits_to_source=0",flush=True)

@@ -17,9 +17,17 @@ def tables(token,root):
         raise SafeError("TREND_DUPLICATE_TABLE")
     return {r["name"]:r["table_id"] for r in entries if r.get("name") and r.get("table_id")}
 
-def fetch(token,root,ids):
-    data={};links={}
-    for name,view in ((MONTH,"월별 Tax Invoice"),(WEEK,"매주 Quote 건수 · 금액")):
+def selected_sources(scope):
+    pairs=((MONTH,"월별 Tax Invoice"),(WEEK,"매주 Quote 건수 · 금액"))
+    if scope=="all":return pairs
+    if scope=="monthly":return pairs[:1]
+    if scope=="weekly":return pairs[1:]
+    raise SafeError("TREND_BAD_SCOPE")
+
+
+def fetch(token,root,ids,scope="all"):
+    data={MONTH:[],WEEK:[]};links={}
+    for name,view in selected_sources(scope):
         tid=ids.get(name)
         if not tid:raise SafeError("TREND_SOURCE_TABLE_MISSING")
         path=root+"/tables/"+urllib.parse.quote(tid,safe="")
@@ -112,7 +120,9 @@ def main():
     mode=os.environ.get("FEISHU_TREND_MODE","plan")
     if mode not in ("plan","apply"):raise SafeError("TREND_BAD_MODE")
     token,root=auth();ids=tables(token,root)
-    source,links=fetch(token,root,ids)
+    scope=os.environ.get("FEISHU_TREND_SCOPE","all")
+    source,links=fetch(token,root,ids,scope)
+    print("TREND_SCOPE="+scope,flush=True)
     records=make(source,links,datetime.now(KST))
     if mode=="plan":
         print("TREND_PLAN_PASS writes=0")
