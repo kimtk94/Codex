@@ -2,7 +2,7 @@
 """Dashboard freshness banner must never confuse rendered time and source time."""
 import datetime as dt
 import unittest
-from native_dashboard_cli import KST, source_status_notice
+from native_dashboard_cli import KST, source_status_notice, feishu_source_notice
 
 HEADER=["Entity","Source Received KST","Ingest Checked KST","Rows",
         "Unique IDs","Duplicate IDs","Missing IDs","Content SHA256",
@@ -47,6 +47,48 @@ class DashboardSourceNoticeTests(unittest.TestCase):
         rows.append(rows[1][:])
         with self.assertRaisesRegex(ValueError,"DUPLICATE"):
             source_status_notice(rows,dt.datetime(2026,11,8,10,17,tzinfo=KST))
+
+
+def manifest(date="2026-12-07",synced="2026-12-08T13:56:10+09:00"):
+    rows=[["Source","Source Date","Synced At KST","Source ID","Rows","Schema","Meaning"]]
+    for name in ("Payment Outstanding","Payment Receipt","Prepayments","eTax Invoice"):
+        rows.append([name,date,synced,"x","1","S","m"])
+    rows.append(["Online-Project","2026-12-08",synced,"t","1","BASE_FIELDS","m"])
+    return rows
+
+
+class PaymentSourceNoticeTests(unittest.TestCase):
+    now=dt.datetime(2026,12,9,0,40,tzinfo=KST)
+
+    def test_shows_each_source_date_and_mirror_time(self):
+        note,days=feishu_source_notice(manifest(),self.now)
+        self.assertEqual(days,2)
+        for text in ("Outstanding 12/07","Receipt 12/07","Prepayments 12/07",
+                     "eTax 12/07","12/08 13:56","최근 원본 반영","입금 확인이 아닙니다"):
+            self.assertIn(text,note)
+
+    def test_old_source_is_flagged(self):
+        rows=manifest()
+        rows[2][1]="2026-11-23"
+        note,days=feishu_source_notice(rows,self.now)
+        self.assertEqual(days,16)
+        self.assertIn("Receipt 11/23",note)
+        self.assertIn("지연 가능",note)
+
+    def test_missing_duplicate_future_and_naive_rejected(self):
+        cases=(
+            ("MISSING_SOURCE",lambda r:r.pop(1)),
+            ("DUPLICATE",lambda r:r.append(r[1][:])),
+            ("IN_FUTURE",lambda r:r[1].__setitem__(1,"2026-12-10")),
+            ("TIMESTAMP",lambda r:r[1].__setitem__(2,"2026-12-08 13:56")),
+            ("SCHEMA",lambda r:r[0].__setitem__(1,"Date")),
+        )
+        for code,mutate in cases:
+            with self.subTest(code=code):
+                rows=manifest()
+                mutate(rows)
+                with self.assertRaisesRegex(ValueError,code):
+                    feishu_source_notice(rows,self.now)
 
 if __name__=="__main__":
     unittest.main()

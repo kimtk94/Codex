@@ -230,6 +230,54 @@ def source_status_notice(rows,now):
     return block,age
 
 
+FEISHU_SOURCE_LABELS=(("Payment Outstanding","Outstanding"),("Payment Receipt","Receipt"),
+                      ("Prepayments","Prepayments"),("eTax Invoice","eTax"))
+FEISHU_SOURCE_STALE_DAYS=10
+
+
+def feishu_source_notice(rows,now):
+    """Payment/eTax source dates from the unified mirror's Feishu Source Manifest.
+
+    Source Date is the date of the latest Feishu tab that was mirrored, and
+    Synced At KST is when the mirror last changed. Neither proves payment.
+    """
+    if now.tzinfo is None:
+        raise ValueError("DASHBOARD_NOW_NEEDS_TIMEZONE")
+    head=("Source","Source Date","Synced At KST")
+    if not rows or tuple(rows[0][:3])!=head:
+        raise ValueError("FEISHU_MANIFEST_SCHEMA")
+    by={}
+    wanted={name for name,_ in FEISHU_SOURCE_LABELS}
+    for row in rows[1:]:
+        if row and row[0] in wanted:
+            if row[0] in by or len(row)<3:
+                raise ValueError("FEISHU_MANIFEST_DUPLICATE")
+            by[row[0]]=row
+    if set(by)!=wanted:
+        raise ValueError("FEISHU_MANIFEST_MISSING_SOURCE")
+    today=now.astimezone(KST).date()
+    dates,synced={},[]
+    for name,row in by.items():
+        try:
+            dates[name]=dt.date.fromisoformat(row[1])
+            stamp=dt.datetime.fromisoformat(row[2])
+        except ValueError as exc:
+            raise ValueError("FEISHU_MANIFEST_TIMESTAMP") from exc
+        if stamp.tzinfo is None:
+            raise ValueError("FEISHU_MANIFEST_TIMESTAMP")
+        if dates[name]>today or stamp>now+dt.timedelta(minutes=10):
+            raise ValueError("FEISHU_MANIFEST_IN_FUTURE")
+        synced.append(stamp)
+    age_days=(today-min(dates.values())).days
+    status=("원본 업데이트 지연 가능 · 최신 Feishu 시트 확인 필요"
+            if age_days>FEISHU_SOURCE_STALE_DAYS else "최근 원본 반영")
+    line=", ".join(label+" "+dates[name].strftime("%m/%d") for name,label in FEISHU_SOURCE_LABELS)
+    block=("**Payment·eTax 원본 기준일:** "+line+
+           "  \n**원본 반영(KST):** "+max(synced).astimezone(KST).strftime("%m/%d %H:%M")+
+           " · **"+status+"**. 원본 기준일은 입금 확인이 아닙니다.")
+    return block,age_days
+
+
 def read_sfdc_source_notice(now):
     raw=os.environ.get("GCP_SERVICE_ACCOUNT_JSON")
     if not raw:
@@ -245,7 +293,21 @@ def read_sfdc_source_notice(now):
     notice,age=source_status_notice(result.json().get("values",[]),now)
     print("FEISHU_DASHBOARD_SOURCE_PROVENANCE=PASS age_minutes="+str(age)+
           " stale="+str(age>360)+" evidence=SFDC_EMAIL_INGEST_AUDIT")
-    return notice
+    # Payment/eTax dates come from a separate mirror. A missing or malformed
+    # manifest is shown as unknown; it never blocks the SFDC banner or charts.
+    rg=urllib.parse.quote("'Feishu Source Manifest'!A1:G10",safe="")
+    try:
+        manifest=AuthorizedSession(auth).get(
+            "https://sheets.googleapis.com/v4/spreadsheets/"+AUDIT_BOOK+"/values/"+rg,timeout=45)
+        manifest.raise_for_status()
+        feishu,days=feishu_source_notice(manifest.json().get("values",[]),now)
+        print("FEISHU_DASHBOARD_PAYMENT_SOURCE_PROVENANCE=PASS age_days="+str(days)+
+              " stale="+str(days>FEISHU_SOURCE_STALE_DAYS))
+    except Exception as exc:
+        code=str(exc) if str(exc).startswith("FEISHU_MANIFEST_") else type(exc).__name__
+        print("FEISHU_DASHBOARD_PAYMENT_SOURCE_PROVENANCE=UNKNOWN reason="+code)
+        feishu="**Payment·eTax 원본 기준일:** 확인 불가. 원본 미러 상태를 먼저 확인하세요."
+    return notice+"  \n"+feishu
 
 
 def delete_dashboard_block(dashboard_id,block_id):
