@@ -49,7 +49,8 @@ jobs:
       - name: Key presence (value never printed)
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-        run: if [ -n "$FRED_API_KEY" ]; then echo "FRED_API_KEY in build job: present"; else echo "FRED_API_KEY in build job: absent"; fi
+        run: |
+          if [ -n "$FRED_API_KEY" ]; then echo "FRED_API_KEY in build job - present"; else echo "FRED_API_KEY in build job - absent"; fi
       - name: Build and audit
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
