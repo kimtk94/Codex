@@ -11,7 +11,7 @@ import os
 import re
 import sys
 
-from native_dashboard_cli import BASE, BLOCKS as PROJECT_BLOCKS, cli, collect
+from native_dashboard_cli import BASE, CHART_SPECS as PROJECT_BLOCKS, cli, collect
 from native_payment_dashboard_cli import PAYMENT_BLOCKS
 
 

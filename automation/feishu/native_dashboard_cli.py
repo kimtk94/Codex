@@ -14,7 +14,7 @@ import sys
 import time
 import urllib.parse
 from zoneinfo import ZoneInfo
-from weekly_quote_live_chart import config as live_quote_config, preflight as live_quote_preflight
+from weekly_quote_live_chart import config as live_quote_config
 
 BASE="IpMkbUD0vaFqtYs93a3csXtdn1b"
 TITLE="Novogene 프로젝트 운영 대시보드"
@@ -39,6 +39,15 @@ BLOCKS=[
                      "sort":{"type":"group","order":"asc"}}]}),
     ("SIF 상태","pie",{"table_name":TABLE,"count_all":True,
         "group_by":[{"field_name":"SIF State","mode":"integrated"}]}),
+
+]
+
+
+# Weekly Quote and Monthly Revenue live on their own graph dashboards
+# (shortcut_chart_dashboards.py). This project dashboard no longer manages
+# them, so each chart has one owner and one place. The specs stay here
+# because the graph dashboards copy them.
+TREND_BLOCKS=[
     ("월별 Revenue · VAT 제외 · M KRW (K USD)","line",{
         "table_name":"Monthly Tax Invoice",
         "series":[{"field_name":"Net Revenue M KRW","rollup":"SUM"},
@@ -63,12 +72,11 @@ BLOCKS=[
                "예외 건은 금액 합계에서 제외되며 0원이라고 해석하면 안 됩니다. "
                "M KRW는 표시용 환율 적용, K USD는 원본 USD를 천 단위로 표시합니다. "
                "Quote 예상금액은 Tax Invoice 매출(Revenue)이 아니며 VAT 제외 Revenue와 합산하면 안 됩니다."}),
-
 ]
-
+CHART_SPECS=[*BLOCKS,*TREND_BLOCKS]
 
 # Stable reading order on Feishu's 12-column dashboard grid:
-# provenance -> project KPIs -> production stages -> weekly quotes -> Revenue.
+# provenance -> project KPIs -> production stages.
 # Positions are dashboard presentation only; they never modify Base rows.
 BLOCK_POSITIONS={
     "운영 안내":                           {"x":0,"y":0,"w":12,"h":7},
@@ -78,12 +86,6 @@ BLOCK_POSITIONS={
     "Prepayment 프로젝트":                 {"x":9,"y":8,"w":3,"h":4},
     "프로젝트 공정별 현황":                 {"x":0,"y":13,"w":8,"h":7},
     "SIF 상태":                            {"x":8,"y":13,"w":4,"h":7},
-    "KOREA · Weekly Quote · 완료 4주 + 이번 주 (Count + 계산 K USD)":
-                                            {"x":0,"y":21,"w":12,"h":7},
-    "Quote 계산 기준":                     {"x":0,"y":29,"w":12,"h":4},
-    "월별 Revenue · VAT 제외 · M KRW (K USD)":
-                                            {"x":0,"y":34,"w":12,"h":7},
-    "월별 Revenue 표시 기준":              {"x":0,"y":42,"w":12,"h":4},
 }
 
 
@@ -161,7 +163,7 @@ def apply_dashboard_layout(dashboard_id,blocks):
         print("FEISHU_DASHBOARD_LAYOUT_READBACK_REVIEW blocks="+str(len(new_order)))
         raise RuntimeError("DASHBOARD_LAYOUT_READBACK_MISMATCH")
     print("FEISHU_DASHBOARD_LAYOUT_PASS blocks="+str(len(expected))+
-          " changed="+str(len(expected))+" order=PROVENANCE_PROJECT_QUOTE_REVENUE")
+          " changed="+str(len(expected))+" order=PROVENANCE_PROJECT")
 
 
 # Feishu official CLI permits number_format only on statistics cards.
@@ -436,8 +438,6 @@ def main():
         raise RuntimeError("BAD_MODE")
     mode=os.environ.get("FEISHU_DASHBOARD_MODE","plan")
     if mode=="apply":
-        # Chart reads the editable Quote Review directly. Validate before any UI writes.
-        live_quote_preflight()
         # Clear separation: chart refresh time is not Salesforce data time.
         BLOCKS[0][2]["text"]+="\n\n"+read_sfdc_source_notice(dt.datetime.now(KST))
     dashboards=cli("+dashboard-list","--base-token",BASE)
@@ -485,42 +485,9 @@ def main():
         existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
     names={row.get("name") for row in collect(existing) if isinstance(row.get("name"),str)}
     for name,kind,config in BLOCKS:
-        if kind=="combo" and name==QUOTE_CHART_NAME:
-            chart=locate_chart(existing,name)
-            if not chart:
-                for alias in LEGACY_QUOTE_ALIASES:
-                    chart=locate_chart(existing,alias)
-                    if chart:break
-            if chart:
-                # Update the real existing combo instead of creating a duplicate
-                # and restrict the data to four completed weeks plus this week.
-                cli("+dashboard-block-update","--base-token",BASE,
-                    "--dashboard-id",dashboard_id,"--block-id",chart,
-                    "--name",name,
-                    "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
-                updated+=1
-                print("FEISHU_QUOTE_COMBO_UPDATED type=combo window=RECENT_4_PLUS_CURRENT")
-                continue
-        if name=="월별 Revenue · VAT 제외 · M KRW (K USD)":
-            old=locate_chart(existing,name)
-            if not old:
-                for old_name in LEGACY_REVENUE_NAMES:
-                    old=locate_chart(existing,old_name)
-                    if old:
-                        break
-            if old:
-                cli("+dashboard-block-update","--base-token",BASE,
-                    "--dashboard-id",dashboard_id,"--block-id",old,
-                    "--name",name,
-                    "--data-config",json.dumps(config,ensure_ascii=False,
-                                               separators=(",",":")))
-                updated+=1
-                print("FEISHU_MONTHLY_REVENUE_DUAL_CURRENCY_UPDATED=M_KRW,K_USD")
-                continue
         if name in names:
             info=locate_chart(existing,name)
-            if (name in {"Quote 금액 검증 기준","Quote 계산 기준","운영 안내",QUOTE_CHART_NAME} or
-                kind=="statistics") and info:
+            if (name=="운영 안내" or kind=="statistics") and info:
                 cli("+dashboard-block-update","--base-token",BASE,
                     "--dashboard-id",dashboard_id,"--block-id",info,
                     "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
@@ -538,29 +505,13 @@ def main():
             "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
         count+=1
         print("FEISHU_NATIVE_COMPONENT_CREATED="+kind+" index="+str(count))
+    # Weekly Quote and Monthly Revenue widgets left on this page are no longer
+    # managed here. They are never deleted by code; the owner removes them.
     final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
-    if not legacy_dashboard_block(final,QUOTE_CHART_NAME,"combo"):
-        raise RuntimeError("WEEKLY_QUOTE_CANONICAL_CHART_NOT_VERIFIED")
-    # Do not remove old widgets until a single valid new chart is confirmed.
-    for old_name,old_type in LEGACY_REDUNDANT_QUOTE_WIDGETS.items():
-        obsolete=legacy_dashboard_block(final,old_name,old_type)
-        if obsolete:
-            delete_dashboard_block(dashboard_id,obsolete)
-            deleted+=1
-            print("FEISHU_WEEKLY_QUOTE_REDUNDANT_BLOCK_REMOVED="+old_name)
-            final=cli("+dashboard-block-list","--base-token",BASE,
-                      "--dashboard-id",dashboard_id)
     if legacy_dashboard_block(final,LEGACY_PROGRESS_RANK):
         raise RuntimeError("PROGRESS_RANK_STILL_EXISTS")
     if legacy_dashboard_block(final,LEGACY_RAW_STAGE_CHART):
         raise RuntimeError("LEGACY_STAGE_GRAPH_STILL_EXISTS")
-    for old_name,old_type in LEGACY_REDUNDANT_QUOTE_WIDGETS.items():
-        if legacy_dashboard_block(final,old_name,old_type):
-            raise RuntimeError("REDUNDANT_QUOTE_BLOCK_STILL_EXISTS")
-    if sum(1 for row in collect(final)
-           if row.get("name")==QUOTE_CHART_NAME and
-           (row.get("block_id") or row.get("id")) and row.get("type")=="combo")!=1:
-        raise RuntimeError("QUOTE_SINGLE_COMBO_NOT_VERIFIED")
     found={row.get("name") for row in collect(final) if isinstance(row.get("name"),str)}
     missing={n for n,_,_ in BLOCKS}-found
     if missing:raise RuntimeError("FEISHU_NATIVE_COMPONENTS_MISSING_"+str(len(missing)))

@@ -25,10 +25,9 @@ on:
         required: true
         default: plan
         options: [plan, verify, apply]
-  schedule:
-    # Native charts refresh from their tables. Daily metadata verification does
-    # not rewrite blocks or claim that the source data itself is fresh.
-    - cron: '25 2 * * *'
+  # No schedule: the Overview duplicated charts that each have one owning
+  # dashboard (project, payment, Weekly Quote and Monthly Revenue graphs).
+  # Kept for manual plan/verify while the owner retires the page.
 permissions:
   contents: read
 concurrency:
