@@ -1,0 +1,2570 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "gsm7498811-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498811",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498811_SS1905133_processed.tar.gz": "9c45bc43c870486a79cddfa8bcb1022d2af1b95378de533f4dcb527bb5cc8d1c"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 3947,
+      "prior_total": 39153185,
+      "diet": null
+    },
+    {
+      "id": "gsm7498812-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498812",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498812_SS1923404_processed.tar.gz": "26b6ed90df240bc0332fd6384c8d2e9bcac9eba5c44e10b830e8ab89a9179f0b"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 2248,
+      "prior_total": 11007719,
+      "diet": null
+    },
+    {
+      "id": "gsm7498813-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498813",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498813_SS1945070_processed.tar.gz": "8a41ffb3ccc41c7e0df1c3778d26453b30a4f1baca4cc7ab1c076414c5788584"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 4373,
+      "prior_total": 28257603,
+      "diet": null
+    },
+    {
+      "id": "gsm7498814-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498814",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498814_SS1960050_processed.tar.gz": "8f70e9aaf1471fedd8190fd6b6da7949c12f7ce8589dbf314ba888749f6a3e67"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 4649,
+      "prior_total": 17426808,
+      "diet": null
+    },
+    {
+      "id": "gsm7498815-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498815",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498815_SS2002154_processed.tar.gz": "ec92dc678d7da5bdfd945ff6ed50ab2506e42c74e4f652134f904d23c268be67"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 3168,
+      "prior_total": 14981383,
+      "diet": null
+    },
+    {
+      "id": "gsm7498816-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498816",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498816_SS2005094_processed.tar.gz": "3a6ae39a48643d0ed6c35a55a8450c734ed43bd2b9eecac8467b3588b26cd8bc"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 3582,
+      "prior_total": 20738871,
+      "diet": null
+    },
+    {
+      "id": "gsm7498817-pdac-depth-codetection",
+      "kind": "matrix",
+      "group": "pdac",
+      "accession": "GSM7498817",
+      "series": "GSE235315",
+      "mode": "spatial",
+      "pairs": [
+        [
+          "VGLL1",
+          "EPCAM"
+        ],
+        [
+          "VGLL1",
+          "KRT8"
+        ],
+        [
+          "VGLL1",
+          "GATA6"
+        ],
+        [
+          "VGLL1",
+          "KRT5"
+        ],
+        [
+          "VGLL1",
+          "TP63"
+        ],
+        [
+          "VGLL1",
+          "S100A2"
+        ],
+        [
+          "VGLL1",
+          "H19"
+        ],
+        [
+          "VGLL1",
+          "KRT19"
+        ],
+        [
+          "EPCAM",
+          "GATA6"
+        ],
+        [
+          "KRT5",
+          "TP63"
+        ],
+        [
+          "KRT8",
+          "GATA6"
+        ],
+        [
+          "COL1A1",
+          "COL1A2"
+        ],
+        [
+          "COL1A1",
+          "MFAP5"
+        ],
+        [
+          "COL1A1",
+          "AEBP1"
+        ],
+        [
+          "VGLL1",
+          "COL1A1"
+        ]
+      ],
+      "file_hashes": {
+        "GSM7498817_SS2021309_processed.tar.gz": "3e79018aaccfadb9aa36b1c50e66c2528f81e6ac4bafb2e6d1d6bc116812dda1"
+      },
+      "feature_ids": {
+        "VGLL1": "ENSG00000102243",
+        "EPCAM": "ENSG00000119888",
+        "KRT8": "ENSG00000170421",
+        "GATA6": "ENSG00000141448",
+        "KRT5": "ENSG00000186081",
+        "TP63": "ENSG00000073282",
+        "S100A2": "ENSG00000196754"
+      },
+      "prior_barcodes": 3468,
+      "prior_total": 13137347,
+      "diet": null
+    },
+    {
+      "id": "gsm8955385-hs-depth-codetection",
+      "kind": "matrix",
+      "group": "hs",
+      "accession": "GSM8955385",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "CXCL13",
+          "CD3D"
+        ],
+        [
+          "CXCL13",
+          "CD4"
+        ],
+        [
+          "CXCL13",
+          "CD8A"
+        ],
+        [
+          "CXCL13",
+          "MS4A1"
+        ],
+        [
+          "CXCL13",
+          "CD79A"
+        ],
+        [
+          "CXCL13",
+          "IL17A"
+        ],
+        [
+          "CXCL13",
+          "IL17F"
+        ],
+        [
+          "CXCL13",
+          "IL23R"
+        ],
+        [
+          "CXCL13",
+          "LYZ"
+        ],
+        [
+          "CXCL13",
+          "NKG7"
+        ],
+        [
+          "CD3D",
+          "IL17A"
+        ],
+        [
+          "CD3D",
+          "IL17F"
+        ],
+        [
+          "CD3D",
+          "IL23R"
+        ],
+        [
+          "MS4A1",
+          "CD79A"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8955385_HS04_early_stage_A_02_barcodes.tsv.gz": "70bf78be4a79499bb5f86d05960d812f9d45e60c6c92944e5c992a9c7e74a0df",
+        "GSM8955385_HS04_early_stage_A_02_genes.tsv.gz": "3ea4c974dee95ab4556abd9250091588e2f3e9bc46f28447285d4988d4d2ecad",
+        "GSM8955385_HS04_early_stage_A_02_matrix.mtx.gz": "c78a5d06480dc131168f9debe51be99ca5bfae9ef67bd5c2db61cb3fe1e19849"
+      },
+      "feature_ids": {
+        "CD3D": "ENSG00000167286",
+        "CD8A": "ENSG00000153563",
+        "CD4": "ENSG00000010610",
+        "MS4A1": "ENSG00000156738",
+        "CD79A": "ENSG00000105369",
+        "CXCL13": "ENSG00000156234",
+        "IL17A": "ENSG00000112115",
+        "IL17F": "ENSG00000112116",
+        "IL23R": "ENSG00000162594",
+        "LYZ": "ENSG00000090382",
+        "NKG7": "ENSG00000105374"
+      },
+      "prior_barcodes": 4982,
+      "prior_total": 337426,
+      "diet": null
+    },
+    {
+      "id": "gsm8955386-hs-depth-codetection",
+      "kind": "matrix",
+      "group": "hs",
+      "accession": "GSM8955386",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "CXCL13",
+          "CD3D"
+        ],
+        [
+          "CXCL13",
+          "CD4"
+        ],
+        [
+          "CXCL13",
+          "CD8A"
+        ],
+        [
+          "CXCL13",
+          "MS4A1"
+        ],
+        [
+          "CXCL13",
+          "CD79A"
+        ],
+        [
+          "CXCL13",
+          "IL17A"
+        ],
+        [
+          "CXCL13",
+          "IL17F"
+        ],
+        [
+          "CXCL13",
+          "IL23R"
+        ],
+        [
+          "CXCL13",
+          "LYZ"
+        ],
+        [
+          "CXCL13",
+          "NKG7"
+        ],
+        [
+          "CD3D",
+          "IL17A"
+        ],
+        [
+          "CD3D",
+          "IL17F"
+        ],
+        [
+          "CD3D",
+          "IL23R"
+        ],
+        [
+          "MS4A1",
+          "CD79A"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8955386_HS04_early_stage_B_01_barcodes.tsv.gz": "aec3eb1aa27447d888611e74f6a89e825ced00809a3ef8bb2fde5bbae5565d17",
+        "GSM8955386_HS04_early_stage_B_01_genes.tsv.gz": "e26767fb427b0a381f44ae6e3a9e51bf074f162d54976113866a2feb85ba679c",
+        "GSM8955386_HS04_early_stage_B_01_matrix.mtx.gz": "32b452b50eff16df4f57274dda652006ac3676ba9fdc203923b9560babb9e17d"
+      },
+      "feature_ids": {
+        "CD3D": "ENSG00000167286",
+        "CD8A": "ENSG00000153563",
+        "CD4": "ENSG00000010610",
+        "MS4A1": "ENSG00000156738",
+        "CD79A": "ENSG00000105369",
+        "CXCL13": "ENSG00000156234",
+        "IL17A": "ENSG00000112115",
+        "IL17F": "ENSG00000112116",
+        "IL23R": "ENSG00000162594",
+        "LYZ": "ENSG00000090382",
+        "NKG7": "ENSG00000105374"
+      },
+      "prior_barcodes": 1486,
+      "prior_total": 9925937,
+      "diet": null
+    },
+    {
+      "id": "gsm8955387-hs-depth-codetection",
+      "kind": "matrix",
+      "group": "hs",
+      "accession": "GSM8955387",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "CXCL13",
+          "CD3D"
+        ],
+        [
+          "CXCL13",
+          "CD4"
+        ],
+        [
+          "CXCL13",
+          "CD8A"
+        ],
+        [
+          "CXCL13",
+          "MS4A1"
+        ],
+        [
+          "CXCL13",
+          "CD79A"
+        ],
+        [
+          "CXCL13",
+          "IL17A"
+        ],
+        [
+          "CXCL13",
+          "IL17F"
+        ],
+        [
+          "CXCL13",
+          "IL23R"
+        ],
+        [
+          "CXCL13",
+          "LYZ"
+        ],
+        [
+          "CXCL13",
+          "NKG7"
+        ],
+        [
+          "CD3D",
+          "IL17A"
+        ],
+        [
+          "CD3D",
+          "IL17F"
+        ],
+        [
+          "CD3D",
+          "IL23R"
+        ],
+        [
+          "MS4A1",
+          "CD79A"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8955387_HS04_early_stage_B_02_barcodes.tsv.gz": "feee3fe3890d30c7e40216818e449e70dbaf2a850d1a65993dc343c604da64c2",
+        "GSM8955387_HS04_early_stage_B_02_genes.tsv.gz": "ebe3cdf13f7c8ea09c4d2d5a40c6ac345e2f9b9f0452b7e4f224e64fe1c35a00",
+        "GSM8955387_HS04_early_stage_B_02_matrix.mtx.gz": "de7a6b4c4de3a5f5ec3374e143100047f2a3e89e261e8e3f1783a92d3ba4b85b"
+      },
+      "feature_ids": {
+        "CD3D": "ENSG00000167286",
+        "CD8A": "ENSG00000153563",
+        "CD4": "ENSG00000010610",
+        "MS4A1": "ENSG00000156738",
+        "CD79A": "ENSG00000105369",
+        "CXCL13": "ENSG00000156234",
+        "IL17A": "ENSG00000112115",
+        "IL17F": "ENSG00000112116",
+        "IL23R": "ENSG00000162594",
+        "LYZ": "ENSG00000090382",
+        "NKG7": "ENSG00000105374"
+      },
+      "prior_barcodes": 1137,
+      "prior_total": 692304,
+      "diet": null
+    },
+    {
+      "id": "gsm8955388-hs-depth-codetection",
+      "kind": "matrix",
+      "group": "hs",
+      "accession": "GSM8955388",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "CXCL13",
+          "CD3D"
+        ],
+        [
+          "CXCL13",
+          "CD4"
+        ],
+        [
+          "CXCL13",
+          "CD8A"
+        ],
+        [
+          "CXCL13",
+          "MS4A1"
+        ],
+        [
+          "CXCL13",
+          "CD79A"
+        ],
+        [
+          "CXCL13",
+          "IL17A"
+        ],
+        [
+          "CXCL13",
+          "IL17F"
+        ],
+        [
+          "CXCL13",
+          "IL23R"
+        ],
+        [
+          "CXCL13",
+          "LYZ"
+        ],
+        [
+          "CXCL13",
+          "NKG7"
+        ],
+        [
+          "CD3D",
+          "IL17A"
+        ],
+        [
+          "CD3D",
+          "IL17F"
+        ],
+        [
+          "CD3D",
+          "IL23R"
+        ],
+        [
+          "MS4A1",
+          "CD79A"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8955388_HS05_late_stage_Total_01_barcodes.tsv.gz": "7962cf94572909567cc37248e63b549816a4a5c47a5f447810459e542ec81ebf",
+        "GSM8955388_HS05_late_stage_Total_01_genes.tsv.gz": "b869d0bc709e086d90617202793e1e45051faae9a9a155ec844b378dc98e53cf",
+        "GSM8955388_HS05_late_stage_Total_01_matrix.mtx.gz": "9f03f6246135a6a2f07f907531a3e184d10e259b210cf57f57c19c8dfa8d80a9"
+      },
+      "feature_ids": {
+        "CD3D": "ENSG00000167286",
+        "CD8A": "ENSG00000153563",
+        "CD4": "ENSG00000010610",
+        "MS4A1": "ENSG00000156738",
+        "CD79A": "ENSG00000105369",
+        "CXCL13": "ENSG00000156234",
+        "IL17A": "ENSG00000112115",
+        "IL17F": "ENSG00000112116",
+        "IL23R": "ENSG00000162594",
+        "LYZ": "ENSG00000090382",
+        "NKG7": "ENSG00000105374"
+      },
+      "prior_barcodes": 7812,
+      "prior_total": 12332299,
+      "diet": null
+    },
+    {
+      "id": "gsm8955389-hs-depth-codetection",
+      "kind": "matrix",
+      "group": "hs",
+      "accession": "GSM8955389",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "CXCL13",
+          "CD3D"
+        ],
+        [
+          "CXCL13",
+          "CD4"
+        ],
+        [
+          "CXCL13",
+          "CD8A"
+        ],
+        [
+          "CXCL13",
+          "MS4A1"
+        ],
+        [
+          "CXCL13",
+          "CD79A"
+        ],
+        [
+          "CXCL13",
+          "IL17A"
+        ],
+        [
+          "CXCL13",
+          "IL17F"
+        ],
+        [
+          "CXCL13",
+          "IL23R"
+        ],
+        [
+          "CXCL13",
+          "LYZ"
+        ],
+        [
+          "CXCL13",
+          "NKG7"
+        ],
+        [
+          "CD3D",
+          "IL17A"
+        ],
+        [
+          "CD3D",
+          "IL17F"
+        ],
+        [
+          "CD3D",
+          "IL23R"
+        ],
+        [
+          "MS4A1",
+          "CD79A"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8955389_Psoriasis30_LS_Total_01_barcodes.tsv.gz": "266a16be5caf25d9dc4069aea2663df163e7eac2edfc7ab3196e2a2b3162f930",
+        "GSM8955389_Psoriasis30_LS_Total_01_genes.tsv.gz": "3ab1e0345fc35652c33d97bf0e4d001a5bd5f8cc07a41cd2e0ad79d54f5094a7",
+        "GSM8955389_Psoriasis30_LS_Total_01_matrix.mtx.gz": "dbb956144d759d68c02f76ff0b75e491ada9f1370fa5a5fe09bf4209cc4a8dcd"
+      },
+      "feature_ids": {
+        "CD3D": "ENSG00000167286",
+        "CD8A": "ENSG00000153563",
+        "CD4": "ENSG00000010610",
+        "MS4A1": "ENSG00000156738",
+        "CD79A": "ENSG00000105369",
+        "CXCL13": "ENSG00000156234",
+        "IL17A": "ENSG00000112115",
+        "IL17F": "ENSG00000112116",
+        "IL23R": "ENSG00000162594",
+        "LYZ": "ENSG00000090382",
+        "NKG7": "ENSG00000105374"
+      },
+      "prior_barcodes": 1009,
+      "prior_total": 7286204,
+      "diet": null
+    },
+    {
+      "id": "gsm8955390-hs-depth-codetection",
+      "kind": "matrix",
+      "group": "hs",
+      "accession": "GSM8955390",
+      "series": "GSE295706",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "CXCL13",
+          "CD3D"
+        ],
+        [
+          "CXCL13",
+          "CD4"
+        ],
+        [
+          "CXCL13",
+          "CD8A"
+        ],
+        [
+          "CXCL13",
+          "MS4A1"
+        ],
+        [
+          "CXCL13",
+          "CD79A"
+        ],
+        [
+          "CXCL13",
+          "IL17A"
+        ],
+        [
+          "CXCL13",
+          "IL17F"
+        ],
+        [
+          "CXCL13",
+          "IL23R"
+        ],
+        [
+          "CXCL13",
+          "LYZ"
+        ],
+        [
+          "CXCL13",
+          "NKG7"
+        ],
+        [
+          "CD3D",
+          "IL17A"
+        ],
+        [
+          "CD3D",
+          "IL17F"
+        ],
+        [
+          "CD3D",
+          "IL23R"
+        ],
+        [
+          "MS4A1",
+          "CD79A"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8955390_Psoriasis30_NL_Total_01_barcodes.tsv.gz": "1d22805eb61ad0521af4539a618cf6c928e556e82cbd6211a51260814d089001",
+        "GSM8955390_Psoriasis30_NL_Total_01_genes.tsv.gz": "5353a3cd26d788abc9d0e75c883c8f5cf1cbd96ec1c1b42bbddc2aa94fcaf49e",
+        "GSM8955390_Psoriasis30_NL_Total_01_matrix.mtx.gz": "a196407907d9f0bdaa28a595bb215a62f215a2840fc1e07c72c2c38e93f69fe8"
+      },
+      "feature_ids": {
+        "CD3D": "ENSG00000167286",
+        "CD8A": "ENSG00000153563",
+        "CD4": "ENSG00000010610",
+        "MS4A1": "ENSG00000156738",
+        "CD79A": "ENSG00000105369",
+        "CXCL13": "ENSG00000156234",
+        "IL17A": "ENSG00000112115",
+        "IL17F": "ENSG00000112116",
+        "IL23R": "ENSG00000162594",
+        "LYZ": "ENSG00000090382",
+        "NKG7": "ENSG00000105374"
+      },
+      "prior_barcodes": 1496,
+      "prior_total": 13225703,
+      "diet": null
+    },
+    {
+      "id": "gsm8875821-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875821",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875821_SIHS1_barcodes.tsv.gz": "e8a9b3988d8392911199c7fe56940c7489fd1d32bb97912617bb87062b2f3719",
+        "GSM8875821_SIHS1_features.tsv.gz": "17f6704e3e505e69430d98bafc6290dbcb637195864067e91fb46bf5f59a9c98",
+        "GSM8875821_SIHS1_matrix.mtx.gz": "3a43929ba924d63aaa6a9f57b04f239fc3842a47ab96726d36cbffc81840d885"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 4475,
+      "prior_total": 39995914,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875822-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875822",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875822_SIHS2_barcodes.tsv.gz": "4298e235ec8a2145880806d215d4ad1c9830c115c50356497c10103850417762",
+        "GSM8875822_SIHS2_features.tsv.gz": "4bd92e6f79bbcec47f08a88856300324a30b4dfccf31d32516c24dd6822b10e2",
+        "GSM8875822_SIHS2_matrix.mtx.gz": "ff2e0a665dc3ad3893ade7c319711521416e87def12f0ca7396d17dc0046e118"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 4696,
+      "prior_total": 41919664,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875823-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875823",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875823_SIHS3_barcodes.tsv.gz": "9757c3f797a1a37b367240c9dfa436afd9ebdf144a031b078bffe26357a14dc1",
+        "GSM8875823_SIHS3_features.tsv.gz": "913d838e4b7451492cfe6eb2d06cf15144dee0780309ac5f3f2be40e03ac831e",
+        "GSM8875823_SIHS3_matrix.mtx.gz": "562dae8413aa1de56a263416ba4af9fc4925091efa29e203003ab76c6f85132f"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 4479,
+      "prior_total": 24266182,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875824-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875824",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875824_SIHS4_barcodes.tsv.gz": "f7bc5765bd1e088d0f497c58b8f4f9954b5c58ee0eb6144f986dd3114b8fb881",
+        "GSM8875824_SIHS4_features.tsv.gz": "8ce30364aef51f67bc90b172da592acd8f75a2d94963c56c23d427da956afbbe",
+        "GSM8875824_SIHS4_matrix.mtx.gz": "e0c93e3dba84facefc7308021cf6744ad5b96eab912714f0bdba21d600a592fc"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 3217,
+      "prior_total": 22519354,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875825-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875825",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875825_SINS1_barcodes.tsv.gz": "d76268433c8953ff5095a68381989dee11f3134942e5238427581acf901c242e",
+        "GSM8875825_SINS1_features.tsv.gz": "1800b7c554120414003d6e0149c02423c87a9f7f7c30ad38e7a41f39af387c24",
+        "GSM8875825_SINS1_matrix.mtx.gz": "4fad8227b461ad9fc67ff6a726970a0f5926c06536f972f495b50ef375a494a3"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 3108,
+      "prior_total": 28237523,
+      "diet": "NS"
+    },
+    {
+      "id": "gsm8875826-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875826",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875826_SINS2_barcodes.tsv.gz": "ae0b38ab4bed20b38c70c99e10ff5f5c4c4f4e2ef1229d78ba1f6c32620b9678",
+        "GSM8875826_SINS2_features.tsv.gz": "242818381b7a8026b68b696f5c93f51ff175367680f82a079ca245c80232fdb7",
+        "GSM8875826_SINS2_matrix.mtx.gz": "4713f085d16a4c2c19cf8bab3038e17fd5b7c06d1d11b9c7b029f06b3394cd9e"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 3151,
+      "prior_total": 29514908,
+      "diet": "NS"
+    },
+    {
+      "id": "gsm8875827-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875827",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875827_SINS3_barcodes.tsv.gz": "585887f913ac01a843028a9b683b579d104a18fdf2e353b2eca1576bd712e92d",
+        "GSM8875827_SINS3_features.tsv.gz": "171a4734e1006b90893e66dfec7189d6bc9914c32c2a676692f4f0807424f8b2",
+        "GSM8875827_SINS3_matrix.mtx.gz": "e5f29b70dfca1ab201a84e7de19ebbbd5b041a0f39e04491a1750dacfa6be970"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 4158,
+      "prior_total": 25377004,
+      "diet": "NS"
+    },
+    {
+      "id": "gsm8875828-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-intestine",
+      "accession": "GSM8875828",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875828_SINS4_barcodes.tsv.gz": "7afb6bf7a6bfeef097db7c26b0bdbed7a5d4143159a202ad38929fd14599922c",
+        "GSM8875828_SINS4_features.tsv.gz": "7e17be9764e1dd5747c6fb486076b60de0cc96bdf544905b8a6cbf5586dbf33c",
+        "GSM8875828_SINS4_matrix.mtx.gz": "e5dbdd0546f9aebc6595959c8e283d590fae21340d927a2e9656d4d3f0a0be18"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 3142,
+      "prior_total": 17556502,
+      "diet": "NS"
+    },
+    {
+      "id": "gsm8875829-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-pbmc",
+      "accession": "GSM8875829",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875829_PBHS1_barcodes.tsv.gz": "b33049371d74edd8254e121f6ec059cc42c7401549033d360bd1a842aefc0532",
+        "GSM8875829_PBHS1_features.tsv.gz": "8d93940dece2f0b1e43134a035256ff6e21e19e3181255e53b8059d0948913a2",
+        "GSM8875829_PBHS1_matrix.mtx.gz": "cedc807721b1747bab47fd425df11c13eae52cf8e834a0959a5c12e0fc0a29b5"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 6720,
+      "prior_total": 47201527,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875830-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-pbmc",
+      "accession": "GSM8875830",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875830_PBHS2_barcodes.tsv.gz": "db900df253ecb923744bdcce54a3d75628010af902d74b47b726791a1c22ca51",
+        "GSM8875830_PBHS2_features.tsv.gz": "3654859bc1083894aff81de3f12286461e2db008639e06a2cdaa5abb01a87a30",
+        "GSM8875830_PBHS2_matrix.mtx.gz": "c81f4d660e6372e963b70c4b369593102b2d6e6ab893f6042e8bb767d5fcde16"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 5420,
+      "prior_total": 44675616,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875831-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-pbmc",
+      "accession": "GSM8875831",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875831_PBHS3_barcodes.tsv.gz": "a3fc01135392bce86ed96f2e24b968222cb39efe5b9d0c8cb66ef0400da6d4d4",
+        "GSM8875831_PBHS3_features.tsv.gz": "92c89c08b30b888b0339a2b0fc65aa588e173ec6ba1349dba11e9ebf78dba84d",
+        "GSM8875831_PBHS3_matrix.mtx.gz": "a7b9fd4963d3331289580a7665ad077e4b5a7cec8092ca76a9710959972172ae"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 7504,
+      "prior_total": 52530932,
+      "diet": "HS"
+    },
+    {
+      "id": "gsm8875832-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-pbmc",
+      "accession": "GSM8875832",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875832_PBNS1_barcodes.tsv.gz": "7f05b66829c26e402404136f5c11876752e52d40b754e08299dcab13becbad6d",
+        "GSM8875832_PBNS1_features.tsv.gz": "66cd87b6d19bd22c747603fd7876004f419b2f436e66ad87a93f1d1682330f1d",
+        "GSM8875832_PBNS1_matrix.mtx.gz": "9d2298cb3388b8c8b5a2620f0e5ca3cad222521f99a25bb3bc121fe055ea86e3"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 5970,
+      "prior_total": 45940174,
+      "diet": "NS"
+    },
+    {
+      "id": "gsm8875833-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-pbmc",
+      "accession": "GSM8875833",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875833_PBNS2_barcodes.tsv.gz": "bb40378b2ccbb2a8fd900c513fbcedc9e4ce30762b6641df8c9801523c1aea7a",
+        "GSM8875833_PBNS2_features.tsv.gz": "1258c4a7f6ef30259dd3e81af8fcd3cc2b10d7b9ed8a20ab4f4fcbf24e0ef6cb",
+        "GSM8875833_PBNS2_matrix.mtx.gz": "34865c23cea0fa8120274e2edce911f2bf83cb874cf469512bf36676e3e0c6ec"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 5671,
+      "prior_total": 41539894,
+      "diet": "NS"
+    },
+    {
+      "id": "gsm8875834-salt-depth-codetection",
+      "kind": "matrix",
+      "group": "salt-pbmc",
+      "accession": "GSM8875834",
+      "series": "GSE293074",
+      "mode": "single_cell",
+      "pairs": [
+        [
+          "Il6r",
+          "Cd3e"
+        ],
+        [
+          "Il6r",
+          "Cd79a"
+        ],
+        [
+          "Il6r",
+          "Ms4a1"
+        ],
+        [
+          "Il6r",
+          "Jak1"
+        ],
+        [
+          "Il6r",
+          "Stat3"
+        ],
+        [
+          "Il6r",
+          "Socs3"
+        ],
+        [
+          "Cd3e",
+          "Cxcr5"
+        ],
+        [
+          "Cd3e",
+          "Bcl6"
+        ],
+        [
+          "Cd3e",
+          "Icos"
+        ],
+        [
+          "Cd3e",
+          "Il21"
+        ],
+        [
+          "Cd79a",
+          "Ms4a1"
+        ],
+        [
+          "Cxcr5",
+          "Bcl6"
+        ]
+      ],
+      "file_hashes": {
+        "GSM8875834_PBNS3_barcodes.tsv.gz": "145477764f60754edf5a47bd5560b75643aa0d0d64c698886f5974e5de0ea3c0",
+        "GSM8875834_PBNS3_features.tsv.gz": "6f4cecfd7b4995a76e4cb7f217f6639b11ff47f64ff9df43c53c14ef8eb91d49",
+        "GSM8875834_PBNS3_matrix.mtx.gz": "63b1d19d58c2e0f50c589316144d8db98d2b7ce769e45d8e7dd94343142dc1b3"
+      },
+      "feature_ids": {
+        "Il6r": "ENSRNOG00000020811",
+        "Jak1": "ENSRNOG00000011157",
+        "Stat3": "ENSRNOG00000019742",
+        "Cd3e": "ENSRNOG00000016069",
+        "Cd79a": "ENSRNOG00000020125",
+        "Ms4a1": "ENSRNOG00000020945",
+        "Cxcr5": "ENSRNOG00000012430",
+        "Bcl6": "ENSRNOG00000001843",
+        "Il21": "ENSRNOG00000017376",
+        "Icos": "ENSRNOG00000046196",
+        "Cxcl13": "ENSRNOG00000024899",
+        "Socs3": "ENSRNOG00000063373",
+        "Prdm1": "ENSRNOG00000000323"
+      },
+      "prior_barcodes": 5524,
+      "prior_total": 36901374,
+      "diet": "NS"
+    },
+    {
+      "id": "salt-intestine-depth-summary",
+      "kind": "group",
+      "group": "salt-intestine",
+      "dependencies": [
+        "gsm8875821-salt-depth-codetection",
+        "gsm8875822-salt-depth-codetection",
+        "gsm8875823-salt-depth-codetection",
+        "gsm8875824-salt-depth-codetection",
+        "gsm8875825-salt-depth-codetection",
+        "gsm8875826-salt-depth-codetection",
+        "gsm8875827-salt-depth-codetection",
+        "gsm8875828-salt-depth-codetection"
+      ]
+    },
+    {
+      "id": "salt-intestine-prior-robustness",
+      "kind": "reuse",
+      "group": "salt-intestine",
+      "sources": [
+        {
+          "version": 6,
+          "id": "gsm8875821-salt-qc",
+          "sha256": "11666f64ff91bc9fab4c7a0e7e418014b9777a8a3b2a0e3f7f76c539047464d8"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875822-salt-qc",
+          "sha256": "2ccab8096195a1646ab42a26f66a5758bf2a881466dad5f6abd9c152319dafe4"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875823-salt-qc",
+          "sha256": "74397cd57bcb3797fa13b8a462c0c6b4f7d6fb175821c8a64ff26b1734fe1744"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875824-salt-qc",
+          "sha256": "ac119cd2e4707385626b0a71decabe9b12aae973c592c69de869c681c184b310"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875825-salt-qc",
+          "sha256": "46b89c6a72b3ef454739554b83cb5e56308d24ead5b5e1abe88ad2a27f6ec935"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875826-salt-qc",
+          "sha256": "91811f6c12c617d86f2ed35a23563fb74912d9124368e77b3d06f0cd774c20a1"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875827-salt-qc",
+          "sha256": "2bbc6b9c4f33895952c27596ab479d379b4a040c658e9ea1a5d16436ce7d7c09"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875828-salt-qc",
+          "sha256": "6915772871a59f281d782a0673f26b163bf3cf9a1761d90f40bd19612d5f6cc8"
+        }
+      ]
+    },
+    {
+      "id": "salt-pbmc-depth-summary",
+      "kind": "group",
+      "group": "salt-pbmc",
+      "dependencies": [
+        "gsm8875829-salt-depth-codetection",
+        "gsm8875830-salt-depth-codetection",
+        "gsm8875831-salt-depth-codetection",
+        "gsm8875832-salt-depth-codetection",
+        "gsm8875833-salt-depth-codetection",
+        "gsm8875834-salt-depth-codetection"
+      ]
+    },
+    {
+      "id": "salt-pbmc-prior-robustness",
+      "kind": "reuse",
+      "group": "salt-pbmc",
+      "sources": [
+        {
+          "version": 6,
+          "id": "gsm8875829-salt-qc",
+          "sha256": "6beadb5c8b9ad9c885b81b3af527dbb983b1e3525a004c810dbeee4815172e3f"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875830-salt-qc",
+          "sha256": "533a939df4bd882c99c6d81a90b40bf69852633d28d59e6475b01ad506c9a68d"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875831-salt-qc",
+          "sha256": "25cd60da2b5ad9fe030aa47bea30001c71251ac594810ce178b04814bfd8bbd4"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875832-salt-qc",
+          "sha256": "a59820e4c0bd8ab409a2303a5f407e4ef0fc481a7d0dae983ad9ac4032c5a223"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875833-salt-qc",
+          "sha256": "588be1caf45e30291c6e171c6d1fbd510ae90e863e289be89fdfe789d5a39668"
+        },
+        {
+          "version": 6,
+          "id": "gsm8875834-salt-qc",
+          "sha256": "b75561c13e6b3cfd320f21f851a76805810849688f4a42b00de288b4bb2740ff"
+        }
+      ]
+    },
+    {
+      "id": "pdac-depth-summary",
+      "kind": "group",
+      "group": "pdac",
+      "dependencies": [
+        "gsm7498811-pdac-depth-codetection",
+        "gsm7498812-pdac-depth-codetection",
+        "gsm7498813-pdac-depth-codetection",
+        "gsm7498814-pdac-depth-codetection",
+        "gsm7498815-pdac-depth-codetection",
+        "gsm7498816-pdac-depth-codetection",
+        "gsm7498817-pdac-depth-codetection"
+      ]
+    },
+    {
+      "id": "pdac-prior-robustness",
+      "kind": "reuse",
+      "group": "pdac",
+      "sources": [
+        {
+          "version": 4,
+          "id": "gsm7498811-pdac-marker-qc",
+          "sha256": "dee0d8e4521e69f94fb3538910dde421537eb2d07a7bd9a753c7828c079aa00e"
+        },
+        {
+          "version": 4,
+          "id": "gsm7498812-pdac-marker-qc",
+          "sha256": "fa847876eec86b60d862cfd46bad88b5dc54eaa973def3adafd042ce7ecbdffe"
+        },
+        {
+          "version": 4,
+          "id": "gsm7498813-pdac-marker-qc",
+          "sha256": "84730522d4fbd7eca61e95d078c862437fc9784f47ed44ac2724df3ee697ae9d"
+        },
+        {
+          "version": 4,
+          "id": "gsm7498814-pdac-marker-qc",
+          "sha256": "4b072c2d7a70ba8cba127d6fbf09f369e20bfeaf569225847642e44743a36e4e"
+        },
+        {
+          "version": 4,
+          "id": "gsm7498815-pdac-marker-qc",
+          "sha256": "c36c131b4994b8348d6e4a02dacd2b43f1ad43909a9cff18ee3acbd51639b209"
+        },
+        {
+          "version": 4,
+          "id": "gsm7498816-pdac-marker-qc",
+          "sha256": "2d57a39bfdf3418aa600e41e3dd358523f40d00336058226db6db453dbd8bd39"
+        },
+        {
+          "version": 4,
+          "id": "gsm7498817-pdac-marker-qc",
+          "sha256": "684b731d7139088e4dde617afcafd9fb4841aea31fb03d4acc1945a1a63c40e8"
+        }
+      ]
+    },
+    {
+      "id": "hs-depth-summary",
+      "kind": "group",
+      "group": "hs",
+      "dependencies": [
+        "gsm8955385-hs-depth-codetection",
+        "gsm8955386-hs-depth-codetection",
+        "gsm8955387-hs-depth-codetection",
+        "gsm8955388-hs-depth-codetection",
+        "gsm8955389-hs-depth-codetection",
+        "gsm8955390-hs-depth-codetection"
+      ]
+    },
+    {
+      "id": "hs-prior-robustness",
+      "kind": "reuse",
+      "group": "hs",
+      "sources": [
+        {
+          "version": 4,
+          "id": "gsm8955385-hs-marker-qc",
+          "sha256": "9391137c9907c6af8640fa37a8da9620c0d780b0e4a25dc2e39426b40b607797"
+        },
+        {
+          "version": 4,
+          "id": "gsm8955386-hs-marker-qc",
+          "sha256": "0bbe2ead6f923088940fb6fa92e493481cc1444c33f011e6a4a4a242092c321d"
+        },
+        {
+          "version": 4,
+          "id": "gsm8955387-hs-marker-qc",
+          "sha256": "d354c1bca37c3a302ff1f2101f7c87155af1fdfb86bd68c889918c8f4f228324"
+        },
+        {
+          "version": 4,
+          "id": "gsm8955388-hs-marker-qc",
+          "sha256": "f5be4311ae572c14256fbfffef4194914a4ef7d47c659d30162c575ec5272010"
+        },
+        {
+          "version": 4,
+          "id": "gsm8955389-hs-marker-qc",
+          "sha256": "7262d345bc827cccf46550e994d35a24ccd5e92ac239aa65dabc28668b304ba4"
+        },
+        {
+          "version": 4,
+          "id": "gsm8955390-hs-marker-qc",
+          "sha256": "7df8c967231b37468f5603c26d6a6b54fe119bf61de61c8a2f91040b1e5f981b"
+        }
+      ]
+    },
+    {
+      "id": "crc-paired-celltype-composition-v7",
+      "kind": "crc",
+      "accession": "GSE132465",
+      "sha256": "4bf2ebdadc88da53b0c46e654a6576e841925addc25c981d7cdbc0d988b4677c"
+    },
+    {
+      "id": "crc-external-gse144735-inventory",
+      "kind": "geo",
+      "accession": "GSE144735"
+    },
+    {
+      "id": "mronj-serum-proteomics-geo-discovery",
+      "kind": "discover",
+      "query": "(\"osteonecrosis of the jaw\" OR MRONJ) AND (expression profiling OR transcriptome)"
+    },
+    {
+      "id": "ankylosing-spondylitis-blood-geo-discovery",
+      "kind": "discover",
+      "query": "\"ankylosing spondylitis\" AND (blood OR PBMC OR serum) AND (expression OR sequencing)"
+    },
+    {
+      "id": "gastric-metaplasia-spatial-geo-discovery",
+      "kind": "discover",
+      "query": "\"intestinal metaplasia\" AND gastric AND (\"single cell\" OR spatial)"
+    },
+    {
+      "id": "masld-liver-fibrosis-geo-discovery",
+      "kind": "discover",
+      "query": "(MASLD OR MASH OR NASH OR \"liver fibrosis\") AND (\"single cell\" OR spatial)"
+    },
+    {
+      "id": "glioblastoma-stem-cells-geo-discovery",
+      "kind": "discover",
+      "query": "glioblastoma AND (\"stem cell\" OR \"stem-like\") AND (RNA-seq OR transcriptome)"
+    },
+    {
+      "id": "lung-adenocarcinoma-spatial-geo-discovery",
+      "kind": "discover",
+      "query": "\"lung adenocarcinoma\" AND (spatial OR \"single cell\") AND (immune OR microenvironment)"
+    },
+    {
+      "id": "depression-organoid-geo-discovery",
+      "kind": "discover",
+      "query": "depression AND (organoid OR iPSC OR \"induced pluripotent\") AND (RNA-seq OR transcriptome)"
+    },
+    {
+      "id": "renal-salt-response-geo-discovery",
+      "kind": "discover",
+      "query": "(\"high salt\" OR \"salt sensitive\" OR \"high sodium\") AND (kidney OR renal) AND (RNA-seq OR transcriptome)"
+    },
+    {
+      "id": "mronj-dbh-epmc-metadata",
+      "kind": "paper",
+      "identifier": "PMC13737051"
+    },
+    {
+      "id": "as-ev-epmc-metadata",
+      "kind": "paper",
+      "identifier": "PMC12213980"
+    },
+    {
+      "id": "obesity-metabolites-epmc-metadata",
+      "kind": "paper",
+      "identifier": "PMC13024027"
+    },
+    {
+      "id": "mash-spatial-epmc-metadata",
+      "kind": "paper",
+      "identifier": "10.1186/s13073-026-01807-7"
+    },
+    {
+      "id": "pxd073600-repository-rights-check",
+      "kind": "rights",
+      "accession": "PXD073600"
+    },
+    {
+      "id": "pxd080067-repository-rights-check",
+      "kind": "rights",
+      "accession": "PXD080067"
+    },
+    {
+      "id": "pxd059751-repository-rights-check",
+      "kind": "rights",
+      "accession": "PXD059751"
+    },
+    {
+      "id": "pxd019835-repository-rights-check",
+      "kind": "rights",
+      "accession": "PXD019835"
+    },
+    {
+      "id": "pxd046940-repository-rights-check",
+      "kind": "rights",
+      "accession": "PXD046940"
+    }
+  ]
+}
