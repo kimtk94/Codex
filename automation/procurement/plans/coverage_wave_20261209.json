@@ -1,0 +1,3499 @@
+{
+  "schema": 1,
+  "through": "2026-12-08",
+  "planned_jobs": 559,
+  "call_limit": 700,
+  "requested_cap": 700,
+  "shard_count": 16,
+  "by_group": {
+    "historical": 9,
+    "expanded": 4,
+    "goods": 3
+  },
+  "shards": [
+    {
+      "id": "historical-01",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-02-28",
+          "end": "2025-02-28"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-02-21",
+          "end": "2025-02-27"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-02",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-02-14",
+          "end": "2025-02-20"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-02-07",
+          "end": "2025-02-13"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-01-31",
+          "end": "2025-02-06"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-03",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-01-24",
+          "end": "2025-01-30"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-01-17",
+          "end": "2025-01-23"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-01-10",
+          "end": "2025-01-16"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-04",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2025-01-03",
+          "end": "2025-01-09"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-12-27",
+          "end": "2025-01-02"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-12-20",
+          "end": "2024-12-26"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-05",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-12-13",
+          "end": "2024-12-19"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-12-06",
+          "end": "2024-12-12"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-11-29",
+          "end": "2024-12-05"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-06",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-11-22",
+          "end": "2024-11-28"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-11-15",
+          "end": "2024-11-21"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-11-08",
+          "end": "2024-11-14"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-07",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-11-01",
+          "end": "2024-11-07"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-10-25",
+          "end": "2024-10-31"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-10-18",
+          "end": "2024-10-24"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-08",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-10-11",
+          "end": "2024-10-17"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-10-04",
+          "end": "2024-10-10"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "historical-09",
+      "group": "historical",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-09-27",
+          "end": "2024-10-03"
+        },
+        {
+          "kind": "service",
+          "term": "전사체",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "유전체",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "염기서열",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "싱글셀",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "시퀀싱",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "마이크로바이옴",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "대사체",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "단일세포",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "단백체",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "단백질체",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사체",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "WGS",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "WES",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        },
+        {
+          "kind": "service",
+          "term": "RNA-seq",
+          "start": "2024-09-20",
+          "end": "2024-09-26"
+        }
+      ],
+      "min_requests": 16,
+      "max_calls": 20
+    },
+    {
+      "id": "expanded-01",
+      "group": "expanded",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "질량분석",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "정보 생산",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "유전자발현",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "유전자 발현",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "오믹스",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "메틸화",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "메타볼로믹스",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "메타게놈",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "멀티오믹스",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "롱리드",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "데이터 생산",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "다중오믹스",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "spatial transcriptomics",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "single cell",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "RNA sequencing",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "PacBio",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "Olink",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "Nanopore",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "NGS",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "LC-MS",
+          "start": "2026-10-22",
+          "end": "2026-10-24"
+        },
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "질량분석",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "정보 생산",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "유전자발현",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "유전자 발현",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "오믹스",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "메틸화",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "메타볼로믹스",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "메타게놈",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "멀티오믹스",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "롱리드",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "데이터 생산",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "다중오믹스",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "spatial transcriptomics",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "single cell",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "expanded-02",
+      "group": "expanded",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "RNA sequencing",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "PacBio",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "Olink",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "Nanopore",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "NGS",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "LC-MS",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "질량분석",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "정보 생산",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "유전자발현",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "유전자 발현",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "오믹스",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "메틸화",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "메타볼로믹스",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "메타게놈",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "멀티오믹스",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "롱리드",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "데이터 생산",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "다중오믹스",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "spatial transcriptomics",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "single cell",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "RNA sequencing",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "PacBio",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "Olink",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "Nanopore",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "NGS",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "LC-MS",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "질량분석",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "정보 생산",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "유전자발현",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "유전자 발현",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "오믹스",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "메틸화",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "메타볼로믹스",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "메타게놈",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "멀티오믹스",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "expanded-03",
+      "group": "expanded",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "롱리드",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "데이터 생산",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "다중오믹스",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "spatial transcriptomics",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "single cell",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "RNA sequencing",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "PacBio",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "Olink",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "Nanopore",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "NGS",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "LC-MS",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "질량분석",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "정보 생산",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "유전자발현",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "유전자 발현",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "오믹스",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "메틸화",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "메타볼로믹스",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "메타게놈",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "멀티오믹스",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "롱리드",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "데이터 생산",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "다중오믹스",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "spatial transcriptomics",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "single cell",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "RNA sequencing",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "PacBio",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "Olink",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "Nanopore",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "NGS",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "LC-MS",
+          "start": "2026-09-24",
+          "end": "2026-09-30"
+        },
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "질량분석",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "정보 생산",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "유전자발현",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "expanded-04",
+      "group": "expanded",
+      "jobs": [
+        {
+          "kind": "service",
+          "term": "유전자 발현",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "오믹스",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "메틸화",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "메타볼로믹스",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "메타게놈",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "멀티오믹스",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "롱리드",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "데이터 생산",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "다중오믹스",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "공간전사",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "spatial transcriptomics",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "single cell",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "RNA sequencing",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "PacBio",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "Olink",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "Nanopore",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "NGS",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "LC-MS",
+          "start": "2026-09-17",
+          "end": "2026-09-23"
+        },
+        {
+          "kind": "service",
+          "term": "후성유전체",
+          "start": "2026-09-10",
+          "end": "2026-09-16"
+        },
+        {
+          "kind": "service",
+          "term": "프로테오믹스",
+          "start": "2026-09-10",
+          "end": "2026-09-16"
+        }
+      ],
+      "min_requests": 20,
+      "max_calls": 25
+    },
+    {
+      "id": "goods-01",
+      "group": "goods",
+      "jobs": [
+        {
+          "kind": "goods",
+          "term": "전사체",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "유전체",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "염기서열",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "싱글셀",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "시퀀싱",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "마이크로바이옴",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "대사체",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "단일세포",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "단백체",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "단백질체",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "공간전사체",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "WGS",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "WES",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "RNA-seq",
+          "start": "2026-12-08",
+          "end": "2026-12-08"
+        },
+        {
+          "kind": "goods",
+          "term": "전사체",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "유전체",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "염기서열",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "싱글셀",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "시퀀싱",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "마이크로바이옴",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "대사체",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "단일세포",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "단백체",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "단백질체",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "공간전사체",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "WGS",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "WES",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "RNA-seq",
+          "start": "2026-10-29",
+          "end": "2026-10-31"
+        },
+        {
+          "kind": "goods",
+          "term": "전사체",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "유전체",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "염기서열",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "싱글셀",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "시퀀싱",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "마이크로바이옴",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "대사체",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "단일세포",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "단백체",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "단백질체",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "공간전사체",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "WGS",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "goods-02",
+      "group": "goods",
+      "jobs": [
+        {
+          "kind": "goods",
+          "term": "WES",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "RNA-seq",
+          "start": "2026-10-22",
+          "end": "2026-10-28"
+        },
+        {
+          "kind": "goods",
+          "term": "전사체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "유전체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "염기서열",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "싱글셀",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "시퀀싱",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "마이크로바이옴",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "대사체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "단일세포",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "단백체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "단백질체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "공간전사체",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "WGS",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "WES",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "RNA-seq",
+          "start": "2026-10-15",
+          "end": "2026-10-21"
+        },
+        {
+          "kind": "goods",
+          "term": "전사체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "유전체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "염기서열",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "싱글셀",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "시퀀싱",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "마이크로바이옴",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "대사체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "단일세포",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "단백체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "단백질체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "공간전사체",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "WGS",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "WES",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "RNA-seq",
+          "start": "2026-10-08",
+          "end": "2026-10-14"
+        },
+        {
+          "kind": "goods",
+          "term": "전사체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "유전체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "염기서열",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "싱글셀",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "시퀀싱",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "마이크로바이옴",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "대사체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "단일세포",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "단백체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "단백질체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        }
+      ],
+      "min_requests": 40,
+      "max_calls": 50
+    },
+    {
+      "id": "goods-03",
+      "group": "goods",
+      "jobs": [
+        {
+          "kind": "goods",
+          "term": "공간전사체",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "WGS",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        },
+        {
+          "kind": "goods",
+          "term": "WES",
+          "start": "2026-10-01",
+          "end": "2026-10-07"
+        }
+      ],
+      "min_requests": 3,
+      "max_calls": 5
+    }
+  ],
+  "planning_only": true,
+  "limitations": "Check actual date, provider limits, other use and latest Drive coverage before dispatch. No API calls have been made. Each shard has independent hard cap."
+}
