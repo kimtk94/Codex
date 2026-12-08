@@ -2,7 +2,7 @@
 """Integrity HOLD Board: one status for the fail-closed read-only audits.
 
 The board workflow calls each audit as a reusable workflow with HOLD_BOARD=true.
-This script then reads the ``HOLD_RECORD=`` lines from the same run's job logs,
+This script then reads the ``HOLD_RECORD`` lines from the same run's job logs,
 compares blocker codes with the previous board state, publishes the table to
 the private "Integrity HOLD" tab with readback, and fails only when:
   - a blocker appears that the previous run did not have (NEW),
@@ -44,7 +44,7 @@ EXPECTED = {
     "parity_freshness": "qq-css-invoice-parity.yml",
     "parity_targeted_proof": "qq-css-invoice-parity.yml",
 }
-RECORD = re.compile(r"^\S+Z HOLD_RECORD=(\{.*\})\s*$")
+RECORD = re.compile(r"^\S+Z HOLD_RECORD audit=([a-z0-9_]+) state=([A-Z]+) rc=(-?[0-9]+) blockers=(\S+)\s*$")
 CODE = re.compile(r"^[A-Z][A-Z0-9_]{3,79}$")
 
 
@@ -54,11 +54,11 @@ def parse_records(lines):
         m = RECORD.match(line.rstrip("\r\n"))
         if not m:
             continue
-        rec = json.loads(m.group(1))
-        audit = rec.get("audit")
-        if audit not in EXPECTED or rec.get("state") not in {"PASS", "HOLD", "ERROR"}:
+        audit, state, _rc, raw = m.groups()
+        rec = {"state": state}
+        if audit not in EXPECTED or state not in {"PASS", "HOLD", "ERROR"}:
             raise ValueError("HOLD_RECORD_INVALID")
-        codes = rec.get("blockers") or []
+        codes = [] if raw == "-" else raw.split(",")
         if not all(isinstance(c, str) and CODE.match(c) for c in codes):
             raise ValueError("HOLD_RECORD_CODE_INVALID")
         out[audit] = {"state": rec["state"], "blockers": sorted(set(codes))}

@@ -21,8 +21,9 @@ def run_gate(rc, text, board):
     env = dict(os.environ, HOLD_BOARD="true" if board else "false")
     p = subprocess.run([sys.executable, GATE, "quote_source", "--", sys.executable, "-c", code],
                        capture_output=True, text=True, env=env)
-    rec = json.loads(next(l for l in p.stdout.splitlines() if l.startswith("HOLD_RECORD="))
-                     .split("=", 1)[1])
+    line = next(l for l in p.stdout.splitlines() if l.startswith("HOLD_RECORD "))
+    assert "{" not in line and "}" not in line, line
+    rec = parse_records(["2026-12-08T00:00:00.1Z " + line])["quote_source"]
     return p.returncode, rec
 
 
@@ -106,12 +107,16 @@ class BoardTests(unittest.TestCase):
         self.assertIn("etax_monthly|A_STALE", state)
 
     def test_parse_records_only_takes_printed_lines(self):
-        good = '2026-12-08T00:00:00.1Z HOLD_RECORD={"audit":"quote_source","blockers":["A_B_C"],"rc":2,"state":"HOLD"}'
-        echoed = '2026-12-08T00:00:00.1Z [36;1mecho HOLD_RECORD={"audit":"quote_source"}'
-        self.assertEqual(parse_records([good, echoed]),
-                         {"quote_source": {"state": "HOLD", "blockers": ["A_B_C"]}})
+        good = '2026-12-08T00:00:00.1Z HOLD_RECORD audit=quote_source state=HOLD rc=2 blockers=A_B_C,D_E_F'
+        echoed = '2026-12-08T00:00:00.1Z [36;1mecho HOLD_RECORD audit=quote_source state=HOLD rc=2 blockers=X_Y_Z'
+        passed = '2026-12-08T00:00:00.1Z HOLD_RECORD audit=parity_keys state=PASS rc=0 blockers=-'
+        self.assertEqual(parse_records([good, echoed, passed]),
+                         {"quote_source": {"state": "HOLD", "blockers": ["A_B_C", "D_E_F"]},
+                          "parity_keys": {"state": "PASS", "blockers": []}})
         with self.assertRaises(ValueError):
-            parse_records(['2026-12-08T00:00:00Z HOLD_RECORD={"audit":"other","state":"HOLD"}'])
+            parse_records(['2026-12-08T00:00:00Z HOLD_RECORD audit=other state=HOLD rc=2 blockers=-'])
+        # Masked JSON from the old format is never accepted as a record.
+        self.assertEqual(parse_records(['2026-12-08T00:00:00Z HOLD_RECORD=***"audit":"quote_source"***']), {})
 
 
 class WorkflowContractTests(unittest.TestCase):
