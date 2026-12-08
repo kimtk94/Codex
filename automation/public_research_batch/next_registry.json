@@ -1,0 +1,388 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "brm-precision-tcell-cytotoxic",
+      "kind": "precision",
+      "genes": [
+        "CD3D",
+        "CD3E",
+        "CD8A",
+        "CD8B",
+        "TRAC",
+        "NKG7",
+        "GZMB",
+        "PRF1",
+        "GNLY",
+        "IFNG"
+      ]
+    },
+    {
+      "id": "brm-precision-bcell-tls",
+      "kind": "precision",
+      "genes": [
+        "MS4A1",
+        "CD79A",
+        "CD79B",
+        "CD19",
+        "CXCL13",
+        "CXCR5",
+        "CCL19",
+        "CCL21",
+        "LTA",
+        "LTB"
+      ]
+    },
+    {
+      "id": "brm-precision-myeloid",
+      "kind": "precision",
+      "genes": [
+        "CD163",
+        "CD68",
+        "CSF1R",
+        "MRC1",
+        "LYZ",
+        "C1QA",
+        "C1QB",
+        "C1QC",
+        "TREM2",
+        "SPP1"
+      ]
+    },
+    {
+      "id": "brm-precision-antigen-presentation",
+      "kind": "precision",
+      "genes": [
+        "B2M",
+        "HLA-A",
+        "HLA-B",
+        "HLA-C",
+        "HLA-DRA",
+        "HLA-DRB1",
+        "TAP1",
+        "TAP2",
+        "PSMB8",
+        "CIITA"
+      ]
+    },
+    {
+      "id": "brm-precision-immune-checkpoint-ifn",
+      "kind": "precision",
+      "genes": [
+        "CD274",
+        "PDCD1",
+        "CTLA4",
+        "LAG3",
+        "TIGIT",
+        "HAVCR2",
+        "STAT1",
+        "IRF1",
+        "CXCL9",
+        "CXCL10"
+      ]
+    },
+    {
+      "id": "brm-precision-epithelial-ecm",
+      "kind": "precision",
+      "genes": [
+        "EPCAM",
+        "KRT8",
+        "KRT18",
+        "KRT19",
+        "VIM",
+        "CDH1",
+        "CDH2",
+        "COL1A1",
+        "FN1",
+        "ZEB1"
+      ]
+    },
+    {
+      "id": "brm-precision-proliferation",
+      "kind": "precision",
+      "genes": [
+        "MKI67",
+        "AURKB",
+        "AURKA",
+        "TOP2A",
+        "PCNA",
+        "CCNB1",
+        "CDK1",
+        "BUB1",
+        "MCM2",
+        "MCM6"
+      ]
+    },
+    {
+      "id": "brm-precision-brain-barrier",
+      "kind": "precision",
+      "genes": [
+        "GFAP",
+        "AQP4",
+        "SLC1A3",
+        "OLIG2",
+        "MBP",
+        "CLDN5",
+        "PECAM1",
+        "VWF",
+        "PDGFRB",
+        "RGS5"
+      ]
+    },
+    {
+      "id": "brm-six-strict-precision",
+      "kind": "precision",
+      "genes": [
+        "COL1A1",
+        "AEBP1",
+        "COL1A2",
+        "SPON1",
+        "GREM1",
+        "MFAP5"
+      ]
+    },
+    {
+      "id": "gsm8875821-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875821"
+    },
+    {
+      "id": "gsm8875822-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875822"
+    },
+    {
+      "id": "gsm8875823-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875823"
+    },
+    {
+      "id": "gsm8875824-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875824"
+    },
+    {
+      "id": "gsm8875825-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875825"
+    },
+    {
+      "id": "gsm8875826-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875826"
+    },
+    {
+      "id": "gsm8875827-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875827"
+    },
+    {
+      "id": "gsm8875828-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875828"
+    },
+    {
+      "id": "gsm8875829-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875829"
+    },
+    {
+      "id": "gsm8875830-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875830"
+    },
+    {
+      "id": "gsm8875831-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875831"
+    },
+    {
+      "id": "gsm8875832-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875832"
+    },
+    {
+      "id": "gsm8875833-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875833"
+    },
+    {
+      "id": "gsm8875834-salt-qc",
+      "kind": "salt",
+      "accession": "GSM8875834"
+    },
+    {
+      "id": "salt-intestine-diet-descriptive",
+      "kind": "salt_group",
+      "tissue": "intestine"
+    },
+    {
+      "id": "salt-pbmc-diet-descriptive",
+      "kind": "salt_group",
+      "tissue": "pbmc"
+    },
+    {
+      "id": "pxd073600-xml-metadata",
+      "kind": "px_xml",
+      "accession": "PXD073600"
+    },
+    {
+      "id": "pxd080067-xml-metadata",
+      "kind": "px_xml",
+      "accession": "PXD080067"
+    },
+    {
+      "id": "pxd059751-xml-metadata",
+      "kind": "px_xml",
+      "accession": "PXD059751"
+    },
+    {
+      "id": "pxd019835-xml-metadata",
+      "kind": "px_xml",
+      "accession": "PXD019835"
+    },
+    {
+      "id": "pxd046940-xml-metadata",
+      "kind": "px_xml",
+      "accession": "PXD046940"
+    },
+    {
+      "id": "ecm-reviewed-protein-map",
+      "kind": "protein_map",
+      "genes": [
+        "COL1A1",
+        "AEBP1",
+        "COL1A2",
+        "SPON1",
+        "GREM1",
+        "MFAP5"
+      ]
+    },
+    {
+      "id": "tnbc-reviewed-protein-map",
+      "kind": "protein_map",
+      "genes": [
+        "AURKB",
+        "AURKA",
+        "MKI67",
+        "TOP2A",
+        "CDK1",
+        "CCNB1",
+        "BUB1",
+        "PCNA",
+        "MCM2",
+        "MCM6"
+      ]
+    },
+    {
+      "id": "mronj-reviewed-protein-map",
+      "kind": "protein_map",
+      "genes": [
+        "DBH",
+        "TH",
+        "DDC",
+        "PNMT",
+        "COMT"
+      ]
+    },
+    {
+      "id": "as-ev-reviewed-protein-map",
+      "kind": "protein_map",
+      "genes": [
+        "FBLN1",
+        "VWF",
+        "CFHR2",
+        "LYZ"
+      ]
+    },
+    {
+      "id": "liver-fibrosis-reviewed-protein-map",
+      "kind": "protein_map",
+      "genes": [
+        "RUNX3",
+        "ERG",
+        "LRG1",
+        "SLC16A3",
+        "COL1A1",
+        "GPX4"
+      ]
+    },
+    {
+      "id": "glioma-reviewed-protein-map",
+      "kind": "protein_map",
+      "genes": [
+        "DHRS13",
+        "ALDH1A1",
+        "ALDH1A3",
+        "RARA",
+        "PINK1",
+        "PRKN",
+        "SQSTM1"
+      ]
+    },
+    {
+      "id": "tnbc-uniprot-tmt-coverage",
+      "kind": "tmt_mapped",
+      "genes": [
+        "AURKB",
+        "AURKA",
+        "MKI67",
+        "TOP2A",
+        "CDK1",
+        "CCNB1",
+        "BUB1",
+        "PCNA",
+        "MCM2",
+        "MCM6"
+      ]
+    },
+    {
+      "id": "gse271488-v6-inventory",
+      "kind": "geo",
+      "accession": "GSE271488"
+    },
+    {
+      "id": "gse4536-v6-inventory",
+      "kind": "geo",
+      "accession": "GSE4536"
+    },
+    {
+      "id": "gse67089-v6-inventory",
+      "kind": "geo",
+      "accession": "GSE67089"
+    },
+    {
+      "id": "gse293074-v6-inventory",
+      "kind": "geo",
+      "accession": "GSE293074"
+    },
+    {
+      "id": "mronj-dbh-public-source-v6-retry",
+      "kind": "paper_retry",
+      "target": "mronj-dbh-public-source"
+    },
+    {
+      "id": "as-ev-public-source-v6-retry",
+      "kind": "paper_retry",
+      "target": "as-ev-public-source"
+    },
+    {
+      "id": "obesity-metabolites-public-source-v6-retry",
+      "kind": "paper_retry",
+      "target": "obesity-metabolites-public-source"
+    },
+    {
+      "id": "mash-spatial-public-source-v6-retry",
+      "kind": "paper_retry",
+      "target": "mash-spatial-public-source"
+    },
+    {
+      "id": "h460-count-bounded-retry",
+      "kind": "h460_retry"
+    },
+    {
+      "id": "crc-annotation-column-diagnostic",
+      "kind": "crc_schema"
+    }
+  ]
+}
