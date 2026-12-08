@@ -1,0 +1,433 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "as-gse220130-design",
+      "kind": "cohort",
+      "topic": "as",
+      "accession": "GSE220130",
+      "discovery_samples": 27,
+      "discovery_task": "ankylosing-spondylitis-blood-geo-discovery"
+    },
+    {
+      "id": "as-gse288581-design",
+      "kind": "cohort",
+      "topic": "as",
+      "accession": "GSE288581",
+      "discovery_samples": 30,
+      "discovery_task": "ankylosing-spondylitis-blood-geo-discovery"
+    },
+    {
+      "id": "as-gse299639-design",
+      "kind": "cohort",
+      "topic": "as",
+      "accession": "GSE299639",
+      "discovery_samples": 12,
+      "discovery_task": "ankylosing-spondylitis-blood-geo-discovery"
+    },
+    {
+      "id": "as-gse243689-design",
+      "kind": "cohort",
+      "topic": "as",
+      "accession": "GSE243689",
+      "discovery_samples": 11,
+      "discovery_task": "ankylosing-spondylitis-blood-geo-discovery"
+    },
+    {
+      "id": "as-gse232131-design",
+      "kind": "cohort",
+      "topic": "as",
+      "accession": "GSE232131",
+      "discovery_samples": 6,
+      "discovery_task": "ankylosing-spondylitis-blood-geo-discovery"
+    },
+    {
+      "id": "as-candidate-triage",
+      "kind": "rank",
+      "topic": "as",
+      "dependencies": [
+        "as-gse220130-design",
+        "as-gse288581-design",
+        "as-gse299639-design",
+        "as-gse243689-design",
+        "as-gse232131-design"
+      ]
+    },
+    {
+      "id": "renal-gse293392-design",
+      "kind": "cohort",
+      "topic": "renal",
+      "accession": "GSE293392",
+      "discovery_samples": 23,
+      "discovery_task": "renal-salt-response-geo-discovery"
+    },
+    {
+      "id": "renal-gse298727-design",
+      "kind": "cohort",
+      "topic": "renal",
+      "accession": "GSE298727",
+      "discovery_samples": 60,
+      "discovery_task": "renal-salt-response-geo-discovery"
+    },
+    {
+      "id": "renal-gse311806-design",
+      "kind": "cohort",
+      "topic": "renal",
+      "accession": "GSE311806",
+      "discovery_samples": 43,
+      "discovery_task": "renal-salt-response-geo-discovery"
+    },
+    {
+      "id": "renal-gse298451-design",
+      "kind": "cohort",
+      "topic": "renal",
+      "accession": "GSE298451",
+      "discovery_samples": 6,
+      "discovery_task": "renal-salt-response-geo-discovery"
+    },
+    {
+      "id": "renal-gse269511-design",
+      "kind": "cohort",
+      "topic": "renal",
+      "accession": "GSE269511",
+      "discovery_samples": 10,
+      "discovery_task": "renal-salt-response-geo-discovery"
+    },
+    {
+      "id": "renal-candidate-triage",
+      "kind": "rank",
+      "topic": "renal",
+      "dependencies": [
+        "renal-gse293392-design",
+        "renal-gse298727-design",
+        "renal-gse311806-design",
+        "renal-gse298451-design",
+        "renal-gse269511-design"
+      ]
+    },
+    {
+      "id": "depression-gse285923-design",
+      "kind": "cohort",
+      "topic": "depression",
+      "accession": "GSE285923",
+      "discovery_samples": 12,
+      "discovery_task": "depression-organoid-geo-discovery"
+    },
+    {
+      "id": "depression-gse208438-design",
+      "kind": "cohort",
+      "topic": "depression",
+      "accession": "GSE208438",
+      "discovery_samples": 9,
+      "discovery_task": "depression-organoid-geo-discovery"
+    },
+    {
+      "id": "depression-gse178071-design",
+      "kind": "cohort",
+      "topic": "depression",
+      "accession": "GSE178071",
+      "discovery_samples": 35,
+      "discovery_task": "depression-organoid-geo-discovery"
+    },
+    {
+      "id": "depression-gse296202-design",
+      "kind": "cohort",
+      "topic": "depression",
+      "accession": "GSE296202",
+      "discovery_samples": 12,
+      "discovery_task": "depression-organoid-geo-discovery"
+    },
+    {
+      "id": "depression-gse236482-design",
+      "kind": "cohort",
+      "topic": "depression",
+      "accession": "GSE236482",
+      "discovery_samples": 28,
+      "discovery_task": "depression-organoid-geo-discovery"
+    },
+    {
+      "id": "depression-candidate-triage",
+      "kind": "rank",
+      "topic": "depression",
+      "dependencies": [
+        "depression-gse285923-design",
+        "depression-gse208438-design",
+        "depression-gse178071-design",
+        "depression-gse296202-design",
+        "depression-gse236482-design"
+      ]
+    },
+    {
+      "id": "mronj-gse344036-design",
+      "kind": "cohort",
+      "topic": "mronj",
+      "accession": "GSE344036",
+      "discovery_samples": 9,
+      "discovery_task": "mronj-serum-proteomics-geo-discovery"
+    },
+    {
+      "id": "mronj-gse356439-design",
+      "kind": "cohort",
+      "topic": "mronj",
+      "accession": "GSE356439",
+      "discovery_samples": 8,
+      "discovery_task": "mronj-serum-proteomics-geo-discovery"
+    },
+    {
+      "id": "mronj-gse318554-design",
+      "kind": "cohort",
+      "topic": "mronj",
+      "accession": "GSE318554",
+      "discovery_samples": 6,
+      "discovery_task": "mronj-serum-proteomics-geo-discovery"
+    },
+    {
+      "id": "mronj-gse306512-design",
+      "kind": "cohort",
+      "topic": "mronj",
+      "accession": "GSE306512",
+      "discovery_samples": 6,
+      "discovery_task": "mronj-serum-proteomics-geo-discovery"
+    },
+    {
+      "id": "mronj-gse303003-design",
+      "kind": "cohort",
+      "topic": "mronj",
+      "accession": "GSE303003",
+      "discovery_samples": 2,
+      "discovery_task": "mronj-serum-proteomics-geo-discovery"
+    },
+    {
+      "id": "mronj-candidate-triage",
+      "kind": "rank",
+      "topic": "mronj",
+      "dependencies": [
+        "mronj-gse344036-design",
+        "mronj-gse356439-design",
+        "mronj-gse318554-design",
+        "mronj-gse306512-design",
+        "mronj-gse303003-design"
+      ]
+    },
+    {
+      "id": "masld-gse311229-design",
+      "kind": "cohort",
+      "topic": "masld",
+      "accession": "GSE311229",
+      "discovery_samples": 9,
+      "discovery_task": "masld-liver-fibrosis-geo-discovery"
+    },
+    {
+      "id": "masld-gse255312-design",
+      "kind": "cohort",
+      "topic": "masld",
+      "accession": "GSE255312",
+      "discovery_samples": 72,
+      "discovery_task": "masld-liver-fibrosis-geo-discovery"
+    },
+    {
+      "id": "masld-gse308046-design",
+      "kind": "cohort",
+      "topic": "masld",
+      "accession": "GSE308046",
+      "discovery_samples": 4,
+      "discovery_task": "masld-liver-fibrosis-geo-discovery"
+    },
+    {
+      "id": "masld-gse343862-design",
+      "kind": "cohort",
+      "topic": "masld",
+      "accession": "GSE343862",
+      "discovery_samples": 6,
+      "discovery_task": "masld-liver-fibrosis-geo-discovery"
+    },
+    {
+      "id": "masld-gse328398-design",
+      "kind": "cohort",
+      "topic": "masld",
+      "accession": "GSE328398",
+      "discovery_samples": 4,
+      "discovery_task": "masld-liver-fibrosis-geo-discovery"
+    },
+    {
+      "id": "masld-candidate-triage",
+      "kind": "rank",
+      "topic": "masld",
+      "dependencies": [
+        "masld-gse311229-design",
+        "masld-gse255312-design",
+        "masld-gse308046-design",
+        "masld-gse343862-design",
+        "masld-gse328398-design"
+      ]
+    },
+    {
+      "id": "luad-gse355082-design",
+      "kind": "cohort",
+      "topic": "luad",
+      "accession": "GSE355082",
+      "discovery_samples": 406,
+      "discovery_task": "lung-adenocarcinoma-spatial-geo-discovery"
+    },
+    {
+      "id": "luad-gse316274-design",
+      "kind": "cohort",
+      "topic": "luad",
+      "accession": "GSE316274",
+      "discovery_samples": 19,
+      "discovery_task": "lung-adenocarcinoma-spatial-geo-discovery"
+    },
+    {
+      "id": "luad-gse316275-design",
+      "kind": "cohort",
+      "topic": "luad",
+      "accession": "GSE316275",
+      "discovery_samples": 78,
+      "discovery_task": "lung-adenocarcinoma-spatial-geo-discovery"
+    },
+    {
+      "id": "luad-gse343870-design",
+      "kind": "cohort",
+      "topic": "luad",
+      "accession": "GSE343870",
+      "discovery_samples": 83,
+      "discovery_task": "lung-adenocarcinoma-spatial-geo-discovery"
+    },
+    {
+      "id": "luad-gse326531-design",
+      "kind": "cohort",
+      "topic": "luad",
+      "accession": "GSE326531",
+      "discovery_samples": 4,
+      "discovery_task": "lung-adenocarcinoma-spatial-geo-discovery"
+    },
+    {
+      "id": "luad-candidate-triage",
+      "kind": "rank",
+      "topic": "luad",
+      "dependencies": [
+        "luad-gse355082-design",
+        "luad-gse316274-design",
+        "luad-gse316275-design",
+        "luad-gse343870-design",
+        "luad-gse326531-design"
+      ]
+    },
+    {
+      "id": "gastric-gse302888-design",
+      "kind": "cohort",
+      "topic": "gastric",
+      "accession": "GSE302888",
+      "discovery_samples": 4,
+      "discovery_task": "gastric-metaplasia-spatial-geo-discovery"
+    },
+    {
+      "id": "gastric-gse309560-design",
+      "kind": "cohort",
+      "topic": "gastric",
+      "accession": "GSE309560",
+      "discovery_samples": 18,
+      "discovery_task": "gastric-metaplasia-spatial-geo-discovery"
+    },
+    {
+      "id": "gastric-gse210995-design",
+      "kind": "cohort",
+      "topic": "gastric",
+      "accession": "GSE210995",
+      "discovery_samples": 199,
+      "discovery_task": "gastric-metaplasia-spatial-geo-discovery"
+    },
+    {
+      "id": "gastric-gse210991-design",
+      "kind": "cohort",
+      "topic": "gastric",
+      "accession": "GSE210991",
+      "discovery_samples": 29,
+      "discovery_task": "gastric-metaplasia-spatial-geo-discovery"
+    },
+    {
+      "id": "gastric-gse249874-design",
+      "kind": "cohort",
+      "topic": "gastric",
+      "accession": "GSE249874",
+      "discovery_samples": 18,
+      "discovery_task": "gastric-metaplasia-spatial-geo-discovery"
+    },
+    {
+      "id": "gastric-candidate-triage",
+      "kind": "rank",
+      "topic": "gastric",
+      "dependencies": [
+        "gastric-gse302888-design",
+        "gastric-gse309560-design",
+        "gastric-gse210995-design",
+        "gastric-gse210991-design",
+        "gastric-gse249874-design"
+      ]
+    },
+    {
+      "id": "glioma-gse355248-design",
+      "kind": "cohort",
+      "topic": "glioma",
+      "accession": "GSE355248",
+      "discovery_samples": 6,
+      "discovery_task": "glioblastoma-stem-cells-geo-discovery"
+    },
+    {
+      "id": "glioma-gse329531-design",
+      "kind": "cohort",
+      "topic": "glioma",
+      "accession": "GSE329531",
+      "discovery_samples": 24,
+      "discovery_task": "glioblastoma-stem-cells-geo-discovery"
+    },
+    {
+      "id": "glioma-gse336473-design",
+      "kind": "cohort",
+      "topic": "glioma",
+      "accession": "GSE336473",
+      "discovery_samples": 36,
+      "discovery_task": "glioblastoma-stem-cells-geo-discovery"
+    },
+    {
+      "id": "glioma-gse324631-design",
+      "kind": "cohort",
+      "topic": "glioma",
+      "accession": "GSE324631",
+      "discovery_samples": 8,
+      "discovery_task": "glioblastoma-stem-cells-geo-discovery"
+    },
+    {
+      "id": "glioma-gse339482-design",
+      "kind": "cohort",
+      "topic": "glioma",
+      "accession": "GSE339482",
+      "discovery_samples": 15,
+      "discovery_task": "glioblastoma-stem-cells-geo-discovery"
+    },
+    {
+      "id": "glioma-candidate-triage",
+      "kind": "rank",
+      "topic": "glioma",
+      "dependencies": [
+        "glioma-gse355248-design",
+        "glioma-gse329531-design",
+        "glioma-gse336473-design",
+        "glioma-gse324631-design",
+        "glioma-gse339482-design"
+      ]
+    },
+    {
+      "id": "crc-primary-exact-sign-family",
+      "kind": "crc_reuse",
+      "prior_sha256": "f38a753bece4d5b6af45023af6bee50bdb4f8d5e740fc09f858ec464f2c810c0",
+      "prior_run": 47984126057,
+      "prior_artifact": "v7-result-crc-paired-celltype-composition-v7"
+    },
+    {
+      "id": "crc-kul-three-region-paired",
+      "kind": "crc_external",
+      "accession": "GSE144735"
+    }
+  ]
+}
