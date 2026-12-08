@@ -198,13 +198,47 @@ def candidate_sink_summary(candidates, extracted, revenue):
 
 
 def read_candidate_sinks(session):
-    from unified_followup_sync import DST,get
-    return (get(session,SHEET,"CSS Tax Invoice Extract","A1:L10001"),
-            get(session,DST,"Revenue Invoice Base","A1:R10001"),
-            get(session,SHEET,"CSS Tax Invoice List","A1:N10001"),
-            get(session,DST,"CSS Invoice Gap Review","A1:L10001"),
-            get(session,DST,"BI Revenue Lifecycle Monthly","A1:L1001"),
-            get(session,DST,"BI Revenue Net VAT Monthly","A1:I1001"))
+    """Read complete bounded grids, never guess a range or truncate silently."""
+    from unified_followup_sync import DST,get,req,base
+    specs=((SHEET,"CSS Tax Invoice Extract","L",12),
+           (DST,"Revenue Invoice Base","R",18),
+           (SHEET,"CSS Tax Invoice List","N",14),
+           (DST,"CSS Invoice Gap Review","L",12),
+           (DST,"BI Revenue Lifecycle Monthly","L",12),
+           (DST,"BI Revenue Net VAT Monthly","I",9))
+    books=tuple(dict.fromkeys(book for book,_,_,_ in specs))
+    def grids():
+        result={}
+        for book in books:
+            meta=req(session,"GET",base(book)+
+                     "?fields=spreadsheetId,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))")
+            if meta.get("spreadsheetId")!=book:
+                raise ValueError("CANDIDATE_SINK_BOOK_MISMATCH")
+            for _,tab,_,width in (s for s in specs if s[0]==book):
+                matches=[s.get("properties",{}) for s in meta.get("sheets",[])
+                         if s.get("properties",{}).get("title")==tab]
+                if len(matches)!=1:
+                    raise ValueError("CANDIDATE_SINK_TAB_MISSING_OR_DUPLICATE")
+                prop=matches[0]
+                grid=prop.get("gridProperties",{})
+                sid,n,w=prop.get("sheetId"),grid.get("rowCount"),grid.get("columnCount")
+                if (type(sid) is not int or type(n) is not int or type(w) is not int
+                        or not 1<=n<=10000 or w<width):
+                    raise ValueError("CANDIDATE_SINK_GRID_HOLD")
+                result[(book,tab)]=(sid,n,w)
+        return result
+    before=grids()
+    rows=[]
+    for book,tab,end,width in specs:
+        _,n,_=before[(book,tab)]
+        matrix=get(session,book,tab,"A1:"+end+str(n))
+        if (not isinstance(matrix,list) or len(matrix)>n or
+                any(not isinstance(row,list) or len(row)>width for row in matrix)):
+            raise ValueError("CANDIDATE_SINK_MATRIX_HOLD")
+        rows.append(matrix)
+    if before!=grids():
+        raise ValueError("CANDIDATE_SINK_GRID_CHANGED")
+    return tuple(rows)
 
 
 def candidate_monthly_summary(candidates, extracted, revenue, canonical, gaps, monthly, net):
@@ -385,6 +419,9 @@ def main():
     fallback_matched=0
     no_uidvalidity_folders=0
     preview_block_reasons=Counter()
+    # Diagnostic-only partition of parsed LIST entries, never a coverage certificate.
+    folder_evidence=Counter()
+    folder_scope_enabled=mode=="PREVIEW" and year==2026
 
     with imaplib.IMAP4_SSL("imap.exmail.qq.com",993,timeout=60) as im:
         im.login(os.environ["CSS_QQ_MAIL_ADDRESS"],os.environ["CSS_QQ_MAIL_AUTH_CODE"])
@@ -419,6 +456,7 @@ def main():
                     "\\noselect" in mailbox_flags.get(folder,set())):
                 unfinished=True
                 preview_block_reasons["NOSELECT_LIST_QUARANTINED"]+=1
+                folder_evidence["noselect_quarantined"]+=1
                 if not isolated_probe_attempted:
                     isolated_probe_attempted=True
                     for label in probe_noselect_isolated(folder):
@@ -431,6 +469,7 @@ def main():
                 # A failed EXAMINE cannot establish folder coverage.
                 # Fail closed for 2026 PREVIEW; legacy APPLY is unchanged.
                 preview_block_reasons["FOLDER_SELECT_SKIPPED"]+=1
+                if folder_scope_enabled:folder_evidence["select_unverified"]+=1
                 if mode=="PREVIEW" and year==2026:
                     unfinished=True
                 continue
@@ -593,6 +632,7 @@ def main():
             outcomes={}
             if not uidvalidity and eligible:
                 unfinished=True
+                if folder_scope_enabled:folder_evidence["epoch_unverified"]+=1
                 continue
             # A 2026 PREVIEW folder must not influence later folders until
             # its final mailbox epoch recheck succeeds. Copy the maps (rows
@@ -685,7 +725,9 @@ def main():
                             previous_rows,previous_hints,previous_fetched)
                         last_bound_search=None
                     # Never propose a cursor for a folder with unstable identity.
+                    if folder_scope_enabled:folder_evidence["epoch_unverified"]+=1
                     continue
+            decision=None
             if processed_uids:
                 decision=safe_folder_checkpoint(checkpoint,processed_uids,outcomes)
                 if decision["checkpoint_safe"]>checkpoint:
@@ -697,7 +739,24 @@ def main():
             if scanned>=limit and len(processed_uids)<len(eligible):
                 unfinished=True
                 preview_block_reasons["SCAN_LIMIT_INCOMPLETE"]+=1
+            if folder_scope_enabled:
+                if not uidvalidity:
+                    folder_evidence["epoch_unverified"]+=1
+                elif (len(processed_uids)!=len(eligible) or
+                      (decision is not None and decision["blocked"])):
+                    folder_evidence["candidate_scan_incomplete"]+=1
+                else:
+                    folder_evidence["incremental_epoch_checked"]+=1
         im.logout()
+    if folder_scope_enabled:
+        # No mailbox names, UID values, counts per folder, or recovery authority.
+        categories=("noselect_quarantined","select_unverified","epoch_unverified",
+                    "candidate_scan_incomplete","incremental_epoch_checked")
+        scope={key:folder_evidence[key] for key in categories}
+        scope["parsed_list_entries"]=len(names)
+        scope["duplicate_list_entries"]=len(names)-len(set(names))
+        scope["list_response_entries"]=len(listing or [])
+        print("QQ_PREVIEW_FOLDER_EVIDENCE "+json.dumps(scope,sort_keys=True),flush=True)
     print("QQ_SAFE_STAGE=SOURCE_SCAN_FINISHED",flush=True)
     print("QQ_BACKFILL_BLOCK_DIAGNOSTIC "+json.dumps(dict(sorted(preview_block_reasons.items())),sort_keys=True),flush=True)
     print("QQ_BACKFILL_PARSER_DIAGNOSTIC "+json.dumps(dict(sorted(reject_reasons.items())),sort_keys=True)+" fallback_verified="+str(fallback_matched),flush=True)

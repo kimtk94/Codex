@@ -425,5 +425,28 @@ class IsolatedControlShapeTests(unittest.TestCase):
             "NOSELECT_ISOLATED_SEARCH_NO": 1,
             "NOSELECT_ISOLATED_SEARCH_NON_SEQUENCE": 1})
 
+    def test_folder_evidence_partition_is_diagnostic_only(self):
+        marker=("QQ_SAFE_STAGE=SOURCE_SCAN_FINISHED\n"
+                "QQ_BACKFILL_PROOF_FIRST_PREVIEW year=2026 scanned=12 new_in_memory=1 "
+                "would_update_cursor_folders=4 blocked=1 sheet_writes=0 cursor_writes=0\n"
+                "QQ_BACKFILL_PREVIEW_ONLY_NOT_COMMITTED\n")
+        valid={"parsed_list_entries":6,"list_response_entries":6,"duplicate_list_entries":0,
+               "noselect_quarantined":1,"select_unverified":0,"epoch_unverified":1,
+               "candidate_scan_incomplete":0,"incremental_epoch_checked":4}
+        def check(payload, output=marker):
+            return classify_preview(2,output+"QQ_PREVIEW_FOLDER_EVIDENCE "+json.dumps(payload),"")
+        result=check(valid)
+        self.assertEqual(result["status"],"HOLD")
+        self.assertEqual(result["folder_evidence"]["incremental_epoch_checked"],4)
+        self.assertFalse(result["folder_evidence"]["full_history_proved"])
+        self.assertFalse(result["folder_evidence"]["cursor_write_authorized"])
+        for bad in ({**valid,"incremental_epoch_checked":5},
+                    {**valid,"noselect_quarantined":True},
+                    {**valid,"list_response_entries":5},
+                    {**valid,"private":"private@example.invalid"}):
+            self.assertNotIn("folder_evidence",check(bad))
+        self.assertNotIn("folder_evidence",check(valid,marker.replace("sheet_writes=0","sheet_writes=1")))
+        self.assertNotIn("folder_evidence",check(valid,marker.replace("SOURCE_SCAN_FINISHED","START")))
+
 if __name__=="__main__":
     unittest.main()
