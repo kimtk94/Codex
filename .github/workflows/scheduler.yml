@@ -1,0 +1,57 @@
+name: Repository Scheduler
+# The one cron in this repository for the workflows listed in
+# automation/ops/scheduler.py. GitHub ran only ~10% of 100+ separate crons;
+# this dispatches each listed workflow once per missed tick of its own cron.
+# An external trigger may also call workflow_dispatch on this file.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'automation/ops/scheduler.py'
+      - 'automation/ops/test_scheduler.py'
+      - '.github/workflows/scheduler.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('scheduler-pr-{0}', github.event.pull_request.number) || 'repository-scheduler' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'requests>=2.31,<3'
+      - name: Cron matching, catch-up and migration contract
+        run: python -m unittest discover -s automation/ops -p 'test_scheduler.py' -v
+
+  dispatch:
+    needs: tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'requests>=2.31,<3'
+      - name: Dispatch workflows whose latest cron tick has no run yet
+        run: python automation/ops/scheduler.py

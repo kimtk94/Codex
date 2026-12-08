@@ -1,8 +1,7 @@
 name: CSS Personal Invoice Receipt Audit
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '50 2 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

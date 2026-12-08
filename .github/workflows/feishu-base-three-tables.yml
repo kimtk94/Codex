@@ -6,8 +6,7 @@ on:
     paths:
       - ".github/workflows/feishu-base-three-tables.yml"
       - "automation/feishu/base_three_tables_readonly.py"
-  schedule:
-    - cron: "35 1,7,13,19 * * *" # Every 6 hours (read-only probe; was every 30 minutes).
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:

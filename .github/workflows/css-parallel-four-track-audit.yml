@@ -16,8 +16,7 @@ on:
       - 'apps/css-sales-workspace/test/personal-leads.test.js'
       - 'apps/css-sales-workspace/api/lifecycle.js'
       - '.github/workflows/css-parallel-four-track-audit.yml'
-  schedule:
-    - cron: '35 15 * * *' # 00:35 KST daily (audit only, no mail or CRM writes)
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 
 permissions:
   contents: read

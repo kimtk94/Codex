@@ -17,8 +17,12 @@ class TriggerTests(unittest.TestCase):
         self.assertIn("css-qq-mail-readonly",body)
         self.assertIn("group: ${{ github.event_name == 'pull_request' && format('css-qq-writer-policy-pr-{0}', github.event.pull_request.number) || 'css-qq-mail-readonly' }}",source)
         self.assertIn("|| 'css-qq-mail-readonly' }}",body)
-        self.assertNotIn("17,47 * * * *",body)
-        self.assertIn("47 0,6,12,18 * * *",body)
+        import sys
+        sys.path.insert(0,str(WORKFLOW.resolve().parents[2]/"automation"/"ops"))
+        from scheduler import SCHEDULE
+        crons=SCHEDULE.get("css-web-body-sync.yml",[])
+        self.assertNotIn("17,47 * * * *",body+" ".join(crons))
+        self.assertEqual(crons,["47 0,6,12,18 * * *"])
         self.assertIn("cancel-in-progress: false",body)
     def test_batch_is_bounded_and_no_sends(self):
         body=WORKFLOW.read_text(encoding="utf-8")

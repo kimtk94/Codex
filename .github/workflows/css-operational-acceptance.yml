@@ -10,8 +10,7 @@ on:
     workflows: ["SFDC Three Report Mail Digestion", "CSS Web Mail Body Sync"]
     types: [completed]
     branches: [main]
-  schedule:
-    - cron: '10 23,3,8 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

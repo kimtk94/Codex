@@ -10,8 +10,7 @@ on:
     paths:
       - '.github/workflows/sif-po-issue-diagnosis.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '45 2,11 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows:
       - Project SIF Evidence Lifecycle Tracker

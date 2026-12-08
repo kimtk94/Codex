@@ -10,8 +10,7 @@ on:
     paths:
       - '.github/workflows/jiin-crm-checkpoint-health.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '5 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows:
       - Jiin CRM 2026 Full Backfill One-Time

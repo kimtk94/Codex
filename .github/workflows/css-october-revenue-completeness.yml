@@ -25,9 +25,7 @@ on:
     workflows: ['CSS Verified Net Revenue VAT Audit']
     types: [completed]
     branches: [main]
-  schedule:
-    # 09:35 and 17:35 KST; report unresolved scope issues regardless of upstream success
-    - cron: '35 0,8 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 
 permissions:
   contents: read

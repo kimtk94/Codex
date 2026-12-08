@@ -1,8 +1,7 @@
 name: QQ 2026 Replay Writer Boundary Audit (Read Only)
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '45 2 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   pull_request:
     paths:
       - '.github/workflows/**'

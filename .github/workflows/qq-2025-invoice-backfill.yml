@@ -1,8 +1,7 @@
 name: QQ Historical Tax Invoice Backfill 2025
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '20 3 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

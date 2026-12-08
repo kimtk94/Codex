@@ -1,8 +1,7 @@
 name: CSS Raw Mail Checkpoint Health
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '12 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

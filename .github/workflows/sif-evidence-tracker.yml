@@ -11,8 +11,7 @@ on:
     paths:
       - '.github/workflows/sif-evidence-tracker.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '25 1,9 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows:
       - Jiin CRM 2026 Full Backfill One-Time

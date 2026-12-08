@@ -21,8 +21,7 @@ on:
       - 'automation/feishu/test_etax_grouped_manual_invoice_audit.py'
       - '.github/workflows/feishu-etax-tracking-original-proof.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '45 0 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 
 permissions:
   contents: read

@@ -1,7 +1,6 @@
 name: NBA Schedule Health Check
 on:
-  schedule:
-    - cron: '35 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
   push:
     branches: [main]

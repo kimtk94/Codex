@@ -2,8 +2,7 @@ name: Parallel Sales Automation Verification (4 tracks)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '5 2,5,10 * * *' # 11:05 / 14:05 / 19:05 KST
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

@@ -35,8 +35,12 @@ WRITER_SLOTS = {
 
 
 def crons(name):
+    """Own crons plus those the Repository Scheduler runs for this workflow."""
+    import sys
+    sys.path.insert(0, str(ROOT / "automation/ops"))
+    from scheduler import SCHEDULE
     text = (W / name).read_text(encoding="utf-8")
-    return re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", text)
+    return re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", text) + list(SCHEDULE.get(name, []))
 
 
 def expand(field, lo, hi):

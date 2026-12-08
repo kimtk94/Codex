@@ -1,11 +1,7 @@
 name: CSS Mail Migration Inventory
 on:
   workflow_dispatch:
-  schedule:
-    # Daily read-only recurrence monitor. No push-triggered API audit:
-    # merging an audit patch can also trigger the CSS ingestion writer.
-    # Verify on an explicit quiet-window dispatch, then monitor daily.
-    - cron: '55 2 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:

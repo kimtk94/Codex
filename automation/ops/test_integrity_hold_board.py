@@ -168,7 +168,8 @@ class WorkflowContractTests(unittest.TestCase):
 
     def test_board_owns_the_schedule_and_runs_tests_first(self):
         board = (WORKFLOWS / "integrity-hold-board.yml").read_text(encoding="utf-8")
-        self.assertIn("\n  schedule:\n", board)
+        from scheduler import SCHEDULE
+        self.assertIn("integrity-hold-board.yml", SCHEDULE)
         self.assertIn("with: {board: true}", board)
         self.assertIn("needs.tests.result == 'success'", board)
         self.assertNotIn("HOLD_BOARD: 'true'", board)
