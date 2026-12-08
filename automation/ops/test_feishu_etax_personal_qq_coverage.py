@@ -100,7 +100,6 @@ class ETaxPersonalQQTests(unittest.TestCase):
         d=list(fixtures());d[0][2][7]="PAID"
         with self.assertRaisesRegex(ValueError,"UNEXPECTED_PAYMENT_APPROVAL"):
             audit(*d,NOW)
-if __name__=="__main__":unittest.main()
 
 
 class FailureExitTests(unittest.TestCase):
@@ -111,3 +110,6 @@ class FailureExitTests(unittest.TestCase):
         self.assertEqual(failure(ValueError("private@example.com 209126000001"))[1], 1)
         self.assertNotIn("private", failure(ValueError("private@example.com"))[0])
         self.assertEqual(failure(RuntimeError("X_Y_Z_W")), ("FEISHU_ETAX_PERSONAL_QQ_AUDIT_FAILED=RuntimeError", 1))
+
+
+if __name__=="__main__":unittest.main()
