@@ -397,5 +397,18 @@
     "ci_completion": "PENDING",
     "scientific_status": "HOLD",
     "note": "Hypothetical monthly fund-of-simulated-sleeves, not security-level switching, independent holdout or live execution."
+  },
+  "batch10_candidate": {
+    "parent_pr": 1389,
+    "optimizer_cases": 864,
+    "optimizer_monthly_rows": 71712,
+    "risk_paths": 8334,
+    "historical_cells": 33336,
+    "factor_cells_if_ready": 50004,
+    "shock_cells_if_ready": 33336,
+    "ci_jobs": 17,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD",
+    "note": "Retrospective simulated sleeve risk; security-level replay and independent data not certified."
   }
 }

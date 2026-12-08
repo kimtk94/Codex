@@ -1,0 +1,180 @@
+name: Kalman Portfolio Risk Research Batch 10 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-dynamic-batch09-20261208', main]
+    paths:
+      - 'research/kalman_risk/**'
+      - '.github/workflows/kalman-risk-batch10.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-risk-batch10-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Validate constrained optimizers, causal drawdown, ES and factor units
+        run: |
+          python -m compileall -q research/kalman_risk
+          python -m unittest discover -s research/kalman_risk -p 'test_*.py' -v
+  factor-source:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Monthly FF5 and momentum archive coverage and hashes, no model inputs
+        run: python -u research/kalman_risk/attribution.py collect --out work/factors
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-risk-factors
+          path: work/factors/
+          if-no-files-found: error
+          retention-days: 21
+  optimization:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        cost: [20, 40, 80]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/b02
+          repository: kimtk94/Codex
+          run-id: 47813844968
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-integrated-aggregate
+          path: work/b06
+          repository: kimtk94/Codex
+          run-id: 47983951227
+          github-token: ${{ github.token }}
+      - name: Risk allocation with causal monthly drawdown guard, 144 paths
+        run: |
+          python -u research/kalman_risk/optimizer.py --batch02 work/b02/capital --batch06 work/b06/integrated --out work/risk --benchmark ${{ matrix.benchmark }} --cost ${{ matrix.cost }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: risk-opt-${{ matrix.benchmark }}-${{ matrix.cost }}
+          path: work/risk/
+          if-no-files-found: error
+          retention-days: 21
+  attribution:
+    needs: [contracts, factor-source]
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - {tag: b02, run: 47813844968, artifact: kalman-capital-aggregate, subdir: capital}
+          - {tag: b06, run: 47983951227, artifact: kalman-integrated-aggregate, subdir: integrated}
+          - {tag: spy-20, run: 48027651608, artifact: dynamic-allocation-spy-20, subdir: .}
+          - {tag: spy-40, run: 48027651608, artifact: dynamic-allocation-spy-40, subdir: .}
+          - {tag: spy-80, run: 48027651608, artifact: dynamic-allocation-spy-80, subdir: .}
+          - {tag: qqq-20, run: 48027651608, artifact: dynamic-allocation-qqq-20, subdir: .}
+          - {tag: qqq-40, run: 48027651608, artifact: dynamic-allocation-qqq-40, subdir: .}
+          - {tag: qqq-80, run: 48027651608, artifact: dynamic-allocation-qqq-80, subdir: .}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-risk-factors
+          path: work/factors
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: work/input
+          repository: kimtk94/Codex
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - name: Pinned portfolio risk, fixed historical windows and retrospective factor attribution
+        run: |
+          python -u research/kalman_risk/attribution.py run --input "work/input/${{ matrix.subdir }}" --factors work/factors --out work/attrib --tag ${{ matrix.tag }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: risk-attribution-${{ matrix.tag }}
+          path: work/attrib/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [optimization, attribution, factor-source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: risk-opt-*
+          path: work/opt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: risk-attribution-*
+          path: work/attrib
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-risk-factors
+          path: work/factors
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-dynamic-validated-results
+          path: work/prior
+          repository: kimtk94/Codex
+          run-id: 48027651608
+          github-token: ${{ github.token }}
+      - name: Verify grid, monthly ledger, drawdown chronology, factor exposure and source HOLD
+        run: |
+          python -u research/kalman_risk/verify.py aggregate --optim work/opt --attrib work/attrib --factor work/factors --prior work/prior/final_receipt.json --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-risk-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21
