@@ -97,7 +97,7 @@ def validate_source(source,now):
             return "WITHHELD_3REPORT_SHA_MISMATCH"
     return "SOURCE_QQ_REPORT_VERIFIED"
 
-def process_totals(rows):
+def process_totals(rows, allow_pending=False):
     """Build QID quotes, never summing quote-level converted totals.
 
     An exact duplicate priced process is a HOLD; a repeated process name with
@@ -137,7 +137,11 @@ def process_totals(rows):
     for qid,entry in by_qid.items():
         if len(entry["opportunities"])!=1 or "" in entry["opportunities"]:
             entry["bad"].add("AMBIGUOUS_OPPORTUNITY")
-        if entry["active"]!={"1"}:
+        # A separate provisional price calculation may accept a uniformly
+        # missing Active flag. Mixed, contradictory or known inactive flags
+        # must never enter either price series.
+        pending_ok = allow_pending and entry["active"] in ({""}, {"unknown"}, {"unverified"})
+        if entry["active"]!={"1"} and not pending_ok:
             entry["bad"].add("NOT_UNIQUELY_ACTIVE")
         if not entry["positive"]:
             entry["bad"].add("NO_POSITIVE_PROCESS_PRICE")
@@ -168,16 +172,16 @@ def historic_quote_map(rows):
                                 amount(cell(row,"Quote USD"))))
     return result
 
-def prepare(source,now):
+def prepare(source,now,allow_pending=False):
     guard=validate_source(source,now)
     if guard!="SOURCE_QQ_REPORT_VERIFIED":
         return {},{"source_state":guard}
-    result,stats=process_totals(source["SFDC Email Quotation Raw"])
+    result,stats=process_totals(source["SFDC Email Quotation Raw"],allow_pending=allow_pending)
     return result,{"source_state":guard,**stats}
 
-def weekly_calculations(source,now,included_sids=None):
+def weekly_calculations(source,now,included_sids=None,allow_pending=False):
     """Return week-level *calculated estimate* and exceptions, not booked revenue."""
-    candidates,source_info=prepare(source,now)
+    candidates,source_info=prepare(source,now,allow_pending=allow_pending)
     owners=owner_lookup(source.get("SFDC Email Opportunities Raw",[]))
     history=historic_quote_map(source.get("Quote Portfolio",[]))
     approvals=collections.defaultdict(dict)

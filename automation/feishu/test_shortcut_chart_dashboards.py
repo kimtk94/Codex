@@ -96,11 +96,26 @@ class ChartShortcutTests(unittest.TestCase):
             s.CHARTS[1][3],s.CHARTS[1][4],"combo","Weekly Quote Review")
         existing={"items":[{"name":name,"type":kind,"block_id":"cht"+str(i)}
                           for i,(name,kind,_) in enumerate(comp)]}
-        with mock.patch.object(s,"cli",return_value=existing) as cli:
+        stored={"block":{**existing["items"][0],"data_config":comp[0][2]}}
+        with mock.patch.object(s,"cli",side_effect=[existing,stored,{"ok":True},existing]) as cli:
             self.assertEqual(s.verify_components("blkOld",comp,True),0)
             self.assertEqual(cli.call_count,4)
             updates=[c for c in cli.call_args_list if c.args[0]=="+dashboard-block-update"]
-            self.assertEqual(len(updates),2)
+            self.assertEqual(len(updates),1)
+            self.assertIn("cht1",updates[0].args)
+
+    def test_migrate_same_combo_id_and_preserve_later_style(self):
+        name,_,cfg=s.expected_components(s.CHARTS[1][3],s.CHARTS[1][4],"combo","Weekly Quote Review")[0]
+        old=dict(cfg,series=[{"field_name":"실시간 집계용 건수","rollup":"SUM"},
+                            {"field_name":"참고 금액 K USD","rollup":"SUM"}])
+        def response(config):
+            return {"block":{"name":name,"type":"combo","block_id":"chtKeep","data_config":config}}
+        with mock.patch.object(s,"cli",side_effect=[response(old),{},response(cfg)]) as cli:
+            s.reconcile_quote_series("blkWeek","chtKeep",name,cfg,True)
+            self.assertEqual(cli.call_count,3)
+            self.assertIn("chtKeep",cli.call_args_list[1].args)
+        styled=dict(cfg,series=[dict(item,style={"ui_owned":True}) for item in cfg["series"]])
+        self.assertEqual(s.quote_config_patch(styled,cfg),{})
 
     def test_existing_weekly_editor_link_readback_passes_without_duplicate_widget(self):
         url="https://ocnz4cb25scn.feishu.cn/base/IpMkbUD0vaFqtYs93a3csXtdn1b?table=tblReview&view=vewFive"
@@ -111,8 +126,9 @@ class ChartShortcutTests(unittest.TestCase):
                            for i,(name,kind,_) in enumerate(components)]}
         stored={"block":{"name":components[1][0],"type":"text",
                          "data_config":components[1][2]}}
+        combo={"block":{**existing["items"][0],"data_config":components[0][2]}}
         with mock.patch.object(s,"cli",side_effect=[
-                existing,{"ok":True},{"ok":True},existing,stored]) as cli:
+                existing,combo,{"ok":True},existing,stored]) as cli:
             self.assertEqual(s.verify_components("blkWeek",components,True),0)
         self.assertEqual(cli.call_count,5)
 
@@ -124,8 +140,9 @@ class ChartShortcutTests(unittest.TestCase):
                            for i,(name,kind,_) in enumerate(components)]}
         stored={"block":{"name":components[1][0],"type":"text",
                          "data_config":{"text":"No editor link"}}}
+        combo={"block":{**existing["items"][0],"data_config":components[0][2]}}
         with mock.patch.object(s,"cli",side_effect=[
-                existing,{"ok":True},{"ok":True},existing,stored]):
+                existing,combo,{"ok":True},existing,stored]):
             with self.assertRaisesRegex(RuntimeError,"EDITABLE_LINK_READBACK_FAILED"):
                 s.verify_components("blkWeek",components,True)
 

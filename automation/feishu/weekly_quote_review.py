@@ -17,6 +17,12 @@ TABLE="Weekly Quote Review"
 CHECKBOX="합산 제외"
 INCLUDED="INCLUDED"
 NOT_INCLUDED="NOT_INCLUDED"
+VERIFIED_COUNT="검증 완료 건수"
+PENDING_COUNT="검증 대기 건수"
+PENDING_AMOUNT="검증 대기 금액 K USD"
+TOTAL_AMOUNT="검증 대기 포함 총액 K USD"
+PENDING_EVIDENCE="검증 대기 금액 근거"
+STACK_FIELDS=((VERIFIED_COUNT,2),(PENDING_COUNT,2),(PENDING_AMOUNT,2),(TOTAL_AMOUNT,2),(PENDING_EVIDENCE,1))
 SCHEMA=[
     ("Quote Name",1),  # Primary column for human-friendly native grid
     ("Source Key",1),
@@ -32,6 +38,7 @@ SCHEMA=[
     ("서비스·공정",1), ("샘플수(공정별)",1),
     ("참고 금액 K USD",2), ("참고 견적 USD",1), ("금액 근거",1),
     ("실시간 집계용 건수",2),
+    *STACK_FIELDS,
     (CHECKBOX,7),
     ("합산 상태",1),
     ("제외 이유",1),
@@ -158,6 +165,15 @@ def review_rows(source,overrides=None,now=None):
                    for sid,amount in week["amount_by_sid"].items()}
     if amount_info["source_state"]!="SOURCE_QQ_REPORT_VERIFIED":
         amount_by_sid={}
+    # The existing verified price is unchanged. Separately price candidates
+    # with missing Active only when the same authenticated process/owner/
+    # historic identity checks pass. Missing report amounts remain null.
+    provisional={}
+    if verified_mail:
+        provisional_weeks,provisional_info=weekly_calculations(source,now,allow_pending=True)
+        if provisional_info["source_state"]=="SOURCE_QQ_REPORT_VERIFIED":
+            provisional={sid:money for week in provisional_weeks.values()
+                         for sid,money in week["amount_by_sid"].items()}
     shown_weeks=chart_window_weeks(source,now)
     exported={}
     for row in source.get("SFDC Quote Export",[]):
@@ -214,7 +230,9 @@ def review_rows(source,overrides=None,now=None):
         else:
             reason="ACTIVE_NOT_VERIFIED"
         detail=quote_detail(detail_by_qid.get(qid,[])) if verified_mail else quote_detail([])
-        amount=amount_by_sid.get(sid)
+        amount=amount_by_sid.get(sid) if flag=="1" else None
+        pending_amount=provisional.get(sid) if not flag else None
+        combined=amount if flag=="1" else pending_amount if not flag else None
         output[key]={
             "Source Key":key,
             "Week Start":week,
@@ -231,6 +249,13 @@ def review_rows(source,overrides=None,now=None):
             # Active + manual exclusion gates are applied by chart filters,
             # without waiting for GitHub Actions after a checkbox edit.
             "실시간 집계용 건수":1,
+            # These measures are independent of user checkbox state.
+            # The native chart applies the live checkbox filter to all four.
+            VERIFIED_COUNT:int(flag=="1"),
+            PENDING_COUNT:int(not flag),
+            PENDING_AMOUNT:round(float(pending_amount)/1000,4) if pending_amount is not None else None,
+            TOTAL_AMOUNT:round(float(combined)/1000,4) if combined is not None else None,
+            PENDING_EVIDENCE:"SOURCE_QQ_PROCESS_OWNER_PARITY_ACTIVE_PENDING" if pending_amount is not None else "NO_VALUE",
             **detail,
             "참고 금액 K USD":round(float(amount)/1000,4) if amount is not None else None,
             "참고 견적 USD":format_quote_usd(amount),

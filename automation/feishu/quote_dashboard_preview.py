@@ -5,9 +5,12 @@ Dashboard CLI does not support creating interactive Grid view blocks.
 Use actual Feishu records for preview and link to the same editable View.
 """
 import collections
+import os
 import re
+from pathlib import Path
 from decimal import Decimal as D
-from weekly_quote_live_chart import matches_live, dec, AMOUNT_FIELD, SUMMARY_TABLE
+from weekly_quote_live_chart import matches_live, pending_live, dec, AMOUNT_FIELD, SUMMARY_TABLE
+from weekly_quote_review import PENDING_AMOUNT, TOTAL_AMOUNT
 from qq_mail_ingest import SafeError,auth,list_all,plain_field
 from setup_sales_web import list_views
 from sales_native_home import table_map,target_path
@@ -93,6 +96,26 @@ def currency_pair(group, kpi):
             + " / 1 USD=" + display_number(fx) + " KRW" + suffix)
 
 
+def pending_summary(group,kpi):
+    members=[f for f in group if matches_live(f) or pending_live(f)]
+    pending=[f for f in members if pending_live(f)]
+    prices=[dec(f.get(TOTAL_AMOUNT)) for f in members]
+    known=[v for v in prices if v is not None]
+    missing=len(prices)-len(known)
+    fx=dec(kpi.get("Reporting KRW Per USD")) if kpi else None
+    result="검증 대기 "+str(len(pending))+"건"
+    if known and fx is not None and fx>0:
+        usd=sum(known,D(0))
+        result+=" / 검증 대기 포함 총액 확인분 "+display_number((usd*fx/1000).quantize(D("0.0001")))+" M KRW ("+display_number(usd)+" K USD)"
+    elif members:
+        result+=" / 검증 대기 포함 총액 미확인"
+    else:
+        result+=" / 합산 대상 없음"
+    if missing:
+        result+=" / 금액 미확인 "+str(missing)+"건 (총액 불완전)"
+    return result
+
+
 def render(rows,link,kpis=None):
     """Operational summary, NOT a fake editable markdown grid.
 
@@ -109,7 +132,7 @@ def render(rows,link,kpis=None):
         "**수정하려면:** 00 영업 홈 → 바로가기 → WEEKLY_TREND 행 → 파란색 '✎ Weekly Quote 편집 · 합산 제외' 클릭",
         "해당 버튼은 실제 Feishu 'Weekly Quote Review'의 최근 5주 그리드를 엽니다.",
         "그리드에서 '합산 제외' 체크박스를 수정하거나 Quote Name 셀 오른쪽의 아이콘으로 상세 팝업을 열어 수정할 수 있습니다.",
-        "Active 확인 없는 Quote는 체크를 해제해도 합산되지 않습니다. 금액은 예상 견적이며 실제 Revenue가 아닙니다.",
+        "Active 미확인 견적은 검증 대기 건수로 표시하며, 원본 금액 확인분만 점선 총액에 합산합니다. 금액은 예상 견적이며 실제 Revenue가 아닙니다.",
         "",
         "### 최근 5주 원본 건수 및 금액 · M KRW (K USD) (읽기 전용 요약)",
     ]
@@ -127,7 +150,7 @@ def render(rows,link,kpis=None):
         approved = str(len(group)) if kpi is None or dec(kpi.get("Approved Quote Count")) == len(group) else "미확인"
         headings.append(
             "- "+week+" 시작: 승인 "+approved+"건 / 합산 "+str(included)+
-            "건 / 체크 제외 "+str(excluded)+"건 / "+currency_pair(group,kpi)
+            "건 / 체크 제외 "+str(excluded)+"건 / "+currency_pair(group,kpi)+" / "+pending_summary(group,kpi)
         )
     headings.append("")
     headings.append("그래프는 원본 Quote Review의 합산 제외 체크를 직접 반영합니다. "
@@ -155,6 +178,11 @@ def read_preview():
         raise SafeError("QUOTE_PREVIEW_KPI_TABLE_MISSING")
     kpis=weekly_kpis(list_all(target_path(root,kpi_id)+"/records",token,"weekly_quote_currency_kpi"))
     result=render(rows,link,kpis)
+    output=os.environ.get("FEISHU_WEEKLY_QUOTE_SVG_PATH")
+    if output:
+        from weekly_quote_stacked_visual import aggregate, render_svg
+        Path(output).write_text(render_svg(aggregate(rows,kpis)),encoding="utf-8")
+        print("WEEKLY_STACKED_VISUAL_PRIVATE_PREVIEW_PASS weeks=5 rows_only_aggregate=1",flush=True)
     lines=[line for line in result.splitlines() if line.startswith("- ")]
     paired=sum(" M KRW (" in line for line in lines)
     partial=sum("부분 집계" in line for line in lines)

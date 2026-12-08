@@ -41,6 +41,28 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(a["제외 이유"],"MANUAL_EXCLUDED")
         self.assertEqual(len(q.membership(checked)[1]["2026-10-30"]),0)
 
+    def test_pending_stack_fields_and_transition_preserve_total(self):
+        import test_quote_process_amount as f
+        src=f.fixture()
+        for row in src["SFDC Email Quotation Raw"]:
+            row["Active"]=""
+        pending=q.review_rows(f.finalize(src),now=f.NOW)[0]
+        self.assertEqual(pending[q.PENDING_COUNT],1)
+        self.assertEqual(pending[q.VERIFIED_COUNT],0)
+        self.assertIsNone(pending["참고 금액 K USD"])
+        self.assertEqual(pending[q.PENDING_AMOUNT],0.154)
+        self.assertEqual(pending[q.TOTAL_AMOUNT],0.154)
+        for row in src["SFDC Email Quotation Raw"]:
+            row["Active"]="1"
+        verified=q.review_rows(f.finalize(src),now=f.NOW)[0]
+        self.assertEqual(verified[q.PENDING_COUNT],0)
+        self.assertEqual(verified[q.VERIFIED_COUNT],1)
+        self.assertEqual(verified[q.TOTAL_AMOUNT],pending[q.TOTAL_AMOUNT])
+        self.assertIsNone(verified[q.PENDING_AMOUNT])
+        held=q.review_rows(source(),now=NOW)[2]
+        self.assertEqual(held[q.PENDING_COUNT],1)
+        self.assertIsNone(held[q.TOTAL_AMOUNT])
+
     def test_conflicting_active_sources_fail_closed(self):
         data=source()
         data["SFDC Quote Export"][0]["IsActive"]="0"

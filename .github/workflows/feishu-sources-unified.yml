@@ -95,6 +95,8 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_shortcut_chart_dashboards.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_live_chart.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_quote_process_amount.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_native_quote_combo.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_weekly_quote_review_layout.py' -v
           python3 -m unittest discover -s automation/sfdc -p 'test_source_freshness_guard.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_project_center.py' -v
@@ -385,7 +387,17 @@ jobs:
       - name: Verify editable five-week Quote decision grid
         run: python3 automation/feishu/weekly_quote_review_layout.py
       - name: Refresh only Weekly native chart and dual-currency summary
+        env:
+          FEISHU_WEEKLY_QUOTE_SVG_PATH: ${{ runner.temp }}/weekly-quote-stacked.svg
         run: python3 automation/feishu/shortcut_chart_dashboards.py
+      - name: Upload private aggregate chart acceptance preview
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-quote-stacked-private
+          path: ${{ runner.temp }}/weekly-quote-stacked.svg
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Verify existing chart layout
         run: python3 automation/feishu/weekly_quote_dashboard_layout.py
       - name: Confirm Weekly Quote source-to-sink status
