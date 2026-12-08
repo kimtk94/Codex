@@ -95,6 +95,15 @@ class MigrationContractTests(unittest.TestCase):
         self.assertTrue(scheduler.due(name, ["13,43 * * * *"], now, [manual])[0])
         self.assertFalse(scheduler.due(name, ["13,43 * * * *"], now, [bot])[0])
 
+    def test_active_manual_qq_recovery_blocks_duplicate_dispatch(self):
+        now = at(2026, 12, 8, 15, 50)
+        for name in ("qq-mail-feishu-sync.yml", "css-mail-readonly.yml"):
+            for status in ("queued", "in_progress", "waiting", "pending", "requested", "unknown"):
+                with self.subTest(name=name, status=status):
+                    manual = dict(run("2026-12-08T15:00:00Z", status=status),
+                                  triggering_actor={"login": "operator"})
+                    self.assertFalse(scheduler.due(name, ["7,37 * * * *"], now, [manual])[0])
+
     def test_scheduler_is_the_only_frequent_cron(self):
         text = (W / "scheduler.yml").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"cron:\s*'([^']+)'", text), ["*/5 * * * *"])
