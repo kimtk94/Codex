@@ -7,7 +7,7 @@ BRANCH="feature/g2b-procurement-engine-20261208"
 PATHS={
  "g2b-procurement-first-batch.yml","g2b-procurement-2026-backfill.yml",
  "g2b-procurement-2025-pilot.yml","g2b-procurement-2025-nov.yml",
- "g2b-procurement-wave-20261208.yml","g2b-procurement-coverage-probe.yml",
+ "g2b-procurement-wave-20261208.yml","g2b-procurement-wave-20261209.yml","g2b-procurement-coverage-probe.yml",
  "g2b-procurement-smoke.yml"
 }
 def gh(*args):
