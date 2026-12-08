@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic-only Feishu project view diagnostics and safety tests."""
+import datetime as dt
 import io
 import json
 import os
@@ -63,6 +64,30 @@ class ProjectViewCoverageTests(unittest.TestCase):
                                   "VERIFIED_OWNER_MEMBERSHIP_REVIEW":1})
         self.assertEqual(coverage, {"CURRENT_INPUT":2,"CARRYOVER_REVIEW":1,"UNCLASSIFIED":3})
         self.assertNotIn("private", str((reasons,coverage)))
+
+    def test_active_triage_preserves_manual_review_and_distinguishes_risk(self):
+        today=dt.date(2026,12,9)
+        source=[rec(i) for i in range(7)]
+        for row in source:
+            row["fields"].update({"Workflow Lane":"PRODUCTION_ACTIVE",
+                                  "PM Source Coverage":"CURRENT_INPUT","PM Risk":"MONITOR"})
+        source[0]["fields"].update({"PM Risk":"HIGH","관리 상태":"확인 완료"})
+        source[1]["fields"].update({"PM Risk":"MEDIUM","다음 확인일":"2026-12-09"})
+        source[2]["fields"].update({"PM Risk":"UNKNOWN"})
+        source[3]["fields"].update({"PM Source Coverage":"CARRYOVER_REVIEW"})
+        source[4]["fields"].update({"관리 담당":[{"id":"private-person"}],
+                                    "다음 확인일":"2026-12-10","관리 상태":"진행 중"})
+        source[5]["fields"].update({"다음 확인일":"not a date","관리 담당":[{"name":"private"}]})
+        source[6]["fields"].update({"PM Risk":"MEDIUM"})
+        out=audit.active_triage(source,today)
+        self.assertEqual(out["NEXT_REVIEW_BUCKET"],{
+            "HIGH_RISK":1,"MANUAL_REVIEW_DUE":1,"RISK_EVIDENCE_REVIEW":1,
+            "SOURCE_REVIEW":1,"MONITOR":1,"MANUAL_PLAN_REVIEW":1,"FOLLOWUP_SIGNAL":1})
+        self.assertEqual(out["MANUAL_OWNER"],{"MISSING":5,"PRESENT":1,"UNVERIFIED":1})
+        self.assertEqual(out["MANUAL_DATE"],{"MISSING":4,"TODAY":1,"FUTURE":1,"INVALID":1})
+        self.assertNotIn("private",str(out))
+        self.assertEqual(audit.manual_date(1796742000000)[1],"VALID")
+        self.assertEqual(audit.manual_date(True)[1],"INVALID")
 
     def test_privacy_safe_payment_does_not_infer_bank_receipt(self):
         self.assertEqual(audit.payment_bucket("Unpaid"), "UNPAID_LIKE_NOT_BANK_VERIFIED")
@@ -187,6 +212,8 @@ class ProjectViewCoverageTests(unittest.TestCase):
 
     def test_no_view_data_writes_by_audit(self):
         source = [rec(i) for i in range(150)]
+        for row in source[:30]:
+            row["fields"]["Workflow Lane"]="PRODUCTION_ACTIVE"
         def fake_get(path, token):
             if path.endswith("/views/" + audit.VIEW_IDS["ACTIVE"]):
                 return {"view": {"view_id": audit.VIEW_IDS["ACTIVE"], "property": {

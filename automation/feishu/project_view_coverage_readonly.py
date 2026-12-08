@@ -13,6 +13,7 @@ import re
 import time
 import urllib.error
 import urllib.parse
+from zoneinfo import ZoneInfo
 
 from base_readonly_probe import request, require
 from project_quote_operating_sync import (TABLES, PAID_VIEW, value,
@@ -151,6 +152,80 @@ def operational_exclusion_reasons(original_index, outside):
     if sum(reasons.values()) != len(outside) or sum(coverage.values()) != len(outside):
         raise RuntimeError("PROJECT_OUTSIDE_PARTITION_INCOMPLETE")
     return dict(sorted(reasons.items())), dict(sorted(coverage.items()))
+
+
+RISK_LABELS = {"HIGH", "MEDIUM", "UNKNOWN", "MONITOR", "CLOSED"}
+MANUAL_STATES = {"미착수": "NOT_STARTED", "진행 중": "IN_PROGRESS",
+                 "대기": "WAITING", "확인 완료": "REVIEW_DONE"}
+KST = ZoneInfo("Asia/Seoul")
+
+
+def manual_date(raw):
+    """Feishu date field milliseconds or an exact ISO date; never guess."""
+    if raw is None or raw == "":
+        return None, "MISSING"
+    try:
+        if type(raw) in (int, float) and 10**11 <= raw < 10**14:
+            return dt.datetime.fromtimestamp(raw / 1000, KST).date(), "VALID"
+        if isinstance(raw, str) and re.fullmatch(r"20\d\d-\d\d-\d\d", raw):
+            return dt.date.fromisoformat(raw), "VALID"
+    except (ValueError, OverflowError, OSError):
+        pass
+    return None, "INVALID"
+
+
+def manual_owner(raw):
+    # Do not log or retain names/IDs. A typed Feishu person cell must contain
+    # an actual ID; a display-name-only or malformed cell is review evidence.
+    if raw is None or raw == "" or raw == []:
+        return "MISSING"
+    if isinstance(raw, list) and len(raw) == 1 and isinstance(raw[0], dict):
+        identifier = raw[0].get("id") or raw[0].get("open_id") or raw[0].get("user_id")
+        if isinstance(identifier, str) and identifier.strip():
+            return "PRESENT"
+    return "UNVERIFIED"
+
+
+def active_triage(records, today):
+    """Current-active work queue evidence; manual dates are not SLA promises."""
+    counters = {key: collections.Counter() for key in
+                ("COVERAGE", "RISK", "MANUAL_STATE", "MANUAL_OWNER",
+                 "MANUAL_DATE", "NEXT_REVIEW_BUCKET")}
+    for record in records:
+        fields = record.get("fields") or {}
+        get = lambda name: value(fields.get(name)).strip()
+        if get("Workflow Lane") != "PRODUCTION_ACTIVE":
+            raise RuntimeError("PROJECT_ACTIVE_MEMBERSHIP_DRIFT")
+        cov = get("PM Source Coverage")
+        cov = cov if cov in {"CURRENT_INPUT", "CARRYOVER_REVIEW"} else "UNCLASSIFIED"
+        risk = get("PM Risk")
+        risk = risk if risk in RISK_LABELS else "UNCOMPUTED_OR_UNRECOGNIZED"
+        state = MANUAL_STATES.get(get("관리 상태"), "UNSET_OR_UNRECOGNIZED")
+        owner = manual_owner(fields.get("관리 담당"))
+        date, date_status = manual_date(fields.get("다음 확인일"))
+        if date_status == "VALID":
+            date_status = "PAST" if date < today else "TODAY" if date == today else "FUTURE"
+        if cov != "CURRENT_INPUT":
+            bucket = "SOURCE_REVIEW"
+        elif risk == "HIGH":
+            bucket = "HIGH_RISK"
+        elif state != "REVIEW_DONE" and date_status in {"PAST", "TODAY"}:
+            bucket = "MANUAL_REVIEW_DUE"
+        elif risk in {"UNKNOWN", "CLOSED", "UNCOMPUTED_OR_UNRECOGNIZED"}:
+            bucket = "RISK_EVIDENCE_REVIEW"
+        elif risk == "MEDIUM":
+            bucket = "FOLLOWUP_SIGNAL"
+        elif state != "REVIEW_DONE" and (owner != "PRESENT" or date_status in {"MISSING", "INVALID"}):
+            bucket = "MANUAL_PLAN_REVIEW"
+        else:
+            bucket = "MONITOR"
+        for key, label in (("COVERAGE",cov),("RISK",risk),("MANUAL_STATE",state),
+                           ("MANUAL_OWNER",owner),("MANUAL_DATE",date_status),
+                           ("NEXT_REVIEW_BUCKET",bucket)):
+            counters[key][label] += 1
+    if any(sum(counts.values()) != len(records) for counts in counters.values()):
+        raise RuntimeError("PROJECT_ACTIVE_TRIAGE_PARTITION_FAILED")
+    return {key: dict(sorted(counts.items())) for key, counts in counters.items()}
 
 
 def payment_bucket(raw):
@@ -395,6 +470,13 @@ def audit(token, root):
         print("PROJECT_OUTSIDE_SOURCE_COVERAGE_"+label+"="+str(count))
     print("PROJECT_OUTSIDE_REVIEW_REQUIRED="+str(len(outside)-reasons.get("OTHER_OWNER_SCOPE",0)))
     print("PROJECT_OUTSIDE_PARTITION_PASS no_owner_assignment=1 no_payment_inference=1")
+    active = [original_index[key] for key in view_keys["ACTIVE"]]
+    triage = active_triage(active, dt.datetime.now(KST).date())
+    for dimension, labels in triage.items():
+        for label, count in labels.items():
+            print("PROJECT_ACTIVE_TRIAGE_"+dimension+"_"+label+"="+str(count))
+    print("PROJECT_ACTIVE_TRIAGE_PASS records="+str(len(active))+
+          " manual_due_not_delivery_deadline=1 record_writes=0")
     for label in ("OUTSIDE", "ACTIVE", "BILLING", "ARCHIVED"):
         keys = outside if label == "OUTSIDE" else view_keys[label]
         records = [original_index[key] for key in keys]
