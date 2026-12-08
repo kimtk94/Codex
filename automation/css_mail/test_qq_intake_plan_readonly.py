@@ -107,5 +107,91 @@ class QQIntakePlanTests(unittest.TestCase):
         self.assertEqual(api_calls, ["POST"])
 
 
+class MessageIdDiagnosticTests(unittest.TestCase):
+    def parse(self, value):
+        from email.parser import BytesParser
+        from email.policy import default
+        msg=BytesParser(policy=default).parsebytes(value,headersonly=True)
+        parsed=str(msg.get("Message-ID",""))
+        return parsed,sync.message_id_diagnostic(msg,parsed)
+
+    def test_valid_header_preserved(self):
+        value="A"*26+"B"*40+"@example.invalid"
+        parsed,state=self.parse(("Message-ID: <"+value+">\r\n\r\n").encode())
+        self.assertEqual(parsed,"<"+value+">")
+        self.assertEqual(state,"NO_OBSERVED_LOSS")
+
+    def test_space_and_fold_reproduce_26_character_prefix(self):
+        prefix="A"*26
+        tail="B"*40+"@example.invalid"
+        for separator in (" ","\r\n ","\r\n\t"):
+            with self.subTest(separator=repr(separator)):
+                parsed,state=self.parse(("Message-ID: <"+prefix+separator+tail+">\r\n\r\n").encode())
+                self.assertEqual(parsed.strip("<>"),prefix)
+                self.assertEqual(state,"PARSER_PREFIX_LOSS")
+
+    def test_absent_empty_duplicate_are_distinct(self):
+        for raw,expected in [
+            (b"Subject: synthetic\r\n\r\n","MISSING_HEADER"),
+            (b"Message-ID: \r\n\r\n","EMPTY_HEADER"),
+            (b"Message-ID: <a@example.invalid>\r\nMessage-ID: <b@example.invalid>\r\n\r\n","DUPLICATE_HEADER"),
+        ]:
+            self.assertEqual(self.parse(raw)[1],expected)
+
+    def test_review_disposition_never_repairs_or_certifies(self):
+        from email.parser import BytesParser
+        from email.policy import default
+        cases=[
+            (b"Message-ID: <Ab.c@example.invalid>\r\n\r\n","EXACT_SYNTAX_CANDIDATE_ONLY"),
+            (b"Subject: test\r\n\r\n","PRESERVE_MISSING"),
+            (b"Message-ID: \r\n\r\n","PRESERVE_MISSING"),
+            (b"Message-ID: <AAAAAAAAAAAAAAAAAAAAAAAAAA tail@example.invalid>\r\n\r\n","MALFORMED_OR_TRUNCATED_REVIEW"),
+            (b"Message-ID: <a@example.invalid>\r\nMessage-ID: <b@example.invalid>\r\n\r\n","MALFORMED_OR_TRUNCATED_REVIEW"),
+            (b"Message-ID: <a@example.invalid> extra\r\n\r\n","SYNTAX_OR_RAW_DIFFERENCE_REVIEW"),
+        ]
+        for raw,wanted in cases:
+            with self.subTest(wanted=wanted):
+                msg=BytesParser(policy=default).parsebytes(raw,headersonly=True)
+                parsed=str(msg.get("Message-ID",""))
+                got=sync.message_id_review_disposition(msg,parsed)
+                if wanted=="SYNTAX_OR_RAW_DIFFERENCE_REVIEW":
+                    self.assertIn(got,(wanted,"MALFORMED_OR_TRUNCATED_REVIEW"))
+                else:self.assertEqual(got,wanted)
+                self.assertNotIn("example.invalid",got)
+
+    def test_length_cap_is_not_prefix_loss(self):
+        value="A"*310+"@example.invalid"
+        parsed,state=self.parse(("Message-ID: <"+value+">\r\n\r\n").encode())
+        self.assertGreater(len(parsed),300)
+        self.assertEqual(state,"LENGTH_CAP_REVIEW")
+
+    def test_unbracketed_defect_not_certified(self):
+        parsed,state=self.parse(b"Message-ID: a@example.invalid\r\n\r\n")
+        self.assertEqual(state,"PARSER_DEFECT_REVIEW")
+
+
+class HistoricalHeaderTests(unittest.TestCase):
+    def test_overlap_target_partition_and_duplicate_legacy(self):
+        prefix="A"*26
+        legacy=[["uid","Message-ID"],["10","<"+prefix+"tail@example.invalid>"],["11",""],["12",""],["12",""]]
+        def row(uid,mid):
+            return ["INBOX|7|"+uid,mid,uid,"INBOX","7"]+[""]*13
+        targets=sync.historical_candidates([sync.COLS,row("10",prefix),row("11",""),row("12","")],legacy)
+        self.assertEqual([x[3] for x in targets],["PREFIX_CONFLICT","BOTH_BLANK"])
+        with self.assertRaisesRegex(RuntimeError,"STAGE_KEY_HOLD"):
+            sync.historical_candidates([sync.COLS,row("10",prefix),row("10",prefix)],legacy)
+
+    def test_original_literal_binding_and_prefix_reproduction(self):
+        prefix="A"*26
+        long=prefix+"tail@example.invalid"
+        raw=("Message-ID: <"+prefix+" "+long[26:]+">\r\n\r\n").encode()
+        def rows(uid,raw):
+            return [(("1 (UID "+uid+" BODY[HEADER.FIELDS (MESSAGE-ID)] {"+str(len(raw))+"}").encode(),raw),b")"]
+        self.assertEqual(sync.historical_header_result("OK",rows("10",raw),"10","PREFIX_CONFLICT",prefix,long),"ORIGINAL_REPRODUCES_STAGING_PREFIX")
+        self.assertEqual(sync.historical_header_result("OK",rows("11",raw),"10","PREFIX_CONFLICT",prefix,long),"HEADER_BINDING_HOLD")
+        self.assertEqual(sync.historical_header_result("OK",rows("10",b"\r\n"),"10","BOTH_BLANK","",""),"ORIGINAL_ABSENT_OR_EMPTY")
+        self.assertEqual(sync.historical_header_result("OK",rows("10",raw),"10","BOTH_BLANK","",""),"ORIGINAL_NONBLANK_OR_DEFECT_REVIEW")
+
+
 if __name__ == "__main__":
     unittest.main()
