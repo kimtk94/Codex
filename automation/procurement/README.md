@@ -1,6 +1,12 @@
 # G2B Procurement Intelligence
 
-Status: offline prototype; live API access and endpoint/field validation pending. Do not claim exhaustive coverage.
+Status: live service notice and award lookup verified; 2026 baseline coverage through December 7 and partial 2025 historical coverage. The dataset is not exhaustive. Google Drive CURRENT.json is authoritative; do not use stale PC copies.
+
+## Drive-first batch operation
+
+See [DRIVE_STORAGE.md](DRIVE_STORAGE.md). Use `g2b_drive_batch.py` with an explicitly named temporary workspace, authorized Drive folder and local transfer key directory. Pass completed collection run IDs using repeated `--run` arguments. `--attachments` selects up to 10 high-priority specification files. The batch rebuilds notice/award joins, scope, intelligence and planning outputs before publication. Publish only one batch at a time; remove disposable workspace only after pointer readback. No persistent TH PC backup is required.
+
+`g2b_batch_plan.py` builds independent historical, extended-keyword and goods search queues, specification review priorities and award amount quality checks. Queue creation is not API execution. Reserve actual daily quota before dispatch.
 
 ## Run
 
