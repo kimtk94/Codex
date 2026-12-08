@@ -1,0 +1,143 @@
+name: Kalman Dynamic Allocation Research Batch 09 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-adaptive-batch08-20261208', main]
+    paths:
+      - 'research/kalman_dynamic/**'
+      - '.github/workflows/kalman-dynamic-batch09.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-dynamic-batch09-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Test self-financing monthly ledger, fees, chronology and nested replay
+        run: |
+          python -m compileall -q research/kalman_dynamic
+          python -m unittest discover -s research/kalman_dynamic -p 'test_*.py' -v
+  allocation:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        cost: [20, 40, 80]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/b02
+          repository: kimtk94/Codex
+          run-id: 47813844968
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-integrated-aggregate
+          path: work/b06
+          repository: kimtk94/Codex
+          run-id: 47983951227
+          github-token: ${{ github.token }}
+      - name: Run 477 monthly sleeve paths and independently reconcile 38943 monthly rows
+        run: |
+          python -u research/kalman_dynamic/allocation.py --batch02 work/b02/capital --batch06 work/b06/integrated --out work/alloc --benchmark ${{ matrix.benchmark }} --cost ${{ matrix.cost }}
+          python -u research/kalman_dynamic/verify.py check --input work/alloc --benchmark ${{ matrix.benchmark }} --cost ${{ matrix.cost }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dynamic-allocation-${{ matrix.benchmark }}-${{ matrix.cost }}
+          path: work/alloc/
+          if-no-files-found: error
+          retention-days: 21
+  robustness:
+    needs: allocation
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        block: [1, 3, 6]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dynamic-allocation-${{ matrix.benchmark }}-*
+          path: work/input
+      - name: Joint max-statistic diagnostic versus static controls across all underlying costs
+        run: |
+          python -u research/kalman_dynamic/verify.py stress --input work/input --out work/stress --benchmark ${{ matrix.benchmark }} --block ${{ matrix.block }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dynamic-stress-${{ matrix.benchmark }}-${{ matrix.block }}
+          path: work/stress/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [allocation, robustness]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dynamic-allocation-*
+          path: work/input
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dynamic-stress-*
+          path: work/stress
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-adaptive-validated-results
+          path: work/prior
+          repository: kimtk94/Codex
+          run-id: 47985311789
+          github-token: ${{ github.token }}
+      - name: Exact grid, monthly cash and fee checks, nested choices and source pins
+        run: |
+          python -u research/kalman_dynamic/verify.py aggregate --input work/input --stress work/stress --prior work/prior/final_receipt.json --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-dynamic-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21
