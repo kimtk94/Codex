@@ -13,11 +13,10 @@ returned as-is. With HOLD_BOARD=true a HOLD exits 0 so that the board, which
 compares blockers against the previous run, decides what is new. ERROR is
 never softened. The audit itself still refuses to certify or write.
 
-One line, ``HOLD_RECORD={json}``, carries the audit id, state and blocker
+One line, ``HOLD_RECORD audit=.. state=.. rc=.. blockers=A,B``, carries the audit id, state and blocker
 codes. Codes are the same uppercase identifiers the audits already print to
 their logs; no record values or identifiers are added.
 """
-import json
 import os
 import re
 import subprocess
@@ -67,6 +66,13 @@ def record(audit, rc, lines):
     return {"audit": audit, "state": state, "rc": rc, "blockers": codes}
 
 
+def format_record(rec):
+    # Plain key=value: Actions log masking can replace "{" or "}" with ***,
+    # which made JSON records unreadable on the first board run.
+    return "HOLD_RECORD audit={audit} state={state} rc={rc} blockers={codes}".format(
+        codes=",".join(rec["blockers"]) or "-", **rec)
+
+
 def exit_code(rec, board):
     return 0 if board and rec["state"] == "HOLD" else rec["rc"]
 
@@ -85,7 +91,7 @@ def main(argv):
     rc = proc.wait()
     rec = record(audit, rc, lines)
     board = os.environ.get("HOLD_BOARD") == "true"
-    print("HOLD_RECORD=" + json.dumps(rec, sort_keys=True, separators=(",", ":")), flush=True)
+    print(format_record(rec), flush=True)
     return exit_code(rec, board)
 
 

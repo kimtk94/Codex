@@ -181,8 +181,16 @@ def main():
     print("FEISHU_ETAX_PERSONAL_QQ_COVERAGE="+json.dumps(stats,sort_keys=True))
     print("SOURCE_DATED_SNAPSHOT_REVIEW_ONLY;NO_VAT_ACTUAL_OR_PAYMENT_CHANGES")
 
+def failure(exc):
+    """(log line, exit code). Exit 2 = a named data blocker (HOLD); 1 = anything else."""
+    code=str(exc) if isinstance(exc,ValueError) else ""
+    if re.fullmatch(r"[A-Z][A-Z0-9_]{3,79}",code):
+        return "FEISHU_ETAX_PERSONAL_QQ_AUDIT_FAILED=ValueError CODE="+code,2
+    return "FEISHU_ETAX_PERSONAL_QQ_AUDIT_FAILED="+type(exc).__name__,1
+
 if __name__=="__main__":
     try:main()
     except Exception as exc:
-        print("FEISHU_ETAX_PERSONAL_QQ_AUDIT_FAILED="+type(exc).__name__,file=sys.stderr)
-        sys.exit(1)
+        line,rc=failure(exc)
+        print(line,file=sys.stderr)
+        sys.exit(rc)

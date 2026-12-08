@@ -100,4 +100,16 @@ class ETaxPersonalQQTests(unittest.TestCase):
         d=list(fixtures());d[0][2][7]="PAID"
         with self.assertRaisesRegex(ValueError,"UNEXPECTED_PAYMENT_APPROVAL"):
             audit(*d,NOW)
+
+
+class FailureExitTests(unittest.TestCase):
+    def test_named_data_blocker_is_hold_and_anything_else_is_error(self):
+        from feishu_etax_personal_qq_coverage import failure
+        self.assertEqual(failure(ValueError("DATED_ONLY_NOT_IN_FEISHU_MIRROR")),
+                         ("FEISHU_ETAX_PERSONAL_QQ_AUDIT_FAILED=ValueError CODE=DATED_ONLY_NOT_IN_FEISHU_MIRROR", 2))
+        self.assertEqual(failure(ValueError("private@example.com 209126000001"))[1], 1)
+        self.assertNotIn("private", failure(ValueError("private@example.com"))[0])
+        self.assertEqual(failure(RuntimeError("X_Y_Z_W")), ("FEISHU_ETAX_PERSONAL_QQ_AUDIT_FAILED=RuntimeError", 1))
+
+
 if __name__=="__main__":unittest.main()

@@ -96,8 +96,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: hold-state
-          key: integrity-hold-${{ github.run_id }}
-          restore-keys: integrity-hold-
+          key: integrity-hold-v2-${{ github.run_id }}
+          restore-keys: integrity-hold-v2-
       - name: Compare blockers, publish Integrity HOLD tab with readback
         working-directory: automation/ops
         env:
@@ -108,4 +108,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: hold-state
-          key: integrity-hold-${{ github.run_id }}
+          key: integrity-hold-v2-${{ github.run_id }}
