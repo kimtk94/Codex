@@ -95,10 +95,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(portfolio(p)[0]["gross_award_krw"],300)
         self.assertEqual(portfolio(p)[0]["flagged_krw"],200)
     def test_repeat(self):
-        n={"agency":"A","scope_state":"production_evidence","tags":"genome","title":"2025년 한국인 유전체 데이터 생산 (II)","bid_no":"a","notice_date":"2025-11-01"}
-        b={**n,"bid_no":"b","title":"2026년 한국인 유전체 데이터 생산 (III)","notice_date":"2026-11-01"}
+        n={"agency":"A","scope_state":"production_evidence","tags":"genome","title":"2025년 한국인 유전체 연구를 위한 데이터 생산 (II)","bid_no":"a","notice_date":"2025-11-01"}
+        b={**n,"bid_no":"b","title":"2026년 한국인 유전체 연구를 위한 데이터 생산 (III)","notice_date":"2026-11-01"}
         self.assertEqual(len(repeat_pairs([n,b])),1)
         self.assertEqual(len(repeat_pairs([n,{**b,"agency":"B"}])),0)
+        self.assertEqual(len(repeat_pairs([{**n,"title":"2025년 유전체 생산"},{**b,"title":"2026년 유전체 생산"}])),0)
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--work",type=Path);p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
