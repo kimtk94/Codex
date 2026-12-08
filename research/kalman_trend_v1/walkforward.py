@@ -86,7 +86,8 @@ def walk_forward(prices, cash, cost_bps, last_year=None):
         best, cutoff, scores = select(prices, cash, y, cost_bps)
         log.append({"year": y, "selected": best, "data_through": str(cutoff.date()),
                     "score": round(scores[best], 3),
-                    "runner_up": sorted(scores, key=scores.get)[-2]})
+                    "runner_up": max(sorted(k for k in scores if k != best), key=scores.get),
+                    "ties_with_selected": sorted(k for k in scores if k != best and scores[k] == scores[best])})
         parts.append(decisions_for_year(prices, by_id[best], y))
     dec = pd.concat(parts).sort_index()
     return dec, log
