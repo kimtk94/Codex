@@ -2,6 +2,7 @@
 import argparse,datetime as dt,json,hashlib,unittest
 from pathlib import Path
 from collections import Counter
+from contextlib import closing
 from g2b_coverage import BASELINE,EXTENDED,completed_coverage,manifest,days
 
 def plan(db,through,cap=700,shard_limit=40):
@@ -51,7 +52,7 @@ class Tests(unittest.TestCase):
         import sqlite3
         with TemporaryDirectory() as d:
             p=Path(d)/"x.sqlite"
-            with sqlite3.connect(p) as c:
+            with closing(sqlite3.connect(p)) as c,c:
                 c.execute("create table jobs(id,kind,term,begin_date,end_date,status)")
                 c.execute("insert into jobs values(?,?,?,?,?,?)",(json.dumps(["service",BASELINE[0],"2025-12-01","2025-12-31",False]),"service",BASELINE[0],"2025-12-01","2025-12-31","complete"))
             q=plan(p,dt.date(2026,12,8),100,5)
