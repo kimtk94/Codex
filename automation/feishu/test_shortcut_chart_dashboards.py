@@ -117,6 +117,19 @@ class ChartShortcutTests(unittest.TestCase):
         styled=dict(cfg,series=[dict(item,style={"ui_owned":True}) for item in cfg["series"]])
         self.assertEqual(s.quote_config_patch(styled,cfg),{})
 
+    def test_unsafe_partial_total_is_removed_and_readback_retried(self):
+        name,_,cfg=s.expected_components(s.CHARTS[1][3],s.CHARTS[1][4],"combo","Weekly Quote Review")[0]
+        unsafe=dict(cfg,series=[*cfg["series"],{"field_name":"검증 대기 포함 총액 K USD","rollup":"SUM"}])
+        self.assertTrue(s.config_diagnostics(unsafe,cfg)["unsafe_total_series_present"])
+        def response(config):
+            return {"block":{"name":name,"type":"combo","block_id":"chtKeep","data_config":config}}
+        with mock.patch.object(s,"cli",side_effect=[response(unsafe),{},response(unsafe),response(cfg)]) as cli, \
+             mock.patch.object(s.time,"sleep") as sleep:
+            s.reconcile_quote_series("blkWeek","chtKeep",name,cfg,True)
+            self.assertEqual(cli.call_count,4)
+            self.assertEqual(sum(c.args[0]=="+dashboard-block-update" for c in cli.call_args_list),1)
+            sleep.assert_called_once_with(2)
+
     def test_existing_weekly_editor_link_readback_passes_without_duplicate_widget(self):
         url="https://ocnz4cb25scn.feishu.cn/base/IpMkbUD0vaFqtYs93a3csXtdn1b?table=tblReview&view=vewFive"
         components=s.expected_components(

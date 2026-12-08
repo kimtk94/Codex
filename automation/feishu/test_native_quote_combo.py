@@ -20,7 +20,6 @@ class QuoteComboTests(unittest.TestCase):
             {"field_name":"검증 완료 건수","rollup":"SUM"},
             {"field_name":"검증 대기 건수","rollup":"SUM"},
             {"field_name":"참고 금액 K USD","rollup":"SUM"},
-            {"field_name":"검증 대기 포함 총액 K USD","rollup":"SUM"},
         ])
         self.assertEqual(cfg["group_by"][0]["field_name"],"Week Start")
         self.assertEqual(cfg["group_by"][0]["sort"],{"type":"group","order":"asc"})

@@ -193,6 +193,12 @@ def quote_config_patch(current,expected):
         actual=current.get(key)
         if key=="series" and isinstance(actual,list) and all(isinstance(item,dict) for item in actual):
             actual=[{k:item.get(k) for k in ("field_name","rollup")} for item in actual]
+        if key=="group_by" and isinstance(actual,list) and all(isinstance(item,dict) for item in actual):
+            # Documented CLI defaults only, not arbitrary normalization.
+            actual=[{"field_name":item.get("field_name"),"mode":item.get("mode") or "integrated",
+                     "sort":{"type":(item.get("sort") or {}).get("type"),
+                             "order":(item.get("sort") or {}).get("order") or "asc"}}
+                    for item in actual]
         if key=="filter" and isinstance(actual,dict) and isinstance(actual.get("conditions"),list):
             actual={"conjunction":actual.get("conjunction"),"conditions":actual["conditions"]}
             ordered=lambda value: sorted(value["conditions"],key=lambda row:json.dumps(row,sort_keys=True,ensure_ascii=False))
@@ -201,6 +207,23 @@ def quote_config_patch(current,expected):
         if actual!=wanted:
             patch[key]=wanted
     return patch
+
+
+def config_diagnostics(current,expected):
+    # Only known schema names and counts; no customer values/URLs/amounts.
+    patch=quote_config_patch(current,expected)
+    known={item["field_name"] for item in expected["series"]}
+    series=current.get("series")
+    series=series if isinstance(series,list) else []
+    filters=current.get("filter")
+    conditions=filters.get("conditions") if isinstance(filters,dict) else []
+    conditions=conditions if isinstance(conditions,list) else []
+    return {"different_keys":sorted(patch),
+            "observed_series_count":len(series),
+            "known_series_count":sum(isinstance(item,dict) and item.get("field_name") in known for item in series),
+            "unsafe_total_series_present":any(isinstance(item,dict) and item.get("field_name")=="검증 대기 포함 총액 K USD" for item in series),
+            "observed_filter_count":len(conditions),
+            "observed_filter_value_types":[type(item.get("value")).__name__ for item in conditions if isinstance(item,dict)]}
 
 
 def read_quote_combo(dashboard_id,block_id,name):
@@ -216,17 +239,28 @@ def read_quote_combo(dashboard_id,block_id,name):
 
 
 def reconcile_quote_series(dashboard_id,block_id,name,expected,allow_write):
-    patch=quote_config_patch(read_quote_combo(dashboard_id,block_id,name),expected)
+    current=read_quote_combo(dashboard_id,block_id,name)
+    patch=quote_config_patch(current,expected)
+    if patch:
+        print("WEEKLY_COMBO_DRIFT "+json.dumps(config_diagnostics(current,expected),sort_keys=True),flush=True)
     if patch and not allow_write:
         raise RuntimeError("WEEKLY_COMBO_DATA_CONFIG_DRIFT")
     if patch:
         cli("+dashboard-block-update","--base-token",BASE,
             "--dashboard-id",dashboard_id,"--block-id",block_id,
             "--data-config",json.dumps(patch,ensure_ascii=False,separators=(",",":")))
-        if quote_config_patch(read_quote_combo(dashboard_id,block_id,name),expected):
+        for attempt in range(3):
+            if attempt:
+                time.sleep((2,5)[attempt-1])
+            current=read_quote_combo(dashboard_id,block_id,name)
+            if not quote_config_patch(current,expected):
+                break
+            print("WEEKLY_COMBO_READBACK_DRIFT attempt="+str(attempt+1)+" "+
+                  json.dumps(config_diagnostics(current,expected),sort_keys=True),flush=True)
+        else:
             raise RuntimeError("WEEKLY_COMBO_DATA_CONFIG_READBACK_MISMATCH")
-    print("WEEKLY_COMBO_FOUR_SERIES_READBACK_PASS data_config_writes="+str(int(bool(patch)))+
-          " native_visual_style=UI_VERIFICATION_REQUIRED",flush=True)
+    print("WEEKLY_COMBO_SAFE_SERIES_READBACK_PASS data_config_writes="+str(int(bool(patch)))+
+          " native_total_series=HELD_FOR_NULL_RENDER_VERIFICATION native_visual_style=UI_VERIFICATION_REQUIRED",flush=True)
 
 
 def verify_components(dashboard_id,expected,allow_create):

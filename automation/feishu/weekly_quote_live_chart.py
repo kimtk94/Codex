@@ -27,17 +27,18 @@ INCLUDED_FILTERS=(
 CHECKBOX_FIELD="합산 제외"
 
 def config():
-    """Four source-backed measures; style is a separate native UI setting.
-    
-    Preserve the existing verified USD field. Do not filter Active globally:
-    pending rows contribute only to pending count and known total amount.
+    """Native safe subset: both counts and existing verified USD amount.
+
+    Row-level SUM of known amounts would display a partial total when any
+    included price is absent, and native null/line rendering is unverified.
+    Do not expose TOTAL_AMOUNT as a native total series yet. The aggregate
+    SVG and summary implement exact per-week gaps from the live checkbox.
     """
     return {
         "table_name":SOURCE_TABLE,
         "series":[{"field_name":VERIFIED_COUNT,"rollup":"SUM"},
                   {"field_name":PENDING_COUNT,"rollup":"SUM"},
-                  {"field_name":AMOUNT_FIELD,"rollup":"SUM"},
-                  {"field_name":TOTAL_AMOUNT,"rollup":"SUM"}],
+                  {"field_name":AMOUNT_FIELD,"rollup":"SUM"}],
         "group_by":[{"field_name":"Week Start","mode":"integrated",
                      "sort":{"type":"group","order":"asc"}}],
         "filter":{"conjunction":"and","conditions":[
