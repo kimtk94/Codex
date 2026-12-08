@@ -5,6 +5,7 @@ import argparse,datetime as dt,json,os,re,shutil,subprocess,sys,tempfile,unittes
 from pathlib import Path
 from g2b_drive_store import Drive,sha,verify_local
 from g2b_batch_receive import receive
+from g2b_award_receive import receive as receive_award
 
 ENGINE=Path(__file__).resolve().parent
 def script(name,*args):
@@ -15,7 +16,7 @@ def require_temp(work):
     if work.parent.resolve()!=temp or not re.fullmatch(r"g2b-batch-[0-9a-f]{32}",work.name):
         raise ValueError("working directory must be an explicitly named disposable batch directory")
     if work.is_symlink():raise ValueError("symlink workspace rejected")
-def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=()):
+def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=(),award_runs=(),adapter_python=None):
     require_temp(work)
     base=drive.current()
     # Only an unmodified verified starting workspace may be used.
@@ -31,6 +32,11 @@ def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=()):
         result["imports"].append(item)
         if item["pending"] or item["blocked"]:raise ValueError("collection artifacts not ready")
     result["market"]=script("g2b_market_analysis.py","--db",work/"data/procurement.sqlite","--out",work/"analysis")
+    result["award_imports"]=[]
+    for run in award_runs:
+        item=receive_award(run,work,key_dir,ENGINE)
+        result["award_imports"].append(item)
+        if item["pending"] or item["blocked"]:raise ValueError("award artifacts not ready")
     result["award"]=script("g2b_award.py","--rebuild-review","--notices",work/"analysis/notice_review.csv","--out",work/"awards")
     result["scope"]=script("g2b_scope_audit.py","--notices",work/"analysis/notice_review.csv","--awards",work/"awards/award_review.csv","--out",work/"analysis/scope")
     result["intelligence"]=script("g2b_intelligence.py","--notices",work/"analysis/scope/scope_notice_review.csv","--awards",work/"analysis/scope/scope_award_review.csv","--evidence",work/"analysis/verified_specs.json","--attachments",work/"attachments","--out",work/"analysis/intelligence")
@@ -40,7 +46,10 @@ def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=()):
     if attachment_limit:
         result["attachments"]=script("g2b_attachment_download.py","--inventory",work/"analysis/batch_plan/priority_attachments.csv","--out",work/"attachments","--limit",attachment_limit,"--max-mib",20)
         result["plan_after_download"]=script("g2b_batch_plan.py","--work",work,"--end",min(through,dt.date(2026,12,31)))
-    result["spec_candidates"]=script("g2b_spec_candidates.py","--work",work)
+    spec_args=["--work",work]
+    if adapter_python:spec_args+=["--adapter-python",adapter_python]
+    result["spec_candidates"]=script("g2b_spec_candidates.py",*spec_args)
+    result["award_queue"]=script("g2b_award_queue.py","--work",work,"--as-of",dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date())
     result["opportunities"]=script("g2b_opportunity.py","--work",work,"--as-of",dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date())
     result["commercial_review"]=script("g2b_commercial_review.py","--work",work)
     if quota_runs:
@@ -48,7 +57,7 @@ def execute(work,drive,run_ids,key_dir,attachment_limit,through,quota_runs=()):
         for rid in quota_runs:args+=["--run",rid]
         result["quota"]=script("g2b_quota.py",*args)
     # No business identifiers or raw rows written to the console.
-    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage","spec_candidates","opportunities","quota","commercial_review")}
+    compact={k:v for k,v in result.items() if k in ("starting_snapshot","imports","plan","plan_after_download","attachments","coverage","spec_candidates","opportunities","quota","commercial_review","award_imports","award_queue")}
     compact["market"]={k:result["market"].get(k) for k in ("raw_versions","distinct_notices","attachment_links")}
     compact["award"]={k:result["award"].get(k) for k in ("returned_award_rows","exact_notice_matches","complete_jobs")}
     compact["intelligence"]={k:result["intelligence"].get(k) for k in ("profiles","award_krw","repeat_title_groups","primary_services")}
@@ -69,10 +78,12 @@ def main():
     p.add_argument("--work",type=Path);p.add_argument("--folder",default=os.getenv("G2B_DRIVE_FOLDER_ID"))
     p.add_argument("--remote",default="gdrive:");p.add_argument("--key-dir",type=Path)
     p.add_argument("--run",type=int,action="append",default=[]);p.add_argument("--attachments",type=int,default=0)
+    p.add_argument("--award-run",type=int,action="append",default=[])
+    p.add_argument("--adapter-python",type=Path)
     p.add_argument("--quota-run",type=int,action="append",default=[])
     p.add_argument("--through-date",type=dt.date.fromisoformat,default=(dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)))
     p.add_argument("--self-test",action="store_true");a=p.parse_args()
     if a.self_test:return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests)).wasSuccessful() else 1
     if not all((a.work,a.folder,a.key_dir)) or not 0<=a.attachments<=10:p.error("work, folder, key-dir and bounded attachment limit required")
-    return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments,a.through_date,a.quota_run)
+    return execute(a.work,Drive(a.folder,a.remote),a.run,a.key_dir,a.attachments,a.through_date,a.quota_run,a.award_run,a.adapter_python)
 if __name__=="__main__":raise SystemExit(main())
