@@ -1,0 +1,140 @@
+name: Kalman Adaptive Research Batch 08 (No Live)
+on:
+  pull_request:
+    branches: ['research/kalman-alpha-batch07-20261208', main]
+    paths:
+      - 'research/kalman_adaptive/**'
+      - '.github/workflows/kalman-adaptive-batch08.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kalman-adaptive-batch08-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Causal states, quantile ordering, matched random and lagged ranking tests
+        run: |
+          python -m compileall -q research/kalman_adaptive
+          python -m unittest discover -s research/kalman_adaptive -p 'test_*.py' -v
+  adaptive-distribution:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - name: Collect one shared retrospective daily snapshot
+        run: python -u research/kalman_longterm/pilot.py collect --data work/data
+      - name: Four horizon workers, adaptive states, 96 forecast cells and matched random controls
+        run: |
+          python -u research/kalman_adaptive/distribution.py --data work/data --out work/adaptive --workers 4
+          python -u research/kalman_adaptive/verify.py check --input work/adaptive
+          cp work/data/data_manifest.json work/adaptive/input_manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kalman-adaptive-aggregate
+          path: work/adaptive/
+          if-no-files-found: warn
+          retention-days: 21
+  cross-batch-robustness:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        benchmark: [spy, qqq]
+        pair:
+          - {block: 1, cost: 20}
+          - {block: 3, cost: 40}
+          - {block: 6, cost: 80}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-capital-aggregate
+          path: work/b02
+          repository: kimtk94/Codex
+          run-id: 47813844968
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-integrated-aggregate
+          path: work/b06
+          repository: kimtk94/Codex
+          run-id: 47983951227
+          github-token: ${{ github.token }}
+      - name: Pin both input families, 5472 joint max-statistics and 252 lagged rank diagnostics
+        run: |
+          python -u research/kalman_adaptive/cross_batch.py --batch02 work/b02/capital --batch06 work/b06/integrated --out work/cross --benchmark ${{ matrix.benchmark }} --block ${{ matrix.pair.block }} --cost ${{ matrix.pair.cost }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-cross-${{ matrix.benchmark }}-${{ matrix.pair.block }}
+          path: work/cross/
+          if-no-files-found: error
+          retention-days: 21
+  independent-aggregate:
+    needs: [adaptive-distribution, cross-batch-robustness]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/kalman_strategy/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-adaptive-aggregate
+          path: work/adaptive
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: adaptive-cross-*
+          path: work/cross
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalman-integrated-validated-results
+          path: work/prior
+          repository: kimtk94/Codex
+          run-id: 47983951227
+          github-token: ${{ github.token }}
+      - name: Verify model grids, chronology, control counts and six joint families
+        run: |
+          python -u research/kalman_adaptive/verify.py aggregate --input work/adaptive --cross work/cross --prior work/prior/final_receipt.json --out work/final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-adaptive-validated-results
+          path: work/final/
+          if-no-files-found: error
+          retention-days: 21

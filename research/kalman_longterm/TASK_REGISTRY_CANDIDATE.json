@@ -370,5 +370,18 @@
     "ci_completion": "PENDING",
     "scientific_status": "HOLD",
     "note": "Extension of original 48-task denominator, no new canonical completion claim."
+  },
+  "batch08_candidate": {
+    "parent_pr": 1385,
+    "adaptive_model_cells": 96,
+    "annual_folds": 960,
+    "quantile_cells": 480,
+    "regime_cells": 192,
+    "negative_controls": 192,
+    "joint_cells": 32832,
+    "dynamic_rank_cells": 1512,
+    "ci_completion": "PENDING",
+    "scientific_status": "HOLD",
+    "note": "Follow-up candidate; cross-batch diagnostic uses separate vendor snapshots; no dynamic portfolio or live execution."
   }
 }
