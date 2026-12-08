@@ -60,8 +60,83 @@ def batch_response(endpoint, records, crlf=False):
         for span, index in zip(spans, (0, 9, 21))
     ]}
 
+    
+def cache_snapshot_response(endpoint, records):
+    spans=parse_qs(urlsplit(endpoint).query)["ranges"]
+    if len(spans)!=2 or not spans[0].endswith("!A1:X"+str(len(records))) or not spans[1].endswith("!A:A"):
+        raise AssertionError("Unexpected cache batch ranges")
+    return {"valueRanges":[{"range":spans[0],"values":records},
+                           {"range":spans[1],"values":[[r[0]] for r in records]}]}
+
 
 class BodyTests(unittest.TestCase):
+    def test_dynamic_cache_extent_and_drift(self):
+        import copy
+        records=[CACHE_HEAD,cache_row("41012","hello")]
+        keys=[[r[0]] for r in records]
+        calls=[]
+        def read(book,area):
+            self.assertEqual(area,"'CSS Mail Inbox Raw'!A:A")
+            calls.append("keys")
+            return keys
+        def request(endpoint):
+            calls.append("batch")
+            return cache_snapshot_response(endpoint,records)
+        self.assertEqual(mod.read_cache_snapshot(read,request),records)
+        self.assertEqual(calls,["keys","batch"])
+        valid=cache_snapshot_response("https://example.invalid/?ranges=%27CSS+Mail+Inbox+Raw%27%21A1%3AX2&ranges=%27CSS+Mail+Inbox+Raw%27%21A%3AA",records)
+        for mutation in ("matrix_short","key_drift","range","order","missing"):
+            bad=copy.deepcopy(valid)
+            items=bad["valueRanges"]
+            if mutation=="matrix_short":items[0]["values"]=records[:1]
+            if mutation=="key_drift":items[1]["values"]=[keys[0],["changed"]]
+            if mutation=="range":items[1]["range"]="Other!A:A"
+            if mutation=="order":items.reverse()
+            if mutation=="missing":items.pop()
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(RuntimeError,"KEY_DRIFT"):
+                    mod.read_cache_snapshot(read,lambda endpoint:bad)
+        expanded=copy.deepcopy(valid)
+        expanded["valueRanges"][1]["range"]="'CSS Mail Inbox Raw'!A1:A10000"
+        self.assertEqual(mod.read_cache_snapshot(read,lambda endpoint:expanded),records)
+        with self.assertRaisesRegex(RuntimeError,"CAPACITY_EXCEEDED"):
+            mod.read_cache_snapshot(lambda book,area:[["Mail UID"]]+[["x"]]*10000,
+                                    lambda endpoint:self.fail("batch after capacity failure"))
+
+    def test_ingest_read_precedes_cache_and_stops_on_quota(self):
+        source=Path(mod.__file__).read_text()
+        start=source.index("def sync(")
+        self.assertLess(source.index("mark('INGEST_READ')",start),
+                        source.index("mark('CACHE_READ')",start))
+        self.assertLess(source.index("mark('CACHE_READ')",start),
+                        source.index("mark('IMAP_CONNECT')",start))
+        calls=[]
+        def api(_session,method,endpoint,**kwargs):
+            calls.append((method,unquote(endpoint)))
+            self.assertEqual(method,"GET")
+            if "'Unanswered Emails'!A1:V1300" in unquote(endpoint):
+                return {"values":[[""]*8+["Thread UID"]]}
+            if "'CSS Git Ingest'!A1:R100000" in unquote(endpoint):
+                raise RuntimeError("Sheets GET HTTP=429 RESOURCE_EXHAUSTED")
+            self.fail("Unexpected request after ingest quota rejection")
+        phases=[]
+        with patch.object(stub,"authorize",return_value=object(),create=True), \
+             patch.object(stub,"api",side_effect=api,create=True), \
+             patch.object(mod.imaplib,"IMAP4_SSL") as imap:
+            with self.assertRaisesRegex(RuntimeError,"HTTP=429"):
+                mod.sync(phases.append)
+            imap.assert_not_called()
+        self.assertEqual(phases,["AUTHORIZE","QUEUE_READ","INGEST_READ"])
+        self.assertEqual(len(calls),2)
+
+    def test_capacity_preflight_preserves_physical_extent(self):
+        mod.validate_prewrite_capacity([[]]*9999,[[]])
+        with self.assertRaisesRegex(RuntimeError,"CAPACITY_EXCEEDED"):
+            mod.validate_prewrite_capacity([[]]*10000,[[]])
+        source=Path(mod.__file__).read_text()
+        self.assertLess(source.index("validate_prewrite_capacity(latest, fresh)",source.index("def sync(")),
+                        source.index("mark('PATCH_WRITE')"))
+
     def test_batch_readback_rejects_wrong_range_order_header_and_shape(self):
         import copy
         records=[CACHE_HEAD,cache_row("41012","hello")]
@@ -202,8 +277,11 @@ class BodyTests(unittest.TestCase):
                 if "'CSS Git Ingest'!A1:R100000" in u:return {'values':ingest}
                 if "'CSS Mail Backfill Status'!A1:O1" in u:return {'values':[audit[0]]}
                 if "'CSS Mail Backfill Status'!A2:O2" in u:return {'values':audit[1:]}
-                if "'CSS Mail Inbox Raw'!A1:X10000" in u:return {'values':records}
-                if '/values:batchGet?' in u:return batch_response(url,records)
+                if "'CSS Mail Inbox Raw'!A:A" in u:return {'values':[[r[0]] for r in records]}
+                if "'CSS Mail Inbox Raw'!A1:X"+str(len(records)) in u:return {'values':records}
+                if '/values:batchGet?' in u:
+                    if len(parse_qs(urlsplit(url).query)['ranges'])==2:return cache_snapshot_response(url,records)
+                    return batch_response(url,records)
                 raise AssertionError('Unexpected read')
             if method=='POST' and "'CSS Mail Inbox Raw'!A:X:append" in u:
                 records.extend(kwargs['json']['values'])
@@ -315,8 +393,10 @@ class BodyTests(unittest.TestCase):
                     return {'values':[audit[0]]}
                 if "'CSS Mail Backfill Status'!A2:O2" in u:
                     return {'values':[audit[1]] if len(audit)>1 else []}
-                if "'CSS Mail Inbox Raw'!A1:X10000" in u:return {'values':records}
+                if "'CSS Mail Inbox Raw'!A:A" in u:return {'values':[[r[0]] for r in records]}
+                if "'CSS Mail Inbox Raw'!A1:X"+str(len(records)) in u:return {'values':records}
                 if '/values:batchGet?' in u:
+                    if len(parse_qs(urlsplit(url).query)['ranges'])==2:return cache_snapshot_response(url,records)
                     if not timeouts:
                         timeouts.append('transient_read_timeout')
                         raise TimeoutError('test transient Sheets read timeout')
@@ -357,14 +437,17 @@ class BodyTests(unittest.TestCase):
         self.assertEqual(records[1][23],'HUMAN_REVIEW_UNCHANGED')
         self.assertEqual(records[1][18],'QQ_CSS_GIT_INGEST_HEADER')
         self.assertEqual(len([op for op in operations if op[0]=='POST']),1)
-        self.assertEqual(len([op for op in operations if '/values:batchGet?' in op[1]]),2)
+        self.assertEqual(len([op for op in operations if '/values:batchGet?' in op[1]]),4)
         expected=["'CSS Mail Inbox Raw'!A1:A4",
                   "'CSS Mail Inbox Raw'!J1:J4",
                   "'CSS Mail Inbox Raw'!V1:V4"]
+        batches=[]
         for method, endpoint in operations:
             if '/values:batchGet?' in endpoint:
                 self.assertEqual(method,'GET')
-                self.assertEqual(parse_qs(urlsplit(endpoint).query)["ranges"],expected)
+                batches.append(parse_qs(urlsplit(endpoint).query)["ranges"])
+        snapshot=["'CSS Mail Inbox Raw'!A1:X2","'CSS Mail Inbox Raw'!A:A"]
+        self.assertEqual(batches,[snapshot,snapshot,expected,expected])
 
     def test_progress_audit_distinguishes_mime_no_text_pending_and_source_backlog(self):
         records=[["uid"],["inbox:41012"],["inbox:41013"],["inbox:41014"]]

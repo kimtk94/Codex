@@ -24,10 +24,19 @@ class HealthTests(unittest.TestCase):
             ["Classification"],["WEB_REVIEW_CACHE"],["BODY_EMPTY_MIME"],
             ["WEB_REVIEW_CACHE"],["HEADER_ONLY_BODY_PENDING"]]
         def reading(_session,start,end):
-            self.assertEqual((start,end),(1,1000))
+            self.assertEqual((start,end),(1,len(ids)))
             return ids,statuses
-        with patch.object(m,"read_cache_columns",side_effect=reading):
+        with patch.object(m,"read_cache_columns",side_effect=reading), patch.object(m,"read",return_value=ids):
             return m.cached_summary(object())
+
+    def test_full_dynamic_extent_and_drift(self):
+        ids=[["Mail UID"]]+[["inbox:"+str(i)] for i in range(1,10002)]
+        statuses=[["Classification"]]+[["WEB_REVIEW_CACHE"]]*10001
+        self.assertEqual(self.sheet(ids,statuses)[0],10001)
+        with patch.object(m,"read_cache_columns",return_value=(ids,statuses)), \
+             patch.object(m,"read",side_effect=[ids,ids[:-1]]):
+            with self.assertRaisesRegex(RuntimeError,"KEY_DRIFT"):
+                m.cached_summary(object())
 
     def test_counts_distinguish_valid_mime_empty_and_header_only(self):
         total,states=self.sheet()

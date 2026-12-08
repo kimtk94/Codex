@@ -68,25 +68,26 @@ def cached_summary(session):
     counts={name:0 for name in KNOWN}
     seen=set()
     rows=0
-    chunk=1000
-    for start in range(1,10001,chunk):
-        end=start+chunk-1
-        ids,statuses=read_cache_columns(session,start,end)
-        if start==1:
-            if not ids or ids[0]!=["Mail UID"] or not statuses or statuses[0]!=["Classification"]:
-                raise RuntimeError("CSS_MAIL_CACHE_SCHEMA_CHANGED")
-        for i in range(1 if start==1 else 0,len(ids)):
-            uid=ids[i][0].strip() if ids[i] else ""
-            if not uid:continue
-            if uid in seen:raise RuntimeError("CSS_MAIL_CACHE_UID_DUPLICATE")
-            seen.add(uid)
-            rows+=1
-            state=statuses[i][0].strip() if i<len(statuses) and statuses[i] else ""
-            if state not in KNOWN:
-                raise RuntimeError("CSS_MAIL_BODY_UNKNOWN_STATUS")
-            counts[state]+=1
-        if len(ids)<chunk:
-            break
+    # Full narrow key extent, then one aligned batch instead of ten
+    # paged health reads. Recheck the key extent to detect concurrent growth.
+    key_rows = read(session, CACHE, "A:A")
+    if not key_rows or key_rows[0] != ["Mail UID"]:
+        raise RuntimeError("CSS_MAIL_CACHE_SCHEMA_CHANGED")
+    ids,statuses=read_cache_columns(session,1,len(key_rows))
+    if (ids != key_rows or read(session,CACHE,"A:A") != key_rows):
+        raise RuntimeError("CSS_MAIL_CACHE_KEY_DRIFT")
+    if not statuses or statuses[0]!=["Classification"]:
+        raise RuntimeError("CSS_MAIL_CACHE_SCHEMA_CHANGED")
+    for i in range(1,len(ids)):
+        uid=ids[i][0].strip().lower() if ids[i] else ""
+        if not uid:continue
+        if uid in seen:raise RuntimeError("CSS_MAIL_CACHE_UID_DUPLICATE")
+        seen.add(uid)
+        rows+=1
+        state=statuses[i][0].strip() if i<len(statuses) and statuses[i] else ""
+        if state not in KNOWN:
+            raise RuntimeError("CSS_MAIL_BODY_UNKNOWN_STATUS")
+        counts[state]+=1
     if rows<1:raise RuntimeError("CSS_MAIL_BODY_CACHE_EMPTY")
     if sum(counts.values())!=rows:
         raise RuntimeError("CSS_MAIL_BODY_COUNT_MISMATCH")
