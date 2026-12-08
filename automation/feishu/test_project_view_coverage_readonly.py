@@ -44,6 +44,26 @@ class ProjectViewCoverageTests(unittest.TestCase):
             audit.membership(source + [rec(3)], {
                 "ACTIVE": [], "BILLING": [], "ARCHIVED": []})
 
+    def test_exact_owner_exclusions_are_not_missing_projects_or_paid(self):
+        source = [rec(i) for i in range(6)]
+        for row, lane, owner, coverage in zip(source,
+                ["PAYMENT_FOLLOWUP", "PAYMENT_FOLLOWUP", "PAID_ARCHIVED",
+                 "PRODUCTION_ACTIVE", "PAYMENT_FOLLOWUP", "private lane"],
+                ["OTHER_SALES", "OWNER_UNVERIFIED", "MY_VERIFIED",
+                 "OTHER_SALES", "private owner", ""],
+                ["CURRENT_INPUT", "CARRYOVER_REVIEW", "CURRENT_INPUT",
+                 "", "private coverage", ""]):
+            row["fields"].update({"Workflow Lane": lane, "Payment Owner Scope": owner,
+                                  "PM Source Coverage": coverage})
+        index = audit.key_index(source)
+        reasons, coverage = audit.operational_exclusion_reasons(index, set(index))
+        self.assertEqual(reasons, {"ACTIVE_MEMBERSHIP_REVIEW":1,
+                                  "LANE_UNCLASSIFIED":1, "OTHER_OWNER_SCOPE":1,
+                                  "OWNER_EVIDENCE_REVIEW":1, "OWNER_SCOPE_UNCLASSIFIED":1,
+                                  "VERIFIED_OWNER_MEMBERSHIP_REVIEW":1})
+        self.assertEqual(coverage, {"CURRENT_INPUT":2,"CARRYOVER_REVIEW":1,"UNCLASSIFIED":3})
+        self.assertNotIn("private", str((reasons,coverage)))
+
     def test_privacy_safe_payment_does_not_infer_bank_receipt(self):
         self.assertEqual(audit.payment_bucket("Unpaid"), "UNPAID_LIKE_NOT_BANK_VERIFIED")
         self.assertEqual(audit.payment_bucket("Paid"), "PAID_LIKE_NOT_BANK_VERIFIED")

@@ -45,6 +45,24 @@ def google():
     if not raw:raise RuntimeError("GCP_SERVICE_ACCOUNT_JSON_MISSING")
     creds=service_account.Credentials.from_service_account_info(json.loads(raw),scopes=["https://www.googleapis.com/auth/spreadsheets"])
     return AuthorizedSession(creds)
+def retry_delay(response, attempt):
+    """429 needs a quota-window backoff rather than four short retries.
+
+    Respect numeric Retry-After within a bounded per-call budget. A larger
+    requested wait is not replayed; the caller holds with the safe HTTP code.
+    """
+    if response.status_code != 429:
+        return min(12, 2**attempt+random.uniform(0,1))
+    delay=(15,30,60,60)[min(attempt,3)]
+    raw=(getattr(response,"headers",{}) or {}).get("Retry-After","")
+    if isinstance(raw,str) and re.fullmatch(r"[0-9]+",raw.strip()):
+        instructed=int(raw)
+        if instructed>90:
+            return None
+        delay=max(delay,instructed)
+    return min(90,delay+random.uniform(0,1))
+
+
 def api(s,method,suffix,**kw):
     """Retry only idempotent Sheets calls; never replay a possibly committed batch."""
     method=method.upper()
@@ -62,9 +80,13 @@ def api(s,method,suffix,**kw):
                 continue
             raise RuntimeError("SHEETS_TRANSPORT_"+method+"_"+type(exc).__name__) from exc
         if r.status_code in (429,500,502,503,504) and retryable and attempt+1<attempts:
+            delay=retry_delay(r,attempt)
+            if delay is None:
+                raise RuntimeError("SHEETS_HTTP_"+str(r.status_code))
             print("FEISHU_PROJECT_SHEETS_HTTP_RETRY method="+method+
-                  " attempt="+str(attempt+1)+" status="+str(r.status_code),flush=True)
-            time.sleep(min(12,2**attempt+random.uniform(0,1)))
+                  " attempt="+str(attempt+1)+" status="+str(r.status_code)+
+                  " backoff_s="+str(round(delay,1)),flush=True)
+            time.sleep(delay)
             continue
         if not r.ok:raise RuntimeError("SHEETS_HTTP_"+str(r.status_code))
         return r.json() if r.content else {}
