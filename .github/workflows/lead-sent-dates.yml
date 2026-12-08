@@ -15,8 +15,7 @@ on:
   workflow_run:
     workflows: ['SFDC Three Report Mail Digestion']
     types: [completed]
-  schedule:
-    - cron: '45 8 * * 1-5' # 17:45 KST weekdays
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 
 permissions:
   contents: read

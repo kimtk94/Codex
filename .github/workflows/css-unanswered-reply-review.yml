@@ -20,9 +20,7 @@ on:
   workflow_run:
     workflows: ['CSS QQ Mail Read-only Probe']
     types: [completed]
-  schedule:
-    # Independent fallback checks: 09:20 and 16:20 KST.
-    - cron: '20 0,7 * * 1-5'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 
 permissions:
   contents: read

@@ -11,8 +11,7 @@ on:
       - 'automation/css_mail/test_qq_writer_integration.py'
       - 'automation/css_mail/qq_preview_diagnostic.py'
       - 'automation/css_mail/test_qq_preview_diagnostic.py'
-  schedule:
-    - cron: '31 1 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

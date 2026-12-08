@@ -5,8 +5,7 @@ on:
     paths:
       - '.github/workflows/sfdc_api_free_followup.yml'
       - 'automation/sfdc/**'
-  schedule:
-    - cron: '7,37 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
 permissions:
   contents: read

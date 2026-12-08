@@ -70,8 +70,7 @@ on:
       - 'apps/css-sales-workspace/lib/automation-console.js'
       - 'apps/css-sales-workspace/test/automation-console.test.js'
       - 'apps/css-sales-workspace/test/operational-acceptance.test.js'
-  schedule:
-    - cron: '20 0,8 * * *' # 09:20, 17:20 KST; read-only cross-checks
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:

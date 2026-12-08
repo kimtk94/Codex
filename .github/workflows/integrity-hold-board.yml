@@ -4,8 +4,7 @@ name: Integrity HOLD Board
 # private "Integrity HOLD" tab and turns red only for a NEW blocker, an audit
 # ERROR, a failed job, or an audit that produced no record.
 on:
-  schedule:
-    - cron: '20 0,4,9 * * *' # 09:20 / 13:20 / 18:20 KST
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
   pull_request:
     paths:

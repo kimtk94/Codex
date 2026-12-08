@@ -15,8 +15,7 @@ on:
       - 'automation/ops/css_vercel_preview_quota_audit.py'
       - 'automation/ops/test_css_vercel_preview_quota_audit.py'
       - '.github/workflows/css-preview-release-readonly.yml'
-  schedule:
-    - cron: '30 0 * * *' # 09:30 KST, Preview/head drift and SSO status
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
 permissions:
   contents: read

@@ -16,8 +16,7 @@ on:
       - 'automation/feishu/sales_native_home.py'
       - '.github/workflows/feishu-automation-run-history.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '12 * * * *' # Hourly reconciliation; workflow_run events give live updates. May be delayed by GitHub scheduler.
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

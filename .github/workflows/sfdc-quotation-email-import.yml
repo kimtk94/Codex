@@ -8,9 +8,7 @@ on:
       - 'automation/sfdc/test_quotation_email_ingest.py'
       - '.github/workflows/sfdc-quotation-email-import.yml'
   workflow_dispatch:
-  schedule:
-    # Check each hour, including 16:25 KST after a 16:00 report subscription.
-    - cron: '25 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

@@ -10,8 +10,7 @@ on:
     paths:
       - '.github/workflows/po-project-gap-audit.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '15 2,11 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows:
       - Contract-triggered PO Required Tracker

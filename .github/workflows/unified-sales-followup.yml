@@ -4,8 +4,7 @@ on:
   workflow_run:
     workflows: ["CSS QQ Mail Read-only Probe"]
     types: [completed]
-  schedule:
-    - cron: "17,47 * * * *"
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

@@ -15,8 +15,7 @@ on:
     workflows: ['Sales Payment Reconciliation QC']
     types: [completed]
     branches: [main]
-  schedule:
-    - cron: '50 0 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
 
 permissions:

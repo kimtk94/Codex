@@ -1,8 +1,7 @@
 name: SFDC Quote Status Audit
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "22,52 * * * *"
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

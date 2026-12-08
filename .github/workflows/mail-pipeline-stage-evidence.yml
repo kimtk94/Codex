@@ -8,8 +8,7 @@ on:
       - 'automation/ops/test_mail_pipeline_recovery_plan.py'
       - '.github/workflows/mail-pipeline-stage-evidence.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '25,55 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
   actions: read

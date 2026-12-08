@@ -10,8 +10,7 @@ on:
     paths:
       - '.github/workflows/po-body-multiplicity-audit.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '50 2,11 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows:
       - Contract-triggered PO Required Tracker

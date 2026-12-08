@@ -1,8 +1,7 @@
 name: Feishu Base Readonly Probe
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "5 */6 * * *" # Every 6 hours (diagnostic probe; was every 30 minutes).
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 jobs:

@@ -2,8 +2,7 @@ name: CSS SFDC Report-to-Generated Link Crosscheck
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '55 0,4,9 * * *' # 09:55, 13:55, 18:55 KST after the report-import windows
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   pull_request:
     paths:
       - 'automation/sfdc/three_report_staged_vs_generated_audit.py'

@@ -12,8 +12,7 @@ on:
       - 'automation/feishu/test_mail_identity_gap_audit.py'
       - '.github/workflows/feishu-mail-identity-gap-audit.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '21 1,13 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:

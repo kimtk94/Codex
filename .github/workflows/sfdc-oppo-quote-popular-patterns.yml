@@ -1,8 +1,7 @@
 name: SFDC Oppo-Quote Popular Patterns (read-only)
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '15 12 * * *'  # 21:15 KST; after QQ SFDC report digestion
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

@@ -22,10 +22,7 @@ on:
       - 'automation/css_mail/web_body_serial_runner.py'
       - 'automation/css_mail/test_web_body_serial_runner.py'
       - '.github/workflows/css-web-body-sync.yml'
-  schedule:
-    # Fallback in case the upstream QQ mail schedule is delayed or dropped.
-    # Primary trigger is upstream CSS QQ Mail success, not an independent race.
-    - cron: '47 0,6,12,18 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 # Share the QQ ingest lock with CSS QQ Mail Read-only Probe.

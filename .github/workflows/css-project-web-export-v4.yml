@@ -2,9 +2,7 @@ name: CSS WEB_EXPORT_V4 Project Mirror (Private Google Sheets)
 
 on:
   workflow_dispatch:
-  schedule:
-    # 08:25 / 12:25 / 17:25 KST, after upstream mail and Feishu refresh
-    - cron: '25 23,3,8 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

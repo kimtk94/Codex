@@ -5,8 +5,7 @@ on:
     branches: [main]
     paths:
       - automation/feishu/.trigger-sheets-discovery
-  schedule:
-    - cron: "5 1,4,7,10,13,16,19,22 * * *" # Every 3 hours (new-tab detection; was every 30 minutes).
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 jobs:

@@ -1,8 +1,7 @@
 name: SFDC 2026 KRW Process Price Candidates (read-only)
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '25 12 * * *'  # 21:25 KST after QQ SFDC ingestion
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:
