@@ -1,6 +1,7 @@
 name: Feishu View Inventory (read-only metadata)
 # Lists tables, views, field names, record totals and dashboards. No record
-# contents are read and nothing is written to Feishu. Manual only.
+# contents are read and nothing is written to Feishu. Results go to a
+# private Google Sheet owned by the repository owner; the log shows counts only.
 on:
   workflow_dispatch:
   push:
@@ -32,10 +33,6 @@ jobs:
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_BASE_APP_TOKEN: ${{ secrets.FEISHU_BASE_APP_TOKEN }}
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.CKD_DRIVE_SA_JSON }}
+          INVENTORY_SHEET_ID: 17AsDVgHxKTyOkmp6bpZtF6WGub4ZXnGgm5RlcoemKas # private, owner-only Sheet
         run: python3 automation/feishu/base_view_inventory.py
-      - name: Keep metadata for one day
-        uses: actions/upload-artifact@v4
-        with:
-          name: feishu-view-inventory
-          path: audit-results/feishu-view-inventory.json
-          retention-days: 1
