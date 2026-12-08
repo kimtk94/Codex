@@ -1049,6 +1049,29 @@ class MetadataTests(unittest.TestCase):
                 m.ensure_tables("token","/base",scope="operations")
             mutation.assert_not_called()
 
+    def test_weekly_stack_migration_creates_only_five_declared_fields(self):
+        table=m.QUOTE_REVIEW_TABLE;complete=self.fields(table)
+        stack={name for name,_ in m.QUOTE_STACK_FIELDS}
+        self.assertEqual(len(stack),5)
+        before=[row for row in complete if row["field_name"] not in stack]
+        for scope in ("quote","all"):
+            with self.subTest(scope=scope), \
+                 mock.patch.dict(m.SCHEMAS,{table:m.SCHEMAS[table]},clear=True), \
+                 mock.patch.object(m,"table_catalog",return_value={table:["tbl1"]}), \
+                 mock.patch.object(m,"list_all",side_effect=[before,complete]) as listing, \
+                 mock.patch.object(m,"api",return_value={}) as api:
+                m.ensure_tables("token","/base",scope=scope)
+                self.assertEqual(listing.call_count,2)
+                self.assertEqual(api.call_count,5)
+                self.assertEqual({c.kwargs["data"]["field_name"] for c in api.call_args_list},stack)
+                self.assertTrue(all(c.args[0]=="POST" and c.args[1]=="/base/tables/tbl1/fields" for c in api.call_args_list))
+        with mock.patch.dict(m.SCHEMAS,{table:m.SCHEMAS[table]},clear=True), \
+             mock.patch.object(m,"table_catalog",return_value={table:["tbl1"]}), \
+             mock.patch.object(m,"list_all",return_value=before), \
+             mock.patch.object(m,"api") as api:
+            m.ensure_tables("token","/base",scope="operations")
+            api.assert_not_called()
+
     def test_field_creation_requires_fresh_schema_readback(self):
         table="Monthly Tax Invoice";complete=self.fields(table)
         before=[row for row in complete if row["field_name"]!="Net Revenue M KRW"]

@@ -32,6 +32,7 @@ from quote_process_amount import weekly_calculations
 from approval_mail_weekly_bridge import supplement as reconcile_mail_approvals
 from weekly_quote_review import (
     TABLE as QUOTE_REVIEW_TABLE, SCHEMA as QUOTE_REVIEW_SCHEMA,
+    STACK_FIELDS as QUOTE_STACK_FIELDS, VERIFIED_COUNT, PENDING_COUNT,
     VIEW_SPECS as QUOTE_REVIEW_VIEWS, INCLUDED as REVIEW_INCLUDED,
     review_rows as build_quote_review, membership as quote_review_membership,
     read_overrides as quote_manual_overrides, sync_review as sync_quote_review,
@@ -764,7 +765,7 @@ def table_path(root,table_id):
 
 # Source Base numeric display format governs chart labels. Keep raw numbers.
 COUNT_FIELD_FORMATS={
-    "Weekly Quote Review":{"실시간 집계용 건수"},
+    "Weekly Quote Review":{"실시간 집계용 건수",VERIFIED_COUNT,PENDING_COUNT},
     "Weekly Quote KPI":{
         "Approved Quote Count","Included Quote Count","Excluded Quote Count",
         "Active Unverified Quote Count","Created In Week Count",
@@ -773,8 +774,10 @@ COUNT_FIELD_FORMATS={
     },
     "Monthly Tax Invoice":{"Invoice Count","CSS Source Invoice Count"},
 }
-def ensure_integer_field_display(token,path,table,fields):
+def ensure_integer_field_display(token,path,table,fields,scope="all"):
     targets=COUNT_FIELD_FORMATS.get(table,set())
+    if scope=="operations" and table==QUOTE_REVIEW_TABLE:
+        targets=targets-{VERIFIED_COUNT,PENDING_COUNT}
     by_name={row.get("field_name"):row for row in fields}
     changed=False
     for name in sorted(targets):
@@ -811,6 +814,9 @@ def ensure_tables(token,root,scope="all"):
     catalog=table_catalog(token,root)
     paths={}
     for name,spec in SCHEMAS.items():
+        stack_names={field for field,_ in QUOTE_STACK_FIELDS}
+        if scope=="operations" and name==QUOTE_REVIEW_TABLE:
+            spec=[item for item in spec if item[0] not in stack_names]
         if scope=="quote" and name=="Project Progress Board":
             spec=[item for item in spec if item[0] not in (*SIGNAL_FIELDS, *DATA_FIELDS)]
         ids=catalog.get(name,[])
@@ -848,7 +854,7 @@ def ensure_tables(token,root,scope="all"):
                     {"Active Evidence Source","Active Evidence KST",
                      "Chart Window","기관","Opportunity","서비스·공정",
                      "샘플수(공정별)","참고 금액 K USD","참고 견적 USD","금액 근거",
-                     "실시간 집계용 건수"}) or (
+                     "실시간 집계용 건수",*stack_names}) or (
                     name=="Weekly Quote KPI" and field_name in
                     {"Chart Week Label","Chart Window","Verified Quote Value M KRW FX",
                      "Included Quote Count","Excluded Quote Count",
@@ -872,7 +878,7 @@ def ensure_tables(token,root,scope="all"):
         names={f.get("field_name"):f.get("type") for f in fields}
         if any(names.get(f)!=t for f,t in spec):
             raise SafeError("METRIC_SCHEMA_MISMATCH_"+name.replace(" ","_"))
-        ensure_integer_field_display(token,p,name,fields)
+        ensure_integer_field_display(token,p,name,fields,scope=scope)
         paths[name]=p
     return paths
 
