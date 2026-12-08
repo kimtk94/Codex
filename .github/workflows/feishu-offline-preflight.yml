@@ -13,6 +13,8 @@ on:
       - '.github/workflows/lead-outreach-chain.yml'
       - '.github/workflows/sif-evidence-tracker.yml'
       - 'automation/feishu/test_workflow_pr_concurrency.py'
+      - 'automation/feishu/test_probe_schedule_budget.py'
+      - 'automation/ops/publish_central_workflow_health.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,3 +33,5 @@ jobs:
         run: python3 -m unittest discover -s integrations/feishu -p 'test_*.py' -v
       - name: Verify PR isolation and unchanged production concurrency
         run: python3 -m unittest discover -s automation/feishu -p 'test_workflow_pr_concurrency.py' -v
+      - name: Verify read-only probe schedule budget
+        run: python3 -m unittest discover -s automation/feishu -p 'test_probe_schedule_budget.py' -v

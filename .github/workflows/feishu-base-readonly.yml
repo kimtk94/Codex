@@ -2,7 +2,7 @@ name: Feishu Base Readonly Probe
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "5 */6 * * *" # Every 6 hours (diagnostic probe; was every 30 minutes).
 permissions:
   contents: read
 jobs:

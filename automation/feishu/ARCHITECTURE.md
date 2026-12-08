@@ -144,12 +144,12 @@ snapshot; evidence is not shared across audit, sync, and reference phases.
 | Priority | Finding | Next change and acceptance criterion |
 | --- | --- | --- |
 | 1 | Each metric scope still reads 21 tabs and maintains all metric schemas. | Define per-scope source/schema contracts, then remove cross-scope requests. Quote publication must require Quote proof without depending on unrelated Revenue availability. Preserve all financial checks in operations/monthly paths. |
-| 2 | Six read-only probes declare 30-minute cadences: up to 288 scheduled starts daily before skips or dispatch delays. | Classify ongoing health checks versus setup diagnostics; agree detection intervals and consolidate overlap. Retain an owner and observable failure signal for each removed trigger. |
-| 3 | Run History receives requested, in-progress, and completed events from both main workflows, plus a 30-minute schedule. | Decide whether live progress is required. Consider completed-event updates plus slower reconciliation, with coverage for missed events and failed/skipped runs. |
+| 2 | Done 2026-12-08: the six read-only probes moved from 30-minute cadences (288 starts/day) to 2 to 6 hours (40 starts/day). | Schema Audit runs every 2 hours to stay inside its 4-hour Central Workflow Health window. [test_probe_schedule_budget.py](test_probe_schedule_budget.py) pins the budget and keeps probes off writer start minutes. |
+| 3 | Partly done 2026-12-08: Run History keeps requested, in-progress, and completed events from both main workflows; its reconciliation schedule moved from every 30 minutes to hourly. | Decide later whether live progress (requested/in-progress events) is still needed. |
 | 4 | The SFDC chain deliberately waits 75 seconds for shared Sheets quota. | Measure 429 rates and stage durations after request reductions. Replace the fixed wait only when quota behavior and bounded retries justify it. |
 | 5 | Standalone mirror/display workflows overlap portions of main pipelines. | Document freshness and recovery obligations first. Remove a duplicate trigger only when its owner, shared lock, and recovery are covered by the retained path. |
 
-The six probes counted are `feishu-base-readonly.yml`,
+The six probes are `feishu-base-readonly.yml`,
 `feishu-base-three-tables.yml`, `feishu-two-sheets-readonly.yml`,
 `feishu-sheets-discovery.yml`, `feishu-latest-four.yml`, and
 `feishu-latest-four-schema.yml`. Counts come from configuration, not observed

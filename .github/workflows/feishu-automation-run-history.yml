@@ -17,7 +17,7 @@ on:
       - '.github/workflows/feishu-automation-run-history.yml'
   workflow_dispatch:
   schedule:
-    - cron: '12,42 * * * *' # Every 30 minutes, may be delayed by GitHub scheduler.
+    - cron: '12 * * * *' # Hourly reconciliation; workflow_run events give live updates. May be delayed by GitHub scheduler.
   push:
     branches: [main]
     paths:
