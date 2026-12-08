@@ -131,7 +131,12 @@ def tabs_from(result):
             tables.append([label, "[dashboard] " + str(d["name"]), d["block_id"], "", "", "", ""])
     src = [["Sheet ID", "Title", "Index", "Rows"]] + [
         [x["sheet_id"], x["title"], x["index"], x["rows"]] for x in result["source_sheet"]["tabs"]]
-    return {"Tables": tables, "Views": views, "Fields": fields, "Source Sheet Tabs": src}
+    out = {"Tables": tables, "Views": views}
+    # Also split views into 45-row pages so each page is readable on its own.
+    for i in range(1, len(views), 45):
+        out["Views p" + str(i // 45 + 1)] = [views[0]] + views[i:i + 45]
+    out.update({"Fields": fields, "Source Sheet Tabs": src})
+    return out
 
 
 def write_sheet(result):
