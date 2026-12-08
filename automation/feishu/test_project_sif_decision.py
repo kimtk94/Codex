@@ -49,6 +49,22 @@ class SifDecisionTests(unittest.TestCase):
             self.assertNotIn(run("Prepayment",evidence=proof,billing=billing)[m.STATUS],
                              {"PREPAYMENT_PAID_VERIFIED","PAID_SIF_EXCEPTION"})
 
+    def test_approval_reopens_followup_regardless_of_prepayment_or_receipt(self):
+        for choice in (None,"Prepayment","일반 SIF","확인 보류"):
+            for source in (False,True):
+                for proof,billing in (({},{}),(EVIDENCE,BILLING)):
+                    with self.subTest(choice=choice,source=source,paid=bool(proof)):
+                        row=dict(ROW,**{"SIF State":"APPROVED",
+                            "Prepayment":"YES" if source else "NOT_VERIFIED",
+                            "Prepayment Evidence":"FEISHU_EXACT_QUOTE" if source else "NOT_VERIFIED"})
+                        before=copy.deepcopy(row)
+                        self.assertEqual(run(choice,row,proof,billing),
+                            {m.ROUTE:"SIF_APPROVED_FOLLOWUP",m.STATUS:"SIF_APPROVED_PRODUCTION_FOLLOWUP"})
+                        self.assertEqual(row,before)
+        self.assertEqual(run("Prepayment",dict(ROW,**{"SIF State":"SUBMITTED"}))[m.ROUTE],"SIF_CONFIRMED")
+        self.assertEqual(run("Prepayment",dict(ROW,**{"SIF State":"APPROVED","Workflow Lane":"PAID_ARCHIVED"}))[m.ROUTE],"OUT_OF_SCOPE")
+        self.assertEqual(run("Prepayment",dict(ROW,**{"SIF State":"APPROVED","PM Source Coverage":"CARRYOVER_REVIEW"}))[m.ROUTE],"OUT_OF_SCOPE")
+
     def test_source_prepayment_and_real_sif_evidence_keep_distinct(self):
         source=dict(ROW,**{"Prepayment":"YES","Prepayment Evidence":"FEISHU_EXACT_QUOTE"})
         self.assertEqual(run(row=source)[m.ROUTE],"PREPAYMENT_PATH")

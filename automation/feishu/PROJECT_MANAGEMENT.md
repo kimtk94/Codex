@@ -231,3 +231,7 @@ UI 안내의 이름·종류·본문, Home shortcut, 레코드 값은 이 owner�
 ## SIF 미제출 프로젝트의 Prepayment 유형 확인
 
 Project Progress Board의 수동 단일 선택 `Prepayment 구분`은 `Prepayment / 일반 SIF / 확인 보류`이며 기본값을 넣지 않는다. 선택값은 입금 증빙이 아니다. 기존 source-owned `Prepayment`, `Prepayment Evidence`, `SIF State`, 실제 공정, Payment State는 그대로 보존한다. 현재 원본 포함 및 진행 중 프로젝트에 한해 `15 SIF 미제출 · 유형 확인`과 `16 Prepayment · 결제·착수`가 `SIF 관리 구분`으로 분리된다. 원본 또는 사용자가 Prepayment 유형을 확인하면 선입 대기라도 SIF 확인 목록에서 제외하며 선입 관리 목록에는 유지한다. 현재 Invoice ID 집합·gross·0 잔액·완전한 입금 증빙이 일치하면 실제 선입 순서를 추정하지 않고 SIF 관리 예외로 분류한다. 완료된 프로젝트는 기존 결제/보관 기준을 따른다. 원본 제출 증빙이 있으면 그대로 인정한다. 미확인 값 및 원본/수동 유형 충돌은 보류한다. 수동 선택의 반영은 다음 operations 동기화 시이며, 전체 진행 중 View에서는 사라지지 않는다. 기존 Project SIF Monitor는 원본 증빙 조회 전용으로 유지한다.
+
+### SIF 승인 후 팔로업 우선 규칙
+
+현재 입력에 포함된 진행 중 프로젝트의 실제 `SIF State=APPROVED`는 Prepayment 여부·수동 선택·결제 완료 여부보다 우선한다. `17 SIF 승인 · 진행 팔로업` View(`SIF_APPROVED_FOLLOWUP`)에 포함하고, SIF 미제출 확인 목록 및 선입 대기 목록에서 분리한다. 단순 접수는 승인과 동일하지 않다. 착수 전이면 샘플 및 착수 조건을 확인하고, 이후에는 현재 실제 공정의 후속 확인과 QC/고객 대기 위험을 우선한다. 기존 입금 증빙, 수동 선택, 완료 보관 기준을 바꾸지 않는다. 수동 선택 반영 및 승인 후 재분류는 다음 operations 동기화에서 진행한다.
