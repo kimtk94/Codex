@@ -25,6 +25,231 @@ KST = dt.timezone(dt.timedelta(hours=9))
 def norm(value):
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
 
+def invoice_scope_coverage(css, derived):
+    """Report exact trimmed ID set coverage; not authority or paid evidence."""
+    def collect(rows, index, header):
+        if not rows or len(rows[0]) <= index or rows[0][index] != header:
+            raise RuntimeError("QC_INVOICE_SCOPE_HEADER_CHANGED")
+        values = []
+        blank = 0
+        for row in rows[1:]:
+            if not any(str(v if v is not None else "").strip() for v in row):
+                continue
+            key = str(row[index] if len(row) > index and row[index] is not None else "").strip()
+            if key:
+                values.append(key)
+            else:
+                blank += 1
+        return set(values), len(values) - len(set(values)), blank
+    source, source_dup, source_blank = collect(css, 2, "invoice_number")
+    target, target_dup, target_blank = collect(derived, 0, "Invoice Number")
+    missing, extra = len(source - target), len(target - source)
+    clean = bool(source and target) and not any((missing, extra, source_dup, target_dup,
+                                                source_blank, target_blank))
+    return {"state": "EXACT_SCOPE_MATCH_ONLY" if clean else "SCOPE_REVIEW",
+            "css_ids": len(source), "derived_ids": len(target),
+            "matched": len(source & target), "css_only": missing, "derived_only": extra,
+            "css_duplicate_rows": source_dup, "derived_duplicate_rows": target_dup,
+            "css_blank_ids": source_blank, "derived_blank_ids": target_blank,
+            "paid_verified": False, "financial_authority_verified": False}
+
+
+INVOICE_PRESERVE_SPECS = {
+    "CSS Tax Invoices": ("N", ("invoice_number","project_id","issued_at","amount_krw")),
+    "Quote Invoice Ledger": ("V", ("Invoice Number","AMEA Project / Quote ID","Invoice Issued KST","Invoice Amount KRW")),
+    "Payment & Tax Invoice": ("P", ("Invoice Number","AMEA Project ID","Invoice Date","Invoice Amount (KRW)")),
+    "Quotation Invoice Match": ("J", ("invoice_number","matched_project_id","issued_at","amount_krw")),
+    "Revenue Invoice Base": ("R", ("Invoice No","AMEA ID","Issued At","Revenue KRW (Tax Invoice)",
+                                  "Net Revenue KRW (VAT excl; per invoice)")),
+}
+
+
+def preservation_krw(raw):
+    """Strict integer KRW (optional exact suffix), not permissive currency extraction."""
+    value=str(raw if raw is not None else "").strip()
+    if not re.fullmatch(r"-?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.0+)?(?: KRW)?",value):
+        return None
+    return int(value.removesuffix(" KRW").replace(",","").split(".")[0])
+
+
+def preservation_day(raw):
+    value=str(raw if raw is not None else "").strip()
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?: KST|\+09:00)?)?",value):
+        return None
+    try:
+        return dt.datetime.fromisoformat(value.removesuffix(" KST")).date()
+    except ValueError:
+        return None
+
+
+def invoice_preservation_preview(tables):
+    """Exact-document, gross/date/project retention contract; no proposed writes."""
+    if set(tables)!=set(INVOICE_PRESERVE_SPECS):
+        raise RuntimeError("QC_PRESERVE_SOURCE_SET")
+    indexes={}
+    for name,(_,columns) in INVOICE_PRESERVE_SPECS.items():
+        rows=tables[name]
+        if not rows or any(rows[0].count(k)!=1 for k in columns):
+            raise RuntimeError("QC_PRESERVE_SCHEMA")
+        pos=[rows[0].index(k) for k in columns]
+        index={}
+        for row in rows[1:]:
+            if not any(str(v if v is not None else "").strip() for v in row):
+                continue
+            vals=[str(row[i] if i<len(row) and row[i] is not None else "").strip() for i in pos]
+            if not vals[0] or vals[0] in index:
+                raise RuntimeError("QC_PRESERVE_DOCUMENT_KEY")
+            index[vals[0]]=vals[1:]
+        indexes[name]=index
+    css,ledger,payment,match,revenue=[indexes[k] for k in INVOICE_PRESERVE_SPECS]
+    if not css:
+        raise RuntimeError("QC_PRESERVE_EMPTY_SOURCE")
+    counts=Counter()
+    gross=Counter()
+    for inv,(project,issued,amount) in css.items():
+        g=preservation_krw(amount)
+        d=preservation_day(issued)
+        if g is None or not project or d is None:
+            counts["SOURCE_CORE_REVIEW"]+=1
+            continue
+        gross["source"]+=g
+        copies=[x.get(inv) for x in (ledger,payment,match)]
+        r=revenue.get(inv)
+        net=preservation_krw(r[3]) if r else None
+        # Exact integer arithmetic; tolerance one KRW in net amount.
+        revenue_ok=(r is not None and preservation_krw(r[2])==g
+                    and net is not None and abs(11*net-10*g)<=11)
+        counts["REVENUE_GROSS_NET_MATCH" if revenue_ok else "REVENUE_REVIEW"]+=1
+        # Gross/net equality does not establish the document's project or issue date.
+        revenue_core_ok=(revenue_ok and r[0]==project and preservation_day(r[1])==d)
+        counts["REVENUE_CORE_EXACT" if revenue_core_ok else "REVENUE_CORE_REVIEW"]+=1
+        if not any(x is not None for x in copies):
+            counts["MISSING_ALL_THREE"]+=1
+            gross["missing"]+=g
+            if revenue_core_ok and g>0 and net>0:
+                counts["MISSING_ALREADY_COUNTED"]+=1
+                gross["missing_net"]+=net
+            continue
+        if any(x is None for x in copies):
+            counts["PARTIAL_DERIVED_REVIEW"]+=1
+            continue
+        counts["EXISTING_ALL_THREE"]+=1
+        core=all(x[0]==project and preservation_day(x[1])==d
+                 and preservation_krw(x[2])==g for x in copies)
+        counts["EXISTING_CORE_EXACT" if core else "EXISTING_CORE_REVIEW"]+=1
+        for name,row in zip(("ledger","payment","match"),copies):
+            value=preservation_krw(row[2])
+            if value is not None:gross[name]+=value
+    extras={k:len(set(index)-set(css)) for k,index in indexes.items() if k!="CSS Tax Invoices"}
+    candidate=(counts["MISSING_ALL_THREE"]==2 and counts["MISSING_ALREADY_COUNTED"]==2
+               and counts["EXISTING_CORE_EXACT"]==len(css)-2
+               and counts["REVENUE_GROSS_NET_MATCH"]==len(css)
+               and counts["REVENUE_CORE_EXACT"]==len(css)
+               and not any(extras.values())
+               and all(gross[k]+gross["missing"]==gross["source"] for k in ("ledger","payment","match")))
+    return {"source_documents":len(css),"states":dict(counts),"gross_krw":dict(gross),
+            "extra_documents":extras,"missing_only_preservation_candidate":candidate,
+            "native_issuance_verified":False,"paid_verified":False,
+            "revenue_add_authorized":False,"writer_authorized":False,
+            "source_writes":0,"target_writes":0}
+
+
+def verify_missing_only_readback(before, after):
+    """Pure post-repair acceptance check on independently obtained full value snapshots.
+
+    No writer or repair payload. Value snapshots alone cannot attest formulas,
+    native issuance, bank settlement, or exclusive writer access.
+    """
+    baseline=invoice_preservation_preview(before)
+    if not baseline["missing_only_preservation_candidate"]:
+        raise RuntimeError("QC_REPAIR_BASELINE_HOLD")
+    if set(after)!=set(INVOICE_PRESERVE_SPECS):
+        raise RuntimeError("QC_REPAIR_SOURCE_SET")
+    for name in ("CSS Tax Invoices","Revenue Invoice Base"):
+        if before[name]!=after[name]:
+            raise RuntimeError("QC_REPAIR_IMMUTABLE_TABLE_CHANGED")
+
+    def keyed(name,rows):
+        header=rows[0]
+        columns=INVOICE_PRESERVE_SPECS[name][1]
+        if any(header.count(k)!=1 for k in columns):
+            raise RuntimeError("QC_REPAIR_SCHEMA")
+        pos=header.index(columns[0])
+        result={}
+        for row in rows[1:]:
+            if not any(str(x if x is not None else "").strip() for x in row):
+                continue
+            key=str(row[pos] if pos<len(row) and row[pos] is not None else "").strip()
+            if not key or key in result:
+                raise RuntimeError("QC_REPAIR_KEY")
+            result[key]=row
+        return result
+    names=("Quote Invoice Ledger","Payment & Tax Invoice","Quotation Invoice Match")
+    source=keyed("CSS Tax Invoices",before["CSS Tax Invoices"])
+    expected_missing=set(source)-set(keyed(names[0],before[names[0]]))
+    if len(expected_missing)!=2:
+        raise RuntimeError("QC_REPAIR_MISSING_SCOPE")
+    for name in names:
+        if not after[name] or before[name][0]!=after[name][0]:
+            raise RuntimeError("QC_REPAIR_SCHEMA")
+        original=keyed(name,before[name])
+        current=keyed(name,after[name])
+        if set(source)-set(original)!=expected_missing or set(current)!=set(source):
+            raise RuntimeError("QC_REPAIR_SCOPE_CHANGED")
+        if any(current[k]!=row for k,row in original.items()):
+            raise RuntimeError("QC_REPAIR_EXISTING_ROW_CHANGED")
+    final=invoice_preservation_preview(after)
+    states=final["states"]
+    n=len(source)
+    if (states.get("EXISTING_CORE_EXACT",0)!=n or states.get("REVENUE_CORE_EXACT",0)!=n
+            or any(final["extra_documents"].values())
+            or any(final["gross_krw"].get(k)!=final["gross_krw"]["source"]
+                   for k in ("ledger","payment","match"))):
+        raise RuntimeError("QC_REPAIR_FINAL_CORE_HOLD")
+    return {"status":"VALUE_SNAPSHOT_PRESERVATION_PASS","source_documents":n,
+            "retained_documents_per_table":n-2,"added_documents_per_table":2,
+            "derived_tables":3,"revenue_unchanged":True,"revenue_delta_krw":0,
+            "native_issuance_verified":False,"paid_verified":False,
+            "formula_preservation_verified":False,"writer_authorized":False,
+            "source_writes":0,"target_writes":0}
+
+
+def run_invoice_preservation_preview(session):
+    def snapshot():
+        meta=request(session,"GET","?fields=spreadsheetId,sheets(properties(title,sheetId,gridProperties(rowCount,columnCount)))")
+        if meta.get("spreadsheetId")!=SHEET:
+            raise RuntimeError("QC_PRESERVE_BOOK")
+        bound={}
+        for item in meta.get("sheets",[]):
+            prop=item.get("properties",{})
+            title=prop.get("title")
+            if title not in INVOICE_PRESERVE_SPECS:continue
+            grid=prop.get("gridProperties",{})
+            n=grid.get("rowCount")
+            width=grid.get("columnCount")
+            sid=prop.get("sheetId")
+            if (title in bound or type(n) is not int or not 1<=n<=10000
+                    or type(width) is not int or width<ord(INVOICE_PRESERVE_SPECS[title][0])-64
+                    or type(sid) is not int or sid<0):
+                raise RuntimeError("QC_PRESERVE_GRID")
+            bound[title]=(sid,n,width)
+        if set(bound)!=set(INVOICE_PRESERVE_SPECS) or len({v[0] for v in bound.values()})!=len(bound):
+            raise RuntimeError("QC_PRESERVE_GRID")
+        tables={}
+        for name,(last,_) in INVOICE_PRESERVE_SPECS.items():
+            rows=value_range(session,name,"A1:"+last+str(bound[name][1]))
+            if len(rows)>bound[name][1] or any(not isinstance(r,list) or len(r)>ord(last)-64 for r in rows):
+                raise RuntimeError("QC_PRESERVE_BOUNDS")
+            tables[name]=rows
+        return bound,tables
+    first=snapshot()
+    if first!=snapshot():
+        raise RuntimeError("QC_PRESERVE_SNAPSHOT_CHANGED")
+    result=invoice_preservation_preview(first[1])
+    result["repeated_snapshots_equal"]=True
+    return result
+
+
 def mapping(rows):
     """Require explicit pair and VERIFIED status; never strip project prefixes."""
     pairs = {}
@@ -240,12 +465,18 @@ def publish_verified(session, properties, stats, detail, out):
 
 
 def main():
-    preview = os.getenv("PAYMENT_QC_PREVIEW", "true").lower() != "false"
+    preservation=sys.argv[1:]==["--invoice-preservation-preview"]
+    if sys.argv[1:] and not preservation:
+        raise RuntimeError("QC_UNSUPPORTED_ARGUMENT")
+    preview = preservation or os.getenv("PAYMENT_QC_PREVIEW", "true").lower() != "false"
     scope = "https://www.googleapis.com/auth/spreadsheets"
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]),
         scopes=[scope + ".readonly" if preview else scope])
     session = AuthorizedSession(creds)
+    if preservation:
+        print("INVOICE_PRESERVATION_PREVIEW "+json.dumps(run_invoice_preservation_preview(session),sort_keys=True),flush=True)
+        return
     meta = request(session, "GET", "?fields=sheets.properties(title,sheetId,gridProperties(rowCount,columnCount))")
     properties = {s["properties"]["title"]: s["properties"] for s in meta["sheets"]}
     titles = set(properties)
@@ -266,6 +497,7 @@ def main():
     css = value_range(session, "CSS Tax Invoices", "A1:N2000")
     if not css or css[0][:6] != ["invoice_month", "issued_at", "invoice_number", "amount_krw", "project_id", "h_project_number"]:
         raise RuntimeError("CSS_INVOICE_HEADER_CHANGED")
+    print("PAYMENT_INVOICE_SCOPE_COVERAGE " + json.dumps(invoice_scope_coverage(css, invoices), sort_keys=True), flush=True)
     invoice_set = {norm(r[0]) for r in invoices[1:] if r and r[0]}
     candidates = {}
     collisions = set()
