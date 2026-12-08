@@ -31,12 +31,16 @@ def receive(run_id,work,key_dir,engine):
     art=get_json(f"repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100")
     jobs=get_json(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100")
     if art["total_count"]!=len(art["artifacts"]) or jobs["total_count"]!=len(jobs["jobs"]):raise ValueError("truncated listing")
-    names={a["name"] for a in art["artifacts"] if not a["expired"]}
+    names={a["name"] for a in art["artifacts"] if not a["expired"] and a["size_in_bytes"]>0}
     result={"run_id":run_id,"imported":0,"pending":0,"blocked":0}
     for j in jobs["jobs"]:
         name=artifact_for(mode,j["name"])
         if j["status"]!="completed":result["pending"]+=1;continue
-        if name not in names or not any("upload" in s["name"].lower() and s["conclusion"]=="success" for s in j["steps"]):result["blocked"]+=1;continue
+        uploads=[s for s in j.get("steps",[]) if "upload" in s["name"].lower()]
+        upload_ok=any(s.get("conclusion")=="success" for s in uploads)
+        metadata_lag=(j.get("conclusion")=="success" and len(uploads)==1 and uploads[0].get("conclusion") is None)
+        if name not in names or not (upload_ok or metadata_lag):
+            result["blocked"]+=1;result.setdefault("blocked_jobs",[]).append(j["name"]);continue
         h=digest(gh("api","--allow-escape-sequences",f"repos/{REPO}/actions/jobs/{j['id']}/logs"))
         d=work/"inbox"/str(run_id)/name;d.mkdir(parents=True,exist_ok=True);bundle=d/"award.cms"
         if not bundle.is_file():subprocess.run(["gh","run","download",str(run_id),"--repo",REPO,"--name",name,"--dir",str(d)],check=True)
