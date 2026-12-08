@@ -15,6 +15,7 @@ WORKFLOWS = {
     ".github/workflows/g2b-procurement-first-batch.yml": "first",
     ".github/workflows/g2b-procurement-2026-backfill.yml": "2026",
     ".github/workflows/g2b-procurement-coverage-probe.yml": "probe",
+    ".github/workflows/g2b-procurement-2025-pilot.yml": "2025-pilot",
 }
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -31,6 +32,8 @@ def artifact_for(mode, name):
         m = re.fullmatch(r"collect \((q1|q2|q3|q4-to-nov), [0-9-]+, [0-9-]+, [0-9]+\)", name)
         if m:
             return "g2b-2026-"+m.group(1)+"-encrypted"
+    if mode == "2025-pilot" and re.fullmatch(r"collect \(dec, 2025-12-01, 2025-12-31, 100\)", name):
+        return "g2b-2025-dec-encrypted"
     if mode == "probe" and name == "collect":
         return "g2b-coverage-probe-encrypted"
     raise ValueError("unexpected job identity")
