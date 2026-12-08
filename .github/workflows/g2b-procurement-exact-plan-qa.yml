@@ -1,0 +1,56 @@
+name: G2B exact plan and scope QA
+on:
+  push:
+    branches:
+      - feature/g2b-procurement-engine-20261208
+    paths:
+      - '.github/workflows/g2b-procurement-exact-plan-qa.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: qa-${{ matrix.module }}-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        module: [g2b_exact_plan_runner, g2b_next_wave_plan, g2b_scope_audit, g2b_dashboard_view, g2b_drive_batch]
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test bounded shard execution and scope correction
+        env:
+          MODULE: ${{ matrix.module }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd automation/procurement
+          python -m py_compile "$MODULE.py"
+          python "$MODULE.py" --self-test
+  plan-to-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate generated synthetic plans at several quotas without API access
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd automation/procurement
+          python - <<'PY'
+          import datetime as dt
+          from pathlib import Path
+          from g2b_next_wave_plan import plan
+          from g2b_exact_plan_runner import validate
+          for cap in (100,200,400,700,800):
+              p=plan(Path("not-an-existing-fixture.sqlite"),dt.date(2026,12,8),cap,40)
+              r=validate(p)
+              assert r["call_limit"]<=cap
+              print({"cap":cap,**r})
+          PY
