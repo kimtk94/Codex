@@ -35,8 +35,10 @@ UNIFIED = "feishu-sources-unified.yml"
 CSS_SHEET_DEFAULT = "1753nq7_zX-6ae7srmJryHrFECEG5L9Mjf7JvjrbFxVY"
 COMPONENTS = ("feishu_source_sheet", "online_project", "css_revenue_sheet")
 UNAVAILABLE = "UNAVAILABLE"
-# Sources edited in bursts trigger at most one Unified run per this many minutes.
-MIN_GAP_MINUTES = 20
+# Minimum minutes since the last Unified run before a change may start another.
+# The CSS revenue Sheet is also written by the mail sync jobs all day, so its
+# change signal is rate-limited much harder than the two Feishu sources.
+MIN_GAP_MINUTES = {"feishu_source_sheet": 20, "online_project": 20, "css_revenue_sheet": 60}
 
 
 def digest(value):
@@ -44,8 +46,11 @@ def digest(value):
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def decide(previous, current, unified_busy):
-    """Return (state, dispatch, save).
+def decide(previous, current, unified_busy, age_minutes=None):
+    """Return (state, dispatch, save, changed).
+
+    ``age_minutes`` is the time since the last Unified run started (None if
+    unknown or never). Each component has its own minimum gap.
 
     ``previous``/``current`` map component -> hash or UNAVAILABLE.
     A component that is unavailable now keeps its previous hash, so a transient
@@ -68,6 +73,10 @@ def decide(previous, current, unified_busy):
     if unified_busy:
         # Keep the old state so the next tick sees the change again.
         return "CHANGED_WRITER_BUSY", False, None, changed
+    ready = [n for n in changed if age_minutes is None or age_minutes >= MIN_GAP_MINUTES[n]]
+    if not ready:
+        return "CHANGED_COOLDOWN", False, None, changed
+    # The dispatched run reads every source, so it consumes all pending changes.
     return "CHANGED_DISPATCH", True, merged, changed
 
 
@@ -169,24 +178,24 @@ def github(method, path, token, body=None):
         return resp.status, (json.load(resp) if resp.status != 204 else None)
 
 
-def unified_busy(token, now=None):
-    """True while a Unified run is pending/running or started < MIN_GAP ago."""
+def unified_state(token, now=None):
+    """(busy, minutes since the latest Unified run started or None)."""
     for status in ("queued", "in_progress", "waiting", "pending"):
         _, body = github("GET", "/actions/workflows/" + UNIFIED + "/runs?branch=main&per_page=5&status="
                          + status, token)
         if (body or {}).get("total_count"):
-            return True
+            return True, 0.0
     _, body = github("GET", "/actions/workflows/" + UNIFIED + "/runs?branch=main&per_page=1", token)
     runs = (body or {}).get("workflow_runs") or []
-    return bool(runs) and started_recently(runs[0].get("created_at"), now)
+    return False, minutes_since(runs[0].get("created_at") if runs else None, now)
 
 
-def started_recently(created_at, now=None, minutes=None):
+def minutes_since(created_at, now=None):
     if not created_at:
-        return False
+        return None
     now = now or dt.datetime.now(dt.timezone.utc)
     created = dt.datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-    return now - created < dt.timedelta(minutes=minutes or MIN_GAP_MINUTES)
+    return (now - created).total_seconds() / 60
 
 
 def dispatch_unified(token):
@@ -207,8 +216,8 @@ def main():
     current, errors = read_components()
     gh_token = os.environ.get("GITHUB_TOKEN", "")
     auto = os.environ.get("WATCHER_AUTO_DISPATCH", "false").lower() == "true"
-    busy = unified_busy(gh_token) if gh_token else False
-    state, dispatch, save, changed = decide(previous, current, busy)
+    busy, age = unified_state(gh_token) if gh_token else (False, None)
+    state, dispatch, save, changed = decide(previous, current, busy, age)
     if dispatch and not auto:
         state, dispatch = "CHANGED_REPORT_ONLY", False
     if dispatch:

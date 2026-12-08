@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import datetime as dt  # noqa: E402
-from source_change_watcher import COMPONENTS, UNAVAILABLE, decide, started_recently  # noqa: E402
+from source_change_watcher import COMPONENTS, UNAVAILABLE, decide, minutes_since  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 W = ROOT / ".github/workflows"
@@ -47,11 +47,31 @@ class Decide(unittest.TestCase):
 
 
 class Cooldown(unittest.TestCase):
-    def test_recent_unified_start_counts_as_busy(self):
+    def test_feishu_change_waits_20_minutes_after_last_run(self):
+        cur = dict(BASE, online_project="b2")
+        self.assertEqual(decide(BASE, cur, False, 10)[:3], ("CHANGED_COOLDOWN", False, None))
+        self.assertEqual(decide(BASE, cur, False, 25)[:2], ("CHANGED_DISPATCH", True))
+
+    def test_css_sheet_change_waits_60_minutes_after_last_run(self):
+        cur = dict(BASE, css_revenue_sheet="c2")
+        self.assertEqual(decide(BASE, cur, False, 30)[:3], ("CHANGED_COOLDOWN", False, None))
+        self.assertEqual(decide(BASE, cur, False, 61)[:2], ("CHANGED_DISPATCH", True))
+
+    def test_ready_feishu_change_also_consumes_a_pending_css_change(self):
+        cur = dict(BASE, online_project="b2", css_revenue_sheet="c2")
+        state, dispatch, save, changed = decide(BASE, cur, False, 30)
+        self.assertEqual((state, dispatch), ("CHANGED_DISPATCH", True))
+        self.assertEqual(save["css_revenue_sheet"], "c2")
+        self.assertEqual(changed, ["online_project", "css_revenue_sheet"])
+
+    def test_unknown_age_does_not_block(self):
+        cur = dict(BASE, css_revenue_sheet="c2")
+        self.assertEqual(decide(BASE, cur, False, None)[:2], ("CHANGED_DISPATCH", True))
+
+    def test_minutes_since(self):
         now = dt.datetime(2026, 12, 8, 14, 0, tzinfo=dt.timezone.utc)
-        self.assertTrue(started_recently("2026-12-08T13:45:00Z", now))
-        self.assertFalse(started_recently("2026-12-08T13:35:00Z", now))
-        self.assertFalse(started_recently(None, now))
+        self.assertEqual(minutes_since("2026-12-08T13:45:00Z", now), 15)
+        self.assertIsNone(minutes_since(None, now))
 
 
 class WorkflowContract(unittest.TestCase):
