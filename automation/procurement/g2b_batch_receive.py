@@ -19,6 +19,7 @@ WORKFLOWS = {
     ".github/workflows/g2b-procurement-2025-nov.yml": "2025-nov",
     ".github/workflows/g2b-procurement-wave-20261208.yml": "wave-20261208",
     ".github/workflows/g2b-procurement-wave-20261209.yml": "wave-20261209",
+    ".github/workflows/g2b-procurement-wave-20261209b.yml": "wave-20261209b",
 }
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -49,6 +50,10 @@ def artifact_for(mode, name):
         m = re.fullmatch(r"collect-(canary|hist-(?:nov|oct|sep|aug|jul|jun)|ext-0[1-4]|goods-0[12]|recent-(?:base|ext))", name)
         if m:
             return "g2b-wave-20261209-"+m.group(1)+"-encrypted"
+    if mode == "wave-20261209b":
+        m = re.fullmatch(r"collect-(hist-(?:mar|apr|may)[12]|ext-0[1-4])", name)
+        if m:
+            return "g2b-wave-20261209b-"+m.group(1)+"-encrypted"
     if mode == "probe" and name == "collect":
         return "g2b-coverage-probe-encrypted"
     raise ValueError("unexpected job identity")
@@ -79,6 +84,10 @@ def receive(run_id, root, key_dir, engine):
     jobs = get_json(f"repos/{REPO}/actions/runs/{run_id}/jobs")["jobs"]
     result = {"run_id":run_id,"status":meta["status"],"imported":0,"already_imported":0,"pending":0,"blocked":0}
     for job in jobs:
+        if mode=="wave-20261209b" and job["name"]=="quota-check":
+            if job["status"]!="completed":result["pending"]+=1
+            elif job["conclusion"]!="success":result["blocked"]+=1
+            continue
         artifact = artifact_for(mode,job["name"])
         if job["status"] != "completed":
             result["pending"] += 1
