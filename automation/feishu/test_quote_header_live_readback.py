@@ -50,7 +50,7 @@ class HeaderReadbackTests(unittest.TestCase):
         self.assertEqual(result["issues"],{})
         del source[q.HEADER_TAB]
         held=a.compare(source,records,NOW)
-        self.assertEqual(held["header_state"],"HEADER_NOT_RECEIVED")
+        self.assertEqual(held["header_state"],"HEADER_CONTENT_OR_COUNT_MISMATCH")
         self.assertEqual(held["issues"]["UNVERIFIED_NAME_PRESENT"],1)
 
 if __name__=="__main__":unittest.main()

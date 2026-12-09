@@ -283,7 +283,9 @@ def verified_quote_headers(source,now):
     if not candidates:
         return None,"HEADER_NOT_RECEIVED"
     received,_,origin,rows,audit,time_field=max(candidates,key=lambda x:(x[0],x[1]))
-    if not rows or cell(audit,"Source Kind")!=origin or not source_fresh(cell(audit,time_field),now):
+    if not rows:
+        return None,"HEADER_CONTENT_OR_COUNT_MISMATCH"
+    if cell(audit,"Source Kind")!=origin or not source_fresh(cell(audit,time_field),now):
         return None,"HEADER_STALE_OR_UNTRUSTED"
     if origin=="QQ IMAP":
         if cell(audit,"State") not in APPROVED_SOURCE_STATES:
