@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: plan (read-only listing) or apply (delete allowlisted widgets only)
+        description: plan (read-only listing), apply (delete allowlisted widgets only) or mark (rename leftovers to [삭제 예정])
         type: choice
         required: true
         default: plan
-        options: [plan, apply]
+        options: [plan, apply, mark]
 permissions:
   contents: read
 concurrency:
