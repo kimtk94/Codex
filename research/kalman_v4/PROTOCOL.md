@@ -59,3 +59,14 @@ share of months on, and a Welch t-statistic.
 combo_trend_macro_riskparity on Sharpe in both 2010–2019 and 2020–2026, and the paired monthly
 difference has block-bootstrap (6-month blocks, 5,000 draws) one-sided p < 0.10.
 Otherwise the candidate stays unchanged. Nothing is re-tuned after the run.
+
+## Erratum (2026-12-09, after the run; no result changed)
+
+The count above is wrong. The code defines **18** new strategies, not 17:
+
+- 9 single signals
+- 2 votes
+- 2 combinations
+- 5 technical
+
+So the run evaluated 38 + 18 = **56** trials. The deflated Sharpe and both reality checks used all 56 columns of the monthly return matrix, which is the correct denominator. Only the text above miscounted. Raised in the KALMAN-X plan review (G08).
