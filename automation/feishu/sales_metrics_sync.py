@@ -31,7 +31,7 @@ from project_settlement import (
     manual_receipt, finalize, counts,
 )
 from latest_payment_bridge import build_payment_evidence
-from quote_process_amount import weekly_calculations, latest_approval_partition, week_for as approval_week, approval_stamp
+from quote_process_amount import weekly_calculations, latest_approval_partition, week_for as approval_week, approval_stamp, HEADER_TAB, HEADER_ENTITY, verified_quote_headers, header_match
 from approval_mail_weekly_bridge import supplement as reconcile_mail_approvals
 from weekly_quote_review import (
     TABLE as QUOTE_REVIEW_TABLE, SCHEMA as QUOTE_REVIEW_SCHEMA,
@@ -122,6 +122,7 @@ REQUIRED = {
         "Authoritative For KPI", "Verified KST"),
     "SFDC Weekly Overview": ("week_start", "week_end", "quotation_approvals", "approvals_created_in_week", "krw_per_usd"),
     "Quotation Approval List": ("week_start", "salesforce_record_id", "quotation_id"),
+    HEADER_TAB: ("Quotation: SFDC Quotation ID","Quotation: ID","Quotation Name","Opportunity ID","Active","Exclude Tax After Discount USD"),
     "Quote Approval Dedup": ("Approval KST", "SFDC Record ID", "Quotation Name",
                              "Quote Status", "Approved AND Active"),
     "Quotation Approval Auto": ("approval_mail_at_kst","quotation_id","quotation_name",
@@ -261,6 +262,12 @@ def sheet_sources():
     outputs={}
     for book,tab,limit in conf:
         outputs[tab]=req_sheet(s,book,tab,limit)
+    # No guessed tab read before its authenticated ingest audit exists.
+    header_audit=[r for r in outputs["SFDC Email Ingest Audit"] if cell(r,"Entity")==HEADER_ENTITY]
+    if len(header_audit)>1:
+        raise SafeError("DUPLICATE_QUOTE_HEADER_AUDIT")
+    if header_audit and cell(header_audit[0],"State") in ("STAGED_NOT_PROMOTED","PRESERVED_NO_NEW_REPORT"):
+        outputs[HEADER_TAB]=req_sheet(s,UNIFIED_SHEET,HEADER_TAB,3000)
     if not outputs["CSS Project Dashboard"] or not outputs["Revenue Invoice Base"] or not outputs["SFDC Weekly Overview"]:
         raise SafeError("MANDATORY_SOURCES_EMPTY")
     return outputs
@@ -497,6 +504,15 @@ def _verified_quote_object_source(source, now):
 
     Quote Portfolio and process-level converted totals are NOT authorized.
     """
+    headers,state=verified_quote_headers(source,now)
+    if headers:
+        latest,_=latest_approval_partition(source.get("Quote Approval Dedup",[]))
+        verified={}
+        for approval_row in latest:
+            entry,_=header_match(headers,approval_row)
+            if entry and entry["active"]=="1":
+                verified[entry["sid"]]=entry["amount_usd"]
+        return verified,"QUOTE_OBJECT_ACTIVE_OWNER_FRESH_VERIFIED"
     raw=source.get("SFDC Quote Export",[])
     if not raw:
         return {}, "WITHHELD_QUOTE_OBJECT_EXPORT_MISSING"
@@ -1268,7 +1284,13 @@ def main():
         # Never mutate the canonical Sheet. Exact recent approval mail rows
         # are reconciled in memory with authenticated QQ Report + owner proof.
         effective,_=reconcile_mail_approvals(sources)
-        latest_approval_partition(effective,require_amea=True)
+        try:
+            latest_approval_partition(effective,require_amea=True)
+        except RuntimeError as exc:
+            code=str(exc)
+            if re.fullmatch(r"AMEA_APPROVAL_[A-Z_]+",code):
+                raise SafeError(code) from None
+            raise
         sources["Quote Approval Dedup"]=effective
     if scope=="operations":
         projects=project_rows(sources)

@@ -33,6 +33,32 @@ class ReportIngestTests(unittest.TestCase):
                 self.assertEqual(stats["rows"], count)
                 self.assertEqual(stats["missing"], 0)
                 self.assertEqual(digest(found_headers, found_rows), digest(headers, rows))
+    def test_fourth_quote_header_separate_from_process_report(self):
+        from three_report_email_ingest import HEADER_FIELDS, HEADER_KIND
+        headers=list(HEADER_FIELDS)
+        def record(i):
+            data={"Quotation: SFDC Quotation ID":"QID-2026-12-09-"+str(100000+i),
+                  "Quotation: ID":"a0P"+str(i).zfill(12),
+                  "Quotation Name":"synthetic project "+str(i),
+                  "Opportunity ID":"Opp-"+str(i),"Active":"1","Sync CMS":"0",
+                  "Exclude Tax After Discount USD":"0" if i==0 else "123.45",
+                  "Quotation Create Date":"2026-12-09"}
+            return [data.get(h,"") for h in headers]
+        rows=[record(i) for i in range(100)]
+        html="<table><tr>"+"".join("<th>"+h+"</th>" for h in headers)+"</tr>"
+        html+="".join("<tr>"+"".join("<td>"+v+"</td>" for v in r)+"</tr>" for r in rows)+"</table>"
+        h,r=matrix(html.encode(),"synthetic quotation header.xls")
+        self.assertEqual(classify(h),HEADER_KIND)
+        self.assertEqual(validate(HEADER_KIND,h,r)["unique"],100)
+        for col,value,reason in (("Quotation: ID",r[0][headers.index("Quotation: ID")],"RECORD_ID"),
+                                ("Active","unknown","NAME_OR_ACTIVE"),
+                                ("Exclude Tax After Discount USD","-1","AMOUNT")):
+            changed=[row[:] for row in r]
+            changed[1][headers.index(col)]=value
+            with self.assertRaisesRegex(ValueError,reason):
+                validate(HEADER_KIND,h,changed)
+        self.assertEqual(missing_report_types({k:{} for k in ("Leads","Opportunities","Quotation")}),[])
+
     def test_conflicting_lead_ids_rejected(self):
         _, headers, rows = self.fixture("Leads", 60)
         rows[-1][0] = rows[0][0]

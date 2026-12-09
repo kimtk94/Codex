@@ -187,7 +187,10 @@ def approval_amea(row):
 
 def approval_stamp(raw):
     try:
-        when=dt.datetime.fromisoformat(str(raw or "").strip().replace(" KST","").replace("Z","+00:00"))
+        text=str(raw or "").strip().replace(" KST","").replace("Z","+00:00")
+        # Historical Sheet has valid KST hours stored without a leading zero.
+        text=re.sub(r"^(\d{4}-\d{2}-\d{2}[ T])(\d):",r"\g<1>0\2:",text)
+        when=dt.datetime.fromisoformat(text)
     except (ValueError,TypeError):
         return None
     return (when if when.tzinfo is not None else when.replace(tzinfo=KST)).astimezone(KST)
@@ -238,11 +241,83 @@ def latest_approval_partition(rows,require_amea=False):
                                "Approval KST":when.strftime("%Y-%m-%d %H:%M:%S")})
     return latest,superseded
 
+HEADER_ENTITY="Quotation Header"
+HEADER_TAB="SFDC Email Quotation Header Raw"
+HEADER_QID="Quotation: SFDC Quotation ID"
+HEADER_SFID="Quotation: ID"
+HEADER_NAME="Quotation Name"
+HEADER_PRICE="Exclude Tax After Discount USD"
+HEADER_EVIDENCE="SOURCE_QQ_QUOTATION_HEADER_DISCOUNTED_USD"
+
+def verified_quote_headers(source,now):
+    """An independently staged one-row-per-quote report, never process totals.
+
+    A report must be fresh, hash-exact, unique by both version keys, and have
+    a valid price and explicit Active. The existing opportunity report is
+    independently verified by validate_source before owner-specific use.
+    """
+    rows=source.get(HEADER_TAB,[])
+    records=[r for r in source.get("SFDC Email Ingest Audit",[]) if cell(r,"Entity")==HEADER_ENTITY]
+    if not rows or len(records)!=1:
+        return None,"HEADER_NOT_RECEIVED"
+    audit=records[0]
+    if (cell(audit,"State") not in APPROVED_SOURCE_STATES or cell(audit,"Source Kind")!="QQ IMAP"
+            or not source_fresh(cell(audit,"Source Received KST"),now)):
+        return None,"HEADER_STALE_OR_UNTRUSTED"
+    if validate_source(source,now)!="SOURCE_QQ_REPORT_VERIFIED":
+        return None,"HEADER_OWNER_SOURCE_NOT_VERIFIED"
+    if (amount(cell(audit,"Rows"))!=len(rows) or amount(cell(audit,"Unique IDs"))!=len(rows)
+            or exact_source_sha(rows)!=cell(audit,"Content SHA256").lower()):
+        return None,"HEADER_CONTENT_OR_COUNT_MISMATCH"
+    sid_map={};qid_map={}
+    for row in rows:
+        sid=sf15(cell(row,HEADER_SFID))
+        qid=cell(row,HEADER_QID).upper()
+        price=amount(cell(row,HEADER_PRICE))
+        name=cell(row,HEADER_NAME)
+        flag=cell(row,"Active")
+        if (not sid or not QID.fullmatch(qid) or sid in sid_map or qid in qid_map
+                or price is None or price<0 or flag not in ("0","1") or not name):
+            return None,"HEADER_SCHEMA_OR_ID_CONFLICT"
+        entry={"sid":sid,"qid":qid,"name":name,"active":flag,
+               "amount_usd":price,"opportunity":cell(row,"Opportunity ID")}
+        sid_map[sid]=entry
+        qid_map[qid]=entry
+    return {"sid":sid_map,"qid":qid_map,
+            "received":approval_stamp(cell(audit,"Source Received KST")),
+            "owners":owner_lookup(source.get("SFDC Email Opportunities Raw",[]))},"HEADER_VERIFIED"
+
+def header_match(headers,approval):
+    """Return verified exact match, explicit conflict, or absent.
+
+    Never accept a row of a different QID/Record ID or a snapshot older than
+    the latest approval. When the same version is found with a conflict,
+    callers hold rather than silently use an older process-based price.
+    """
+    if headers is None:
+        return None,"HEADER_UNAVAILABLE"
+    sid=sf15(cell(approval,"SFDC Record ID"))
+    qid=quote_id(cell(approval,"Quotation Name"))
+    a=headers["sid"].get(sid);b=headers["qid"].get(qid)
+    if a is None and b is None:
+        return None,"HEADER_NO_MATCH"
+    if a is None or b is None or a is not b:
+        return None,"HEADER_ID_CONFLICT"
+    when=approval_stamp(cell(approval,"Approval KST"))
+    if when is None or headers["received"] is None or headers["received"]<when:
+        return None,"HEADER_PRE_APPROVAL"
+    if headers["owners"].get(a["opportunity"],set())!={MY_SALES_OWNER}:
+        return None,"HEADER_OWNER_UNVERIFIED"
+    return a,"HEADER_EXACT"
+
 def weekly_calculations(source,now,included_sids=None,allow_pending=False):
     """Return week-level *calculated estimate* and exceptions, not booked revenue."""
     candidates,source_info=prepare(source,now,allow_pending=allow_pending)
     owners=owner_lookup(source.get("SFDC Email Opportunities Raw",[]))
     history=historic_quote_map(source.get("Quote Portfolio",[]))
+    headers,header_state=verified_quote_headers(source,now)
+    source_info["header_state"]=header_state
+    approval_rows={}
     approvals=collections.defaultdict(dict)
     issues=collections.defaultdict(collections.Counter)
     latest,_=latest_approval_partition(source.get("Quote Approval Dedup",[]))
@@ -261,6 +336,7 @@ def weekly_calculations(source,now,included_sids=None,allow_pending=False):
             approvals[week][sid]=None
         else:
             approvals[week][sid]=qid
+            approval_rows[(week,sid)]=row
     results={}
     for wk,seen in approvals.items():
         result={"source_state":source_info["source_state"],
@@ -282,6 +358,21 @@ def weekly_calculations(source,now,included_sids=None,allow_pending=False):
         for sid,qid in seen.items():
             if included_sids is not None and sid not in included_sids:
                 result["issues"]["inactive_or_manually_excluded"]+=1
+                continue
+            header,header_status=header_match(headers,approval_rows[(wk,sid)])
+            if header:
+                if header["active"]!="1":
+                    result["issues"]["header_not_active"]+=1
+                    continue
+                result["calculated_count"]+=1
+                result["candidate_usd"]+=header["amount_usd"]
+                result["amount_by_sid"][sid]=header["amount_usd"]
+                continue
+            if header_status not in ("HEADER_UNAVAILABLE","HEADER_NO_MATCH"):
+                result["issues"][header_status.lower()]+=1
+                continue
+            if cell(approval_rows[(wk,sid)],"Approval Evidence")=="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING":
+                result["issues"]["approval_report_pending"]+=1
                 continue
             quote=candidates.get(qid)
             if not quote:

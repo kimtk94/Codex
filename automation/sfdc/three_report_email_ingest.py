@@ -6,6 +6,7 @@ Each source is promoted to its own staging tab only after validation.
 """
 import csv
 import datetime as dt
+from decimal import Decimal, InvalidOperation
 import email
 import hashlib
 import imaplib
@@ -33,6 +34,16 @@ SCHEMAS = {
     "Opportunities": {"required": {"Opportunity ID", "Stage"}, "min_rows": 100, "key": "Opportunity ID", "tab": "SFDC Email Opportunities Raw"},
     "Quotation": {"required": {"SFDC Quotation ID", "Quotation Product ID", "Opportunity ID"}, "min_rows": 100, "key": "SFDC Quotation ID", "tab": "SFDC Email Quotation Raw"},
 }
+CORE_REPORTS = tuple(SCHEMAS)
+# Separate quote-object report, not the many-process quotation report.
+HEADER_KIND = "Quotation Header"
+HEADER_TAB = "SFDC Email Quotation Header Raw"
+HEADER_FIELDS = ("Quotation: SFDC Quotation ID", "*Account Id", "Account Name",
+    "Contact ID", "Contact Name", "Opportunity ID", "Opportunity Name",
+    "Quotation: ID", "Quotation Name", "Active", "Sync CMS",
+    "Exclude Tax After Discount USD", "Quotation Create Date", "Contract Creation")
+SCHEMAS[HEADER_KIND] = {"required": set(HEADER_FIELDS), "min_rows": 100,
+                         "key": "Quotation: SFDC Quotation ID", "tab": HEADER_TAB}
 AUDIT_TAB = "SFDC Email Ingest Audit"
 AUDIT_HEADER = ["Entity", "Source Received KST", "Ingest Checked KST", "Rows", "Unique IDs", "Duplicate IDs", "Missing IDs", "Content SHA256", "State", "Source Kind"]
 
@@ -120,6 +131,26 @@ def validate(kind, columns, rows):
     duplicates = len(keys) - unique
     if kind != "Quotation" and duplicates:
         raise ValueError("DUPLICATE_PRIMARY_IDS")
+    if kind == HEADER_KIND:
+        names = {normalize(h): i for i, h in enumerate(columns)}
+        if any(sum(normalize(h)==normalize(n) for h in columns)!=1 for n in HEADER_FIELDS):
+            raise ValueError("QUOTATION_HEADER_SCHEMA")
+        sid_index = names[normalize("Quotation: ID")]
+        sids = [r[sid_index][:15] for r in rows]
+        if len(set(sids)) != len(rows) or any(not re.fullmatch(r"a0P[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?",r[sid_index]) for r in rows):
+            raise ValueError("QUOTATION_HEADER_RECORD_ID")
+        for r in rows:
+            if not re.fullmatch(r"QID-\d{4}-\d{2}-\d{2}-[A-Za-z0-9]+", r[key_index],re.I):
+                raise ValueError("QUOTATION_HEADER_QID")
+            if not r[names[normalize("Quotation Name")]] or r[names[normalize("Active")]] not in ("0","1"):
+                raise ValueError("QUOTATION_HEADER_NAME_OR_ACTIVE")
+            raw=r[names[normalize("Exclude Tax After Discount USD")]].replace(",","").strip()
+            try:
+                number=Decimal(raw)
+            except InvalidOperation:
+                raise ValueError("QUOTATION_HEADER_AMOUNT") from None
+            if not number.is_finite() or number<0:
+                raise ValueError("QUOTATION_HEADER_AMOUNT")
     return {"rows": len(rows), "unique": unique, "duplicates": duplicates, "missing": missing}
 
 def digest(columns, rows):
@@ -158,7 +189,7 @@ def previous_audit(session, titles):
     """Read persisted source timestamps before allowing any staging overwrite."""
     if AUDIT_TAB not in titles:
         return {}
-    result = request(session, "GET", "/values/" + a1(AUDIT_TAB, "A1:J5"))
+    result = request(session, "GET", "/values/" + a1(AUDIT_TAB, "A1:J6"))
     values = result.get("values", [])
     return {row[0]: (row + [""] * 10)[:10] for row in values[1:] if row and row[0] in SCHEMAS}
 
@@ -215,6 +246,9 @@ def write_verified(session, selected, dry_run=False, diagnostics=None):
     audit = [AUDIT_HEADER]
     for kind in SCHEMAS:
         item = selected.get(kind)
+        if kind==HEADER_KIND and item is None and kind not in previous:
+            # Optional until the newly subscribed report is first delivered.
+            continue
         if item is None:
             old = previous.get(kind)
             if old:
@@ -355,7 +389,7 @@ def collect(im, days=4, diagnostics_out=None):
     return selected
 
 def missing_report_types(selected):
-    return sorted(set(SCHEMAS) - set(selected))
+    return sorted(set(CORE_REPORTS) - set(selected))
 
 def main():
     dry = os.getenv("SFDC_REPORT_DRY_RUN", "true").lower() != "false"
@@ -368,6 +402,8 @@ def main():
     print("SFDC_3REPORT_AUDIT=" + json.dumps({k: {"received": v["stamp"], **v["stats"], "sha256": v["sha"]} for k, v in selected.items()}, sort_keys=True))
     missing = missing_report_types(selected)
     print("SFDC_3REPORT_COVERAGE=" + json.dumps({"present": sorted(selected), "missing": missing}, sort_keys=True))
+    print("SFDC_SUBSCRIPTION_COVERAGE expected=4 present="+str(len(selected))+
+          " quotation_header="+("FOUND" if HEADER_KIND in selected else "NOT_RECEIVED_OR_REJECTED"))
     if dry:
         print("SFDC_3REPORT_DRY_RUN=true")
         return

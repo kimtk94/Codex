@@ -11,7 +11,7 @@ import re
 from qq_mail_ingest import SafeError, api, list_all, plain_field
 from quote_process_amount import (
     sf15, quote_id, week_for, validate_source, source_fresh, KST, weekly_calculations, D,
-    latest_approval_partition, approval_amea,
+    latest_approval_partition, approval_amea, verified_quote_headers, header_match, HEADER_EVIDENCE,
 )
 
 TABLE="Weekly Quote Review"
@@ -28,7 +28,8 @@ AMEA_FIELD="Quotation ID (AMEA)"
 VERSION_FIELD="승인본 상태"
 LATEST="LATEST"
 SUPERSEDED="SUPERSEDED"
-VERSION_FIELDS=((AMEA_FIELD,1),(VERSION_FIELD,1))
+REPORT_NAME_FIELD="Quotation Name"
+VERSION_FIELDS=((AMEA_FIELD,1),(VERSION_FIELD,1),(REPORT_NAME_FIELD,1))
 SCHEMA=[
     ("Quote Name",1),  # Primary column for human-friendly native grid
     ("Source Key",1),
@@ -152,6 +153,7 @@ def review_rows(source,overrides=None,now=None):
     overrides=overrides or {}
     now=now or dt.datetime.now(KST)
     approval, superseded=latest_approval_partition(source.get("Quote Approval Dedup",[]))
+    headers,header_state=verified_quote_headers(source,now)
     state=validate_source(source,now)
     verified_mail=state=="SOURCE_QQ_REPORT_VERIFIED"
     source_stamps=[cell(r,"Source Received KST")
@@ -225,7 +227,13 @@ def review_rows(source,overrides=None,now=None):
             if flag:
                 evidence_source="FRESH_SFDC_EXPORT"
                 evidence_when=cell(old,"Exported At KST")
-        if cell(row,"Approval Evidence")=="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING":
+        header,header_status=header_match(headers,row)
+        if header:
+            flag=header["active"]
+            evidence_source="QQ_QUOTATION_HEADER_VERIFIED"
+            evidence_when=headers["received"].strftime("%Y-%m-%d %H:%M:%S KST")
+        elif (header_status not in ("HEADER_UNAVAILABLE","HEADER_NO_MATCH") or
+              cell(row,"Approval Evidence")=="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING"):
             flag=evidence_source=evidence_when=""
         status="ACTIVE" if flag=="1" else "INACTIVE" if flag=="0" else "UNKNOWN"
         approved="YES" if flag=="1" else "NO" if flag=="0" else "UNVERIFIED"
@@ -240,13 +248,14 @@ def review_rows(source,overrides=None,now=None):
             reason="ACTIVE_NOT_VERIFIED"
         detail=quote_detail(detail_by_qid.get(qid,[])) if verified_mail else quote_detail([])
         amount=amount_by_sid.get(sid) if flag=="1" else None
-        pending_amount=provisional.get(sid) if not flag and cell(row,"Approval Evidence")!="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING" else None
+        pending_amount=provisional.get(sid) if (not flag and header_status in ("HEADER_UNAVAILABLE","HEADER_NO_MATCH") and cell(row,"Approval Evidence")!="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING") else None
         combined=amount if flag=="1" else pending_amount if not flag else None
         output[key]={
             "Source Key":key,
             "Week Start":week,
             "Approval KST":cell(row,"Approval KST"),
             "Quote Name":cell(row,"Quotation Name"),
+            REPORT_NAME_FIELD:header["name"] if header else "",
             AMEA_FIELD:approval_amea(row) or "",
             VERSION_FIELD:LATEST,
             "SFDC Record ID":sid,
@@ -270,7 +279,7 @@ def review_rows(source,overrides=None,now=None):
             **detail,
             "참고 금액 K USD":round(float(amount)/1000,4) if amount is not None else None,
             "참고 견적 USD":format_quote_usd(amount),
-            "금액 근거":("SOURCE_QQ_PROCESS_OWNER_PARITY" if amount is not None
+            "금액 근거":((HEADER_EVIDENCE if header else "SOURCE_QQ_PROCESS_OWNER_PARITY") if amount is not None
                         else "NO_VALUE"),
             "합산 상태":NOT_INCLUDED if reason else INCLUDED,
             "제외 이유":reason,
@@ -283,6 +292,7 @@ def review_rows(source,overrides=None,now=None):
         output[key]={"Source Key":key,"Week Start":week_for(cell(row,"Approval KST")),
             "Approval KST":cell(row,"Approval KST"),"Quote Name":cell(row,"Quotation Name"),
             "SFDC Record ID":sid,AMEA_FIELD:approval_amea(row),VERSION_FIELD:SUPERSEDED,
+            REPORT_NAME_FIELD:"",
             # Historical approval remains stored; do not claim Inactive.
             "Chart Window":SUPERSEDED,"Quote Status":"UNKNOWN","Approved AND Active":"UNVERIFIED",
             "SFDC IsActive":"UNVERIFIED","Active Evidence Source":"SUPERSEDED_APPROVAL",
@@ -291,6 +301,8 @@ def review_rows(source,overrides=None,now=None):
             PENDING_EVIDENCE:"NO_VALUE",**quote_detail([]),"참고 금액 K USD":None,
             "참고 견적 USD":"NO_VALUE","금액 근거":"NO_VALUE",
             "합산 상태":SUPERSEDED,"제외 이유":"SUPERSEDED_APPROVAL"}
+    print("QUOTE_HEADER_REVIEW state="+header_state+" name_matched="+str(sum(bool(r.get(REPORT_NAME_FIELD)) for r in output.values()))+
+          " direct_price="+str(sum(r.get("금액 근거")==HEADER_EVIDENCE for r in output.values())),flush=True)
     print("QUOTE_AMEA_LATEST_PASS latest="+str(len(approval))+
           " superseded="+str(len(superseded))+" retained_history="+str(len(output)))
     print("QUOTE_REVIEW_SOURCE_PASS total="+str(len(output))
