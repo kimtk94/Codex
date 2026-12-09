@@ -91,6 +91,17 @@ class TwoPageTests(unittest.TestCase):
         run(fake)
         self.assertEqual(fake.deleted, [])
 
+    def test_raced_duplicates_on_project_page_are_trimmed_to_one(self):
+        fake = FakeFeishu()
+        run(fake)
+        name, kind, _ = m.PROJECT_PAGE_BLOCKS[-1]
+        fake.blocks["blkProject"].append(
+            {"name": name, "type": kind, "block_id": "chtDup", "position": {"x": 0, "y": 300, "w": 1, "h": 1}})
+        fake.deleted.clear()
+        run(fake)
+        self.assertEqual(fake.deleted, [("blkProject", "chtDup")])
+        self.assertEqual(sum(b["name"] == name for b in fake.blocks["blkProject"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

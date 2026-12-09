@@ -629,6 +629,20 @@ def ensure_page(title,dashboards):
 def write_page(page_id,page_blocks):
     """Create missing widgets and refresh configs of this page's own widgets."""
     existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",page_id)
+    # Two writers once raced on a new page and left same-named copies of this
+    # page's own widgets. Keep the first copy; delete only exact name+type
+    # extras of widgets this page owns.
+    removed=0
+    for name,kind,_ in page_blocks:
+        copies=[r.get("block_id") or r.get("id") for r in collect(existing)
+                if r.get("name")==name and r.get("type")==kind
+                and str(r.get("block_id") or r.get("id") or "").startswith(("cht","blk"))]
+        for extra in copies[1:]:
+            delete_dashboard_block(page_id,extra)
+            removed+=1
+            print("FEISHU_DUPLICATE_WIDGET_REMOVED name="+name)
+    if removed:
+        existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",page_id)
     names={row.get("name") for row in collect(existing) if isinstance(row.get("name"),str)}
     created=updated=0
     for name,kind,config in page_blocks:
