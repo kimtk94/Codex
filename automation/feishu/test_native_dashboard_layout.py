@@ -22,17 +22,28 @@ class LayoutTests(unittest.TestCase):
                     self.assertNotIn((x,y),used)
                     used.add((x,y))
 
-    def test_provenance_before_project_kpis_then_stages(self):
+    def test_overview_reads_asof_counts_money_revenue_quote(self):
         names=sorted(m.BLOCK_POSITIONS,
                      key=lambda name:(m.BLOCK_POSITIONS[name]["y"],
                                       m.BLOCK_POSITIONS[name]["x"]))
         self.assertEqual(names[0],"운영 안내")
-        self.assertLess(names.index("전체 프로젝트"),names.index("프로젝트 공정별 현황"))
-        order=["프로젝트 공정별 현황",m.SIF_MISSING_CARD,"미결제 프로젝트",
+        order=["전체 프로젝트","미결제 프로젝트",
                "월별 Revenue · VAT 제외 · M KRW (K USD)",m.QUOTE_CHART_NAME]
         self.assertEqual(order,sorted(order,key=names.index))
-        for name,kind,_ in m.TREND_BLOCKS:
-            self.assertEqual(name in m.BLOCK_POSITIONS,kind!="text")
+        for name in m.PROJECT_PAGE_NAMES:
+            self.assertNotIn(name,m.BLOCK_POSITIONS)
+
+    def test_project_page_holds_lists_and_x_widgets(self):
+        self.assertTrue(m.validate_dashboard_layout(m.PROJECT_PAGE_BLOCKS,m.PROJECT_PAGE_POSITIONS))
+        names=[n for n,_,_ in m.PROJECT_PAGE_BLOCKS]
+        self.assertEqual(names[:4],list(m.PROJECT_PAGE_NAMES))
+        self.assertFalse([k for _,k,_ in m.PROJECT_PAGE_BLOCKS if k=="text"])
+        self.assertFalse(set(names)&{n for n,_,_ in m.MAIN_BLOCKS})
+        self.assertEqual(set(m.MOVED_OFF_OVERVIEW),set(m.PROJECT_PAGE_NAMES))
+
+    def test_only_one_text_widget_across_both_pages(self):
+        texts=[n for n,k,_ in [*m.MAIN_BLOCKS,*m.PROJECT_PAGE_BLOCKS] if k=="text"]
+        self.assertEqual(texts,["운영 안내"])
 
     def test_unmanaged_trend_widgets_left_on_page_are_ignored(self):
         data=self._items()
@@ -68,10 +79,10 @@ class LayoutTests(unittest.TestCase):
         self.assertNotIn("+record-update",str(calls))
 
     def test_duplicate_and_overlap_are_rejected(self):
-        positions={name:dict(pos) for name,pos in m.BLOCK_POSITIONS.items()}
+        positions={name:dict(pos) for name,pos in m.PROJECT_PAGE_POSITIONS.items()}
         positions[m.SIF_MISSING_CARD]=dict(positions["프로젝트 공정별 현황"])
         with self.assertRaisesRegex(RuntimeError,"OVERLAP"):
-            m.validate_dashboard_layout(positions=positions)
+            m.validate_dashboard_layout(m.PROJECT_PAGE_BLOCKS,positions)
 
 if __name__=="__main__":
     unittest.main()

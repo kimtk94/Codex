@@ -14,10 +14,12 @@ class NativePaymentDashboardTests(unittest.TestCase):
     condition=PROJECT_BLOCKS["진행률 확인 건수"]["conditions"]
     self.assertIn({"field_name":"Progress %","operator":"isNotEmpty"},condition)
   def test_main_unpaid_widgets_use_the_payment_dashboard_scope(self):
-    from native_dashboard_cli import UNPAID_BLOCKS,UNPAID_FILTER
+    from native_dashboard_cli import UNPAID_BLOCKS,UNPAID_FILTER,PAID_FILTER
     self.assertEqual(UNPAID_FILTER,filter_lane("PAYMENT_FOLLOWUP"))
+    self.assertEqual(PAID_FILTER,filter_lane("PAID_ARCHIVED"))
     for name,typ,config in UNPAID_BLOCKS:
-      self.assertEqual(config["filter"],filter_lane("PAYMENT_FOLLOWUP"),name)
+      expected=PAID_FILTER if name=="입금 확인 · 보관 건수" else UNPAID_FILTER
+      self.assertEqual(config["filter"],expected,name)
     self.assertNotIn(name,PROJECT_BLOCKS)
   def test_payment_dashboard_all_details_exclude_paid_archive(self):
     for name,typ,config in PAYMENT_BLOCKS:

@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'automation/feishu/native_dashboard_cli.py'
+      - 'automation/feishu/x_dashboard_specs.py'
+      - 'automation/feishu/test_two_page_dashboards.py'
       - 'automation/feishu/monthly_revenue_cancellation_dashboard.py'
       - 'automation/feishu/test_monthly_revenue_cancellation_dashboard.py'
       - 'automation/feishu/weekly_quote_live_chart.py'
@@ -23,6 +25,7 @@ on:
       - 'feat/feishu-project-progress-no-ranking-*'
     paths:
       - 'automation/feishu/native_dashboard_cli.py'
+      - 'automation/feishu/x_dashboard_specs.py'
       - 'automation/feishu/quote_chart_label_sync.py'
       - '.github/workflows/feishu-native-dashboard.yml'
   workflow_run:
@@ -67,6 +70,7 @@ jobs:
           python3 -m unittest discover -s automation/feishu -p 'test_native_dashboard_layout.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_quote_chart_label_sync.py' -v
           python3 -m unittest discover -s automation/feishu -p 'test_native_progress_dashboard.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_two_page_dashboards.py' -v
           python3 - <<'PY'
           import ast
           p=ast.parse(open('automation/feishu/native_dashboard_cli.py').read())

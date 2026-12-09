@@ -8,7 +8,8 @@ and a separate count of PAID_ARCHIVED without exposing archived project rows.
 import json
 import os
 import sys
-from native_dashboard_cli import BASE,TABLE,TITLE,BLOCKS,cli,collect,ident,find_named
+from native_dashboard_cli import (BASE,TABLE,TITLE,PROJECT_PAGE_TITLE,BLOCKS,cli,collect,
+                                  ident,find_named)
 
 PAYMENT_TITLE="Novogene 결제 관리 대시보드"
 
@@ -92,7 +93,7 @@ def find_block(rows,name):
     if len(matching)>1:raise RuntimeError("DUPLICATE_PAYMENT_DASHBOARD_BLOCK")
     return next(iter(matching.values())) if matching else None
 
-def ensure_dashboard(name):
+def ensure_dashboard(name):  # unused since the Payment page retired
     listing=cli("+dashboard-list","--base-token",BASE)
     current=find_named(listing,name)
     if current:return current,False
@@ -108,69 +109,35 @@ def main():
         raise RuntimeError("REFUSE_OTHER_BASE")
     mode=os.environ.get("FEISHU_PAYMENT_DASHBOARD_MODE","plan")
     if mode not in {"plan","apply"}:raise RuntimeError("BAD_MODE")
+    # Two-page layout: the Payment page is retired. Its totals live on the
+    # overview page and its per-project list on the project page, both owned
+    # by native_dashboard_cli. This step only re-applies the active-lane scope.
     listing=cli("+dashboard-list","--base-token",BASE)
-    production=find_named(listing,TITLE)
-    if not production:raise RuntimeError("PRODUCTION_DASHBOARD_MISSING")
-    payment=find_named(listing,PAYMENT_TITLE)
-    print("FEISHU_PAYMENT_DASHBOARD_SOURCE_PASS production_existing="+str(bool(production))+
-          " payment_existing="+str(bool(payment)))
+    pages=[find_named(listing,TITLE),find_named(listing,PROJECT_PAGE_TITLE)]
+    if not pages[0]:raise RuntimeError("PRODUCTION_DASHBOARD_MISSING")
+    print("FEISHU_PAYMENT_DASHBOARD_SOURCE_PASS overview_existing=True project_page_existing="+
+          str(bool(pages[1])))
     if mode=="plan":
-        print("FEISHU_PAYMENT_DASHBOARD_PLAN_PASS widgets="+str(len(PAYMENT_BLOCKS))+
-              " updated_production_filters="+str(len(PROJECT_BLOCKS))+" writes=0")
+        print("FEISHU_PAYMENT_DASHBOARD_PLAN_PASS updated_production_filters="+
+              str(len(PROJECT_BLOCKS))+" writes=0")
         return
-    payment,created=ensure_dashboard(PAYMENT_TITLE)
-    existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",payment)
-    created_count=0
-    updated_count=0
-    for index,(name,kind,config) in enumerate(PAYMENT_BLOCKS,1):
-        prior=find_block(existing,name)
-        if prior is None and name in LEGACY_PAYMENT_NAMES:
-            prior=find_block(existing,LEGACY_PAYMENT_NAMES[name])
-        if prior:
-            # Full config update is necessary when monetary sources change
-            # from raw KRW to display-only M KRW. Preserve owner filters.
-            print("FEISHU_PAYMENT_UPDATE_START scope=payment widget="+str(index)+
-                  " kind="+kind+" name="+name,flush=True)
-            try:
-                cli("+dashboard-block-update","--base-token",BASE,
-                    "--dashboard-id",payment,"--block-id",block_id(prior),
-                    "--name",name,
-                    "--data-config",json.dumps(config,ensure_ascii=False,
-                                               separators=(",",":")))
-            except RuntimeError as exc:
-                raise RuntimeError("PAYMENT_WIDGET_UPDATE_FAILED index="+str(index)+
-                                   " kind="+kind+" name="+name) from exc
-            updated_count+=1
-            continue
-        cli("+dashboard-block-create","--base-token",BASE,
-            "--dashboard-id",payment,"--name",name,"--type",kind,
-            "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
-        created_count+=1
-        print("FEISHU_PAYMENT_WIDGET_CREATED type="+kind)
-    final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",payment)
-    missing=[name for name,_,_ in PAYMENT_BLOCKS if not find_block(final,name)]
-    if missing:raise RuntimeError("PAYMENT_WIDGETS_MISSING_"+str(len(missing)))
-
-    original=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",production)
+    rows={page:cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",page)
+          for page in pages if page}
     updated=0
     for name,flt in PROJECT_BLOCKS.items():
-        block=find_block(original,name)
-        if not block:raise RuntimeError("PRODUCTION_PROJECT_BLOCK_NOT_FOUND")
-        bid=block_id(block)
+        hits=[(page,find_block(r,name)) for page,r in rows.items() if find_block(r,name)]
+        if len(hits)!=1:raise RuntimeError("PRODUCTION_PROJECT_BLOCK_NOT_FOUND")
+        page,block=hits[0]
         print("FEISHU_PAYMENT_UPDATE_START scope=production kind=filter name="+name,flush=True)
         try:
             cli("+dashboard-block-update","--base-token",BASE,
-                "--dashboard-id",production,"--block-id",bid,
+                "--dashboard-id",page,"--block-id",block_id(block),
                 "--data-config",json.dumps({"filter":flt},ensure_ascii=False,separators=(",",":")))
         except RuntimeError as exc:
             raise RuntimeError("PRODUCTION_FILTER_UPDATE_FAILED name="+name) from exc
         updated+=1
-    print("FEISHU_PROJECT_PAYMENT_DASHBOARDS_PASS production="+production+
-          " payment="+payment+" payment_widgets="+str(len(PAYMENT_BLOCKS))+
-          " created="+str(created_count)+" owner_filters_updated="+str(updated_count)+
-          " production_filters="+str(updated)+
-          " source=Feishu_Base source_record_writes=0 VERCEL_REQUIRED=FALSE")
-    print("FEISHU_PAYMENT_DASHBOARD_BASE_URL=https://ocnz4cb25scn.feishu.cn/base/"+BASE)
+    print("FEISHU_PROJECT_PAYMENT_DASHBOARDS_PASS production_filters="+str(updated)+
+          " payment_page=retired source=Feishu_Base source_record_writes=0 VERCEL_REQUIRED=FALSE")
 
 if __name__=="__main__":
     try:main()
