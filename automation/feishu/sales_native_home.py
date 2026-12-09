@@ -144,7 +144,7 @@ def presentation(key,title,source_index):
     if key in PINNED_KEYS:
         rank=CURATED_ORDER.index(key)+1
         if key=="X_MY_PROJECTS":
-            title="프로젝트 운영 대시보드"
+            title="전체 현황"
         return rank, f"{rank:02d} · {title}", COLOR_KEY_MAP[key]
     return 100+source_index, title, "관리용"
 CURATED_VIEW="업무용 메뉴"
@@ -161,9 +161,9 @@ CHART_SHORTCUT_ENV={
 # Stable, already verified Feishu native dashboard links, never generic '열기'.
 GRAPH_LINK_LABELS={
     # Both trend charts now live on the overview page.
-    "MONTHLY_TREND":"Novogene 프로젝트 운영 대시보드",
-    "WEEKLY_TREND":"Novogene 프로젝트 운영 대시보드",
-    "X_MY_PROJECTS":"Novogene 프로젝트 운영 대시보드",
+    "MONTHLY_TREND":"Novogene 전체 현황",
+    "WEEKLY_TREND":"Novogene 전체 현황",
+    "X_MY_PROJECTS":"Novogene 전체 현황",
 }
 PROJECT_OPS_DASHBOARD_ID="blkzYT2OAVQssL3Y"
 EXTERNAL_SHORTCUT_KEYS=("PROJECT_ACTIVE_QUOTE","PROJECT_BILLING_QUOTE")

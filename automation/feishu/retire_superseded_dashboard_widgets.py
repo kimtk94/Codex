@@ -14,9 +14,9 @@ import subprocess
 import sys
 
 BASE = "IpMkbUD0vaFqtYs93a3csXtdn1b"
-PROJECT_DASHBOARD = "blkzYT2OAVQssL3Y"   # Novogene 프로젝트 운영 대시보드
+PROJECT_DASHBOARD = "blkzYT2OAVQssL3Y"   # Novogene 전체 현황
 OVERVIEW_DASHBOARD = "blkagqTkkxI8dd8c"  # Novogene 통합 운영 대시보드
-PROJECT_TITLE = "Novogene 프로젝트 운영 대시보드"
+PROJECT_TITLE = "Novogene 전체 현황"
 MARK_PREFIX = "[삭제 예정] "
 OVERVIEW_TITLE = MARK_PREFIX + "Novogene 통합 운영 대시보드"
 
