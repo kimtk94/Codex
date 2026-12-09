@@ -1,0 +1,8 @@
+# Research Batch V9: design and evidence gates
+
+75 tasks in 15 matrix chunks (30 topic-level design jobs producing 180 hypothetical scenarios, 40 candidate metadata audits, 5 pinned aggregate reanalyses). Public scientific topics, not CRM/contact mappings. No new private data, no raw reads, no subject-level outputs, no quantitative access permission implied.
+
+- Design: numerical noncentral-t (256-node chi-square quantile quadrature, checked at 512 nodes) paired/independent continuous outcomes; binary endpoint normal approximation; binomial rare-carrier recruitment. Independent units, six endpoint sensitivity and 15% unusable allowance. These are scenario calculations, not study-specific recommendations or observed effects. Interactions, time-to-event, clustering and treatment-specific effects require separate power models.
+- Audit: verify V8 JSON byte hashes and IDs, distinguish replicate keys from donor IDs, distinguish species and assay, retain quantitative access HOLD. For blocked candidate metadata, use bounded exact-accession NCBI EUtils metadata retry only. No expression files downloaded.
+- Aggregate: V7/V8 pinned JSON bytes; CRC exact positive-direction intervals (same cohort), salt robust direction summary, PDAC/HS library evaluability. No scientific completion or independent replication claims.
+- CI: read-only, 2 simultaneous chunks (metadata requests paced), immutable prior run IDs, one consolidated artifact; local unit tests and actual result verification before merge.

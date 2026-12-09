@@ -1,0 +1,615 @@
+{
+  "schema_version": 1,
+  "tasks": [
+    {
+      "id": "design-ev-pdl1",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Pretreatment serum EV PD-L1 protein abundance",
+      "unit": "independent patient; prespecified response strata and assay normalization"
+    },
+    {
+      "id": "design-ild-prognosis",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Baseline plasma injury protein score",
+      "unit": "independent patient; defined follow-up; continuous pilot endpoint only, not survival power"
+    },
+    {
+      "id": "design-obesity-crc",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Tumor versus normal B-cell fraction",
+      "unit": "patient pair; BMI interaction requires separate powered model"
+    },
+    {
+      "id": "design-idh-glioma",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Peritumoral versus core precursor-state expression score",
+      "unit": "patient pair; genotype and therapy history verified"
+    },
+    {
+      "id": "design-luad-hmga1",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Solid versus non-solid region HMGA1 expression score",
+      "unit": "patient pair; multiple ROIs aggregated per patient"
+    },
+    {
+      "id": "design-tnbc-aurkb",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Pretreatment versus residual tumor AURKB program score",
+      "unit": "patient pair; regimen fixed; RNA not protein activity"
+    },
+    {
+      "id": "design-mronj-dbh",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Pre-event serum DBH abundance",
+      "unit": "independent patient; time-to-event design requires event-based planning"
+    },
+    {
+      "id": "design-spatial-atlas",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Prespecified tissue-level atlas concordance score",
+      "unit": "independent donor; no cell or ROI pseudo-replication"
+    },
+    {
+      "id": "design-mash-cyp450",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Plasma bile-acid signature by fibrosis stratum",
+      "unit": "independent patient; fasting and medication covariates"
+    },
+    {
+      "id": "design-gastric-metaplasia",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Rare-cell spatial signature across matched lesion regions",
+      "unit": "patient pair; detection threshold and histology verified"
+    },
+    {
+      "id": "design-ibd-rare-variant",
+      "kind": "design",
+      "design": "carrier",
+      "endpoint": "Recruitment feasibility for rare variant carriers",
+      "unit": "independent patient; hypothetical carrier probability, not allele-frequency estimate"
+    },
+    {
+      "id": "design-tnbc-brain-metastasis",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Primary versus brain metastasis immune expression score",
+      "unit": "matched patient pair; treatment history fixed"
+    },
+    {
+      "id": "design-obesity-metabolomics",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Pre/post weight-change metabolite signature",
+      "unit": "patient pair; fasting status and treatment covariates"
+    },
+    {
+      "id": "design-pdac-vgll1-h19",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Within-donor matched model VGLL1 program change",
+      "unit": "independent donor-derived line pair; time and treatment interaction requires separate design"
+    },
+    {
+      "id": "design-endometrial-kras-tp53",
+      "kind": "design",
+      "design": "binary",
+      "endpoint": "Treatment response proportion by prespecified mutation status",
+      "unit": "independent patient; subtype confounding and rare genotype prevalence separate"
+    },
+    {
+      "id": "design-gynecologic-metabolomics",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Prespecified single-cancer plasma metabolite score",
+      "unit": "independent patient; hold-out cohort and batch balancing"
+    },
+    {
+      "id": "design-gastric-cldn18",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Pre/post targeted-treatment B-cell spatial score",
+      "unit": "patient pair; CLDN18.2 IHC and sampling verification"
+    },
+    {
+      "id": "design-liver-runx3",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Periportal versus pericentral endothelial program score",
+      "unit": "independent donor pair; zonation and HSC markers; not causal signaling"
+    },
+    {
+      "id": "design-cscc-invasion",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Superficial versus deep invasive-front junction score",
+      "unit": "patient pair; pathology and WES linkage verified"
+    },
+    {
+      "id": "design-as-ev",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Prespecified serum EV protein score in AS versus inflammatory controls",
+      "unit": "independent patient; preanalytical EV protocol"
+    },
+    {
+      "id": "design-depression-organoid",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "DCLK3/CALY prespecified transcriptional score",
+      "unit": "independent donor; organoid batches nested within donor"
+    },
+    {
+      "id": "design-hcc-ferroptosis",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "ECM-high versus ECM-low regional expression score",
+      "unit": "patient pair; sorafenib exposure; not ferroptosis activity"
+    },
+    {
+      "id": "design-pig-lipidomics",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Muscle lipid signature by breed",
+      "unit": "independent animal; litter and age balance"
+    },
+    {
+      "id": "design-hidradenitis",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Pre/post lesion CXCL13-associated tissue score",
+      "unit": "patient pair; spatial localization separate from RNA co-detection"
+    },
+    {
+      "id": "design-fish-temperature",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Stress-response gene score by genotype within temperature arm",
+      "unit": "independent fish; tank clustering and interaction separate"
+    },
+    {
+      "id": "design-masld-ev",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Prespecified EV lipid signature by disease stage",
+      "unit": "independent donor; neutrophil EV identity and isolation"
+    },
+    {
+      "id": "design-salt-immunity",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Intestinal immune score in high versus normal salt",
+      "unit": "independent animal; cages and tissue pairing; organ interaction separate"
+    },
+    {
+      "id": "design-gbm-dhrs13",
+      "kind": "design",
+      "design": "paired",
+      "endpoint": "Within donor-derived line DHRS13 perturbation expression score",
+      "unit": "independent line pair; time interaction separately powered"
+    },
+    {
+      "id": "design-radiation-brain",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Prespecified hippocampal Ccl2 expression score",
+      "unit": "independent animal; region nested within animal"
+    },
+    {
+      "id": "design-diabetic-ed-srpx2",
+      "kind": "design",
+      "design": "independent",
+      "endpoint": "Prespecified Srpx2 expression score by intervention",
+      "unit": "independent animal; cell subtype and functional endpoint separate"
+    },
+    {
+      "id": "audit-as-gse220130-design",
+      "kind": "audit",
+      "prior_id": "as-gse220130-design",
+      "prior_sha256": "86a7b47e48541643a379d6f705b01b448bb11238a7c269a58d04619c7f15fa62",
+      "prior_status": "completed",
+      "accession": "GSE220130",
+      "topic": "as"
+    },
+    {
+      "id": "audit-as-gse232131-design",
+      "kind": "audit",
+      "prior_id": "as-gse232131-design",
+      "prior_sha256": "a8b90ca1d985b862a2d14f93ef31c947eac0256b3bc66bf88536bc531e0fefb8",
+      "prior_status": "blocked",
+      "accession": "GSE232131",
+      "topic": "as"
+    },
+    {
+      "id": "audit-as-gse243689-design",
+      "kind": "audit",
+      "prior_id": "as-gse243689-design",
+      "prior_sha256": "8392f391b8a96b1959c9302916a659bbdc72268bd6e3b38796b0402aad48620f",
+      "prior_status": "blocked",
+      "accession": "GSE243689",
+      "topic": "as"
+    },
+    {
+      "id": "audit-as-gse288581-design",
+      "kind": "audit",
+      "prior_id": "as-gse288581-design",
+      "prior_sha256": "b050b1b964b422f61e05007e94a771c59fed68944a1eea550cac9a3429a7bfaf",
+      "prior_status": "blocked",
+      "accession": "GSE288581",
+      "topic": "as"
+    },
+    {
+      "id": "audit-as-gse299639-design",
+      "kind": "audit",
+      "prior_id": "as-gse299639-design",
+      "prior_sha256": "f22e7716b3238ca86cacf4fbbbac8deb61fc40f55be138c30e3796c97fc4764a",
+      "prior_status": "completed",
+      "accession": "GSE299639",
+      "topic": "as"
+    },
+    {
+      "id": "audit-depression-gse178071-design",
+      "kind": "audit",
+      "prior_id": "depression-gse178071-design",
+      "prior_sha256": "958e0900801b8bed38ebffbd189d60fcc8815c9538067ed622bd93b948b92946",
+      "prior_status": "completed",
+      "accession": "GSE178071",
+      "topic": "depression"
+    },
+    {
+      "id": "audit-depression-gse208438-design",
+      "kind": "audit",
+      "prior_id": "depression-gse208438-design",
+      "prior_sha256": "2109a0f2498805b88071d070ce283fa6d382fe5b589c29f85b7203c15b5c46e7",
+      "prior_status": "blocked",
+      "accession": "GSE208438",
+      "topic": "depression"
+    },
+    {
+      "id": "audit-depression-gse236482-design",
+      "kind": "audit",
+      "prior_id": "depression-gse236482-design",
+      "prior_sha256": "e6bfbcc473c78319f53ba07b340332f87af6a0e2ed473b77be796d1abd1b0dd9",
+      "prior_status": "blocked",
+      "accession": "GSE236482",
+      "topic": "depression"
+    },
+    {
+      "id": "audit-depression-gse285923-design",
+      "kind": "audit",
+      "prior_id": "depression-gse285923-design",
+      "prior_sha256": "bbc9580073129fb4baccde76825347c29867a884e3316e3c12c286808f285d26",
+      "prior_status": "completed",
+      "accession": "GSE285923",
+      "topic": "depression"
+    },
+    {
+      "id": "audit-depression-gse296202-design",
+      "kind": "audit",
+      "prior_id": "depression-gse296202-design",
+      "prior_sha256": "b4c7170a2a8984da4beb3f5fc19f50fb351e985ebfa0f995387e1abe2f20dfa6",
+      "prior_status": "blocked",
+      "accession": "GSE296202",
+      "topic": "depression"
+    },
+    {
+      "id": "audit-gastric-gse210991-design",
+      "kind": "audit",
+      "prior_id": "gastric-gse210991-design",
+      "prior_sha256": "c9a1e6e94d1d01f5436bb4fc5949a76d15174021f784559e7701a194b8ecadaa",
+      "prior_status": "blocked",
+      "accession": "GSE210991",
+      "topic": "gastric"
+    },
+    {
+      "id": "audit-gastric-gse210995-design",
+      "kind": "audit",
+      "prior_id": "gastric-gse210995-design",
+      "prior_sha256": "d7a0d453657af1c68479a732ea716a403298c7e5fda8bcdb851f90de3db7b644",
+      "prior_status": "blocked",
+      "accession": "GSE210995",
+      "topic": "gastric"
+    },
+    {
+      "id": "audit-gastric-gse249874-design",
+      "kind": "audit",
+      "prior_id": "gastric-gse249874-design",
+      "prior_sha256": "9fb96bd0726be45d21c9fdbb88ed5b0027e76b5b92ba3428ea27e8d1a31fca9f",
+      "prior_status": "blocked",
+      "accession": "GSE249874",
+      "topic": "gastric"
+    },
+    {
+      "id": "audit-gastric-gse302888-design",
+      "kind": "audit",
+      "prior_id": "gastric-gse302888-design",
+      "prior_sha256": "12cef728cebad6ee4a1aa1419779ab0e29c8fbf3394303e81c5909f74301f77c",
+      "prior_status": "completed",
+      "accession": "GSE302888",
+      "topic": "gastric"
+    },
+    {
+      "id": "audit-gastric-gse309560-design",
+      "kind": "audit",
+      "prior_id": "gastric-gse309560-design",
+      "prior_sha256": "0ca7f1d142d34c3f00502c0e54ab46e1e1f345380ecfd79dd9ac662f60882deb",
+      "prior_status": "completed",
+      "accession": "GSE309560",
+      "topic": "gastric"
+    },
+    {
+      "id": "audit-glioma-gse324631-design",
+      "kind": "audit",
+      "prior_id": "glioma-gse324631-design",
+      "prior_sha256": "8c2520fd738beced1d7cd1ce138dafd067de58e5ea51b74ca833b3037febaeea",
+      "prior_status": "blocked",
+      "accession": "GSE324631",
+      "topic": "glioma"
+    },
+    {
+      "id": "audit-glioma-gse329531-design",
+      "kind": "audit",
+      "prior_id": "glioma-gse329531-design",
+      "prior_sha256": "68c330f2612e05ec5e8269b774728c771a2109252ee1aadad8515a748102abc7",
+      "prior_status": "completed",
+      "accession": "GSE329531",
+      "topic": "glioma"
+    },
+    {
+      "id": "audit-glioma-gse336473-design",
+      "kind": "audit",
+      "prior_id": "glioma-gse336473-design",
+      "prior_sha256": "7d094a3de98454bc204c8769d82a03e86531c71a0733208b7b28de3252d3d2e2",
+      "prior_status": "completed",
+      "accession": "GSE336473",
+      "topic": "glioma"
+    },
+    {
+      "id": "audit-glioma-gse339482-design",
+      "kind": "audit",
+      "prior_id": "glioma-gse339482-design",
+      "prior_sha256": "c7a8de5d7a081876a7dc7f42c364766dbbb680af41b1669b9ff8f06718cfe8a2",
+      "prior_status": "completed",
+      "accession": "GSE339482",
+      "topic": "glioma"
+    },
+    {
+      "id": "audit-glioma-gse355248-design",
+      "kind": "audit",
+      "prior_id": "glioma-gse355248-design",
+      "prior_sha256": "ebe95a07daf4af3a447adb955f6559158c638795aa46ed343f9c8ba5083dd9ab",
+      "prior_status": "blocked",
+      "accession": "GSE355248",
+      "topic": "glioma"
+    },
+    {
+      "id": "audit-luad-gse316274-design",
+      "kind": "audit",
+      "prior_id": "luad-gse316274-design",
+      "prior_sha256": "dc50e658b1a14e6e4d5f81ab86b37211f7693a8a10b7a10e1fd64f5c50bc948a",
+      "prior_status": "blocked",
+      "accession": "GSE316274",
+      "topic": "luad"
+    },
+    {
+      "id": "audit-luad-gse316275-design",
+      "kind": "audit",
+      "prior_id": "luad-gse316275-design",
+      "prior_sha256": "3966dce00e8e0aa692c8b0589a8eeca00d9e6953dd99b83d9b904ff4883d797e",
+      "prior_status": "blocked",
+      "accession": "GSE316275",
+      "topic": "luad"
+    },
+    {
+      "id": "audit-luad-gse326531-design",
+      "kind": "audit",
+      "prior_id": "luad-gse326531-design",
+      "prior_sha256": "241e95507e2cedd9ecc761eb7abedbfa4834ee51b85bedf5d49e0d31ab5ab951",
+      "prior_status": "completed",
+      "accession": "GSE326531",
+      "topic": "luad"
+    },
+    {
+      "id": "audit-luad-gse343870-design",
+      "kind": "audit",
+      "prior_id": "luad-gse343870-design",
+      "prior_sha256": "cf4b0d2be954c414501b4478a768d5269f3aabbff052eee5637078fa38c10435",
+      "prior_status": "blocked",
+      "accession": "GSE343870",
+      "topic": "luad"
+    },
+    {
+      "id": "audit-luad-gse355082-design",
+      "kind": "audit",
+      "prior_id": "luad-gse355082-design",
+      "prior_sha256": "c67d34c5bf83ffbef7018d137ddaff6bba57deacec8b84c211737612dbae141d",
+      "prior_status": "completed",
+      "accession": "GSE355082",
+      "topic": "luad"
+    },
+    {
+      "id": "audit-masld-gse255312-design",
+      "kind": "audit",
+      "prior_id": "masld-gse255312-design",
+      "prior_sha256": "39a2d9a0daf59aa37667dbce6d4ca5048e0834eaa85bc9f86f6fd7c5457ea3e0",
+      "prior_status": "blocked",
+      "accession": "GSE255312",
+      "topic": "masld"
+    },
+    {
+      "id": "audit-masld-gse308046-design",
+      "kind": "audit",
+      "prior_id": "masld-gse308046-design",
+      "prior_sha256": "4fd6054b7a3fddd388091288c75a2110d35176e9d62e0e3392b300f4b3ae0fad",
+      "prior_status": "completed",
+      "accession": "GSE308046",
+      "topic": "masld"
+    },
+    {
+      "id": "audit-masld-gse311229-design",
+      "kind": "audit",
+      "prior_id": "masld-gse311229-design",
+      "prior_sha256": "783e4c2434680572a2dd8a770d7e7d9c72e8e0431e2cda376a79e36b9abdb5c6",
+      "prior_status": "completed",
+      "accession": "GSE311229",
+      "topic": "masld"
+    },
+    {
+      "id": "audit-masld-gse328398-design",
+      "kind": "audit",
+      "prior_id": "masld-gse328398-design",
+      "prior_sha256": "e2fbfbf70230cd5499eddb8a6da40040136b0528c35955ee8f0c5b5a9ab8d733",
+      "prior_status": "completed",
+      "accession": "GSE328398",
+      "topic": "masld"
+    },
+    {
+      "id": "audit-masld-gse343862-design",
+      "kind": "audit",
+      "prior_id": "masld-gse343862-design",
+      "prior_sha256": "8a1dc51dc42be1897929cf4699caa0eae50e577f57e92c5e619fe173b3cad917",
+      "prior_status": "completed",
+      "accession": "GSE343862",
+      "topic": "masld"
+    },
+    {
+      "id": "audit-mronj-gse303003-design",
+      "kind": "audit",
+      "prior_id": "mronj-gse303003-design",
+      "prior_sha256": "473e3cd26438aa5c5d049e78faa88b365900443da253de1e1219b239f1a6adff",
+      "prior_status": "blocked",
+      "accession": "GSE303003",
+      "topic": "mronj"
+    },
+    {
+      "id": "audit-mronj-gse306512-design",
+      "kind": "audit",
+      "prior_id": "mronj-gse306512-design",
+      "prior_sha256": "0b802dcda40779bf27cf1e30c7838ec3ab9e5bc39ccfdc4927f615f7e3c172df",
+      "prior_status": "completed",
+      "accession": "GSE306512",
+      "topic": "mronj"
+    },
+    {
+      "id": "audit-mronj-gse318554-design",
+      "kind": "audit",
+      "prior_id": "mronj-gse318554-design",
+      "prior_sha256": "fb0cba9f59724ece4047131490834cb29b6e82b0aa72a8ad6be4ae188645f645",
+      "prior_status": "completed",
+      "accession": "GSE318554",
+      "topic": "mronj"
+    },
+    {
+      "id": "audit-mronj-gse344036-design",
+      "kind": "audit",
+      "prior_id": "mronj-gse344036-design",
+      "prior_sha256": "94866e9523adc53fb4e9937547370bd55d910d86b67327c1eef32ad63b3f8480",
+      "prior_status": "blocked",
+      "accession": "GSE344036",
+      "topic": "mronj"
+    },
+    {
+      "id": "audit-mronj-gse356439-design",
+      "kind": "audit",
+      "prior_id": "mronj-gse356439-design",
+      "prior_sha256": "a5bd03d0127d9b9116cc7c9c065b16835793f6328091f843a293eb73a3cf8799",
+      "prior_status": "completed",
+      "accession": "GSE356439",
+      "topic": "mronj"
+    },
+    {
+      "id": "audit-renal-gse269511-design",
+      "kind": "audit",
+      "prior_id": "renal-gse269511-design",
+      "prior_sha256": "df7d2979c958770091ab2eaa86765205df9843b369df8962e69d352d025be83b",
+      "prior_status": "completed",
+      "accession": "GSE269511",
+      "topic": "renal"
+    },
+    {
+      "id": "audit-renal-gse293392-design",
+      "kind": "audit",
+      "prior_id": "renal-gse293392-design",
+      "prior_sha256": "9924e411eaf4110ddf92d7cb5290e03374cce5121d1c9eb74d627ad270c9d796",
+      "prior_status": "completed",
+      "accession": "GSE293392",
+      "topic": "renal"
+    },
+    {
+      "id": "audit-renal-gse298451-design",
+      "kind": "audit",
+      "prior_id": "renal-gse298451-design",
+      "prior_sha256": "78a298a5d6c3ec98e77bffee3be02ffec44cf36b86418f9a276240738e6ae7de",
+      "prior_status": "completed",
+      "accession": "GSE298451",
+      "topic": "renal"
+    },
+    {
+      "id": "audit-renal-gse298727-design",
+      "kind": "audit",
+      "prior_id": "renal-gse298727-design",
+      "prior_sha256": "a10ed4bb800db86eadcad2f6c1375e945d3a909742a2831d27c0181404e1f850",
+      "prior_status": "completed",
+      "accession": "GSE298727",
+      "topic": "renal"
+    },
+    {
+      "id": "audit-renal-gse311806-design",
+      "kind": "audit",
+      "prior_id": "renal-gse311806-design",
+      "prior_sha256": "599eab06a604947dfd0523d2a2bb6d13e64b73db1d81137021779793b41b563f",
+      "prior_status": "completed",
+      "accession": "GSE311806",
+      "topic": "renal"
+    },
+    {
+      "id": "aggregate-crc-primary-exact-sign-family",
+      "kind": "aggregate",
+      "prior_id": "crc-primary-exact-sign-family",
+      "prior_sha256": "d7b542c354429a723d4f5584d896c746bf11ab64716080d8570767d354811729",
+      "prior_status": "completed",
+      "prior_group": "v8"
+    },
+    {
+      "id": "aggregate-salt-intestine-prior-robustness",
+      "kind": "aggregate",
+      "prior_id": "salt-intestine-prior-robustness",
+      "prior_sha256": "90ce51228b9f4dec7c18659332d0938641479f1705e63a5bb03e978550bb85e7",
+      "prior_status": "completed",
+      "prior_group": "v7"
+    },
+    {
+      "id": "aggregate-salt-pbmc-prior-robustness",
+      "kind": "aggregate",
+      "prior_id": "salt-pbmc-prior-robustness",
+      "prior_sha256": "e7980272ee429ac24e857055629f134b508d7bd4930b649c7ead696f4d5e1701",
+      "prior_status": "completed",
+      "prior_group": "v7"
+    },
+    {
+      "id": "aggregate-pdac-depth-summary",
+      "kind": "aggregate",
+      "prior_id": "pdac-depth-summary",
+      "prior_sha256": "a693d858cc1308b2c25dfefd67d2e08fbbd46abe683cb67f3399072dffbc63fc",
+      "prior_status": "partial",
+      "prior_group": "v7"
+    },
+    {
+      "id": "aggregate-hs-depth-summary",
+      "kind": "aggregate",
+      "prior_id": "hs-depth-summary",
+      "prior_sha256": "7a8df472e5a6e5f49a82ce56cce2a5ba09abf2661ab4e505d760f466766be913",
+      "prior_status": "partial",
+      "prior_group": "v7"
+    }
+  ]
+}
