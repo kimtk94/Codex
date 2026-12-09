@@ -16,7 +16,7 @@ from native_payment_dashboard_cli import PAYMENT_BLOCKS
 
 
 DASHBOARD_ID = "blkagqTkkxI8dd8c"
-TITLE = "Novogene 통합 운영 대시보드"
+TITLE = "[삭제 예정] Novogene 통합 운영 대시보드"  # retired; delete by hand
 
 # UI widget identifiers are not API block_id values. Resolve the unique reviewed
 # names/types from this exact dashboard, then retain those API IDs for the whole
