@@ -50,9 +50,10 @@ BLOCKS=[
     # is exactly "not prepayment and no SIF submission evidence yet".
     (SIF_MISSING_CARD,"statistics",{"table_name":TABLE,"count_all":True,
         "filter":{"conjunction":"and","conditions":[SIF_NOT_SUBMITTED]}}),
+    # Feishu ranking accepts only sort.type=value; each project counts 1.
     (SIF_MISSING_LIST,"ranking",{"table_name":TABLE,"count_all":True,
         "group_by":[{"field_name":"Project Display Name","mode":"integrated",
-                     "sort":{"type":"group","order":"asc"}}],
+                     "sort":{"type":"value","order":"desc"}}],
         "limit_size":200,
         "filter":{"conjunction":"and","conditions":[SIF_NOT_SUBMITTED]}}),
 
