@@ -10,11 +10,11 @@ class LayoutTests(unittest.TestCase):
                           "type":kind,
                           "block_id":"cht"+str(i+101),
                           "position":dict(m.BLOCK_POSITIONS[name])}
-                         for i,(name,kind,_) in enumerate(m.BLOCKS)]}
+                         for i,(name,kind,_) in enumerate(m.MAIN_BLOCKS)]}
 
     def test_every_block_is_in_the_grid_without_overlap(self):
         self.assertTrue(m.validate_dashboard_layout())
-        self.assertEqual(len(m.BLOCK_POSITIONS),len(m.BLOCKS))
+        self.assertEqual(len(m.BLOCK_POSITIONS),len(m.MAIN_BLOCKS))
         used=set()
         for item in m.BLOCK_POSITIONS.values():
             for x in range(item["x"],item["x"]+item["w"]):
@@ -28,13 +28,16 @@ class LayoutTests(unittest.TestCase):
                                       m.BLOCK_POSITIONS[name]["x"]))
         self.assertEqual(names[0],"운영 안내")
         self.assertLess(names.index("전체 프로젝트"),names.index("프로젝트 공정별 현황"))
-        for name,_,_ in m.TREND_BLOCKS:
-            self.assertNotIn(name,m.BLOCK_POSITIONS)
+        order=["프로젝트 공정별 현황",m.SIF_MISSING_CARD,"미결제 프로젝트",
+               "월별 Revenue · VAT 제외 · M KRW (K USD)",m.QUOTE_CHART_NAME]
+        self.assertEqual(order,sorted(order,key=names.index))
+        for name,kind,_ in m.TREND_BLOCKS:
+            self.assertEqual(name in m.BLOCK_POSITIONS,kind!="text")
 
     def test_unmanaged_trend_widgets_left_on_page_are_ignored(self):
         data=self._items()
-        data["items"].append({"name":m.QUOTE_CHART_NAME,"type":"combo",
-                              "block_id":"chtOld1","position":{"x":0,"y":21,"w":12,"h":7}})
+        data["items"].append({"name":"SIF 상태","type":"pie",
+                              "block_id":"chtOld1","position":{"x":8,"y":13,"w":4,"h":7}})
         with mock.patch.object(m,"cli") as call:
             m.apply_dashboard_layout("blkTest",data)
         call.assert_not_called()
@@ -57,7 +60,7 @@ class LayoutTests(unittest.TestCase):
         data["items"][0]["position"]["y"]=50
         with mock.patch.object(m,"cli",return_value=self._items()) as call:
             m.apply_dashboard_layout("blkTest",data)
-        self.assertEqual(call.call_count,2*len(m.BLOCKS)+1)
+        self.assertEqual(call.call_count,2*len(m.MAIN_BLOCKS)+1)
         calls=[p.args for p in call.call_args_list]
         self.assertTrue(all(p[0] in {"+dashboard-block-update",
                                      "+dashboard-block-list"} for p in calls))
@@ -66,7 +69,7 @@ class LayoutTests(unittest.TestCase):
 
     def test_duplicate_and_overlap_are_rejected(self):
         positions={name:dict(pos) for name,pos in m.BLOCK_POSITIONS.items()}
-        positions["SIF 상태"]=dict(positions["프로젝트 공정별 현황"])
+        positions[m.SIF_MISSING_CARD]=dict(positions["프로젝트 공정별 현황"])
         with self.assertRaisesRegex(RuntimeError,"OVERLAP"):
             m.validate_dashboard_layout(positions=positions)
 

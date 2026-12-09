@@ -10,8 +10,13 @@ from native_payment_dashboard_cli import PROJECT_BLOCKS
 
 class ProgressDashboardTests(unittest.TestCase):
     def test_rankings_are_not_in_project_dashboard(self):
-        self.assertFalse(any(kind=="ranking" and config.get("table_name")==TABLE
-                             for _,kind,config in BLOCKS))
+        # The only list is the SIF-missing project list, sorted by name;
+        # nothing ranks projects by progress.
+        from native_dashboard_cli import SIF_MISSING_LIST
+        rankings=[(name,config) for name,kind,config in BLOCKS if kind=="ranking"]
+        self.assertEqual([name for name,_ in rankings],[SIF_MISSING_LIST])
+        self.assertEqual(rankings[0][1]["group_by"][0]["sort"],{"type":"group","order":"asc"})
+        self.assertNotIn("Progress %",str(rankings[0][1]))
         self.assertNotIn(LEGACY_PROGRESS_RANK,[x[0] for x in BLOCKS])
     def test_individual_records_keep_percent_and_stage(self):
         self.assertIn(("진행률 미확인 건수","statistics"),[
@@ -27,7 +32,7 @@ class ProgressDashboardTests(unittest.TestCase):
         for name,kind,config in BLOCKS:
             if config.get("table_name")==TABLE:
                 self.assertIn(ACTIVE_STAGE,config["filter"]["conditions"],name)
-        self.assertEqual(len(PROJECT_BLOCKS),6)
+        self.assertEqual(len(PROJECT_BLOCKS),7)
         for flt in PROJECT_BLOCKS.values():
             self.assertEqual(flt["conditions"].count(ACTIVE_STAGE),1)
     def test_project_dashboard_has_no_quote_or_revenue_chart(self):
@@ -36,6 +41,13 @@ class ProgressDashboardTests(unittest.TestCase):
         self.assertFalse(names & {x[0] for x in TREND_BLOCKS})
         self.assertFalse([x for x in BLOCKS if x[1] in {"combo","line"}])
         self.assertEqual(len([x for x in TREND_BLOCKS if x[1]=="combo"]),1)
+    def test_sif_missing_excludes_prepayment_by_state(self):
+        from native_dashboard_cli import SIF_MISSING_CARD,SIF_MISSING_LIST
+        for target in (SIF_MISSING_CARD,SIF_MISSING_LIST):
+            cfg=next(c for n,_,c in BLOCKS if n==target)
+            self.assertIn({"field_name":"SIF State","operator":"is","value":"NOT_VERIFIED"},
+                          cfg["filter"]["conditions"])
+            self.assertIn(ACTIVE_STAGE,cfg["filter"]["conditions"])
     def test_legacy_delete_only_named_typed_dashboard_block(self):
         existing={"items":[
             {"name":LEGACY_PROGRESS_RANK,"block_id":"chtRank1","type":"ranking"},
