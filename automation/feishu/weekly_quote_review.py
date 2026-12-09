@@ -225,6 +225,8 @@ def review_rows(source,overrides=None,now=None):
             if flag:
                 evidence_source="FRESH_SFDC_EXPORT"
                 evidence_when=cell(old,"Exported At KST")
+        if cell(row,"Approval Evidence")=="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING":
+            flag=evidence_source=evidence_when=""
         status="ACTIVE" if flag=="1" else "INACTIVE" if flag=="0" else "UNKNOWN"
         approved="YES" if flag=="1" else "NO" if flag=="0" else "UNVERIFIED"
         manual=bool(overrides.get(key,False))
@@ -238,7 +240,7 @@ def review_rows(source,overrides=None,now=None):
             reason="ACTIVE_NOT_VERIFIED"
         detail=quote_detail(detail_by_qid.get(qid,[])) if verified_mail else quote_detail([])
         amount=amount_by_sid.get(sid) if flag=="1" else None
-        pending_amount=provisional.get(sid) if not flag else None
+        pending_amount=provisional.get(sid) if not flag and cell(row,"Approval Evidence")!="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING" else None
         combined=amount if flag=="1" else pending_amount if not flag else None
         output[key]={
             "Source Key":key,

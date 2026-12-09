@@ -59,6 +59,7 @@ class MailApprovalBridgeTests(unittest.TestCase):
         self.assertEqual(len(retired),1)
         self.assertEqual(latest[0]["Quotation Name"],data["Quotation Approval Auto"][0]["quotation_name"])
         self.assertEqual(latest[0]["Quote Status"],"UNKNOWN")
+        self.assertEqual(latest[0]["Approval Evidence"],"APPROVED_TEXT_QQ_MAIL_REPORT_PENDING")
         self.assertEqual(latest[0]["Verified Amount kUSD"],"")
 
     def test_repeat_does_not_double_count(self):

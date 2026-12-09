@@ -56,7 +56,7 @@ def main():
         if len(r)<9:continue
         it={"date":dateval(r[3]),"quote":r[7],"name":r[6],"id":r[8],"evidence":"VERIFIED_LEGACY_RECORD","source":"Quotation Approval List"}
         k=key(it)
-        if k not in ("qid:","sf:"):unified[k]=it
+        if k not in ("qid:","sf:") and (k not in unified or it["date"]>unified[k]["date"]):unified[k]=it
     for r in auto[1:]:
         if len(r)<6 or r[0]=="":continue
         it={"date":dateval(r[0]),"quote":r[1],"name":r[2],"id":r[3],"evidence":r[5],"source":r[7] if len(r)>7 else ""}

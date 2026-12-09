@@ -41,7 +41,8 @@ class WriterTriggerPolicyTests(unittest.TestCase):
 
     def test_pr_paths_are_narrow_and_job_set_explicit(self):
         self.assertEqual(set(self.doc["on"]["pull_request"]["paths"]),
-            {".github/workflows/css-mail-readonly.yml", "automation/ops/test_css_mail_writer_trigger.py"})
+            {".github/workflows/css-mail-readonly.yml", "automation/ops/test_css_mail_writer_trigger.py",
+             "automation/css_mail/quotation_approval_extract.py", "automation/css_mail/test_quotation_approval_labels.py"})
         self.assertEqual(set(self.doc["jobs"]), {"offline-trigger-policy","css-mail"})
 
 

@@ -1202,6 +1202,9 @@ def setup_views(token, paths, scope="all"):
             if scope=="quote" and table=="Project Progress Board" and name in {
                     "04 위험 검토","05 연결 충돌","06 연결 확인","07 이전 원본 보존",*SIF_VIEW_NAMES}:
                 continue
+            if scope=="operations" and table==QUOTE_REVIEW_TABLE and name=="전체 Quote 목록":
+                # Quote-only migration owns this new filter, not the project writer.
+                continue
             pairs=list(zip(spec[1::2],spec[2::2]))
             filtered=bool(pairs and pairs[0][0])
             pending_name = "설정중_" + name if filtered else name
@@ -1313,13 +1316,14 @@ def main():
         overrides=quote_manual_overrides(existing_review)
         review=build_quote_review(sources,overrides,now=dt.datetime.now(KST))
         output["Weekly Quote KPI"]=weekly_rows(sources,review=review)
-    setup_views(token,paths,scope=scope)
     if scope!="operations":
         review_flags=sync_quote_review(
             token,paths[QUOTE_REVIEW_TABLE],review,existing_review,timestamp())
         if any(overrides.get(r["Source Key"],False)!=
                review_flags.get(r["Source Key"],False) for r in review):
             raise SafeError("WEEKLY_REVIEW_OVERRIDE_CONFLICT_BEFORE_KPI")
+    # Install latest-only list filter after the review rows have been verified.
+    setup_views(token,paths,scope=scope)
     bounds={"Monthly Tax Invoice":50,"Weekly Quote KPI":120,"Project SIF Monitor":70}
     total=0
     if scope!="quote":

@@ -10,7 +10,7 @@ APPROVED_TEXT does not by itself prove Active or any money amount.
 import collections
 import datetime as dt
 from zoneinfo import ZoneInfo
-from quote_process_amount import sf15,quote_id,week_for,validate_source,cell,MY_SALES_OWNER
+from quote_process_amount import sf15,quote_id,week_for,validate_source,cell,MY_SALES_OWNER,approval_amea,AMEA_ID
 
 KST=ZoneInfo("Asia/Seoul")
 
@@ -51,7 +51,6 @@ def supplement(source,now=None,window_days=21):
         current_sid[sid]=qid
         current_qid[qid]=sid
         canonical_by_sid[sid]=row
-        from quote_process_amount import approval_amea
         if approval_amea(row):known_ameas.add(approval_amea(row))
     raw=collections.defaultdict(set)
     for row in source.get("SFDC Email Quotation Raw",[]):
@@ -80,7 +79,7 @@ def supplement(source,now=None,window_days=21):
             continue
         sid=sf15(cell(row,"salesforce_record_id"))
         qid=quote_id(cell(row,"quotation_name"))
-        if not sid or not qid or not cell(row,"quotation_id").startswith("AMEA"):
+        if not sid or not qid or not AMEA_ID.fullmatch(cell(row,"quotation_id")):
             counts["invalid_immutable_approval_id"]+=1
             continue
         if sid in current_sid or qid in current_qid:
@@ -92,13 +91,14 @@ def supplement(source,now=None,window_days=21):
             if not before or when<=before:
                 counts["already_counted"]+=1
                 continue
-            if cell(old,"AMEA Quotation ID")!=cell(row,"quotation_id"):
+            if approval_amea(old)!=cell(row,"quotation_id").upper():
                 raise RuntimeError("APPROVAL_MAIL_AMEA_CONFLICT")
             # Same immutable quote reapproved: approval timestamp changes,
             # and current price/Active is still verified separately.
         opps=raw.get(qid,set())
         known_amea=cell(row,"quotation_id").upper() in known_ameas
-        if not verified or len(opps)!=1:
+        report_pending=not verified or len(opps)!=1
+        if report_pending:
             if not known_amea:
                 counts["quote_to_opportunity_not_exact"]+=1
                 continue
@@ -118,7 +118,7 @@ def supplement(source,now=None,window_days=21):
             "AMEA Quotation ID":cell(row,"quotation_id"),
             "Quotation Name":qid,
             "SFDC Record ID":sid,
-            "Approval Evidence":"APPROVED_TEXT_QQ_MAIL",
+            "Approval Evidence":"APPROVED_TEXT_QQ_MAIL_REPORT_PENDING" if report_pending else "APPROVED_TEXT_QQ_MAIL",
             "Week Status":start.isoformat()+" ~ "+last.isoformat(),
             "Active":"UNVERIFIED",
             "Quote Status":"UNKNOWN",
