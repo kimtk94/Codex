@@ -25,13 +25,14 @@ EXPECTED_VIEWS = {
     "11 결제 완료 · 보관": "vewIKJf0Fj",
 }
 TARGETS = {
-    "WEEKLY_TREND": ("blkDo2hZZajDNR87", None),
-    "MONTHLY_TREND": ("blk6h2KPqrSzEAlG", None),
+    # Both trend charts now live on the overview page (two-page layout).
+    "WEEKLY_TREND": ("blkzYT2OAVQssL3Y", None),
+    "MONTHLY_TREND": ("blkzYT2OAVQssL3Y", None),
     "X_MY_PROJECTS": ("blkzYT2OAVQssL3Y", "07 · 프로젝트 운영 대시보드"),
 }
 LINK_LABELS = {
-    "WEEKLY_TREND": "Novogene · Weekly Quote 그래프",
-    "MONTHLY_TREND": "Novogene · 월별 Revenue 그래프",
+    "WEEKLY_TREND": "Novogene 프로젝트 운영 대시보드",
+    "MONTHLY_TREND": "Novogene 프로젝트 운영 대시보드",
     "X_MY_PROJECTS": "Novogene 프로젝트 운영 대시보드",
 }
 EXPECTED_STATUS="DASHBOARD_PRESENT"

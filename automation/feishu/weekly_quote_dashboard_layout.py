@@ -115,15 +115,10 @@ def apply_layout(dashboard_id,mode="apply"):
     return pending
 
 def main():
-    if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
-        raise RuntimeError("WEEKLY_LAYOUT_OTHER_BASE_BLOCKED")
-    mode=os.environ.get("FEISHU_PORTAL_MODE","plan")
-    if mode not in ("plan","apply"):
-        raise RuntimeError("WEEKLY_LAYOUT_BAD_MODE")
-    did=find_named(cli("+dashboard-list","--base-token",BASE),DASHBOARD_TITLE)
-    if not did or not did.startswith("blk"):
-        raise RuntimeError("WEEKLY_LAYOUT_DASHBOARD_MISSING")
-    apply_layout(did,mode)
+    # Retired with the two-page layout: these blocks now sit on the overview
+    # page, and native_dashboard_cli owns their positions there. Moving them
+    # from here as well would fight that owner on every run.
+    print("WEEKLY_LAYOUT_RETIRED owner=native_dashboard_cli writes=0",flush=True)
 
 if __name__=="__main__":
     try:main()

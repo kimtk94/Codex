@@ -160,8 +160,9 @@ CHART_SHORTCUT_ENV={
 }
 # Stable, already verified Feishu native dashboard links, never generic '열기'.
 GRAPH_LINK_LABELS={
-    "MONTHLY_TREND":"Novogene · 월별 Revenue 그래프",
-    "WEEKLY_TREND":"Novogene · Weekly Quote 그래프",
+    # Both trend charts now live on the overview page.
+    "MONTHLY_TREND":"Novogene 프로젝트 운영 대시보드",
+    "WEEKLY_TREND":"Novogene 프로젝트 운영 대시보드",
     "X_MY_PROJECTS":"Novogene 프로젝트 운영 대시보드",
 }
 PROJECT_OPS_DASHBOARD_ID="blkzYT2OAVQssL3Y"

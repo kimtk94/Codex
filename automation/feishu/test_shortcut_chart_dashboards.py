@@ -19,12 +19,24 @@ class ChartShortcutTests(unittest.TestCase):
             components=s.expected_components(chart,note,kind,source)
             self.assertEqual(components[0][1],kind)
             self.assertEqual(components[0][2]["table_name"],source)
-            self.assertEqual(components[1][1],"text")
             if kind=="line":
-                self.assertEqual(components[2][0],s.MONTHLY_LIST_NAME)
-                self.assertEqual(components[2][1],"ranking")
-                self.assertEqual(components[2][2]["table_name"],"Monthly Tax Invoice")
-                self.assertEqual(components[2][2]["series"][0]["field_name"],"Net Revenue M KRW")
+                # No long note on the overview; the month list sits under the chart.
+                self.assertEqual(len(components),2)
+                self.assertEqual(components[1][0],s.MONTHLY_LIST_NAME)
+                self.assertEqual(components[1][1],"ranking")
+                self.assertEqual(components[1][2]["table_name"],"Monthly Tax Invoice")
+                self.assertEqual(components[1][2]["series"][0]["field_name"],"Net Revenue M KRW")
+            else:
+                self.assertEqual(components[1][1],"text")
+
+    def test_both_charts_live_on_the_overview_page(self):
+        self.assertEqual({row[2] for row in s.CHARTS},{s.OVERVIEW_TITLE})
+
+    def test_weekly_link_note_is_short(self):
+        url="https://ocnz4cb25scn.feishu.cn/base/IpMkbUD0vaFqtYs93a3csXtdn1b?table=tblReview&view=vewFive"
+        note=s.expected_components(s.CHARTS[1][3],s.CHARTS[1][4],"combo","Weekly Quote Review",url)[1]
+        self.assertIn(url,note[2]["text"])
+        self.assertNotIn("추정치",note[2]["text"])
 
     def test_weekly_scope_does_not_select_monthly(self):
         self.assertEqual([row[0] for row in s.selected_charts("weekly")],["WEEKLY_TREND"])
@@ -109,28 +121,26 @@ class ChartShortcutTests(unittest.TestCase):
         sleep.assert_called_once_with(2)
 
     def test_existing_identity_export_does_not_assert_content_success(self):
-        dashboards={"items":[{"name":row[2],"dashboard_id":"blk"+str(i)}
-                             for i,row in enumerate(s.CHARTS)]}
+        dashboards={"items":[{"name":s.OVERVIEW_TITLE,"dashboard_id":"blk0"}]}
         ids=s.existing_dashboard_ids(dashboards,s.CHARTS)
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"env"
             with mock.patch.dict(s.os.environ,{"GITHUB_ENV":str(path)}):
                 s.export_dashboard_ids(ids)
             self.assertEqual(set(path.read_text().splitlines()),{
-                row[1]+"=blk"+str(i) for i,row in enumerate(s.CHARTS)})
+                row[1]+"=blk0" for row in s.CHARTS})
 
     def test_missing_widgets_created_then_verified(self):
         name,kind,config=s.expected_components(
             s.CHARTS[0][3],s.CHARTS[0][4],"line","Monthly Tax Invoice")[0]
         after={"items":[{"name":name,"type":kind,"block_id":"cht123"},
-                        {"name":"월별 Revenue 표시 기준","type":"text","block_id":"cht456"},
                         {"name":s.MONTHLY_LIST_NAME,"type":"ranking","block_id":"cht789"}]}
         with mock.patch.object(s,"cli",side_effect=[
-            {"items":[]},{"ok":True},{"ok":True},{"ok":True},after]) as cli:
+            {"items":[]},{"ok":True},{"ok":True},after]) as cli:
             count=s.verify_components("blkNew",s.expected_components(
                 s.CHARTS[0][3],s.CHARTS[0][4],"line","Monthly Tax Invoice"),True)
-        self.assertEqual(count,3)
-        self.assertEqual(cli.call_count,5)
+        self.assertEqual(count,2)
+        self.assertEqual(cli.call_count,4)
 
     def test_existing_chart_avoids_writes(self):
         comp=s.expected_components(
