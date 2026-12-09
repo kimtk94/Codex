@@ -7,7 +7,7 @@ on:
         description: 'Set only by the Repository Scheduler (cron tick, UTC)'
         type: string
         default: ''
-  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
+  # Not scheduled: this workflow is disabled in GitHub (disabled_manually).
   pull_request:
     paths:
       - 'automation_policy/**'

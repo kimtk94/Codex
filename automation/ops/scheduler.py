@@ -55,7 +55,6 @@ SCHEDULE = {
     "sfdc-contact-lookup-readiness.yml": ["15 0,3,8 * * 1-5"],
     "css-central-workflow-health.yml": ["17 0,3,6,9,12,15,18,21 * * *"],
     "css-recurring-sources-watchdog.yml": ["40 2,5,8,11,14,17,20,23 * * *"],
-    "serverless-harness-smoke.yml": ["17,47 * * * *"],
     "lead-sent-audit-validation.yml": ["17,47 * * * *"],
     "feishu-lead-action-delta.yml": ["5,35 0-9 * * 1-5"],
     "sfdc-email-decisions-sync.yml": ["7,37 * * * *"],
@@ -147,7 +146,6 @@ DISPATCH = {
     "sfdc-contact-lookup-readiness.yml": {},
     "css-central-workflow-health.yml": {},
     "css-recurring-sources-watchdog.yml": {"apply_stale_writer": "true"},
-    "serverless-harness-smoke.yml": {},
 }
 BOT = "github-actions[bot]"
 
