@@ -11,6 +11,8 @@ class MarkTest(unittest.TestCase):
             op = args[0]
             if op == "+dashboard-list":
                 return {"items": [{"dashboard_id": m.OVERVIEW_DASHBOARD, "name": state["dash"]},
+                                  *[{"dashboard_id": d, "name": state.get(d, m.MARK_PREFIX + n)}
+                                    for d, n in m.MARK_DASHBOARDS[1:]],
                                   {"dashboard_id": m.PROJECT_DASHBOARD, "name": "Novogene 프로젝트 운영 대시보드"}]}
             if op == "+dashboard-block-list":
                 return {"items": [{"block_id": "chtSif", "name": state["pie"], "type": "pie"},
@@ -20,8 +22,9 @@ class MarkTest(unittest.TestCase):
                 state["pie"] = args[args.index("--name") + 1]
                 return {}
             if op == "+dashboard-update":
-                self.assertEqual(args[args.index("--dashboard-id") + 1], m.OVERVIEW_DASHBOARD)
-                state["dash"] = args[args.index("--name") + 1]
+                d = args[args.index("--dashboard-id") + 1]
+                self.assertIn(d, [x for x, _ in m.MARK_DASHBOARDS])
+                state["dash" if d == m.OVERVIEW_DASHBOARD else d] = args[args.index("--name") + 1]
                 return {}
             raise AssertionError("unexpected " + op)
         return cli
@@ -33,6 +36,14 @@ class MarkTest(unittest.TestCase):
             self.assertEqual(state["pie"], "[삭제 예정] SIF 상태")
             self.assertEqual(state["dash"], "[삭제 예정] Novogene 통합 운영 대시보드")
             m.mark()
+
+    def test_mark_renames_unused_dashboards(self):
+        state = {"dash": m.MARK_PREFIX + "Novogene 통합 운영 대시보드", "pie": m.MARK_PREFIX + "SIF 상태"}
+        state.update({d: n for d, n in m.MARK_DASHBOARDS[1:]})
+        with mock.patch.object(m, "cli", side_effect=self.fake(state)):
+            m.mark()
+        for d, n in m.MARK_DASHBOARDS[1:]:
+            self.assertEqual(state[d], m.MARK_PREFIX + n)
 
     def test_mark_refuses_unexpected_dashboard_name(self):
         state = {"dash": "다른 이름", "pie": "[삭제 예정] SIF 상태"}

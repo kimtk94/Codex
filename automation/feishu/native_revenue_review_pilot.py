@@ -30,7 +30,7 @@ BASE = "IpMkbUD0vaFqtYs93a3csXtdn1b"
 ROOT = "/open-apis/bitable/v1/apps/" + BASE
 OFFICIAL = "Monthly Tax Invoice"
 OFFICIAL_ID = "tblXLFQWiEK9REZL"
-TITLE = "Revenue 집계 검토 · 2026-10~11 스냅샷"
+TITLE = "[삭제 예정] Revenue 집계 검토 · 2026-10~11 스냅샷"  # retired; delete by hand
 LEGACY_TITLE = "Revenue 집계 검토 · 2026-10 스냅샷"
 # Reviewed source snapshot 2026-11-25. A count change requires a new
 # review, not a silent expansion of the approved frozen cohort.

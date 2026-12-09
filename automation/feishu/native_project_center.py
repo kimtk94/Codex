@@ -19,7 +19,7 @@ from project_data_checks import COVERAGE, CURRENT, CARRYOVER
 
 TABLE_ID = SOURCE_TABLE_IDS[TABLE]
 
-TITLE = "Novogene 프로젝트 관리 센터"
+TITLE = "[삭제 예정] Novogene 프로젝트 관리 센터"  # retired; delete by hand
 OUTSTANDING_CHART = "상태별 미수금 (M KRW)"
 MODES = ("plan", "verify", "apply", "repair-sort", "view-order")
 LEGACY_PAYMENT_TITLES = {
