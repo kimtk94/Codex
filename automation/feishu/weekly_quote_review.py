@@ -235,7 +235,7 @@ def review_rows(source,overrides=None,now=None):
         header,header_status=header_match(headers,row)
         if header:
             flag=header["active"]
-            evidence_source="QQ_QUOTATION_HEADER_VERIFIED"
+            evidence_source=header["active_evidence"]
             evidence_when=headers["received"].strftime("%Y-%m-%d %H:%M:%S KST")
         elif (header_status not in ("HEADER_UNAVAILABLE","HEADER_NO_MATCH") or
               cell(row,"Approval Evidence")=="APPROVED_TEXT_QQ_MAIL_REPORT_PENDING"):
@@ -284,7 +284,7 @@ def review_rows(source,overrides=None,now=None):
             **detail,
             "참고 금액 K USD":quote_k_usd(amount),
             "참고 견적 USD":format_quote_usd(amount),
-            "금액 근거":((HEADER_EVIDENCE if header else "SOURCE_QQ_PROCESS_OWNER_PARITY") if amount is not None
+            "금액 근거":((header["amount_evidence"] if header else "SOURCE_QQ_PROCESS_OWNER_PARITY") if amount is not None
                         else "NO_VALUE"),
             "합산 상태":NOT_INCLUDED if reason else INCLUDED,
             "제외 이유":reason,
@@ -306,8 +306,8 @@ def review_rows(source,overrides=None,now=None):
             PENDING_EVIDENCE:"NO_VALUE",**quote_detail([]),"참고 금액 K USD":None,
             "참고 견적 USD":"NO_VALUE","금액 근거":"NO_VALUE",
             "합산 상태":SUPERSEDED,"제외 이유":"SUPERSEDED_APPROVAL"}
-    print("QUOTE_HEADER_REVIEW state="+header_state+" name_matched="+str(sum(bool(r.get(REPORT_NAME_FIELD)) for r in output.values()))+
-          " direct_price="+str(sum(r.get("금액 근거")==HEADER_EVIDENCE for r in output.values())),flush=True)
+    print("QUOTE_HEADER_REVIEW state="+header_state+" origin="+(headers["origin"] if headers else "UNAVAILABLE")+" name_matched="+str(sum(bool(r.get(REPORT_NAME_FIELD)) for r in output.values()))+
+          " direct_price="+str(sum(r.get("금액 근거") in {HEADER_EVIDENCE,"SOURCE_USER_UPLOAD_QUOTATION_HEADER_DISCOUNTED_USD"} for r in output.values())),flush=True)
     print("QUOTE_AMEA_LATEST_PASS latest="+str(len(approval))+
           " superseded="+str(len(superseded))+" retained_history="+str(len(output)))
     print("QUOTE_REVIEW_SOURCE_PASS total="+str(len(output))

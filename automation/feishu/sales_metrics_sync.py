@@ -31,7 +31,7 @@ from project_settlement import (
     manual_receipt, finalize, counts,
 )
 from latest_payment_bridge import build_payment_evidence
-from quote_process_amount import weekly_calculations, latest_approval_partition, week_for as approval_week, approval_stamp, HEADER_TAB, HEADER_ENTITY, verified_quote_headers, header_match
+from quote_process_amount import weekly_calculations, latest_approval_partition, week_for as approval_week, approval_stamp, HEADER_TAB, HEADER_ENTITY, HEADER_UPLOAD_TAB, HEADER_UPLOAD_AUDIT, HEADER_UPLOAD_STAMP, verified_quote_headers, header_match
 from approval_mail_weekly_bridge import supplement as reconcile_mail_approvals
 from weekly_quote_review import (
     TABLE as QUOTE_REVIEW_TABLE, SCHEMA as QUOTE_REVIEW_SCHEMA,
@@ -123,6 +123,8 @@ REQUIRED = {
     "SFDC Weekly Overview": ("week_start", "week_end", "quotation_approvals", "approvals_created_in_week", "krw_per_usd"),
     "Quotation Approval List": ("week_start", "salesforce_record_id", "quotation_id"),
     HEADER_TAB: ("Quotation: SFDC Quotation ID","Quotation: ID","Quotation Name","Opportunity ID","Active","Exclude Tax After Discount USD"),
+    HEADER_UPLOAD_TAB: ("Quotation: SFDC Quotation ID","*Account Id","Account Name","Contact ID","Contact Name","Opportunity ID","Opportunity Name","Quotation: ID","Quotation Name","Active","Sync CMS","Exclude Tax After Discount USD","Quotation Create Date","Contract Creation"),
+    HEADER_UPLOAD_AUDIT: ("Source Kind","Source File",HEADER_UPLOAD_STAMP,"Rows","Unique QID","Unique SFDC Record ID","Original File SHA256","Content SHA256","State","Timestamp Evidence"),
     "Quote Approval Dedup": ("Approval KST", "SFDC Record ID", "Quotation Name",
                              "Quote Status", "Approved AND Active"),
     "Quotation Approval Auto": ("approval_mail_at_kst","quotation_id","quotation_name",
@@ -234,6 +236,25 @@ def cell(row,name):
     return str(row.get(name) or "").strip()
 
 
+def load_quote_header_upload(session):
+    """Resolve the two optional user-owned upload tabs, never create them."""
+    url="https://sheets.googleapis.com/v4/spreadsheets/"+UNIFIED_SHEET+"?fields=sheets(properties(title))"
+    try:
+        response=session.get(url,timeout=45)
+    except Timeout:
+        raise SafeError("SHEETS_QUOTE_UPLOAD_CATALOG_TIMEOUT") from None
+    if not response.ok:
+        raise SafeError("SHEETS_QUOTE_UPLOAD_CATALOG_READ_FAILED_"+str(response.status_code))
+    tabs={r.get("properties",{}).get("title") for r in response.json().get("sheets",[])}
+    wanted={HEADER_UPLOAD_TAB,HEADER_UPLOAD_AUDIT}
+    if not (tabs&wanted):
+        return {}
+    if not wanted.issubset(tabs):
+        raise SafeError("SHEETS_QUOTE_UPLOAD_PAIR_INCOMPLETE")
+    return {HEADER_UPLOAD_TAB:req_sheet(session,UNIFIED_SHEET,HEADER_UPLOAD_TAB,3000),
+            HEADER_UPLOAD_AUDIT:req_sheet(session,UNIFIED_SHEET,HEADER_UPLOAD_AUDIT,30)}
+
+
 def sheet_sources():
     s=sheets_session()
     conf=[
@@ -268,6 +289,8 @@ def sheet_sources():
         raise SafeError("DUPLICATE_QUOTE_HEADER_AUDIT")
     if header_audit and cell(header_audit[0],"State") in ("STAGED_NOT_PROMOTED","PRESERVED_NO_NEW_REPORT"):
         outputs[HEADER_TAB]=req_sheet(s,UNIFIED_SHEET,HEADER_TAB,3000)
+    if os.environ.get("FEISHU_METRIC_SCOPE","all").strip().lower()!="operations":
+        outputs.update(load_quote_header_upload(s))
     if not outputs["CSS Project Dashboard"] or not outputs["Revenue Invoice Base"] or not outputs["SFDC Weekly Overview"]:
         raise SafeError("MANDATORY_SOURCES_EMPTY")
     return outputs

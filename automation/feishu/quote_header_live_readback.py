@@ -37,6 +37,7 @@ def load_sources():
     audit=[r for r in source["SFDC Email Ingest Audit"] if q.cell(r,"Entity")==q.HEADER_ENTITY]
     if len(audit)==1 and q.cell(audit[0],"State") in q.APPROVED_SOURCE_STATES:
         source[q.HEADER_TAB]=m.req_sheet(session,m.UNIFIED_SHEET,q.HEADER_TAB,3000)
+    source.update(m.load_quote_header_upload(session))
     return source,session
 
 def snapshot(records):
@@ -92,7 +93,7 @@ def compare(source,records,now):
             price=w.quote_k_usd(header["amount_usd"]) if header["active"]=="1" else None
             observed=live.dec(fields.get(live.AMOUNT_FIELD))
             expected_price=q.D(str(price)) if price is not None else None
-            if observed!=expected_price or (price is not None and live.plain(fields.get("금액 근거"))!=q.HEADER_EVIDENCE):
+            if observed!=expected_price or (price is not None and live.plain(fields.get("금액 근거"))!=header["amount_evidence"]):
                 issues["DISCOUNTED_AMOUNT_MISMATCH"]+=1
             if price is not None and price==0:
                 counters["MATCHED_ACTIVE_ZERO_USD"]+=1
@@ -105,8 +106,8 @@ def compare(source,records,now):
             try:live.audit_stack_fields(fields)
             except SafeError:issues["SUPERSEDED_NOT_ISOLATED"]+=1
     return {"latest":len(latest),"superseded":len(old),"source_rows":len(effective),
-            "sink_rows":len(actual),"header_rows":len(source.get(q.HEADER_TAB,[])),
-            "header_state":state,"matches":dict(counters),"issues":dict(issues)}
+            "sink_rows":len(actual),"header_rows":len(headers["sid"]) if headers else 0,
+            "header_state":state,"header_origin":headers["origin"] if headers else "UNAVAILABLE","matches":dict(counters),"issues":dict(issues)}
 
 def verify_metadata(token,root,tid):
     fields=get_fields(token,target_path(root,tid))
@@ -151,7 +152,7 @@ def main():
     path=target_path(root,tid)
     records=list_all(path+"/records",token,"quote_header_independent_readback")
     result=compare(source,records,now)
-    print("QUOTE_HEADER_SOURCE latest="+str(result["latest"])+" superseded="+str(result["superseded"])+" source_rows="+str(result["source_rows"])+" sink_rows="+str(result["sink_rows"])+" header_rows="+str(result["header_rows"])+" state="+result["header_state"],flush=True)
+    print("QUOTE_HEADER_SOURCE latest="+str(result["latest"])+" superseded="+str(result["superseded"])+" source_rows="+str(result["source_rows"])+" sink_rows="+str(result["sink_rows"])+" header_rows="+str(result["header_rows"])+" state="+result["header_state"]+" origin="+result["header_origin"],flush=True)
     for name,count in sorted(result["matches"].items()):
         print("QUOTE_HEADER_MATCH_"+name+"="+str(count),flush=True)
     for name,count in sorted(result["issues"].items()):
@@ -166,6 +167,8 @@ def main():
                           (m.CSS_SHEET,"Quotation Approval Auto",1000)):
         if m.req_sheet(session,book,tab,limit)!=source[tab]:
             raise SafeError("QUOTE_HEADER_READBACK_SOURCE_CHANGED")
+    if m.load_quote_header_upload(session)!={k:source[k] for k in (q.HEADER_UPLOAD_TAB,q.HEADER_UPLOAD_AUDIT) if k in source}:
+        raise SafeError("QUOTE_HEADER_READBACK_SOURCE_CHANGED")
     if result["issues"] or result["header_state"]!="HEADER_VERIFIED":
         raise SafeError("QUOTE_HEADER_READBACK_PARITY_HOLD")
     print("QUOTE_HEADER_READBACK_PASS views="+str(views)+" source_writes=0 record_writes=0 browser_popup_verified=0",flush=True)

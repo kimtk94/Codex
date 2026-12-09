@@ -5,7 +5,7 @@ from unittest.mock import patch
 import quote_header_live_readback as a
 import quote_process_amount as q
 import weekly_quote_review as w
-from test_quote_process_amount import header_fixture,NOW
+from test_quote_process_amount import header_fixture,upload_fixture,NOW
 
 class HeaderReadbackTests(unittest.TestCase):
     def sample(self):
@@ -31,6 +31,15 @@ class HeaderReadbackTests(unittest.TestCase):
         self.assertEqual(result["issues"]["APPROVAL_VERSION_MISMATCH"],1)
         self.assertEqual(result["issues"]["QUOTATION_NAME_MISMATCH"],1)
         self.assertEqual(result["issues"]["DISCOUNTED_AMOUNT_MISMATCH"],1)
+
+    def test_user_upload_exact_parity_and_separate_origin(self):
+        source=upload_fixture()
+        source["Quote Approval Dedup"][0]["AMEA Quotation ID"]="AMEA2026110101"
+        records=[{"fields":r} for r in w.review_rows(source,now=NOW)]
+        result=a.compare(source,records,NOW)
+        self.assertEqual(result["header_origin"],"USER_UPLOAD")
+        self.assertEqual(result["matches"]["HEADER_EXACT"],1)
+        self.assertEqual(result["issues"],{})
 
     def test_missing_report_distinct_from_explicit_zero(self):
         source=header_fixture(price="0")
