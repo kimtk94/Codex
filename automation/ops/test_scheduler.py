@@ -167,5 +167,16 @@ class MigrationContractTests(unittest.TestCase):
         self.assertNotIn("scheduler.yml", scheduler.SCHEDULE)
 
 
+    def test_scheduler_rearms_itself_and_spaces_dispatches(self):
+        text = (W / "scheduler.yml").read_text(encoding="utf-8")
+        rearm = text.split("\n  rearm:\n", 1)[1]
+        self.assertIn("always()", rearm)
+        self.assertIn("github.event_name != 'pull_request'", rearm)
+        self.assertIn("workflows/scheduler.yml/dispatches", rearm)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
+        budget = scheduler.MAX_DISPATCH_PER_RUN * scheduler.DISPATCH_SPACING_SECONDS
+        self.assertLess(budget, 6 * 60)
+
+
 if __name__ == "__main__":
     unittest.main()
