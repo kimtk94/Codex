@@ -82,3 +82,19 @@ All forecasts get an eigenvalue floor of 1e-8; the number of repairs is reported
 ## Reporting
 
 Everything is reported, including failures and repair counts. Nothing is re-tuned after the run.
+
+## Implementation fix (2026-12-09, after the first run; rules unchanged)
+
+**What went wrong in run 48201578057**
+- The ERC function used a fixed-point update w ∝ 1/(Σw).
+- It can return negative weights when correlations are negative: for a stock/bond matrix it gave TLT −28%.
+- So it was not the long-only ERC the protocol specifies.
+
+**The fix**
+- Replaced with cyclical coordinate descent on min ½w'Σw − Σ b·log w. This guarantees positive weights.
+- A test with negative correlations was added.
+
+**What is affected**
+- Only the ERC-based outputs change: the ERC volatilities and `candidate_erc`.
+- The NLL, GMV and KX04 results do not use ERC and are unaffected.
+- Both runs are reported.

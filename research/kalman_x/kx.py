@@ -95,21 +95,23 @@ def gmv(S: np.ndarray) -> np.ndarray:
     return w / w.sum()
 
 
-def erc(S: np.ndarray, iters=500, tol=1e-10) -> np.ndarray:
-    """Long-only equal-risk-contribution weights (fixed-point iteration)."""
+def erc(S: np.ndarray, iters=1000, tol=1e-12) -> np.ndarray:
+    """Long-only equal-risk-contribution weights.
+
+    Cyclical coordinate descent on min 0.5 w'Sw - sum(b log w) (Griveau-Billion et al.),
+    which keeps every weight positive even with negative correlations; then normalised.
+    """
     n = len(S)
-    w = 1 / np.sqrt(np.diag(S))
-    w /= w.sum()
+    b = np.full(n, 1.0 / n)
+    x = 1 / np.sqrt(np.diag(S))
     for _ in range(iters):
-        m = S @ w
-        new = 1 / m
-        new /= new.sum()
-        new = 0.5 * w + 0.5 * new
-        if np.abs(new - w).max() < tol:
-            w = new
+        old = x.copy()
+        for i in range(n):
+            c = S[i] @ x - S[i, i] * x[i]
+            x[i] = (-c + math.sqrt(c * c + 4 * S[i, i] * b[i])) / (2 * S[i, i])
+        if np.abs(x - old).max() < tol * max(1.0, np.abs(x).max()):
             break
-        w = new
-    return w
+    return x / x.sum()
 
 
 # ------------------------------------------------------------------ helpers

@@ -39,6 +39,15 @@ class Models(unittest.TestCase):
         self.assertAlmostEqual(w.sum(), 1.0)
         self.assertTrue((w > 0).all())
 
+    def test_erc_positive_with_negative_correlation(self):
+        v = np.array([.15, .15, .2, .1]) / np.sqrt(252)
+        C = np.array([[1, .9, -.6, .1], [.9, 1, -.5, .1], [-.6, -.5, 1, .2], [.1, .1, .2, 1]])
+        S = C * np.outer(v, v)
+        w = K.erc(S)
+        self.assertTrue((w > 0).all())
+        rc = w * (S @ w)
+        self.assertLess(rc.max() / rc.min() - 1, 1e-4)
+
     def test_gmv_sums_to_one(self):
         S = np.diag([.01, .02, .04])
         self.assertAlmostEqual(K.gmv(S).sum(), 1.0)
