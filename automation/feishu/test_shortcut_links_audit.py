@@ -6,8 +6,9 @@ import shortcut_links_audit as a
 from sales_native_home import BASE_URL, SHORTCUT_KEYS, GRAPH_LINK_LABELS, PROJECT_OPS_DASHBOARD_ID
 
 LINKS={
-    "MONTHLY_TREND":(BASE_URL+"?table=blkMonthly1234","DASHBOARD_VERIFIED"),
-    "WEEKLY_TREND":(BASE_URL+"?table=blkWeekly1234","DASHBOARD_VERIFIED"),
+    # Two-page layout: both trend shortcuts open the overview page.
+    "MONTHLY_TREND":(BASE_URL+"?table="+PROJECT_OPS_DASHBOARD_ID,"DASHBOARD_VERIFIED"),
+    "WEEKLY_TREND":(BASE_URL+"?table="+PROJECT_OPS_DASHBOARD_ID,"DASHBOARD_VERIFIED"),
     "SIF_EVIDENCE":(BASE_URL+"?table=tblSif1234&view=vewSif1234","VIEW_VERIFIED"),
     "X_MY_PROJECTS":(BASE_URL+"?table="+PROJECT_OPS_DASHBOARD_ID,"DASHBOARD_VERIFIED"),
     "PAYMENT_FOLLOWUP":(BASE_URL+"?table=tblPayment1234&view=vewPayment1234","VIEW_VERIFIED"),
@@ -93,7 +94,7 @@ class LinkAuditTests(unittest.TestCase):
         ]
         def find(_,title):
             if title=="Novogene 프로젝트 운영 대시보드":return PROJECT_OPS_DASHBOARD_ID
-            return "blkMonthly1234" if "월별" in title else "blkWeekly1234"
+            raise AssertionError("unexpected dashboard title "+title)
         with mock.patch.object(a,"cli",return_value=[]),\
              mock.patch.object(a,"find_named",side_effect=find),\
              mock.patch.object(a,"verify_components"),\

@@ -103,13 +103,10 @@ def apply(did,mode):
           +" layout="+("EXACT" if exact else "FEISHU_AUTO_NORMALIZED_SAFE"),flush=True)
 
 def main():
-    if os.getenv("FEISHU_BASE_APP_TOKEN")!=BASE:
-        raise RuntimeError("MONTHLY_LAYOUT_BASE_NOT_ALLOWED")
-    mode=os.getenv("FEISHU_PORTAL_MODE","plan")
-    if mode not in ("plan","apply"):raise RuntimeError("MONTHLY_LAYOUT_BAD_MODE")
-    did=find_named(cli("+dashboard-list","--base-token",BASE),DASHBOARD_TITLE)
-    if not did or not did.startswith("blk"):raise RuntimeError("MONTHLY_LAYOUT_DASHBOARD_MISSING")
-    apply(did,mode)
+    # Retired with the two-page layout: these blocks now sit on the overview
+    # page, and native_dashboard_cli owns their positions there. Moving them
+    # from here as well would fight that owner on every run.
+    print("MONTHLY_LAYOUT_RETIRED owner=native_dashboard_cli writes=0",flush=True)
 
 if __name__=="__main__":
     try:main()

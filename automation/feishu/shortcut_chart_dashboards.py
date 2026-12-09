@@ -13,29 +13,23 @@ import sys
 import time
 import unicodedata
 
-from native_dashboard_cli import BASE, CHART_SPECS, cli, collect, find_named, ident
+from native_dashboard_cli import (BASE, CHART_SPECS, TITLE as OVERVIEW_TITLE, MONTHLY_LIST_NAME,
+                                  MONTHLY_LIST_CONFIG, cli, collect, find_named, ident)
 from weekly_quote_live_chart import preflight as live_quote_preflight
 from qq_mail_ingest import auth, list_all, SafeError
 from setup_sales_web import list_views
 from sales_native_home import HOME, table_map, target_path
 from quote_dashboard_preview import BLOCK_NAME,read_preview
 
-MONTHLY_LIST_NAME = "월별 Revenue 금액 리스트 · M KRW (VAT 제외)"
-MONTHLY_LIST_CONFIG = {
-    "table_name": "Monthly Tax Invoice",
-    "group_by": [{"field_name": "Month", "mode": "integrated",
-                  "sort": {"type": "value", "order": "desc"}}],
-    "series": [{"field_name": "Net Revenue M KRW", "rollup": "SUM"}],
-    "limit_size": 24,
-}
-
+# Two-page layout: both trend charts and their lists live on the overview
+# page (전체 현황). The old graph pages are no longer written.
 CHARTS = (
     ("MONTHLY_TREND","FEISHU_SHORTCUT_MONTHLY_DASHBOARD_ID",
-     "Novogene · 월별 Revenue 그래프",
+     OVERVIEW_TITLE,
      "월별 Revenue · VAT 제외 · M KRW (K USD)",
      "월별 Revenue 표시 기준","line","Monthly Tax Invoice"),
     ("WEEKLY_TREND","FEISHU_SHORTCUT_WEEKLY_DASHBOARD_ID",
-     "Novogene · Weekly Quote 그래프",
+     OVERVIEW_TITLE,
      "KOREA · Weekly Quote · 완료 4주 + 이번 주 (Count + 계산 K USD)",
      "Quote 계산 기준","combo","Weekly Quote Review"),
 )
@@ -76,22 +70,14 @@ def expected_components(chart_name,note_name,kind,source,detail_url=None,preview
             "**결정할 때 필요한 기관·서비스·공정별 샘플수·참고금액·Active 증빙을 같은 목록에서 확인하세요.**\n"
             "체크한 Quote는 목록에 남고, 그래프에서는 바로 제외됩니다. "
             "그래프는 편집형 Quote 원본을 직접 조회하며 GitHub Actions 재실행이 필요하지 않습니다. Feishu 캐시 지연 시 새로고침하세요.\n"
-            "수동 체크를 해제하면 Active 또는 검증 대기 계열에 다시 포함되며, Inactive는 합산되지 않습니다.\n\n"
-            +note_config["text"]
+            "수동 체크를 해제하면 Active 또는 검증 대기 계열에 다시 포함되며, Inactive는 합산되지 않습니다."
         )
     if kind=="line" and source=="Monthly Tax Invoice":
-        note_config=dict(note_config)
-        note_config["text"]=(
-            "Invoice 개별 원장: 00 영업 홈 → 월별 Revenue 행 → "
-            "'Invoice 원장 검토 · 매출 확정 아님'. "
-            "개별 원장은 검토용이며 월별 Revenue 확정 금액과의 원천 대조 전에는 "
-            "매출에 직접 합산하지 마십시오.\\n\\n"
-            +note_config["text"])
+        # No long note on the overview; the native ranking lists real,
+        # source-backed months under the chart.
+        return ((chart_name,kind,chart_config),
+                (MONTHLY_LIST_NAME,"ranking",MONTHLY_LIST_CONFIG))
     components=((chart_name,kind,chart_config),(note_name,"text",note_config))
-    if kind=="line" and source=="Monthly Tax Invoice":
-        # Native ranking block: real, source-backed months. Its rows are
-        # interactive and avoid the inert markdown table problem.
-        components+=(MONTHLY_LIST_NAME,"ranking",MONTHLY_LIST_CONFIG),
     if kind=="combo" and preview is not None:
         components+=(BLOCK_NAME,"text",{"text":preview}),
     return components
