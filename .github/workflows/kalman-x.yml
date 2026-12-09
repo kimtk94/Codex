@@ -1,0 +1,37 @@
+name: "KALMAN-X Batch 1 - Risk Models, Factor Momentum, Holdout (No Live)"
+on:
+  push:
+    branches: ['strategy/kalman-trend-v1']
+    paths:
+      - 'research/kalman_x/**'
+      - '.github/workflows/kalman-x.yml'
+  pull_request:
+    paths:
+      - 'research/kalman_x/**'
+      - '.github/workflows/kalman-x.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  kx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: research/kalman_x
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install research dependencies (no credentials)
+        run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=1.26,<2.4' 'yfinance>=0.2.50' 'scikit-learn>=1.4'
+      - name: Offline contracts
+        run: python -m unittest -v test_kx
+      - name: Run KALMAN-X batch 1
+        run: python kx.py --out kx_report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-x-report
+          path: research/kalman_x/kx_report.json
