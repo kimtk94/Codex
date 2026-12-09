@@ -17,7 +17,8 @@ from zoneinfo import ZoneInfo
 from weekly_quote_live_chart import config as live_quote_config, preflight as live_quote_preflight
 
 BASE="IpMkbUD0vaFqtYs93a3csXtdn1b"
-TITLE="Novogene 프로젝트 운영 대시보드"
+TITLE="Novogene 프로젝트 운영 대시보드"  # overview page (전체 현황)
+PROJECT_PAGE_TITLE="Novogene 프로젝트 관리"  # project-management page
 TABLE="Project Progress Board"
 KST=ZoneInfo("Asia/Seoul")
 AUDIT_BOOK="1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
@@ -30,10 +31,15 @@ SIF_NOT_SUBMITTED={"field_name":"SIF State","operator":"is","value":"NOT_VERIFIE
 UNPAID_FILTER={"conjunction":"and","conditions":[
     {"field_name":"Workflow Lane","operator":"is","value":"PAYMENT_FOLLOWUP"},
     {"field_name":"Payment Owner Scope","operator":"is","value":"MY_VERIFIED"}]}
+PAID_FILTER={"conjunction":"and","conditions":[
+    {"field_name":"Workflow Lane","operator":"is","value":"PAID_ARCHIVED"},
+    {"field_name":"Payment Owner Scope","operator":"is","value":"MY_VERIFIED"}]}
 
 # Each data config is grounded in the verified Sales Base field schema.
 BLOCKS=[
-    ("운영 안내","text",{"text":"# Novogene · 프로젝트 진행 현황\n**순위 없음:** 진행률 %는 프로젝트 간 우열을 비교하는 지표가 아니라 개별 공정 진행 상태입니다.\n**공정 분포:** 계약/SIF → 샘플/QC → 라이브러리 → 시퀀싱 → 데이터/리포트. 불명확한 단계는 별도로 표시합니다.\n**개별 프로젝트:** Feishu Base의 '진행 중 프로젝트' 보기에서 Quote Full Name, Progress Bar, Current Stage, Next Action을 검색·확인하세요. 낮은 %가 우선순위를 의미하지 않습니다.\n**운영:** Prepayment는 SIF 의무가 아닙니다. Final Report/Statement 완료는 Payment 대시보드로 이동하며, 결제 완료는 목록에서 숨깁니다. 지연 판정은 확정된 예정일·근거가 있는 경우에만 합니다."}),
+    # As-of line only (filled at apply time); long guidance was retired with
+    # the two-page layout.
+    ("운영 안내","text",{"text":"**데이터 기준일**"}),
     ("전체 프로젝트","statistics",{"table_name":TABLE,"count_all":True}),
     ("진행률 확인 건수","statistics",{"table_name":TABLE,"count_all":True,
         "filter":{"conjunction":"and","conditions":[{"field_name":"Progress %","operator":"isNotEmpty"}]}}),
@@ -109,6 +115,11 @@ UNPAID_BLOCKS=[
     ("미결제 미수 잔액 (M KRW)","statistics",{"table_name":TABLE,
         "series":[{"field_name":"Outstanding Balance M KRW","rollup":"SUM"}],
         "filter":UNPAID_FILTER}),
+    ("미결제 Invoice 총액 (M KRW)","statistics",{"table_name":TABLE,
+        "series":[{"field_name":"Invoice Gross M KRW","rollup":"SUM"}],
+        "filter":UNPAID_FILTER}),
+    ("입금 확인 · 보관 건수","statistics",{"table_name":TABLE,"count_all":True,
+        "filter":PAID_FILTER}),
     ("미결제 프로젝트별 미수금 (M KRW)","bar",{"table_name":TABLE,
         "series":[{"field_name":"Outstanding Balance M KRW","rollup":"SUM"}],
         "group_by":[{"field_name":"Project Display Name","mode":"integrated",
@@ -118,28 +129,54 @@ UNPAID_BLOCKS=[
 # The main dashboard shows the two trend charts from the same specs the graph
 # dashboards use (one definition, two pages); their long notes stay there.
 MAIN_TREND_BLOCKS=[b for b in TREND_BLOCKS if b[1] in {"line","combo"}]
-MAIN_BLOCKS=[*BLOCKS,*UNPAID_BLOCKS,*MAIN_TREND_BLOCKS]
 
-# Stable reading order on Feishu's 12-column dashboard grid:
-# provenance -> project KPIs -> stages -> SIF missing -> unpaid -> Revenue -> Quote.
+# Two pages. Overview (전체 현황): as-of line, counts, money totals, Revenue,
+# Quote. Project management (프로젝트 관리): per-project lists and X projects.
+UNPAID_BY_PROJECT="미결제 프로젝트별 미수금 (M KRW)"
+PROJECT_PAGE_NAMES=("프로젝트 공정별 현황",SIF_MISSING_CARD,SIF_MISSING_LIST,UNPAID_BY_PROJECT)
+from x_dashboard_specs import WIDGETS as X_WIDGETS
+_ALL=[*BLOCKS,*UNPAID_BLOCKS]
+PROJECT_PAGE_BLOCKS=[*[b for name in PROJECT_PAGE_NAMES for b in _ALL if b[0]==name],*X_WIDGETS]
+MAIN_BLOCKS=[*[b for b in _ALL if b[0] not in PROJECT_PAGE_NAMES],*MAIN_TREND_BLOCKS]
+# Widgets that moved off the overview page: removed there only after the
+# project page shows them. Exact name and type; nothing else is deleted.
+MOVED_OFF_OVERVIEW={name:kind for name,kind,_ in PROJECT_PAGE_BLOCKS if name in PROJECT_PAGE_NAMES}
+
+# Stable reading order on Feishu's 12-column dashboard grid.
 # Positions are dashboard presentation only; they never modify Base rows.
 BLOCK_POSITIONS={
-    "운영 안내":                           {"x":0,"y":0,"w":12,"h":5},
-    "전체 프로젝트":                       {"x":0,"y":6,"w":3,"h":4},
-    "진행률 확인 건수":                     {"x":3,"y":6,"w":3,"h":4},
-    "진행률 미확인 건수":                   {"x":6,"y":6,"w":3,"h":4},
-    "Prepayment 프로젝트":                 {"x":9,"y":6,"w":3,"h":4},
-    "프로젝트 공정별 현황":                 {"x":0,"y":11,"w":12,"h":7},
-    SIF_MISSING_CARD:                      {"x":0,"y":19,"w":3,"h":7},
-    SIF_MISSING_LIST:                      {"x":3,"y":19,"w":9,"h":7},
-    "미결제 프로젝트":                     {"x":0,"y":27,"w":3,"h":4},
-    "미결제 미수 잔액 (M KRW)":            {"x":0,"y":31,"w":3,"h":4},
-    "미결제 프로젝트별 미수금 (M KRW)":    {"x":3,"y":27,"w":9,"h":8},
+    "운영 안내":                           {"x":0,"y":0,"w":12,"h":4},
+    "전체 프로젝트":                       {"x":0,"y":4,"w":3,"h":4},
+    "진행률 확인 건수":                     {"x":3,"y":4,"w":3,"h":4},
+    "진행률 미확인 건수":                   {"x":6,"y":4,"w":3,"h":4},
+    "Prepayment 프로젝트":                 {"x":9,"y":4,"w":3,"h":4},
+    "미결제 프로젝트":                     {"x":0,"y":8,"w":3,"h":4},
+    "미결제 미수 잔액 (M KRW)":            {"x":3,"y":8,"w":3,"h":4},
+    "미결제 Invoice 총액 (M KRW)":         {"x":6,"y":8,"w":3,"h":4},
+    "입금 확인 · 보관 건수":               {"x":9,"y":8,"w":3,"h":4},
     "월별 Revenue · VAT 제외 · M KRW (K USD)":
-                                            {"x":0,"y":36,"w":12,"h":7},
+                                            {"x":0,"y":12,"w":12,"h":7},
     "KOREA · Weekly Quote · 완료 4주 + 이번 주 (Count + 계산 K USD)":
-                                            {"x":0,"y":44,"w":12,"h":7},
+                                            {"x":0,"y":19,"w":12,"h":7},
 }
+PROJECT_PAGE_POSITIONS={
+    "프로젝트 공정별 현황":                 {"x":0,"y":0,"w":12,"h":7},
+    SIF_MISSING_CARD:                      {"x":0,"y":7,"w":3,"h":7},
+    SIF_MISSING_LIST:                      {"x":3,"y":7,"w":9,"h":7},
+    UNPAID_BY_PROJECT:                     {"x":0,"y":14,"w":12,"h":8},
+    "내 X 프로젝트 건수":                  {"x":0,"y":22,"w":3,"h":4},
+    "정확 연결된 내 X":                    {"x":3,"y":22,"w":3,"h":4},
+    "확인된 SAM 연결 건수":                {"x":6,"y":22,"w":3,"h":4},
+    "내 X Invoice 건수":                   {"x":9,"y":22,"w":3,"h":4},
+    "내 즉시 확인 X":                      {"x":0,"y":26,"w":4,"h":4},
+    "내 후속 확인 X":                      {"x":4,"y":26,"w":4,"h":4},
+    "내 30일 이상 날짜 메모 X":             {"x":8,"y":26,"w":4,"h":4},
+    "내 X 프로젝트 상태별 현황":            {"x":0,"y":30,"w":6,"h":7},
+    "내 X 연결 상태":                      {"x":6,"y":30,"w":6,"h":7},
+    "내 X 예외 원인별 현황":               {"x":0,"y":37,"w":12,"h":7},
+}
+PAGES=((TITLE,MAIN_BLOCKS,BLOCK_POSITIONS),
+       (PROJECT_PAGE_TITLE,PROJECT_PAGE_BLOCKS,PROJECT_PAGE_POSITIONS))
 
 
 def validate_dashboard_layout(blocks=None,positions=BLOCK_POSITIONS):
@@ -164,12 +201,13 @@ def validate_dashboard_layout(blocks=None,positions=BLOCK_POSITIONS):
     return True
 
 
-def dashboard_layout_order(rows):
+def dashboard_layout_order(rows,positions=None):
     """Return only known named blocks in visual top-to-bottom, left-to-right order."""
+    positions=BLOCK_POSITIONS if positions is None else positions
     found={}
     for r in collect(rows):
         name=r.get("name")
-        if name not in BLOCK_POSITIONS:
+        if name not in positions:
             continue
         pos=r.get("position")
         if not isinstance(pos,dict) or not all(isinstance(pos.get(k),int)
@@ -177,15 +215,17 @@ def dashboard_layout_order(rows):
             raise RuntimeError("DASHBOARD_LAYOUT_POSITION_UNVERIFIED")
         if name in found:raise RuntimeError("DASHBOARD_LAYOUT_DUPLICATE_NAME")
         found[name]=pos
-    if set(found)!=set(BLOCK_POSITIONS):
+    if set(found)!=set(positions):
         raise RuntimeError("DASHBOARD_LAYOUT_BLOCKS_MISSING")
     return tuple(sorted(found,key=lambda n:(found[n]["y"],found[n]["x"]))),found
 
 
-def apply_dashboard_layout(dashboard_id,blocks):
+def apply_dashboard_layout(dashboard_id,blocks,page_blocks=None,positions=None):
     """Arrange existing blocks without deletes, duplicates, or customer table writes."""
-    validate_dashboard_layout()
-    current_order,current=dashboard_layout_order(blocks)
+    page_blocks=MAIN_BLOCKS if page_blocks is None else page_blocks
+    BLOCK_POSITIONS=globals()["BLOCK_POSITIONS"] if positions is None else positions
+    validate_dashboard_layout(page_blocks,BLOCK_POSITIONS)
+    current_order,current=dashboard_layout_order(blocks,BLOCK_POSITIONS)
     expected=tuple(sorted(BLOCK_POSITIONS,
                           key=lambda n:(BLOCK_POSITIONS[n]["y"],BLOCK_POSITIONS[n]["x"])))
     if current_order==expected and all(current[n]==BLOCK_POSITIONS[n] for n in expected):
@@ -212,17 +252,17 @@ def apply_dashboard_layout(dashboard_id,blocks):
             "--dashboard-id",dashboard_id,"--block-id",indexes[name],
             "--position",json.dumps(BLOCK_POSITIONS[name],separators=(",",":")))
     final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
-    new_order,new=dashboard_layout_order(final)
+    new_order,new=dashboard_layout_order(final,BLOCK_POSITIONS)
     if new_order!=expected or any(new[name]!=BLOCK_POSITIONS[name] for name in expected):
         print("FEISHU_DASHBOARD_LAYOUT_READBACK_REVIEW blocks="+str(len(new_order)))
         raise RuntimeError("DASHBOARD_LAYOUT_READBACK_MISMATCH")
     print("FEISHU_DASHBOARD_LAYOUT_PASS blocks="+str(len(expected))+
-          " changed="+str(len(expected))+" order=PROVENANCE_PROJECT_SIF_UNPAID_REVENUE_QUOTE")
+          " changed="+str(len(expected)))
 
 
 # Feishu official CLI permits number_format only on statistics cards.
 # Count metrics are integers; never display a trailing .0 on a count card.
-for _title,_kind,_config in [*BLOCKS,*UNPAID_BLOCKS]:
+for _title,_kind,_config in [*BLOCKS,*UNPAID_BLOCKS,*X_WIDGETS]:
     if _kind=="statistics" and _config.get("count_all"):
         _config["number_format"]={"formatName":"digital","precision":0}
 
@@ -495,7 +535,7 @@ def main():
         # The Weekly Quote chart reads Quote Review directly. Validate first.
         live_quote_preflight()
         # Clear separation: chart refresh time is not Salesforce data time.
-        BLOCKS[0][2]["text"]+="\n\n"+read_sfdc_source_notice(dt.datetime.now(KST))
+        BLOCKS[0][2]["text"]=read_sfdc_source_notice(dt.datetime.now(KST))
     dashboards=cli("+dashboard-list","--base-token",BASE)
     dashboard_id=find_named(dashboards,TITLE)
     print("FEISHU_NATIVE_DASHBOARD_LIST_PASS exists="+str(bool(dashboard_id)))
@@ -530,8 +570,6 @@ def main():
         delete_dashboard_block(dashboard_id,legacy_rank)
         deleted=1
         print("FEISHU_PROGRESS_RANK_REMOVED title="+LEGACY_PROGRESS_RANK)
-    count=0
-    updated=0
     existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
     legacy_stage=legacy_dashboard_block(existing,LEGACY_RAW_STAGE_CHART,"bar")
     if legacy_stage:
@@ -539,47 +577,80 @@ def main():
         deleted+=1
         print("FEISHU_RAW_STAGE_GRAPH_REMOVED")
         existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
-    names={row.get("name") for row in collect(existing) if isinstance(row.get("name"),str)}
-    for name,kind,config in MAIN_BLOCKS:
-        if name in names:
-            info=locate_chart(existing,name)
-            if (name=="운영 안내" or kind=="statistics" or config.get("table_name")!=TABLE
-                    or (name,kind,config) in UNPAID_BLOCKS) and info:
-                cli("+dashboard-block-update","--base-token",BASE,
-                    "--dashboard-id",dashboard_id,"--block-id",info,
-                    "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
-                updated+=1
-            elif config.get("table_name")==TABLE and info:
-                # Rewrite only the scope, never reposition the user's widgets.
-                cli("+dashboard-block-update","--base-token",BASE,
-                    "--dashboard-id",dashboard_id,"--block-id",info,
-                    "--data-config",json.dumps({"filter":config["filter"]},
-                        ensure_ascii=False,separators=(",",":")))
-                updated+=1
-            continue
-        cli("+dashboard-block-create","--base-token",BASE,"--dashboard-id",dashboard_id,
-            "--name",name,"--type",kind,
-            "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
-        count+=1
-        print("FEISHU_NATIVE_COMPONENT_CREATED="+kind+" index="+str(count))
-    # Widgets this owner no longer manages (the old SIF pie) are left as they
-    # are; code never deletes them. The layout step ignores unknown names.
+    project_id=ensure_page(PROJECT_PAGE_TITLE,cli("+dashboard-list","--base-token",BASE))
+    created=updated=0
+    for page_id,page_blocks,positions in ((dashboard_id,MAIN_BLOCKS,BLOCK_POSITIONS),
+                                          (project_id,PROJECT_PAGE_BLOCKS,PROJECT_PAGE_POSITIONS)):
+        c,u=write_page(page_id,page_blocks)
+        created+=c;updated+=u
+    # Moved widgets leave the overview only after the project page shows them.
+    project_final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",project_id)
+    shown={(r.get("name"),r.get("type")) for r in collect(project_final)}
+    final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
+    for name,kind in MOVED_OFF_OVERVIEW.items():
+        if (name,kind) not in shown:
+            raise RuntimeError("PROJECT_PAGE_MISSING_MOVED_WIDGET")
+        old=legacy_dashboard_block(final,name,kind)
+        if old:
+            delete_dashboard_block(dashboard_id,old)
+            deleted+=1
+            print("FEISHU_MOVED_TO_PROJECT_PAGE name="+name)
     final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
     if legacy_dashboard_block(final,LEGACY_PROGRESS_RANK):
         raise RuntimeError("PROGRESS_RANK_STILL_EXISTS")
     if legacy_dashboard_block(final,LEGACY_RAW_STAGE_CHART):
         raise RuntimeError("LEGACY_STAGE_GRAPH_STILL_EXISTS")
-    found={row.get("name") for row in collect(final) if isinstance(row.get("name"),str)}
-    missing={n for n,_,_ in MAIN_BLOCKS}-found
-    if missing:raise RuntimeError("FEISHU_NATIVE_COMPONENTS_MISSING_"+str(len(missing)))
+    if any(legacy_dashboard_block(final,name) for name in MOVED_OFF_OVERVIEW):
+        raise RuntimeError("MOVED_WIDGET_STILL_ON_OVERVIEW")
     if sum(1 for row in collect(final) if row.get("name")==QUOTE_CHART_NAME
            and (row.get("block_id") or row.get("id")) and row.get("type")=="combo")!=1:
         raise RuntimeError("QUOTE_SINGLE_COMBO_NOT_VERIFIED")
     apply_dashboard_layout(dashboard_id,final)
-    print("FEISHU_NATIVE_DASHBOARD_PASS id="+dashboard_id+
-          " blocks="+str(len(MAIN_BLOCKS))+" created="+str(count)+" updated="+str(updated)+" legacy_removed="+str(deleted)+
+    apply_dashboard_layout(project_id,project_final,PROJECT_PAGE_BLOCKS,PROJECT_PAGE_POSITIONS)
+    print("FEISHU_NATIVE_DASHBOARD_PASS id="+dashboard_id+" project_page="+project_id+
+          " blocks="+str(len(MAIN_BLOCKS))+" project_blocks="+str(len(PROJECT_PAGE_BLOCKS))+
+          " created="+str(created)+" updated="+str(updated)+" legacy_removed="+str(deleted)+
           " customer_rows_written=0 VERCEL_REQUIRED=FALSE")
     print("FEISHU_NATIVE_DASHBOARD_BASE_URL=https://ocnz4cb25scn.feishu.cn/base/"+BASE)
+
+
+def ensure_page(title,dashboards):
+    page=find_named(dashboards,title)
+    if page:return page
+    created=cli("+dashboard-create","--base-token",BASE,"--name",title)
+    page=find_named(created,title) or ident(created)
+    if not page:
+        page=find_named(cli("+dashboard-list","--base-token",BASE),title)
+    if not page:raise RuntimeError("FEISHU_PAGE_CREATE_READBACK_MISSING")
+    print("FEISHU_NATIVE_PAGE_CREATED title="+title)
+    return page
+
+
+def write_page(page_id,page_blocks):
+    """Create missing widgets and refresh configs of this page's own widgets."""
+    existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",page_id)
+    names={row.get("name") for row in collect(existing) if isinstance(row.get("name"),str)}
+    created=updated=0
+    for name,kind,config in page_blocks:
+        info=locate_chart(existing,name) if name in names else None
+        if info:
+            cli("+dashboard-block-update","--base-token",BASE,
+                "--dashboard-id",page_id,"--block-id",info,
+                "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
+            updated+=1
+            continue
+        cli("+dashboard-block-create","--base-token",BASE,"--dashboard-id",page_id,
+            "--name",name,"--type",kind,
+            "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
+        created+=1
+        print("FEISHU_NATIVE_COMPONENT_CREATED="+kind+" index="+str(created))
+    final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",page_id)
+    found={row.get("name") for row in collect(final) if isinstance(row.get("name"),str)}
+    missing={n for n,_,_ in page_blocks}-found
+    if missing:raise RuntimeError("FEISHU_NATIVE_COMPONENTS_MISSING_"+str(len(missing)))
+    return created,updated
+
+
 if __name__=="__main__":
     try:main()
     except Exception as ex:
