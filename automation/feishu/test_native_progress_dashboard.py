@@ -15,7 +15,8 @@ class ProgressDashboardTests(unittest.TestCase):
         from native_dashboard_cli import SIF_MISSING_LIST
         rankings=[(name,config) for name,kind,config in BLOCKS if kind=="ranking"]
         self.assertEqual([name for name,_ in rankings],[SIF_MISSING_LIST])
-        self.assertEqual(rankings[0][1]["group_by"][0]["sort"],{"type":"group","order":"asc"})
+        # Feishu ranking rejects any sort type except value.
+        self.assertEqual(rankings[0][1]["group_by"][0]["sort"]["type"],"value")
         self.assertNotIn("Progress %",str(rankings[0][1]))
         self.assertNotIn(LEGACY_PROGRESS_RANK,[x[0] for x in BLOCKS])
     def test_individual_records_keep_percent_and_stage(self):
