@@ -47,6 +47,14 @@ class MarkTest(unittest.TestCase):
             m.main()
         self.assertNotIn("+dashboard-block-delete", [c.args[0] for c in call.call_args_list])
 
+    def test_inventory_is_read_only(self):
+        state = {"dash": "Novogene 통합 운영 대시보드", "pie": "SIF 상태"}
+        with mock.patch.dict(os.environ, {"FEISHU_BASE_APP_TOKEN": m.BASE, "FEISHU_RETIRE_MODE": "inventory"}), \
+             mock.patch.object(m, "cli", side_effect=self.fake(state)) as call:
+            m.main()
+        ops = {c.args[0] for c in call.call_args_list}
+        self.assertEqual(ops, {"+dashboard-list", "+dashboard-block-list"})
+
 
 if __name__ == "__main__":
     unittest.main()

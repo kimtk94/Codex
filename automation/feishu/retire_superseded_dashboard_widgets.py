@@ -4,6 +4,7 @@
 plan (default): read-only; prints each widget name/type/id on the two dashboards.
 apply: deletes only widgets whose name AND type match the allowlist below, on the
 reviewed dashboards only. Never deletes Base tables, views, records or fields.
+inventory: read-only; lists every dashboard in the Base with its widgets.
 mark: renames the leftovers that a person deletes by hand to "[삭제 예정] ..." so
 they are easy to spot. Renames only the exact items in MARK; deletes nothing.
 """
@@ -62,7 +63,8 @@ def widgets(dashboard):
     out = {}
     for r in rows:
         ident = r.get("block_id") or r.get("id")
-        if isinstance(ident, str) and ident.startswith(("cht", "blk")) and r.get("name"):
+        if (isinstance(ident, str) and ident.startswith(("cht", "blk")) and r.get("name")
+                and ident != dashboard):
             out.setdefault(ident, (r.get("name"), r.get("type")))
     return out
 
@@ -71,8 +73,16 @@ def main():
     if os.environ.get("FEISHU_BASE_APP_TOKEN") != BASE:
         raise RuntimeError("RETIRE_REFUSE_OTHER_BASE")
     mode = os.environ.get("FEISHU_RETIRE_MODE", "plan")
-    if mode not in {"plan", "apply", "mark"}:
+    if mode not in {"plan", "apply", "mark", "inventory"}:
         raise RuntimeError("RETIRE_BAD_MODE")
+    if mode == "inventory":
+        for dash, title in sorted(dashboard_names().items(), key=lambda x: x[1]):
+            found = widgets(dash)
+            print("DASHBOARD name=" + title + " id=" + dash + " widgets=" + str(len(found)))
+            for ident, (name, typ) in sorted(found.items(), key=lambda x: str(x[1])):
+                print("  WIDGET name=" + str(name) + " type=" + str(typ))
+        print("INVENTORY_PASS writes=0")
+        return
     for dash, title in ((PROJECT_DASHBOARD, PROJECT_TITLE), (OVERVIEW_DASHBOARD, OVERVIEW_TITLE)):
         for ident, (name, typ) in sorted(widgets(dash).items(), key=lambda x: str(x[1])):
             print("WIDGET dashboard=" + title + " name=" + str(name) + " type=" + str(typ) +
