@@ -18,10 +18,14 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 
 REPO = "kimtk94/Codex"
 UTC = dt.timezone.utc
 MAX_DISPATCH_PER_RUN = 15  # catch-up after an outage is spread over runs
+# Space dispatches so the Sheets/Feishu readers they start do not hit the
+# per-minute Google Sheets read quota (HTTP 429) together. 15 x 12s = 3 min.
+DISPATCH_SPACING_SECONDS = 12
 LOOKBACK_DAYS = 8
 
 # workflow file -> cron expressions (UTC), in priority order:
@@ -328,6 +332,8 @@ def main():
         go, tick = due(workflow, SCHEDULE[workflow], now, history(workflow))
         if not go:
             return False
+        if dispatched:
+            time.sleep(DISPATCH_SPACING_SECONDS)
         body = {"ref": "main"}
         if workflow in DISPATCH:
             body["inputs"] = dict(DISPATCH[workflow], scheduler_tick=f"{tick:%Y-%m-%dT%H:%MZ}")
