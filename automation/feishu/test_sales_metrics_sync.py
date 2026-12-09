@@ -1121,10 +1121,10 @@ class MetadataTests(unittest.TestCase):
             self.assertNotIn("default_value",choice)
         self.assertEqual([v[-1] for v in m.SIF_VIEWS],["SIF_REVIEW","PREPAYMENT_PATH","SIF_APPROVED_FOLLOWUP"])
 
-    def test_weekly_stack_migration_creates_only_five_declared_fields(self):
+    def test_weekly_stack_and_version_migration_creates_only_declared_fields(self):
         table=m.QUOTE_REVIEW_TABLE;complete=self.fields(table)
-        stack={name for name,_ in m.QUOTE_STACK_FIELDS}
-        self.assertEqual(len(stack),5)
+        stack={name for name,_ in (*m.QUOTE_STACK_FIELDS,*m.QUOTE_VERSION_FIELDS)}
+        self.assertEqual(len(stack),8)
         before=[row for row in complete if row["field_name"] not in stack]
         for scope in ("quote","all"):
             with self.subTest(scope=scope), \
@@ -1134,7 +1134,7 @@ class MetadataTests(unittest.TestCase):
                  mock.patch.object(m,"api",return_value={}) as api:
                 m.ensure_tables("token","/base",scope=scope)
                 self.assertEqual(listing.call_count,2)
-                self.assertEqual(api.call_count,5)
+                self.assertEqual(api.call_count,8)
                 self.assertEqual({c.kwargs["data"]["field_name"] for c in api.call_args_list},stack)
                 self.assertTrue(all(c.args[0]=="POST" and c.args[1]=="/base/tables/tbl1/fields" for c in api.call_args_list))
         with mock.patch.dict(m.SCHEMAS,{table:m.SCHEMAS[table]},clear=True), \

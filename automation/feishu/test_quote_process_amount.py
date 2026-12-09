@@ -54,6 +54,68 @@ def finalize(src):
     src["SFDC Email Ingest Audit"]=audits
     return src
 
+def header_fixture(active="1",price="123.45",stamp="2026-11-07 12:00:07 KST"):
+    src=finalize(fixture())
+    src[q.HEADER_TAB]=[{q.HEADER_QID:QID,q.HEADER_SFID:SF+"XYZ",
+       q.HEADER_NAME:"Synthetic descriptive project",q.HEADER_PRICE:price,
+       "Opportunity ID":"006OPP","Active":active}]
+    src["SFDC Email Ingest Audit"].append({"Entity":q.HEADER_ENTITY,"Source Received KST":stamp,
+       "Rows":"1","Unique IDs":"1","State":"STAGED_NOT_PROMOTED","Source Kind":"QQ IMAP",
+       "Content SHA256":q.exact_source_sha(src[q.HEADER_TAB])})
+    return src
+
+class HeaderReportTests(unittest.TestCase):
+    def test_nonpadded_hour_and_reapproval_latest_are_normalized(self):
+        old={"AMEA Quotation ID":"AMEA2026110501","SFDC Record ID":SF,
+             "Quotation Name":QID,"Approval KST":"2026-11-04 9:30:00"}
+        newer={**old,"SFDC Record ID":"a0P"+"B"*12,"Quotation Name":QID2,
+               "Approval KST":"2026-11-04 10:00:00"}
+        latest,history=q.latest_approval_partition([old,newer],require_amea=True)
+        self.assertEqual(latest[0]["Quotation Name"],QID2)
+        self.assertEqual(history[0]["Approval KST"],"2026-11-04 09:30:00")
+
+    def test_new_report_discounts_authoritative_and_display_name_with_exact_version(self):
+        import weekly_quote_review as review
+        import sales_metrics_sync as m
+        src=header_fixture()
+        rows,_=q.weekly_calculations(src,NOW)
+        self.assertEqual(rows["2026-10-30"]["candidate_usd"],q.D("123.45"))
+        r=review.review_rows(src,now=NOW)[0]
+        self.assertEqual(r["Quote Name"],QID+" sales approved")
+        self.assertEqual(r["Quotation Name"],"Synthetic descriptive project")
+        self.assertEqual(r["금액 근거"],q.HEADER_EVIDENCE)
+        self.assertEqual(r["참고 금액 K USD"],0.1234)
+        self.assertEqual(m.weekly_rows(src,now=NOW)[0]["Calculated Quote Value K USD"],0.1234)
+
+    def test_inactive_zero_price_and_preapproval_match(self):
+        import weekly_quote_review as review
+        inactive=header_fixture(active="0")
+        r=review.review_rows(inactive,now=NOW)[0]
+        self.assertEqual(r["Quote Status"],"INACTIVE")
+        self.assertIsNone(r["참고 금액 K USD"])
+        zero=header_fixture(price="0")
+        self.assertEqual(review.review_rows(zero,now=NOW)[0]["참고 금액 K USD"],0)
+        early=header_fixture()
+        early["Quote Approval Dedup"][0]["Approval KST"]="2026-11-07 13:00:00"
+        r=review.review_rows(early,now=NOW)[0]
+        self.assertEqual(r["Quote Status"],"UNKNOWN")
+        self.assertEqual(r["Quotation Name"],"")
+        self.assertIsNone(r["참고 금액 K USD"])
+
+    def test_invalid_hash_or_wrong_version_never_copies_name_or_price(self):
+        import weekly_quote_review as review
+        src=header_fixture()
+        src[q.HEADER_TAB][0][q.HEADER_NAME]="not hash verified"
+        r=review.review_rows(src,now=NOW)[0]
+        self.assertEqual(r["Quotation Name"],"")
+        self.assertEqual(r["참고 금액 K USD"],0.154)
+        src=header_fixture()
+        src[q.HEADER_TAB][0][q.HEADER_SFID]="a0P"+"B"*12
+        src["SFDC Email Ingest Audit"][-1]["Content SHA256"]=q.exact_source_sha(src[q.HEADER_TAB])
+        r=review.review_rows(src,now=NOW)[0]
+        self.assertEqual(r["Quote Status"],"UNKNOWN")
+        self.assertIsNone(r["참고 금액 K USD"])
+
 class ProcessQuoteTests(unittest.TestCase):
     def test_sum_all_distinct_positive_processes_not_max_product(self):
         data=finalize(fixture())

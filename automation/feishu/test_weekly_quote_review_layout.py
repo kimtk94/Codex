@@ -7,6 +7,8 @@ class QuoteLayoutTests(unittest.TestCase):
         self.assertEqual(l.COLUMNS[0],"Quote Name")
         self.assertEqual(l.COLUMNS[1],"합산 제외")
         self.assertIn("기관",l.COLUMNS)
+        self.assertIn("Quotation Name",l.COLUMNS)
+        self.assertIn("Quotation ID (AMEA)",l.COLUMNS)
         self.assertIn("참고 견적 USD",l.COLUMNS)
         self.assertNotIn("참고 금액 K USD",l.COLUMNS)
         from weekly_quote_review import VIEW_SPECS

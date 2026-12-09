@@ -10,21 +10,12 @@ APPROVED_TEXT does not by itself prove Active or any money amount.
 import collections
 import datetime as dt
 from zoneinfo import ZoneInfo
-from quote_process_amount import sf15,quote_id,week_for,validate_source,cell,MY_SALES_OWNER,approval_amea,AMEA_ID
+from quote_process_amount import sf15,quote_id,week_for,validate_source,cell,MY_SALES_OWNER,approval_amea,AMEA_ID,approval_stamp
 
 KST=ZoneInfo("Asia/Seoul")
 
 def stamp(raw):
-    val=str(raw or "").strip().replace(" KST","").replace("Z","+00:00")
-    if not val:
-        return None
-    try:
-        when=dt.datetime.fromisoformat(val)
-    except ValueError:
-        return None
-    if when.tzinfo is None:
-        when=when.replace(tzinfo=KST)
-    return when.astimezone(KST)
+    return approval_stamp(raw)
 
 def supplement(source,now=None,window_days=21):
     now=now or dt.datetime.now(KST)
