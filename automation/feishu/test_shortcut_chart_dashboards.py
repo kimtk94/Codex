@@ -117,6 +117,19 @@ class ChartShortcutTests(unittest.TestCase):
         styled=dict(cfg,series=[dict(item,style={"ui_owned":True}) for item in cfg["series"]])
         self.assertEqual(s.quote_config_patch(styled,cfg),{})
 
+    def test_single_select_filter_list_readback_is_not_drift(self):
+        name,_,cfg=s.expected_components(s.CHARTS[1][3],s.CHARTS[1][4],"combo","Weekly Quote Review")[0]
+        stored_conditions=[dict(row,value=[row["value"]]) if isinstance(row["value"],str) else dict(row)
+                           for row in cfg["filter"]["conditions"]]
+        stored=dict(cfg,filter={"conjunction":"and","conditions":list(reversed(stored_conditions))})
+        self.assertEqual(s.quote_config_patch(stored,cfg),{})
+        widened=dict(cfg,filter={"conjunction":"and","conditions":[
+            dict(stored_conditions[0],value=[stored_conditions[0]["value"][0],"ALL"]),*stored_conditions[1:]]})
+        self.assertIn("filter",s.quote_config_patch(widened,cfg))
+        flipped=dict(cfg,filter={"conjunction":"and","conditions":[
+            stored_conditions[0],dict(stored_conditions[1],value=True)]})
+        self.assertIn("filter",s.quote_config_patch(flipped,cfg))
+
     def test_unsafe_partial_total_is_removed_and_readback_retried(self):
         name,_,cfg=s.expected_components(s.CHARTS[1][3],s.CHARTS[1][4],"combo","Weekly Quote Review")[0]
         unsafe=dict(cfg,series=[*cfg["series"],{"field_name":"검증 대기 포함 총액 K USD","rollup":"SUM"}])
