@@ -158,6 +158,32 @@ def flattened_preview(text):
     return " ".join(text.split())
 
 
+def joined_preview_matches(expected,stored):
+    """Feishu can omit line boundaries entirely in its text readback.
+
+    The live shape had one line, five exact weekly substrings and a character
+    deficit equal to the generated newline count. Match every expected line
+    in order, including all guide text and the suffix. Only whitespace at
+    known boundaries and the original heading/list markers may disappear.
+    Never drop or rewrite monetary tokens or accept extra weekly rows.
+    """
+    lines=normalized_preview(expected).splitlines()
+    if not lines:
+        return False
+    parts=[]
+    for line in lines:
+        heading=re.match(r"^(#{1,6})\s+(.+)$",line)
+        bullet=re.match(r"^[-*•]\s*(20\d\d-\d\d-\d\d\s+시작:.*)$",line)
+        if heading:
+            parts.append(r"(?:"+re.escape(heading[1])+r"\s*)?"+re.escape(heading[2]))
+        elif bullet:
+            parts.append(r"(?:[-*•]\s*)?"+re.escape(bullet[1]))
+        else:
+            parts.append(re.escape(line))
+    return re.fullmatch(r"\s*"+r"\s*".join(parts)+r"\s*",
+                        normalized_preview(stored)) is not None
+
+
 def preview_diagnostics(expected,candidates):
     """Structural-only diagnostics; no private content or monetary values."""
     wanted=preview_week_lines(expected)
@@ -169,6 +195,8 @@ def preview_diagnostics(expected,candidates):
             "chars":len(candidate),"lines":len(normalized.splitlines()),
             "date_anchors":len(re.findall(r"20\d\d-\d\d-\d\d\s+시작:",normalized)),
             "exact_week_substrings":sum(line in flat for line in wanted),
+            "joined_full_body_match":joined_preview_matches(expected,candidate),
+            "newline_char_deficit":len(expected)-len(candidate)-expected.count("\n"),
             "currency_marker":"M KRW (K USD)" in normalized,
             "read_only_marker":"읽기 전용" in normalized,
             "checkbox_marker":"합산 제외" in normalized,
@@ -183,6 +211,8 @@ def preview_readback_matches(expected,stored):
         return True
     # Flattened provider text is accepted only if the entire body agrees.
     if flattened_preview(expected)==flattened_preview(stored):
+        return True
+    if joined_preview_matches(expected,stored):
         return True
     wanted=preview_week_lines(expected)
     observed=preview_week_lines(stored)

@@ -68,6 +68,35 @@ class ChartShortcutTests(unittest.TestCase):
         self.assertEqual(shape["candidate_shapes"][0]["exact_week_substrings"],5)
         self.assertNotIn("1.5 M KRW",str(shape))
 
+    def test_provider_removes_line_boundaries_without_altering_content(self):
+        intro=["## 실제 Quote 검토 · 편집 방법",
+               "**이 텍스트는 읽기 전용입니다.**",
+               "**수정하려면:** 합산 제외 체크",
+               "Native 그래프의 총액 계열은 빈값 표시 검증 전까지 보류합니다.",
+               "", "### 최근 5주 M KRW (K USD)"]
+        rows=["- 2026-11-"+str(day).zfill(2)+" 시작: 승인 2건 / 합산 1건 / 1.5 M KRW (1 K USD)" for day in (2,9,16,23,30)]
+        suffix="그래프는 원본 Quote Review의 합산 제외 체크를 직접 반영합니다."
+        expected="\n".join([*intro,*rows,"",suffix])
+        stored=expected.replace("\n","")
+        self.assertEqual(len(expected)-len(stored),expected.count("\n"))
+        self.assertTrue(s.joined_preview_matches(expected,stored))
+        self.assertTrue(s.preview_readback_matches(expected,stored))
+        rendered=stored.replace("## ","",1).replace("### ","").replace("**","").replace("- 2026","2026")
+        self.assertTrue(s.joined_preview_matches(expected,rendered))
+        self.assertTrue(s.preview_readback_matches(expected,rendered))
+        for wrong in (stored.replace("1.5 M KRW","1.6 M KRW",1),
+                      stored.replace("1.5 M KRW","1. 5 M KRW",1),
+                      stored.replace("합산 1건","합산 0건",1),
+                      stored.replace(rows[0],"",1),
+                      stored+rows[0],stored.replace(suffix,"잘못된 안내"),
+                      stored.replace("보류합니다.","표시합니다.")):
+            self.assertFalse(s.joined_preview_matches(expected,wrong))
+            self.assertFalse(s.preview_readback_matches(expected,wrong))
+        shape=s.preview_diagnostics(expected,[stored])
+        self.assertTrue(shape["candidate_shapes"][0]["joined_full_body_match"])
+        self.assertEqual(shape["candidate_shapes"][0]["newline_char_deficit"],0)
+        self.assertNotIn("1.5 M KRW",str(shape))
+
     def test_readback_retries_only_reads_until_content_matches(self):
         text="M KRW (K USD) / 1.5 M KRW (1 K USD)"
         old={"block":{"data_config":{"text":"old"}}}
