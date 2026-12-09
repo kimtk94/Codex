@@ -15,7 +15,7 @@ const REQUIRED_WORKFLOWS=Object.freeze({
   "Revenue / Parallel QA": "parallel-sales-verification.yml",
   "Verified Net Revenue VAT": "css-revenue-net-vat.yml",
   "Feishu Schema Audit": "feishu-latest-four-schema.yml",
-  "Feishu Payment/eTax Base Proof": "feishu-payment-audit.yml",
+  "Integrity HOLD Board": "integrity-hold-board.yml",
   "Feishu Project Sync": "feishu-project-sync.yml",
   "Feishu Unified Writer": "feishu-sources-unified.yml",
   "Feishu Recovery Watchdog": "css-recurring-sources-watchdog.yml",

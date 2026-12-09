@@ -1,8 +1,13 @@
 name: Lead Personal Sent Audit (SFDC + QQ)
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply_snapshot:
         description: 'Refresh exact personal sent-mail evidence (never send mail or write SFDC)'
         type: boolean
@@ -10,8 +15,7 @@ on:
   workflow_run:
     workflows: ['SFDC Three Report Mail Digestion']
     types: [completed]
-  schedule:
-    - cron: '10 1 * * 1-5' # 10:10 KST weekdays; isolated personal Lead fallback
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   pull_request:
     paths:
       - 'automation/css/lead_my_sent_refresh.py'

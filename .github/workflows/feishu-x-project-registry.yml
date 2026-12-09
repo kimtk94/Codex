@@ -1,4 +1,5 @@
 name: Feishu X Project SAM Lineage Registry
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   pull_request:
     paths:
@@ -23,10 +24,13 @@ on:
       - 'automation/feishu/test_x_project_lineage.py'
       - 'automation/feishu/sales_native_home.py'
       - '.github/workflows/feishu-x-project-registry.yml'
-  schedule:
-    - cron: '9 2,8,14,20 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       mode:
         description: 'Read-only plan or apply X tables/dashboard'
         type: choice

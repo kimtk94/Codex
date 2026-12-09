@@ -1,4 +1,5 @@
 name: Lead Outreach Source-to-Feishu Chain
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 # Ordered, independently verifiable pipeline; no customer mail sending or SFDC writes.
 # Production deployment runs only when this exact verified release commit is used.
 # QQ personal sent evidence (Sheets) -> Feishu mirror -> age-aware priority
@@ -7,14 +8,15 @@ name: Lead Outreach Source-to-Feishu Chain
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply:
         description: 'Run the entire verified Lead chain (false only runs safety tests)'
         type: boolean
         default: false
-  schedule:
-    # 11:40 and 18:40 Asia/Seoul, Monday-Friday. Same proven upstream cutoff
-    # as the previous standalone mirror, now with downstream steps in order.
-    - cron: '40 2,9 * * 1-5'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

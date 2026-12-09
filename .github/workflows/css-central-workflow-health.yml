@@ -1,8 +1,13 @@
 name: CSS Central Workflow Health Publisher
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 0,3,6,9,12,15,18,21 * * *' # eight daily fallback checks, events drive most updates
+    inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   pull_request:
     paths:
       - 'automation/ops/publish_central_workflow_health.py'

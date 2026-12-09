@@ -1,14 +1,18 @@
 name: Feishu Quote First Project Operations
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply:
         description: "Create/update derived Quote-first active & completed project tables"
         type: boolean
         default: false
         required: true
-  schedule:
-    - cron: "40 */2 * * *"
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:
