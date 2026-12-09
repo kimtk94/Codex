@@ -84,8 +84,8 @@ class HeaderReportTests(unittest.TestCase):
         self.assertEqual(r["Quote Name"],QID+" sales approved")
         self.assertEqual(r["Quotation Name"],"Synthetic descriptive project")
         self.assertEqual(r["금액 근거"],q.HEADER_EVIDENCE)
-        self.assertEqual(r["참고 금액 K USD"],0.1235)
-        self.assertEqual(m.weekly_rows(src,now=NOW)[0]["Calculated Quote Value K USD"],0.1235)
+        self.assertEqual(r["참고 금액 K USD"],0.1234)
+        self.assertEqual(m.weekly_rows(src,now=NOW)[0]["Calculated Quote Value K USD"],0.1234)
 
     def test_inactive_zero_price_and_preapproval_match(self):
         import weekly_quote_review as review

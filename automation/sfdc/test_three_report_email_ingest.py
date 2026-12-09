@@ -34,7 +34,9 @@ class ReportIngestTests(unittest.TestCase):
                 self.assertEqual(stats["missing"], 0)
                 self.assertEqual(digest(found_headers, found_rows), digest(headers, rows))
     def test_fourth_quote_header_separate_from_process_report(self):
-        from three_report_email_ingest import HEADER_FIELDS, HEADER_KIND
+        from three_report_email_ingest import HEADER_FIELDS, HEADER_KIND, SCHEMAS, REPORT_SCHEMAS
+        self.assertEqual(set(SCHEMAS),{"Leads","Opportunities","Quotation"})
+        self.assertEqual(set(REPORT_SCHEMAS),set(SCHEMAS)|{HEADER_KIND})
         headers=list(HEADER_FIELDS)
         def record(i):
             data={"Quotation: SFDC Quotation ID":"QID-2026-12-09-"+str(100000+i),

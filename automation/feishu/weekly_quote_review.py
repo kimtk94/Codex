@@ -123,6 +123,11 @@ def format_quote_usd(amount):
                     else format(amount.normalize(),"f"))
 
 
+def quote_k_usd(amount):
+    """Same decimal quantization as the Weekly KPI; avoid binary float ties."""
+    return float((amount/D(1000)).quantize(D("0.0001"))) if amount is not None else None
+
+
 def quote_detail(rows):
     """Use the latest authenticated QQ Report for decision context only."""
     if not rows:
@@ -273,11 +278,11 @@ def review_rows(source,overrides=None,now=None):
             # The native chart applies the live checkbox filter to all four.
             VERIFIED_COUNT:int(flag=="1"),
             PENDING_COUNT:int(not flag),
-            PENDING_AMOUNT:round(float(pending_amount)/1000,4) if pending_amount is not None else None,
-            TOTAL_AMOUNT:round(float(combined)/1000,4) if combined is not None else None,
+            PENDING_AMOUNT:quote_k_usd(pending_amount),
+            TOTAL_AMOUNT:quote_k_usd(combined),
             PENDING_EVIDENCE:"SOURCE_QQ_PROCESS_OWNER_PARITY_ACTIVE_PENDING" if pending_amount is not None else "NO_VALUE",
             **detail,
-            "참고 금액 K USD":round(float(amount)/1000,4) if amount is not None else None,
+            "참고 금액 K USD":quote_k_usd(amount),
             "참고 견적 USD":format_quote_usd(amount),
             "금액 근거":((HEADER_EVIDENCE if header else "SOURCE_QQ_PROCESS_OWNER_PARITY") if amount is not None
                         else "NO_VALUE"),

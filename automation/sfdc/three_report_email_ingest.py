@@ -42,8 +42,8 @@ HEADER_FIELDS = ("Quotation: SFDC Quotation ID", "*Account Id", "Account Name",
     "Contact ID", "Contact Name", "Opportunity ID", "Opportunity Name",
     "Quotation: ID", "Quotation Name", "Active", "Sync CMS",
     "Exclude Tax After Discount USD", "Quotation Create Date", "Contract Creation")
-SCHEMAS[HEADER_KIND] = {"required": set(HEADER_FIELDS), "min_rows": 100,
-                         "key": "Quotation: SFDC Quotation ID", "tab": HEADER_TAB}
+REPORT_SCHEMAS = {**SCHEMAS, HEADER_KIND: {"required": set(HEADER_FIELDS), "min_rows": 100,
+                         "key": "Quotation: SFDC Quotation ID", "tab": HEADER_TAB}}
 AUDIT_TAB = "SFDC Email Ingest Audit"
 AUDIT_HEADER = ["Entity", "Source Received KST", "Ingest Checked KST", "Rows", "Unique IDs", "Duplicate IDs", "Missing IDs", "Content SHA256", "State", "Source Kind"]
 
@@ -63,7 +63,7 @@ def unique_headers(raw, report_kind):
             name = base
         else:
             # Never silently choose between conflicting primary identifiers.
-            if key == normalize(SCHEMAS[report_kind]["key"]):
+            if key == normalize(REPORT_SCHEMAS[report_kind]["key"]):
                 raise ValueError("DUPLICATE_PRIMARY_HEADER")
             number = 1
             while normalize(f"{base}.{number}") in taken:
@@ -105,7 +105,7 @@ def matrix(blob, filename):
     # Salesforce HTML reports can contain a title/banner before the real table header.
     for pos, row in enumerate(values[:12]):
         names = {normalize(v) for v in row}
-        if any({normalize(x) for x in conf["required"]}.issubset(names) for conf in SCHEMAS.values()):
+        if any({normalize(x) for x in conf["required"]}.issubset(names) for conf in REPORT_SCHEMAS.values()):
             columns = unique_headers(row, classify(row))
             rows = [(r + [""] * len(columns))[:len(columns)] for r in values[pos + 1:]]
             return columns, rows
@@ -113,13 +113,13 @@ def matrix(blob, filename):
 
 def classify(columns):
     found = {normalize(c) for c in columns}
-    hits = [kind for kind, cfg in SCHEMAS.items() if {normalize(x) for x in cfg["required"]}.issubset(found)]
+    hits = [kind for kind, cfg in REPORT_SCHEMAS.items() if {normalize(x) for x in cfg["required"]}.issubset(found)]
     if len(hits) != 1:
         raise ValueError("AMBIGUOUS_REPORT_SCHEMA")
     return hits[0]
 
 def validate(kind, columns, rows):
-    cfg = SCHEMAS[kind]
+    cfg = REPORT_SCHEMAS[kind]
     if len(rows) < cfg["min_rows"]:
         raise ValueError("TOO_FEW_ROWS")
     key_index = next(i for i, h in enumerate(columns) if normalize(h) == normalize(cfg["key"]))
@@ -191,7 +191,7 @@ def previous_audit(session, titles):
         return {}
     result = request(session, "GET", "/values/" + a1(AUDIT_TAB, "A1:J6"))
     values = result.get("values", [])
-    return {row[0]: (row + [""] * 10)[:10] for row in values[1:] if row and row[0] in SCHEMAS}
+    return {row[0]: (row + [""] * 10)[:10] for row in values[1:] if row and row[0] in REPORT_SCHEMAS}
 
 def filter_fresh(selected, previous):
     accepted = {}
@@ -213,7 +213,7 @@ def write_verified(session, selected, dry_run=False, diagnostics=None):
     selected = filter_fresh(selected, previous)
     changes = []
     for kind, item in selected.items():
-        tab = SCHEMAS[kind]["tab"]
+        tab = REPORT_SCHEMAS[kind]["tab"]
         rows = item["rows"]
         cols = len(item["headers"])
         count = len(rows) + 1
@@ -232,7 +232,7 @@ def write_verified(session, selected, dry_run=False, diagnostics=None):
         request(session, "POST", ":batchUpdate", json={"requests": changes})
     # Only staging tabs may be replaced. No existing business sheet is touched.
     for kind, item in selected.items():
-        tab = SCHEMAS[kind]["tab"]
+        tab = REPORT_SCHEMAS[kind]["tab"]
         old_rows = existing.get(tab, {}).get("gridProperties", {}).get("rowCount", 0)
         old_cols = existing.get(tab, {}).get("gridProperties", {}).get("columnCount", 0)
         # One atomic values write including a blank tail; no pre-clear window.
@@ -244,7 +244,7 @@ def write_verified(session, selected, dry_run=False, diagnostics=None):
         request(session, "POST", "/values:batchUpdate", json={"valueInputOption": "RAW", "data": [{"range": "'" + tab + "'!A1:" + column_name(end_cols) + str(end_rows), "values": replacement}]})
     checked = dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST")
     audit = [AUDIT_HEADER]
-    for kind in SCHEMAS:
+    for kind in REPORT_SCHEMAS:
         item = selected.get(kind)
         if kind==HEADER_KIND and item is None and kind not in previous:
             # Optional until the newly subscribed report is first delivered.
