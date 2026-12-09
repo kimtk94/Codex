@@ -93,7 +93,7 @@ class LinkAuditTests(unittest.TestCase):
             {"완료 · 결제 관리":"vewPayment1234"},
         ]
         def find(_,title):
-            if title=="Novogene 프로젝트 운영 대시보드":return PROJECT_OPS_DASHBOARD_ID
+            if title=="Novogene 전체 현황":return PROJECT_OPS_DASHBOARD_ID
             raise AssertionError("unexpected dashboard title "+title)
         with mock.patch.object(a,"cli",return_value=[]),\
              mock.patch.object(a,"find_named",side_effect=find),\

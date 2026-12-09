@@ -9,7 +9,7 @@ import native_dashboard_cli as m
 
 class FakeFeishu:
     def __init__(self, project_page_exists=False, fail_create=None):
-        self.pages = {"blkOverview": m.TITLE}
+        self.pages = {"blkOverview": m.LEGACY_TITLE}
         if project_page_exists:
             self.pages["blkProject"] = m.PROJECT_PAGE_TITLE
         self.blocks = {"blkOverview": [], "blkProject": []}
@@ -31,6 +31,9 @@ class FakeFeishu:
         val = lambda k: args[args.index(k) + 1]
         if op == "+dashboard-list":
             return {"items": [{"dashboard_id": d, "name": t} for d, t in self.pages.items()]}
+        if op == "+dashboard-update":
+            self.pages[val("--dashboard-id")] = val("--name")
+            return {}
         if op == "+dashboard-create":
             self.pages["blkProject"] = val("--name")
             return {"dashboard": {"dashboard_id": "blkProject", "name": val("--name")}}
@@ -113,6 +116,14 @@ class TwoPageTests(unittest.TestCase):
         fake.content_updates.clear()
         run(fake)
         self.assertFalse(ids & set(fake.content_updates))
+
+    def test_overview_is_renamed_in_place_never_recreated(self):
+        fake = FakeFeishu()
+        self.assertEqual(m.find_named({"items": [{"dashboard_id": "blkOverview", "name": m.LEGACY_TITLE}]},
+                                      m.TITLE), "blkOverview")
+        run(fake)
+        self.assertEqual(fake.pages["blkOverview"], m.TITLE)
+        self.assertEqual(sorted(fake.pages), ["blkOverview", "blkProject"])
 
 
 if __name__ == "__main__":

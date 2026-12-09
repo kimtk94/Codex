@@ -109,7 +109,7 @@ class PortalTests(unittest.TestCase):
         project=by_key["X_MY_PROJECTS"]
         self.assertEqual(project["바로가기"]["text"],p.GRAPH_LINK_LABELS["X_MY_PROJECTS"])
         self.assertEqual(project["바로가기 URL"],p.BASE_URL+"?table="+p.PROJECT_OPS_DASHBOARD_ID)
-        self.assertEqual(project["화면"],"07 · 프로젝트 운영 대시보드")
+        self.assertEqual(project["화면"],"07 · 전체 현황")
         for key,tid in (("PROJECT_ACTIVE_QUOTE","tblActive123"),("PROJECT_BILLING_QUOTE","tblBilling123")):
             self.assertTrue(p.valid_menu_url(key,p.BASE_URL+"?table="+tid))
             self.assertFalse(p.valid_menu_url(key,p.BASE_URL+"?table="+tid+"&view=vewWrong"))

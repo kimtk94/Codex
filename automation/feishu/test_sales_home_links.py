@@ -94,7 +94,7 @@ class SalesHomeSafety(unittest.TestCase):
         self.assertEqual(set(changes), set(TARGETS))
         self.assertTrue(all(item["fields"]["데이터 상태"]==EXPECTED_STATUS for item in changes.values()))
         self.assertEqual(changes["X_MY_PROJECTS"]["fields"]["화면"],
-                         "07 · 프로젝트 운영 대시보드")
+                         "07 · 전체 현황")
         self.assertEqual(changes["WEEKLY_TREND"]["fields"]["바로가기"]["text"], LINK_LABELS["WEEKLY_TREND"])
 
     def test_second_run_idempotent(self):

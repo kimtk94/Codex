@@ -28,12 +28,12 @@ TARGETS = {
     # Both trend charts now live on the overview page (two-page layout).
     "WEEKLY_TREND": ("blkzYT2OAVQssL3Y", None),
     "MONTHLY_TREND": ("blkzYT2OAVQssL3Y", None),
-    "X_MY_PROJECTS": ("blkzYT2OAVQssL3Y", "07 · 프로젝트 운영 대시보드"),
+    "X_MY_PROJECTS": ("blkzYT2OAVQssL3Y", "07 · 전체 현황"),
 }
 LINK_LABELS = {
-    "WEEKLY_TREND": "Novogene 프로젝트 운영 대시보드",
-    "MONTHLY_TREND": "Novogene 프로젝트 운영 대시보드",
-    "X_MY_PROJECTS": "Novogene 프로젝트 운영 대시보드",
+    "WEEKLY_TREND": "Novogene 전체 현황",
+    "MONTHLY_TREND": "Novogene 전체 현황",
+    "X_MY_PROJECTS": "Novogene 전체 현황",
 }
 EXPECTED_STATUS="DASHBOARD_PRESENT"
 API = "/open-apis/bitable/v1/apps/" + BASE

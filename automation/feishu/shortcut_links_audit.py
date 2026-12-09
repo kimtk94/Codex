@@ -20,7 +20,7 @@ from sales_native_home import (
 from shortcut_chart_dashboards import (
     CHARTS, expected_components, verify_components,
 )
-from native_dashboard_cli import cli, find_named
+from native_dashboard_cli import cli, find_named, TITLE as OVERVIEW_TITLE
 from project_quote_operating_sync import TABLES as PROJECT_OPS_TABLES
 
 
@@ -56,7 +56,7 @@ def target_routes(token,root,tables):
             verify_components(dashboard_id,components,False)
             result[key]=(BASE_URL+"?table="+dashboard_id,"DASHBOARD_VERIFIED")
         elif key=="X_MY_PROJECTS":
-            match=find_named(dashboard_list,"Novogene 프로젝트 운영 대시보드")
+            match=find_named(dashboard_list,OVERVIEW_TITLE)
             if match!=PROJECT_OPS_DASHBOARD_ID:
                 raise SafeError("SHORTCUT_PROJECT_DASHBOARD_ID_MISMATCH")
             result[key]=(BASE_URL+"?table="+match,"DASHBOARD_VERIFIED")

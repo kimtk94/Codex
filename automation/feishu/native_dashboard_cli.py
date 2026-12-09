@@ -17,7 +17,8 @@ from zoneinfo import ZoneInfo
 from weekly_quote_live_chart import config as live_quote_config, preflight as live_quote_preflight
 
 BASE="IpMkbUD0vaFqtYs93a3csXtdn1b"
-TITLE="Novogene 프로젝트 운영 대시보드"  # overview page (전체 현황)
+TITLE="Novogene 전체 현황"  # overview page
+LEGACY_TITLE="Novogene 프로젝트 운영 대시보드"  # same page (blkzYT2OAVQssL3Y) before the rename
 PROJECT_PAGE_TITLE="Novogene 프로젝트 관리"  # project-management page
 TABLE="Project Progress Board"
 KST=ZoneInfo("Asia/Seoul")
@@ -503,6 +504,14 @@ def ident(node):
     return None
 
 def find_named(resp,name):
+    # The overview page is renamed on its owner's next apply; until then every
+    # reader still finds it under its previous name (never creates a second).
+    if name==TITLE:
+        return _find_named(resp,TITLE) or _find_named(resp,LEGACY_TITLE)
+    return _find_named(resp,name)
+
+
+def _find_named(resp,name):
     matches={}
     for row in collect(resp):
         if row.get("name")==name and ident(row):
@@ -574,7 +583,13 @@ def main():
         BLOCKS[0][2]["text"]=read_sfdc_source_notice(dt.datetime.now(KST))
     dashboards=cli("+dashboard-list","--base-token",BASE)
     dashboard_id=find_named(dashboards,TITLE)
-    print("FEISHU_NATIVE_DASHBOARD_LIST_PASS exists="+str(bool(dashboard_id)))
+    renamed=bool(_find_named(dashboards,TITLE))
+    print("FEISHU_NATIVE_DASHBOARD_LIST_PASS exists="+str(bool(dashboard_id))+" renamed="+str(renamed))
+    if dashboard_id and not renamed and mode=="apply":
+        cli("+dashboard-update","--base-token",BASE,"--dashboard-id",dashboard_id,"--name",TITLE)
+        if _find_named(cli("+dashboard-list","--base-token",BASE),TITLE)!=dashboard_id:
+            raise RuntimeError("OVERVIEW_RENAME_READBACK_MISMATCH")
+        print("FEISHU_OVERVIEW_RENAMED title="+TITLE)
     if mode=="plan":
         if dashboard_id:
             existing=cli("+dashboard-block-list","--base-token",BASE,
