@@ -248,6 +248,11 @@ HEADER_SFID="Quotation: ID"
 HEADER_NAME="Quotation Name"
 HEADER_PRICE="Exclude Tax After Discount USD"
 HEADER_EVIDENCE="SOURCE_QQ_QUOTATION_HEADER_DISCOUNTED_USD"
+HEADER_UPLOAD_TAB="SFDC Quotation Header Upload"
+HEADER_UPLOAD_AUDIT="SFDC Quotation Header Upload Audit"
+HEADER_UPLOAD_EVIDENCE="SOURCE_USER_UPLOAD_QUOTATION_HEADER_DISCOUNTED_USD"
+HEADER_UPLOAD_ACTIVE="USER_UPLOAD_QUOTATION_HEADER_VERIFIED"
+HEADER_UPLOAD_STAMP="Report Timestamp KST (filename)"
 
 def verified_quote_headers(source,now):
     """An independently staged one-row-per-quote report, never process totals.
@@ -256,18 +261,51 @@ def verified_quote_headers(source,now):
     a valid price and explicit Active. The existing opportunity report is
     independently verified by validate_source before owner-specific use.
     """
-    rows=source.get(HEADER_TAB,[])
-    records=[r for r in source.get("SFDC Email Ingest Audit",[]) if cell(r,"Entity")==HEADER_ENTITY]
-    if not rows or len(records)!=1:
+    # Keep the manual upload separate from the authenticated QQ manifest.
+    # Its filename time is an explicitly user-supplied snapshot time, not
+    # evidence of a mail delivery. Never combine rows across snapshots.
+    candidates=[]
+    mail_audits=[r for r in source.get("SFDC Email Ingest Audit",[]) if cell(r,"Entity")==HEADER_ENTITY]
+    upload_audits=source.get(HEADER_UPLOAD_AUDIT,[])
+    for origin,rows,records,time_field in (
+        ("QQ IMAP",source.get(HEADER_TAB,[]),mail_audits,"Source Received KST"),
+        ("USER_UPLOAD",source.get(HEADER_UPLOAD_TAB,[]),upload_audits,HEADER_UPLOAD_STAMP),
+    ):
+        if not rows and not records:
+            continue
+        if len(records)!=1:
+            return None,"HEADER_CONTENT_OR_COUNT_MISMATCH"
+        audit=records[0]
+        received=approval_stamp(cell(audit,time_field))
+        if received is None:
+            return None,"HEADER_STALE_OR_UNTRUSTED"
+        candidates.append((received,origin=="QQ IMAP",origin,rows,audit,time_field))
+    if not candidates:
         return None,"HEADER_NOT_RECEIVED"
-    audit=records[0]
-    if (cell(audit,"State") not in APPROVED_SOURCE_STATES or cell(audit,"Source Kind")!="QQ IMAP"
-            or not source_fresh(cell(audit,"Source Received KST"),now)):
+    received,_,origin,rows,audit,time_field=max(candidates,key=lambda x:(x[0],x[1]))
+    if not rows:
+        return None,"HEADER_CONTENT_OR_COUNT_MISMATCH"
+    if cell(audit,"Source Kind")!=origin or not source_fresh(cell(audit,time_field),now):
         return None,"HEADER_STALE_OR_UNTRUSTED"
+    if origin=="QQ IMAP":
+        if cell(audit,"State") not in APPROVED_SOURCE_STATES:
+            return None,"HEADER_STALE_OR_UNTRUSTED"
+        unique_fields=("Unique IDs",)
+    else:
+        # The exact filename-derived time and original-file digest provide
+        # provenance, while Content SHA256 protects all imported cells.
+        stamp_in_name=re.search(r"-(\d{4}-\d{2}-\d{2})-(\d{2})-(\d{2})-(\d{2})\.xls[x]?$",cell(audit,"Source File"),re.I)
+        if (cell(audit,"State")!="STAGED_USER_UPLOAD" or not stamp_in_name or
+                cell(audit,"Timestamp Evidence")!="Filename only; not QQ delivery evidence" or
+                not re.fullmatch(r"[a-fA-F0-9]{64}",cell(audit,"Original File SHA256")) or
+                cell(audit,time_field)!=stamp_in_name[1]+" "+":".join(stamp_in_name.groups()[1:])):
+            return None,"HEADER_STALE_OR_UNTRUSTED"
+        unique_fields=("Unique QID","Unique SFDC Record ID")
     if validate_source(source,now)!="SOURCE_QQ_REPORT_VERIFIED":
         return None,"HEADER_OWNER_SOURCE_NOT_VERIFIED"
-    if (amount(cell(audit,"Rows"))!=len(rows) or amount(cell(audit,"Unique IDs"))!=len(rows)
-            or exact_source_sha(rows)!=cell(audit,"Content SHA256").lower()):
+    if (amount(cell(audit,"Rows"))!=len(rows) or
+            any(amount(cell(audit,key))!=len(rows) for key in unique_fields) or
+            exact_source_sha(rows)!=cell(audit,"Content SHA256").lower()):
         return None,"HEADER_CONTENT_OR_COUNT_MISMATCH"
     sid_map={};qid_map={}
     for row in rows:
@@ -280,11 +318,13 @@ def verified_quote_headers(source,now):
                 or price is None or price<0 or flag not in ("0","1") or not name):
             return None,"HEADER_SCHEMA_OR_ID_CONFLICT"
         entry={"sid":sid,"qid":qid,"name":name,"active":flag,
-               "amount_usd":price,"opportunity":cell(row,"Opportunity ID")}
+               "amount_usd":price,"opportunity":cell(row,"Opportunity ID"),
+               "amount_evidence":HEADER_EVIDENCE if origin=="QQ IMAP" else HEADER_UPLOAD_EVIDENCE,
+               "active_evidence":"QQ_QUOTATION_HEADER_VERIFIED" if origin=="QQ IMAP" else HEADER_UPLOAD_ACTIVE}
         sid_map[sid]=entry
         qid_map[qid]=entry
     return {"sid":sid_map,"qid":qid_map,
-            "received":approval_stamp(cell(audit,"Source Received KST")),
+            "received":received,"origin":origin,
             "owners":owner_lookup(source.get("SFDC Email Opportunities Raw",[]))},"HEADER_VERIFIED"
 
 def header_match(headers,approval):
@@ -317,6 +357,7 @@ def weekly_calculations(source,now,included_sids=None,allow_pending=False):
     history=historic_quote_map(source.get("Quote Portfolio",[]))
     headers,header_state=verified_quote_headers(source,now)
     source_info["header_state"]=header_state
+    source_info["header_origin"]=headers["origin"] if headers else "UNAVAILABLE"
     approval_rows={}
     approvals=collections.defaultdict(dict)
     issues=collections.defaultdict(collections.Counter)

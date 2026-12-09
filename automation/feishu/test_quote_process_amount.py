@@ -64,6 +64,53 @@ def header_fixture(active="1",price="123.45",stamp="2026-11-07 12:00:07 KST"):
        "Content SHA256":q.exact_source_sha(src[q.HEADER_TAB])})
     return src
 
+def upload_fixture(price="123.45",stamp="2026-11-07 13:00:00"):
+    src=header_fixture(price=price)
+    src[q.HEADER_UPLOAD_TAB]=src.pop(q.HEADER_TAB)
+    src["SFDC Email Ingest Audit"].pop()
+    fname="Synthetic quote-"+stamp.replace(" ","-").replace(":","-")+".xls"
+    src[q.HEADER_UPLOAD_AUDIT]=[{"Source Kind":"USER_UPLOAD","Source File":fname,
+        q.HEADER_UPLOAD_STAMP:stamp,"Rows":"1","Unique QID":"1","Unique SFDC Record ID":"1",
+        "Original File SHA256":"a"*64,"Content SHA256":q.exact_source_sha(src[q.HEADER_UPLOAD_TAB]),
+        "State":"STAGED_USER_UPLOAD","Timestamp Evidence":"Filename only; not QQ delivery evidence"}]
+    return src
+
+class UploadHeaderTests(unittest.TestCase):
+    def test_uploaded_snapshot_uses_actual_name_price_and_provenance(self):
+        import weekly_quote_review as review
+        src=upload_fixture(price="0")
+        headers,state=q.verified_quote_headers(src,NOW)
+        self.assertEqual(state,"HEADER_VERIFIED")
+        self.assertEqual(headers["origin"],"USER_UPLOAD")
+        row=review.review_rows(src,now=NOW)[0]
+        self.assertEqual(row["Quotation Name"],"Synthetic descriptive project")
+        self.assertEqual(row["참고 금액 K USD"],0)
+        self.assertEqual(row["금액 근거"],q.HEADER_UPLOAD_EVIDENCE)
+        self.assertEqual(row["Active Evidence Source"],q.HEADER_UPLOAD_ACTIVE)
+
+    def test_newer_snapshot_wins_without_combining_or_spoofing(self):
+        src=upload_fixture()
+        old=header_fixture(price="999")
+        src[q.HEADER_TAB]=old[q.HEADER_TAB]
+        src["SFDC Email Ingest Audit"].append(old["SFDC Email Ingest Audit"][-1])
+        self.assertEqual(q.verified_quote_headers(src,NOW)[0]["origin"],"USER_UPLOAD")
+        src["SFDC Email Ingest Audit"][-1]["Source Received KST"]="2026-11-07 14:00:00 KST"
+        self.assertEqual(q.verified_quote_headers(src,NOW)[0]["origin"],"QQ IMAP")
+
+    def test_stale_or_mismatched_upload_does_not_certify(self):
+        src=upload_fixture()
+        src[q.HEADER_UPLOAD_TAB][0][q.HEADER_PRICE]="987"
+        self.assertEqual(q.verified_quote_headers(src,NOW),(None,"HEADER_CONTENT_OR_COUNT_MISMATCH"))
+        src=upload_fixture()
+        src[q.HEADER_UPLOAD_AUDIT][0]["Source Kind"]="QQ IMAP"
+        self.assertEqual(q.verified_quote_headers(src,NOW),(None,"HEADER_STALE_OR_UNTRUSTED"))
+        src=upload_fixture()
+        self.assertIsNone(q.verified_quote_headers(src,NOW+dt.timedelta(days=3))[0])
+        src=upload_fixture()
+        src["Quote Approval Dedup"][0]["Approval KST"]="2026-11-07 15:00:00"
+        header,_=q.verified_quote_headers(src,NOW)
+        self.assertEqual(q.header_match(header,src["Quote Approval Dedup"][0]),(None,"HEADER_PRE_APPROVAL"))
+
 class HeaderReportTests(unittest.TestCase):
     def test_nonpadded_hour_and_reapproval_latest_are_normalized(self):
         old={"AMEA Quotation ID":"AMEA2026110501","SFDC Record ID":SF,
