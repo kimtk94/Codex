@@ -181,6 +181,18 @@ def verify_currency_preview(dashboard_id,block_id,expected):
     raise RuntimeError("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_FAILED")
 
 
+def filter_condition(row):
+    # Feishu stores a single-select "is" value as a one-item list on readback
+    # (we write the scalar). Treat [x] and x as the same condition; anything
+    # else (multi-item lists, other operators/fields) must still match exactly.
+    if not isinstance(row,dict):
+        return row
+    value=row.get("value")
+    if isinstance(value,list) and len(value)==1 and not isinstance(value[0],(list,dict)):
+        value=value[0]
+    return {"field_name":row.get("field_name"),"operator":row.get("operator"),"value":value}
+
+
 def quote_config_patch(current,expected):
     # Compare documented aggregation keys, not styling keys. Never rewrite a
     # matching native series on each scheduled run (preserve UI styling).
@@ -201,7 +213,8 @@ def quote_config_patch(current,expected):
                     for item in actual]
         if key=="filter" and isinstance(actual,dict) and isinstance(actual.get("conditions"),list):
             actual={"conjunction":actual.get("conjunction"),"conditions":actual["conditions"]}
-            ordered=lambda value: sorted(value["conditions"],key=lambda row:json.dumps(row,sort_keys=True,ensure_ascii=False))
+            ordered=lambda value: sorted((filter_condition(row) for row in value["conditions"]),
+                                         key=lambda row:json.dumps(row,sort_keys=True,ensure_ascii=False))
             if actual["conjunction"]==wanted["conjunction"] and ordered(actual)==ordered(wanted):
                 continue
         if actual!=wanted:
