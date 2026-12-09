@@ -1,15 +1,19 @@
 name: Feishu Lead Manual Checkboxes
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 # Separate and safe: this workflow ONLY provisions three user-owned checkbox
 # field definitions on the dedicated Lead table and audits their values.
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply:
         description: 'Create missing Lead manual checkboxes only (no record updates)'
         type: boolean
         default: false
-  schedule:
-    - cron: '25 3 * * 1-5' # 12:25 KST: read-only integrity audit
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

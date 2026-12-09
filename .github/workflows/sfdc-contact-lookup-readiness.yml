@@ -1,4 +1,5 @@
 name: SFDC Contact Lookup Source Readiness
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 on:
   pull_request:
@@ -10,8 +11,12 @@ on:
       - 'automation/sfdc/SFDC_SOURCE_EXPORT_CONTRACT.md'
       - '.github/workflows/sfdc-contact-lookup-readiness.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '15 0,3,8 * * 1-5' # weekday 09:15, 12:15, 17:15 KST
+    inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 
 permissions:
   contents: read

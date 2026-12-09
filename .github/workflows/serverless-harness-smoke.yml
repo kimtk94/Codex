@@ -1,8 +1,13 @@
 name: Serverless Harness Policy Smoke
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17,47 * * * *'  # UTC; every 30 minutes, only after merging to default branch
+    inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   pull_request:
     paths:
       - 'automation_policy/**'

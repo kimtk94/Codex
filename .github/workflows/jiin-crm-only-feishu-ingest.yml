@@ -1,4 +1,5 @@
 name: Jiin CRM Sender-Only Feishu Import
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   pull_request:
     paths:
@@ -24,14 +25,17 @@ on:
       - '.github/workflows/jiin-crm-only-feishu-ingest.yml'
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       mode:
         description: 'probe tests login; apply scans next 300 candidates; backfill scans up to 15,000 with checkpoint'
         type: choice
         options: [probe, apply, backfill]
         default: probe
         required: true
-  schedule:
-    - cron: '29 1,7,13,19 * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
 permissions:
   contents: read
 concurrency:
@@ -56,7 +60,7 @@ jobs:
           python3 -m py_compile automation/feishu/jiin_crm_filtered_ingest.py automation/feishu/jiin_crm_full_scan.py
   import:
     needs: offline_tests
-    if: ${{ needs.offline_tests.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.JIIN_CRM_READY == 'true')) }}
+    if: ${{ needs.offline_tests.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.scheduler_tick == '') || ((github.event_name == 'schedule' || inputs.scheduler_tick != '') && vars.JIIN_CRM_READY == 'true')) }}
     runs-on: ubuntu-latest
     environment: TaehoonServer
     timeout-minutes: 355

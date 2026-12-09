@@ -1,4 +1,5 @@
 name: Jiin CRM SIF and PO Evidence Audit
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   pull_request:
     paths:
@@ -6,8 +7,12 @@ on:
       - 'automation/feishu/test_jiin_crm_sif_po_audit.py'
       - '.github/workflows/jiin-crm-sif-po-audit.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '50 1 * * *'
+    inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   workflow_run:
     workflows:
       - Jiin CRM 2026 Full Backfill One-Time

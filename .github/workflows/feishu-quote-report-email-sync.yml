@@ -1,16 +1,19 @@
 name: Feishu Quote Report Email Source Sync
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       mode:
         description: Validate source only or sync source to Feishu
         required: true
         type: choice
         options: [audit, sync]
         default: audit
-  schedule:
-    # QQ subscribed report import starts at :25. This follows at :40.
-    - cron: '40 * * * *'
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

@@ -1,16 +1,19 @@
 name: SFDC Three Report Mail Digestion
+run-name: ${{ inputs.scheduler_tick && format('scheduled {0}', inputs.scheduler_tick) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 on:
   workflow_dispatch:
     inputs:
+      scheduler_tick:
+        description: 'Set only by the Repository Scheduler (cron tick, UTC)'
+        type: string
+        default: ''
       apply_staging:
         description: 'Write validated raw reports into isolated SFDC Email staging tabs'
         type: boolean
         default: false
   # No workflow_run dependency: this one Action fetches QQ mail, parses reports,
   # validates freshness, updates Quote KPIs, and refreshes native chart widgets.
-  schedule:
-    - cron: '50 0,3,8 * * *' # 09:50, 12:50, 17:50 KST primary
-    - cron: '20 1,4,9,10,11 * * *' # 10:20,13:20,18:20,19:20,20:20 KST recovery
+  # schedule: see automation/ops/scheduler.py (Repository Scheduler)
   push:
     branches: [main]
     paths:

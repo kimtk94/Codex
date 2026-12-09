@@ -147,6 +147,19 @@ class MigrationContractTests(unittest.TestCase):
                                   triggering_actor={"login": "operator"})
                     self.assertFalse(scheduler.due(name, ["7,37 * * * *"], now, [manual])[0])
 
+    def test_variable_gated_workflows_keep_their_gate_for_scheduler_runs(self):
+        # The old cron path required a repository variable; a scheduler dispatch must too,
+        # while a person's manual dispatch keeps its existing bypass.
+        gates = {
+            "feishu-sfdc-command-queue.yml":
+                "(github.event_name == 'workflow_dispatch' && inputs.scheduler_tick == '') || vars.FEISHU_SFDC_BRIDGE_ENABLED == 'true'",
+            "jiin-crm-only-feishu-ingest.yml":
+                "((github.event_name == 'schedule' || inputs.scheduler_tick != '') && vars.JIIN_CRM_READY == 'true')",
+        }
+        for name, gate in gates.items():
+            self.assertIn(name, scheduler.DISPATCH)
+            self.assertIn(gate, (W / name).read_text(encoding="utf-8"), name)
+
     def test_scheduler_is_the_only_frequent_cron(self):
         text = (W / "scheduler.yml").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"cron:\s*'([^']+)'", text), ["*/5 * * * *"])

@@ -84,7 +84,11 @@ class PersonalLeadTests(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         workflow=(root/".github"/"workflows"/"lead-unsent-gap-refresh.yml").read_text()
         source=(root/"automation"/"css"/"lead_my_sent_refresh.py").read_text()
-        self.assertIn("cron: '10 1 * * 1-5'",workflow)
+        import sys
+        sys.path.insert(0,str(root/"automation"/"ops"))
+        from scheduler import SCHEDULE, DISPATCH
+        self.assertEqual(SCHEDULE["lead-unsent-gap-refresh.yml"],["10 1 * * 1-5"])
+        self.assertEqual(DISPATCH["lead-unsent-gap-refresh.yml"],{"apply_snapshot":"true"})
         self.assertIn("github.event_name == 'schedule'",workflow)
         self.assertIn("Lead source report is stale; refuse to certify no sent",source)
         self.assertIn("QQ staging coverage stale; refuse to certify no sent",source)
