@@ -1,32 +1,21 @@
 #!/usr/bin/env python3
-"""Native management-only chart; no Base record or other dashboard writes."""
+"""Management-only cancellation chart on the overview page. Read-only here.
+
+Two-page layout: the chart lives on the overview page, which native_dashboard_cli
+owns (it creates and places the chart). This step checks the source parity and
+the stored chart config, and never writes widgets or Base records.
+"""
 import json
 import os
-from native_dashboard_cli import BASE, cli, collect, find_named
+from native_dashboard_cli import (BASE, TITLE, CANCEL_COMPARE_NAME as COMPARE,
+                                  CANCEL_COMPARE_CONFIG, CANCEL_AMOUNTS as AMOUNTS,
+                                  cli, collect, find_named)
 from monthly_revenue_cancellation_sync import TABLE, SOURCE, FIELDS, project, index_target
 
-TITLE="Novogene · 월별 Revenue 취소 조정"
-NOTE="관리용 취소 조정 기준"
-COMPARE="월별 발행·취소·조정 Revenue (KRW · VAT 제외)"
-CANDIDATES="월별 취소 후보 금액 (KRW · VAT 제외)"
-MONTH={"field_name":"Month","mode":"integrated","sort":{"type":"group","order":"asc"}}
-AMOUNTS=("Issued Net Revenue KRW","Cancellation Net Revenue KRW","Adjusted Net Revenue KRW")
 
 def components():
-    return {
-        NOTE:("text",{"text":"**관리용 집계이며 법적 세금계산서 취소·수금·회계 매출 확정이 아닙니다.** "
-              "원래 발행 안내 메일 수신월(KST)에 취소를 귀속합니다. "
-              "첫 그래프는 기준값이 검증된 월만 비교하며, 기준값 없는 월의 취소 후보는 두 번째 그래프에만 표시합니다. "
-              "단위: KRW, VAT 제외. 취소 차감액은 양수로 표시하며 조정 Revenue는 발행 Revenue에서 차감한 값입니다. "
-              "원본 메일 전체 범위와 공식 수정세금계산서는 별도 검증 대상입니다."}),
-        COMPARE:("column",{"table_name":TABLE,"group_by":[MONTH],
-                 "series":[{"field_name":f,"rollup":"SUM"} for f in AMOUNTS],
-                 "filter":{"conjunction":"and","conditions":[
-                     {"field_name":"Issued Net Revenue KRW","operator":"isNotEmpty"},
-                     {"field_name":"Adjusted Net Revenue KRW","operator":"isNotEmpty"}]}}),
-        CANDIDATES:("column",{"table_name":TABLE,"group_by":[MONTH],
-                 "series":[{"field_name":AMOUNTS[1],"rollup":"SUM"}]})
-    }
+    return {COMPARE:("column",CANCEL_COMPARE_CONFIG)}
+
 
 def preflight():
     from qq_mail_ingest import auth, list_all
@@ -56,7 +45,9 @@ def block_index(payload):
         if not isinstance(key,str) or not key.startswith(("cht","blk")) or "type" not in node:
             continue
         name=node.get("name")
-        if name not in components() or name in out:
+        if name not in components():
+            continue  # shared overview page: other owners' widgets are fine
+        if name in out:
             raise RuntimeError("CANCEL_CHART_FOREIGN_OR_DUPLICATE_BLOCK")
         if node["type"]!=components()[name][0]:
             raise RuntimeError("CANCEL_CHART_BLOCK_TYPE")
@@ -92,18 +83,12 @@ def reconcile(did,mode):
         for name,bid in before.items():verify_config(did,bid,components()[name][1])
         print("CANCEL_CHART_PLAN existing="+str(len(before))+" writes=0")
         return
-    # Existing widgets are never overwritten or deleted. Unexpected config is HOLD.
+    # Never writes: the overview owner creates and places the chart.
     for name,bid in before.items():verify_config(did,bid,components()[name][1])
-    for name,(kind,config) in components().items():
-        if name in before:continue
-        cli("+dashboard-block-create","--base-token",BASE,"--dashboard-id",did,
-            "--name",name,"--type",kind,"--data-config",
-            json.dumps(config,ensure_ascii=False,separators=(",",":")))
-    after=block_index(cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",did))
-    if set(after)!=set(components()) or any(after[n]!=b for n,b in before.items()):
-        raise RuntimeError("CANCEL_CHART_BLOCK_READBACK")
-    for name,bid in after.items():verify_config(did,bid,components()[name][1])
-    print("CANCEL_CHART_READBACK_PASS blocks="+str(len(after))+" source_record_writes=0")
+    if set(before)!=set(components()):
+        print("CANCEL_CHART_PENDING_OWNER missing="+str(len(set(components())-set(before)))+" writes=0")
+        return
+    print("CANCEL_CHART_READBACK_PASS blocks="+str(len(before))+" source_record_writes=0")
     print("CANCEL_CHART_URL=https://ocnz4cb25scn.feishu.cn/base/"+BASE+"?table="+did)
 
 def main():
@@ -113,12 +98,6 @@ def main():
     if mode not in ("plan","apply"):raise RuntimeError("CANCEL_CHART_MODE")
     preflight()
     did=find_named(cli("+dashboard-list","--base-token",BASE),TITLE)
-    if not did:
-        if mode=="plan":
-            print("CANCEL_CHART_PLAN missing_dashboard=1 writes=0")
-            return
-        cli("+dashboard-create","--base-token",BASE,"--name",TITLE)
-        did=find_named(cli("+dashboard-list","--base-token",BASE),TITLE)
     if not did or not did.startswith("blk"):raise RuntimeError("CANCEL_CHART_DASHBOARD_READBACK")
     reconcile(did,mode)
 

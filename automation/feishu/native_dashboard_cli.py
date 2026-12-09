@@ -142,8 +142,19 @@ QUOTE_PREVIEW_NAME="실제 Quote 목록 · 최근 5주 (체크 상태)"  # = quo
 # Text filled by shortcut_chart_dashboards (editable-list link, live Quote list).
 # This owner only creates a placeholder when missing and places it.
 CONTENT_OWNED_ELSEWHERE={QUOTE_NOTE_NAME,QUOTE_PREVIEW_NAME}
+# Management-only cancellation comparison (monthly_revenue_cancellation_dashboard
+# checks its source parity and stored config; this owner creates and places it).
+CANCEL_COMPARE_NAME="월별 발행·취소·조정 Revenue (KRW · VAT 제외)"
+CANCEL_AMOUNTS=("Issued Net Revenue KRW","Cancellation Net Revenue KRW","Adjusted Net Revenue KRW")
+CANCEL_COMPARE_CONFIG={"table_name":"Monthly Revenue Cancellation",
+    "group_by":[{"field_name":"Month","mode":"integrated","sort":{"type":"group","order":"asc"}}],
+    "series":[{"field_name":f,"rollup":"SUM"} for f in CANCEL_AMOUNTS],
+    "filter":{"conjunction":"and","conditions":[
+        {"field_name":"Issued Net Revenue KRW","operator":"isNotEmpty"},
+        {"field_name":"Adjusted Net Revenue KRW","operator":"isNotEmpty"}]}}
 OVERVIEW_EXTRA_BLOCKS=[
     (MONTHLY_LIST_NAME,"ranking",MONTHLY_LIST_CONFIG),
+    (CANCEL_COMPARE_NAME,"column",CANCEL_COMPARE_CONFIG),
     (QUOTE_NOTE_NAME,"text",{"text":"Quote 목록 링크 준비 중"}),
     (QUOTE_PREVIEW_NAME,"text",{"text":"Quote 목록 준비 중"}),
 ]
@@ -176,10 +187,11 @@ BLOCK_POSITIONS={
     "월별 Revenue · VAT 제외 · M KRW (K USD)":
                                             {"x":0,"y":12,"w":12,"h":7},
     MONTHLY_LIST_NAME:                     {"x":0,"y":19,"w":12,"h":6},
+    CANCEL_COMPARE_NAME:                   {"x":0,"y":25,"w":12,"h":7},
     "KOREA · Weekly Quote · 완료 4주 + 이번 주 (Count + 계산 K USD)":
-                                            {"x":0,"y":25,"w":12,"h":7},
-    QUOTE_NOTE_NAME:                       {"x":0,"y":32,"w":12,"h":3},
-    QUOTE_PREVIEW_NAME:                    {"x":0,"y":35,"w":12,"h":10},
+                                            {"x":0,"y":32,"w":12,"h":7},
+    QUOTE_NOTE_NAME:                       {"x":0,"y":39,"w":12,"h":3},
+    QUOTE_PREVIEW_NAME:                    {"x":0,"y":42,"w":12,"h":10},
 }
 PROJECT_PAGE_POSITIONS={
     "프로젝트 공정별 현황":                 {"x":0,"y":0,"w":12,"h":7},
