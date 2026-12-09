@@ -11,7 +11,7 @@ import sys
 from native_dashboard_cli import (BASE,TABLE,TITLE,PROJECT_PAGE_TITLE,BLOCKS,cli,collect,
                                   ident,find_named)
 
-PAYMENT_TITLE="Novogene 결제 관리 대시보드"
+PAYMENT_TITLE="[삭제 예정] Novogene 결제 관리 대시보드"  # retired page; never written
 
 OWNER_FIELD="Payment Owner Scope"
 MINE="MY_VERIFIED"

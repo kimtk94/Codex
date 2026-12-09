@@ -31,7 +31,17 @@ RETIRE = [
 
 # Leftovers no code owns any more; a person deletes them by hand in Feishu.
 MARK_WIDGETS = [(PROJECT_DASHBOARD, "SIF 상태", "pie")]
-MARK_DASHBOARDS = [(OVERVIEW_DASHBOARD, "Novogene 통합 운영 대시보드")]
+MARK_DASHBOARDS = [
+    (OVERVIEW_DASHBOARD, "Novogene 통합 운영 대시보드"),
+    # Two-page layout (전체 현황 + 프로젝트 관리): no code writes these any more.
+    ("blkDo2hZZajDNR87", "Novogene · Weekly Quote 그래프"),
+    ("blk6h2KPqrSzEAlG", "Novogene · 월별 Revenue 그래프"),
+    ("blk1nfNHczb1BOb1", "Novogene · 월별 Revenue 취소 조정"),
+    ("blkGO6odxppdmI5v", "Novogene 결제 관리 대시보드"),
+    ("blkBnXKdn9fxWBEm", "Novogene X 프로젝트 운영 대시보드"),
+    ("blkZZqYLYjJqPKwZ", "Novogene 프로젝트 관리 센터"),
+    ("blk4UhauLKTOVf1d", "Revenue 집계 검토 · 2026-10~11 스냅샷"),
+]
 
 
 def cli(*args):
