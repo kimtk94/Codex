@@ -123,6 +123,19 @@ class LiveQuoteTests(unittest.TestCase):
         with self.assertRaisesRegex(SafeError,"COUNT_UNIT_NOT_BACKFILLED"):
             q.audit_rows(rows,kpis,False)
 
+    def test_superseded_stack_cannot_contribute_to_live_chart(self):
+        row=review(WEEKS[0],999)["fields"]
+        row.update({q.VERSION_FIELD:q.SUPERSEDED,"Chart Window":q.SUPERSEDED,
+                    "합산 상태":q.SUPERSEDED,"제외 이유":"SUPERSEDED_APPROVAL",
+                    q.COUNT_FIELD:0,q.VERIFIED_COUNT:0,q.PENDING_COUNT:0,
+                    q.AMOUNT_FIELD:None,q.PENDING_AMOUNT:None,q.TOTAL_AMOUNT:None})
+        q.audit_stack_fields(row)
+        self.assertFalse(q.matches_live(row))
+        self.assertFalse(q.pending_live(row))
+        row[q.PENDING_COUNT]=1
+        with self.assertRaisesRegex(SafeError,"SUPERSEDED_ROW_NOT_ISOLATED"):
+            q.audit_stack_fields(row)
+
     def test_duplicate_immutable_quote_blocks(self):
         rows,kpis=fixtures()
         rows.append(copy.deepcopy(rows[1]))

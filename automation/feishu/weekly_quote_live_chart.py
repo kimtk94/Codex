@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 import re
 
 from qq_mail_ingest import SafeError, auth, list_all, plain_field
-from weekly_quote_review import checkbox, VERIFIED_COUNT, PENDING_COUNT, PENDING_AMOUNT, TOTAL_AMOUNT, PENDING_EVIDENCE
+from weekly_quote_review import checkbox, VERIFIED_COUNT, PENDING_COUNT, PENDING_AMOUNT, TOTAL_AMOUNT, PENDING_EVIDENCE, AMEA_FIELD, VERSION_FIELD, LATEST, SUPERSEDED
 
 BASE_NAME="IpMkbUD0vaFqtYs93a3csXtdn1b"
 SOURCE_TABLE="Weekly Quote Review"
@@ -77,6 +77,14 @@ def pending_live(row):
 
 
 def audit_stack_fields(fields):
+    if plain(fields.get(VERSION_FIELD))==SUPERSEDED:
+        if (plain(fields.get("Chart Window"))!=SUPERSEDED or
+            plain(fields.get("합산 상태"))!=SUPERSEDED or
+            plain(fields.get("제외 이유"))!="SUPERSEDED_APPROVAL" or
+            any(dec(fields.get(k))!=0 for k in (COUNT_FIELD,VERIFIED_COUNT,PENDING_COUNT)) or
+            any(dec(fields.get(k)) is not None for k in (AMOUNT_FIELD,PENDING_AMOUNT,TOTAL_AMOUNT))):
+            raise SafeError("LIVE_QUOTE_SUPERSEDED_ROW_NOT_ISOLATED")
+        return
     state=(plain(fields.get("Quote Status")),plain(fields.get("Approved AND Active")),
            plain(fields.get("SFDC IsActive")))
     active=state==("ACTIVE","YES","1")
@@ -99,6 +107,8 @@ def audit_stack_fields(fields):
 
 def audit_rows(review_records,kpi_records,enforce_kpi_parity=True,require_stacked=False):
     keys=set()
+    ameas=set()
+    retired=0
     weeks=collections.defaultdict(lambda:{"count":0,"usd":Decimal(0),"no_amount":0})
     window_weeks=set()
     pending_count=0
@@ -111,6 +121,19 @@ def audit_rows(review_records,kpi_records,enforce_kpi_parity=True,require_stacke
             raise SafeError("LIVE_QUOTE_SOURCE_KEY_INVALID_OR_DUPLICATE")
         keys.add(key)
         unit=dec(fields.get(COUNT_FIELD))
+        version=plain(fields.get(VERSION_FIELD))
+        if require_stacked:
+            from quote_process_amount import AMEA_ID
+            a=plain(fields.get(AMEA_FIELD))
+            if not AMEA_ID.fullmatch(a) or version not in (LATEST,SUPERSEDED):
+                raise SafeError("LIVE_QUOTE_AMEA_VERSION_MISSING")
+            if version==SUPERSEDED:
+                audit_stack_fields(fields)
+                retired+=1
+                continue
+            if a in ameas:
+                raise SafeError("LIVE_QUOTE_DUPLICATE_LATEST_AMEA")
+            ameas.add(a)
         if unit!=1:
             raise SafeError("LIVE_QUOTE_COUNT_UNIT_NOT_BACKFILLED")
         if require_stacked:
@@ -165,6 +188,8 @@ def audit_rows(review_records,kpi_records,enforce_kpi_parity=True,require_stacke
             raise SafeError("LIVE_QUOTE_AMOUNT_PARITY_FAILED")
     return {
         "total_quote_rows":len(review_records),
+        "latest_amea_rows":len(ameas),
+        "superseded_approval_rows":retired,
         "chart_window_quote_rows":sum(
             plain((r.get("fields") or {}).get("Chart Window"))==WINDOW
             for r in review_records),
@@ -194,6 +219,7 @@ def preflight(strict=False):
         CHECKBOX_FIELD:7,"Week Start":1,"Chart Window":1,
         "SFDC IsActive":1,"Quote Status":1,"Approved AND Active":1,
         VERIFIED_COUNT:2,PENDING_COUNT:2,PENDING_AMOUNT:2,TOTAL_AMOUNT:2,PENDING_EVIDENCE:1,
+        AMEA_FIELD:1,VERSION_FIELD:1,
     }
     if any(types.get(k)!=v for k,v in required.items()):
         raise SafeError("LIVE_QUOTE_SOURCE_SCHEMA_NOT_READY")

@@ -8,7 +8,7 @@ sales_metrics_sync.main before it writes the Quote KPI. All other tables
 import os
 import sys
 from qq_mail_ingest import SafeError, auth, list_all, plain_field
-from weekly_quote_review import CHECKBOX, checkbox
+from weekly_quote_review import CHECKBOX, checkbox, VERSION_FIELD, SUPERSEDED
 import sales_metrics_sync as metrics
 
 def pending_manual_changes(rows):
@@ -20,6 +20,8 @@ def pending_manual_changes(rows):
         if not key.startswith("QUOTE_REVIEW:a0P") or key in seen:
             raise SafeError("QUOTE_CHECKBOX_BAD_OR_DUPLICATE_SOURCE_KEY")
         seen.add(key)
+        if plain_field(fields.get(VERSION_FIELD)).strip()==SUPERSEDED:
+            continue
         checked=checkbox(fields.get(CHECKBOX))
         reason=plain_field(fields.get("제외 이유")).strip()
         if (checked and reason!="MANUAL_EXCLUDED") or (

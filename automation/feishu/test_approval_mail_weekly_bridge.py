@@ -46,6 +46,21 @@ class MailApprovalBridgeTests(unittest.TestCase):
         self.assertTrue(all(r["Week Status"]=="2026-11-06 ~ 2026-11-12" for r in latest))
         self.assertTrue(all(r["Quote Status"]=="UNKNOWN" for r in latest))
         self.assertTrue(all(not r["Verified Amount kUSD"] for r in latest))
+    def test_reapproval_known_amea_without_new_report_is_pending_and_moves_week(self):
+        from quote_process_amount import latest_approval_partition
+        data=src()
+        old=data["Quote Approval Dedup"][0]
+        old["AMEA Quotation ID"]=data["Quotation Approval Auto"][0]["quotation_id"]
+        with mock.patch("approval_mail_weekly_bridge.validate_source",return_value="WITHHELD_3REPORT_STALE"):
+            rows,stats=supplement(data,NOW)
+        self.assertEqual(stats["added"],1)
+        latest,retired=latest_approval_partition(rows,require_amea=True)
+        self.assertEqual(len(latest),1)
+        self.assertEqual(len(retired),1)
+        self.assertEqual(latest[0]["Quotation Name"],data["Quotation Approval Auto"][0]["quotation_name"])
+        self.assertEqual(latest[0]["Quote Status"],"UNKNOWN")
+        self.assertEqual(latest[0]["Verified Amount kUSD"],"")
+
     def test_repeat_does_not_double_count(self):
         source=src()
         with mock.patch("approval_mail_weekly_bridge.validate_source",return_value="SOURCE_QQ_REPORT_VERIFIED"):

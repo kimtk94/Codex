@@ -31,10 +31,11 @@ from project_settlement import (
     manual_receipt, finalize, counts,
 )
 from latest_payment_bridge import build_payment_evidence
-from quote_process_amount import weekly_calculations
+from quote_process_amount import weekly_calculations, latest_approval_partition, week_for as approval_week, approval_stamp
 from approval_mail_weekly_bridge import supplement as reconcile_mail_approvals
 from weekly_quote_review import (
     TABLE as QUOTE_REVIEW_TABLE, SCHEMA as QUOTE_REVIEW_SCHEMA,
+    VERSION_FIELDS as QUOTE_VERSION_FIELDS,
     STACK_FIELDS as QUOTE_STACK_FIELDS, VERIFIED_COUNT, PENDING_COUNT,
     VIEW_SPECS as QUOTE_REVIEW_VIEWS, INCLUDED as REVIEW_INCLUDED,
     review_rows as build_quote_review, membership as quote_review_membership,
@@ -547,7 +548,12 @@ def weekly_rows(source, now=None, review=None):
     quote_values,proof=_verified_quote_object_source(source,now)
     calculated,process_info=weekly_calculations(source,now,included_sids=permitted_ids)
     by_week=collections.defaultdict(dict)
-    for entry in source.get("Quote Approval Dedup",[]):
+    raw_approvals=source.get("Quote Approval Dedup",[])
+    latest,_=latest_approval_partition(raw_approvals)
+    known_weeks={approval_week(when.date().isoformat()) for entry in raw_approvals
+                 if (when:=approval_stamp(cell(entry,"Approval KST"))) is not None}
+    ameas_present=any("AMEA Quotation ID" in row for row in raw_approvals)
+    for entry in latest:
         try:
             date=dt.date.fromisoformat(cell(entry,"Approval KST")[:10])
         except ValueError:
@@ -566,10 +572,11 @@ def weekly_rows(source, now=None, review=None):
         count_text=cell(item,"quotation_approvals")
         count=numer(count_text)
         created=numer(cell(item,"approvals_created_in_week"))
+        if count is None and count_text:
+            raise SafeError("WEEKLY_APPROVAL_COUNT_NOT_NUMERIC")
+        if count is None and ameas_present and week in known_weeks:
+            count=D(calculated.get(week,{}).get("approval_ids",0))
         if count is None:
-            if count_text:
-                # Nonempty malformed data must fail; never silently drop a week.
-                raise SafeError("WEEKLY_APPROVAL_COUNT_NOT_NUMERIC")
             # A blank weekly count does not prove zero approvals. Keep the
             # historical week visible in the target Base as a source-gap
             # record, with every count and money measure explicitly withheld.
@@ -611,7 +618,7 @@ def weekly_rows(source, now=None, review=None):
         # Never shift a count based on a guessed week/row offset.
         legacy_count=int(count)
         evidence_count=current.get("approval_ids",0)
-        if evidence_count>0 and not (current.get("issues") or {}).get(
+        if (evidence_count>0 or (ameas_present and week in known_weeks)) and not (current.get("issues") or {}).get(
                 "invalid_approval_identifier",0):
             count=D(evidence_count)
             created=D(current.get("created_in_week_count",0))
@@ -619,7 +626,7 @@ def weekly_rows(source, now=None, review=None):
                 print("QUOTE_WEEKLY_COUNT_RECONCILED week="+week+
                       " source="+str(legacy_count)+
                       " dedup="+str(evidence_count))
-            count_source="IMMUTABLE_APPROVAL_DEDUP"
+            count_source="AMEA_LATEST_APPROVAL" if ameas_present else "IMMUTABLE_APPROVAL_DEDUP"
         else:
             count_source="LEGACY_WEEKLY_FALLBACK"
         fx=numer(cell(item,"krw_per_usd")) or D(1500)
@@ -818,7 +825,7 @@ def ensure_tables(token,root,scope="all"):
     catalog=table_catalog(token,root)
     paths={}
     for name,spec in SCHEMAS.items():
-        stack_names={field for field,_ in QUOTE_STACK_FIELDS}
+        stack_names={field for field,_ in (*QUOTE_STACK_FIELDS,*QUOTE_VERSION_FIELDS)}
         if scope=="operations" and name==QUOTE_REVIEW_TABLE:
             spec=[item for item in spec if item[0] not in stack_names]
         if scope=="quote" and name=="Project Progress Board":
@@ -1258,6 +1265,7 @@ def main():
         # Never mutate the canonical Sheet. Exact recent approval mail rows
         # are reconciled in memory with authenticated QQ Report + owner proof.
         effective,_=reconcile_mail_approvals(sources)
+        latest_approval_partition(effective,require_amea=True)
         sources["Quote Approval Dedup"]=effective
     if scope=="operations":
         projects=project_rows(sources)

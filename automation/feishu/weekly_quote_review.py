@@ -11,6 +11,7 @@ import re
 from qq_mail_ingest import SafeError, api, list_all, plain_field
 from quote_process_amount import (
     sf15, quote_id, week_for, validate_source, source_fresh, KST, weekly_calculations, D,
+    latest_approval_partition, approval_amea,
 )
 
 TABLE="Weekly Quote Review"
@@ -23,6 +24,11 @@ PENDING_AMOUNT="검증 대기 금액 K USD"
 TOTAL_AMOUNT="검증 대기 포함 총액 K USD"
 PENDING_EVIDENCE="검증 대기 금액 근거"
 STACK_FIELDS=((VERIFIED_COUNT,2),(PENDING_COUNT,2),(PENDING_AMOUNT,2),(TOTAL_AMOUNT,2),(PENDING_EVIDENCE,1))
+AMEA_FIELD="Quotation ID (AMEA)"
+VERSION_FIELD="승인본 상태"
+LATEST="LATEST"
+SUPERSEDED="SUPERSEDED"
+VERSION_FIELDS=((AMEA_FIELD,1),(VERSION_FIELD,1))
 SCHEMA=[
     ("Quote Name",1),  # Primary column for human-friendly native grid
     ("Source Key",1),
@@ -39,6 +45,7 @@ SCHEMA=[
     ("참고 금액 K USD",2), ("참고 견적 USD",1), ("금액 근거",1),
     ("실시간 집계용 건수",2),
     *STACK_FIELDS,
+    *VERSION_FIELDS,
     (CHECKBOX,7),
     ("합산 상태",1),
     ("제외 이유",1),
@@ -46,7 +53,7 @@ SCHEMA=[
 ]
 VIEW_SPECS=(
     ("그래프 연동 · 최근 5주 검토","Chart Window","RECENT_4_PLUS_CURRENT"),
-    ("전체 Quote 목록",None,None),
+    ("전체 Quote 목록",VERSION_FIELD,LATEST),
     ("합산 대상 Quote","합산 상태",INCLUDED),
     ("합산 제외 · 미확인","합산 상태",NOT_INCLUDED),
 )
@@ -144,7 +151,7 @@ def review_rows(source,overrides=None,now=None):
     """
     overrides=overrides or {}
     now=now or dt.datetime.now(KST)
-    approval=source.get("Quote Approval Dedup",[])
+    approval, superseded=latest_approval_partition(source.get("Quote Approval Dedup",[]))
     state=validate_source(source,now)
     verified_mail=state=="SOURCE_QQ_REPORT_VERIFIED"
     source_stamps=[cell(r,"Source Received KST")
@@ -238,6 +245,8 @@ def review_rows(source,overrides=None,now=None):
             "Week Start":week,
             "Approval KST":cell(row,"Approval KST"),
             "Quote Name":cell(row,"Quotation Name"),
+            AMEA_FIELD:approval_amea(row) or "",
+            VERSION_FIELD:LATEST,
             "SFDC Record ID":sid,
             "Quote Status":status,
             "Approved AND Active":approved,
@@ -264,6 +273,24 @@ def review_rows(source,overrides=None,now=None):
             "합산 상태":NOT_INCLUDED if reason else INCLUDED,
             "제외 이유":reason,
         }
+    for row in superseded:
+        sid=sf15(cell(row,"SFDC Record ID"))
+        key="QUOTE_REVIEW:"+sid
+        if key in output:
+            raise SafeError("WEEKLY_REVIEW_SUPERSEDED_KEY_CONFLICT")
+        output[key]={"Source Key":key,"Week Start":week_for(cell(row,"Approval KST")),
+            "Approval KST":cell(row,"Approval KST"),"Quote Name":cell(row,"Quotation Name"),
+            "SFDC Record ID":sid,AMEA_FIELD:approval_amea(row),VERSION_FIELD:SUPERSEDED,
+            # Historical approval remains stored; do not claim Inactive.
+            "Chart Window":SUPERSEDED,"Quote Status":"UNKNOWN","Approved AND Active":"UNVERIFIED",
+            "SFDC IsActive":"UNVERIFIED","Active Evidence Source":"SUPERSEDED_APPROVAL",
+            "Active Evidence KST":"","실시간 집계용 건수":0,
+            VERIFIED_COUNT:0,PENDING_COUNT:0,PENDING_AMOUNT:None,TOTAL_AMOUNT:None,
+            PENDING_EVIDENCE:"NO_VALUE",**quote_detail([]),"참고 금액 K USD":None,
+            "참고 견적 USD":"NO_VALUE","금액 근거":"NO_VALUE",
+            "합산 상태":SUPERSEDED,"제외 이유":"SUPERSEDED_APPROVAL"}
+    print("QUOTE_AMEA_LATEST_PASS latest="+str(len(approval))+
+          " superseded="+str(len(superseded))+" retained_history="+str(len(output)))
     print("QUOTE_REVIEW_SOURCE_PASS total="+str(len(output))
           +" included="+str(sum(r["합산 상태"]==INCLUDED for r in output.values()))
           +" excluded="+str(sum(r["합산 상태"]==NOT_INCLUDED for r in output.values()))
@@ -278,6 +305,8 @@ def membership(rows):
     approved=collections.defaultdict(set)
     included=collections.defaultdict(set)
     for row in rows:
+        if row.get(VERSION_FIELD)==SUPERSEDED:
+            continue
         week=row["Week Start"]
         sid=row["SFDC Record ID"]
         if sid in approved[week]:
@@ -314,6 +343,16 @@ def sync_review(token,path,desired,existing,now):
             raise SafeError("WEEKLY_REVIEW_INVALID_OR_DUPLICATE_RECORD")
         indexed[key]=record
     creates=[]; updates=[]; unchanged=0
+    desired_keys={r["Source Key"] for r in desired}
+    if len(desired_keys)!=len(desired):
+        raise SafeError("WEEKLY_REVIEW_DUPLICATE_DESIRED_KEY")
+    # Previously retired records may remain for audit if the upstream
+    # evidence table is compacted. Never leave an unexplained live extra.
+    for key,rec in indexed.items():
+        fields=rec.get("fields") or {}
+        if key not in desired_keys and (plain_field(fields.get(VERSION_FIELD))!=SUPERSEDED or
+                                      plain_field(fields.get("Chart Window"))!=SUPERSEDED):
+            raise SafeError("WEEKLY_REVIEW_UNEXPLAINED_EXISTING_APPROVAL")
     for row in desired:
         key=row["Source Key"]
         old=indexed.get(key)
@@ -348,6 +387,8 @@ def sync_review(token,path,desired,existing,now):
             raise SafeError("WEEKLY_REVIEW_READBACK_MISMATCH")
     prior_flags=read_overrides(existing)
     result_flags=read_overrides(after)
+    if not set(prior_flags).issubset(result_flags):
+        raise SafeError("WEEKLY_REVIEW_HISTORY_RECORD_LOST")
     for key in set(prior_flags)&set(result_flags):
         if prior_flags[key]!=result_flags[key]:
             raise SafeError("WEEKLY_REVIEW_MANUAL_OVERRIDE_LOST")
