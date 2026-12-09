@@ -1,0 +1,423 @@
+{
+ "status": "ACCEPTED",
+ "genes": 22187,
+ "samples": 109,
+ "id_namespace": "Entrez_gene",
+ "warnings": [],
+ "library_sizes": {
+  "Pt1_Pre_AD101148-6": 36779783,
+  "Pt1_On_AD174047-6": 38814133,
+  "Pt10_Pre_E9047565-6": 63855589,
+  "Pt10_On_E9047632-6": 38763631,
+  "Pt101_Pre_AD486328-5": 38813070,
+  "Pt101_On_AD681975-5": 45300125,
+  "Pt103_Pre_AE134058-2": 36085723,
+  "Pt103_On_AE134059-6": 33528594,
+  "Pt105_On_AE373241-6": 46009216,
+  "Pt106_Pre_AD502250-5": 43064013,
+  "Pt106_On_AD513626-6": 34976790,
+  "Pt108_On_AE373243-6": 34787302,
+  "Pt109_On_AE527955-5": 32648132,
+  "Pt109_On_AE527955-6": 34513495,
+  "Pt11_Pre_AD153352-6": 38571708,
+  "Pt11_On_AD314068-6": 34578378,
+  "Pt13_On_AD314067-6": 37642185,
+  "Pt16_On_AD167378-6": 35757800,
+  "Pt17_Pre_E9047563-6": 43883069,
+  "Pt17_On_E9261162-5": 43811063,
+  "Pt18_Pre_E9024732-6": 37520772,
+  "Pt18_On_E9261163-5": 34381548,
+  "Pt2_Pre_AD101150-6": 36370932,
+  "Pt2_On_AD174046-6": 36556634,
+  "Pt23_Pre_AD313075-5": 35429349,
+  "Pt23_On_AD486568-8": 34018865,
+  "Pt24_Pre_AD436687-5": 38566092,
+  "Pt26_Pre_AD467789-6": 39607640,
+  "Pt26_On_AD467915-5": 38940975,
+  "Pt27_Pre_AD453873-5": 31456981,
+  "Pt27_On_AD467934-5": 38455934,
+  "Pt28_Pre_AD297619-6": 34882086,
+  "Pt28_On_AD167375-7": 37032990,
+  "Pt29_Pre_AD497504-5": 38712623,
+  "Pt3_Pre_E9024733-3": 39270640,
+  "Pt3_On_E9047638-6": 34242513,
+  "Pt30_Pre_AD497503-5": 34301666,
+  "Pt30_On_AD505620-6": 39182150,
+  "Pt31_Pre_AD453872-5": 33293661,
+  "Pt31_On_AD467932-6": 38379127,
+  "Pt32_On_E9414883-5": 37775380,
+  "Pt34_Pre_AD466985-6": 37192142,
+  "Pt34_On_AD485757-6": 35573349,
+  "Pt35_On_AD485758-6": 37871462,
+  "Pt36_Pre_AD467095-6": 38636941,
+  "Pt36_On_AD495182-6": 41849771,
+  "Pt37_Pre_AD502452-5": 39891266,
+  "Pt37_On_AD495183-5": 41148687,
+  "Pt38_Pre_E9200719-6": 44006330,
+  "Pt38_On_E9414881-5": 54833007,
+  "Pt39_Pre_AD485899-5": 37664147,
+  "Pt4_Pre_E9021023-6": 42684112,
+  "Pt4_On_E9047643-7": 39127662,
+  "Pt44_Pre_AD467790-6": 40544859,
+  "Pt44_On_AD167376-6": 39849530,
+  "Pt46_Pre_AD467096-6": 43224567,
+  "Pt46_On_AD781834-6": 36773964,
+  "Pt47_Pre_AD506073-6": 38965191,
+  "Pt47_On_AD530367-6": 37198298,
+  "Pt48_Pre_E9047561-7": 38666752,
+  "Pt48_On_E9047631-6": 46844220,
+  "Pt49_Pre_AD667851-6": 37695789,
+  "Pt49_On_AD681976-5": 38368284,
+  "Pt5_Pre_E9021022-6": 30158933,
+  "Pt5_On_E9047635-6": 36811315,
+  "Pt52_Pre_AD506075-6": 37410018,
+  "Pt52_On_AD530365-6": 39553308,
+  "Pt58_On_AE045812-10": 38148531,
+  "Pt59_Pre_AD823915-5": 36237240,
+  "Pt62_Pre_AD608303-5": 35878607,
+  "Pt62_On_AD635728-5": 37945426,
+  "Pt65_Pre_AD793919-6": 44534023,
+  "Pt65_On_AD796996-5": 37354906,
+  "Pt66_Pre_AD667850-6": 33939774,
+  "Pt67_Pre_AD506074-6": 27410165,
+  "Pt67_On_AD530366-6": 29854410,
+  "Pt68_On_AD635729-6": 42987470,
+  "Pt69_On_AD635730-6": 37018090,
+  "Pt72_Pre_AD793922-5": 31916054,
+  "Pt76_Pre_AD667852-6": 38619647,
+  "Pt77_Pre_AD733591-7": 35346079,
+  "Pt77_On_AD733629-8": 38141265,
+  "Pt78_Pre_AD467018-5": 37748116,
+  "Pt78_On_AE148748-6": 37271591,
+  "Pt79_Pre_AD733587-5": 38299664,
+  "Pt79_On_AD733628-6": 42696252,
+  "Pt8_Pre_AD153354-6": 38866492,
+  "Pt8_On_AD167380-7": 41697113,
+  "Pt80_On_AD467874-5": 43066489,
+  "Pt81_On_AD681973-5": 39428558,
+  "Pt82_Pre_AD823914-8": 32828027,
+  "Pt82_On_AD125218-6": 38000248,
+  "Pt84_Pre_AD486532-5": 35034637,
+  "Pt84_On_AD495199-6": 38965777,
+  "Pt85_Pre_AD486329-5": 41786316,
+  "Pt85_On_AE070989-10": 36639717,
+  "Pt87_On_AD495198-6": 41992955,
+  "Pt89_Pre_AE070951-5": 47661706,
+  "Pt89_On_AE070987-5": 39316861,
+  "Pt9_Pre_E9021024-6": 36451488,
+  "Pt9_On_E9047644-7": 40707418,
+  "Pt90_Pre_AD467873-6": 40876493,
+  "Pt92_Pre_AE134060-5": 32709668,
+  "Pt92_On_AE148750-5": 37227234,
+  "Pt93_On_AE070988-5": 45382247,
+  "Pt94_Pre_AD732850-6": 35225209,
+  "Pt94_On_AE373242-6": 36167204,
+  "Pt98_Pre_AD733586-8": 36511328,
+  "Pt98_On_AE086717-6": 37329666
+ },
+ "contrasts": {
+  "OnPre_PRCR": {
+   "de": {
+    "n_samples": 18,
+    "groups": {
+     "Pre": 9,
+     "On": 9
+    },
+    "design": "~ patient + visit",
+    "genes_tested": 15896,
+    "genes_filtered": 6291,
+    "sign_mismatch_dropped": 0,
+    "samples": [
+     "Pt101_Pre_AD486328-5",
+     "Pt101_On_AD681975-5",
+     "Pt18_Pre_E9024732-6",
+     "Pt18_On_E9261163-5",
+     "Pt3_Pre_E9024733-3",
+     "Pt3_On_E9047638-6",
+     "Pt30_Pre_AD497503-5",
+     "Pt30_On_AD505620-6",
+     "Pt34_Pre_AD466985-6",
+     "Pt34_On_AD485757-6",
+     "Pt44_Pre_AD467790-6",
+     "Pt44_On_AD167376-6",
+     "Pt48_Pre_E9047561-7",
+     "Pt48_On_E9047631-6",
+     "Pt49_Pre_AD667851-6",
+     "Pt49_On_AD681976-5",
+     "Pt94_Pre_AD732850-6",
+     "Pt94_On_AE373242-6"
+    ]
+   },
+   "mapping": {
+    "input": 15896,
+    "unmapped": 139,
+    "collapsed_duplicates": 0,
+    "output": 15757
+   },
+   "n_deg": 336,
+   "ora_significant": 10,
+   "top_hallmark": [
+    {
+     "pathway": "HALLMARK_E2F_TARGETS",
+     "nes": -3.6129488460000556,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_MYC_TARGETS_V1",
+     "nes": -3.5191686753265254,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_G2M_CHECKPOINT",
+     "nes": -3.230475195206736,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_MYC_TARGETS_V2",
+     "nes": -2.870842455574671,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+     "nes": 2.663460156383868,
+     "fdr": 0.0
+    }
+   ],
+   "top_tf": [
+    {
+     "source": "SPI1",
+     "score": 8.319158648175986
+    },
+    {
+     "source": "MYC",
+     "score": -7.544737997516694
+    },
+    {
+     "source": "RELA",
+     "score": 6.677249738640401
+    },
+    {
+     "source": "E2F4",
+     "score": -6.64066825372816
+    },
+    {
+     "source": "NFKB1",
+     "score": 6.281446179398277
+    }
+   ]
+  },
+  "OnPre_PD": {
+   "de": {
+    "n_samples": 36,
+    "groups": {
+     "Pre": 18,
+     "On": 18
+    },
+    "design": "~ patient + visit",
+    "genes_tested": 15745,
+    "genes_filtered": 6442,
+    "sign_mismatch_dropped": 0,
+    "samples": [
+     "Pt1_Pre_AD101148-6",
+     "Pt1_On_AD174047-6",
+     "Pt103_Pre_AE134058-2",
+     "Pt103_On_AE134059-6",
+     "Pt106_Pre_AD502250-5",
+     "Pt106_On_AD513626-6",
+     "Pt11_Pre_AD153352-6",
+     "Pt11_On_AD314068-6",
+     "Pt17_Pre_E9047563-6",
+     "Pt17_On_E9261162-5",
+     "Pt27_Pre_AD453873-5",
+     "Pt27_On_AD467934-5",
+     "Pt28_Pre_AD297619-6",
+     "Pt28_On_AD167375-7",
+     "Pt31_Pre_AD453872-5",
+     "Pt31_On_AD467932-6",
+     "Pt46_Pre_AD467096-6",
+     "Pt46_On_AD781834-6",
+     "Pt47_Pre_AD506073-6",
+     "Pt47_On_AD530367-6",
+     "Pt5_Pre_E9021022-6",
+     "Pt5_On_E9047635-6",
+     "Pt52_Pre_AD506075-6",
+     "Pt52_On_AD530365-6",
+     "Pt62_Pre_AD608303-5",
+     "Pt62_On_AD635728-5",
+     "Pt78_Pre_AD467018-5",
+     "Pt78_On_AE148748-6",
+     "Pt8_Pre_AD153354-6",
+     "Pt8_On_AD167380-7",
+     "Pt84_Pre_AD486532-5",
+     "Pt84_On_AD495199-6",
+     "Pt85_Pre_AD486329-5",
+     "Pt85_On_AE070989-10",
+     "Pt9_Pre_E9021024-6",
+     "Pt9_On_E9047644-7"
+    ]
+   },
+   "mapping": {
+    "input": 15745,
+    "unmapped": 143,
+    "collapsed_duplicates": 0,
+    "output": 15602
+   },
+   "n_deg": 0,
+   "ora_significant": 0,
+   "top_hallmark": [
+    {
+     "pathway": "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+     "nes": 2.4921455328752096,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_MITOTIC_SPINDLE",
+     "nes": 2.4267140474353184,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+     "nes": 2.3361676125366015,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_HYPOXIA",
+     "nes": 2.1904130900909817,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+     "nes": 2.127950259585415,
+     "fdr": 0.0
+    }
+   ],
+   "top_tf": [
+    {
+     "source": "NFKB2",
+     "score": 6.714958286915829
+    },
+    {
+     "source": "NFKB1",
+     "score": 6.643297834750647
+    },
+    {
+     "source": "RELB",
+     "score": 6.503329306831418
+    },
+    {
+     "source": "RELA",
+     "score": 6.434994679045684
+    },
+    {
+     "source": "REL",
+     "score": 6.2388705072213915
+    }
+   ]
+  },
+  "Pre_PRCR_vs_PD": {
+   "de": {
+    "n_samples": 33,
+    "groups": {
+     "PD": 23,
+     "PRCR": 10
+    },
+    "design": "~ response",
+    "genes_tested": 16797,
+    "genes_filtered": 5390,
+    "sign_mismatch_dropped": 0,
+    "samples": [
+     "Pt1_Pre_AD101148-6",
+     "Pt101_Pre_AD486328-5",
+     "Pt103_Pre_AE134058-2",
+     "Pt106_Pre_AD502250-5",
+     "Pt11_Pre_AD153352-6",
+     "Pt17_Pre_E9047563-6",
+     "Pt18_Pre_E9024732-6",
+     "Pt24_Pre_AD436687-5",
+     "Pt27_Pre_AD453873-5",
+     "Pt28_Pre_AD297619-6",
+     "Pt29_Pre_AD497504-5",
+     "Pt3_Pre_E9024733-3",
+     "Pt30_Pre_AD497503-5",
+     "Pt31_Pre_AD453872-5",
+     "Pt34_Pre_AD466985-6",
+     "Pt39_Pre_AD485899-5",
+     "Pt44_Pre_AD467790-6",
+     "Pt46_Pre_AD467096-6",
+     "Pt47_Pre_AD506073-6",
+     "Pt48_Pre_E9047561-7",
+     "Pt49_Pre_AD667851-6",
+     "Pt5_Pre_E9021022-6",
+     "Pt52_Pre_AD506075-6",
+     "Pt62_Pre_AD608303-5",
+     "Pt66_Pre_AD667850-6",
+     "Pt72_Pre_AD793922-5",
+     "Pt78_Pre_AD467018-5",
+     "Pt8_Pre_AD153354-6",
+     "Pt84_Pre_AD486532-5",
+     "Pt85_Pre_AD486329-5",
+     "Pt9_Pre_E9021024-6",
+     "Pt90_Pre_AD467873-6",
+     "Pt94_Pre_AD732850-6"
+    ]
+   },
+   "mapping": {
+    "input": 16797,
+    "unmapped": 178,
+    "collapsed_duplicates": 0,
+    "output": 16619
+   },
+   "n_deg": 37,
+   "ora_significant": 4,
+   "top_hallmark": [
+    {
+     "pathway": "HALLMARK_ALLOGRAFT_REJECTION",
+     "nes": 2.9592665701745426,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+     "nes": 2.832782517601664,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_IL6_JAK_STAT3_SIGNALING",
+     "nes": 2.4020736087347982,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_INFLAMMATORY_RESPONSE",
+     "nes": 2.3430683303131934,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_G2M_CHECKPOINT",
+     "nes": 2.090295852668599,
+     "fdr": 0.0007105202842081137
+    }
+   ],
+   "top_tf": [
+    {
+     "source": "NFKB1",
+     "score": 6.918202151619433
+    },
+    {
+     "source": "RELA",
+     "score": 6.600481188483127
+    },
+    {
+     "source": "NFKB2",
+     "score": 6.456776411560495
+    },
+    {
+     "source": "RELB",
+     "score": 6.170055069324728
+    },
+    {
+     "source": "REL",
+     "score": 5.871746859270861
+    }
+   ]
+  }
+ }
+}

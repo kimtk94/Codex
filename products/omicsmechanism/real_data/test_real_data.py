@@ -169,6 +169,41 @@ class TestRawTier(unittest.TestCase):
             self.assertEqual(groups, {"S_a": ["R1", "R2"]})
 
 
+class TestCustomerInput(unittest.TestCase):
+    def _inputs(self):
+        rng = np.random.default_rng(2)
+        genes = [f"ENSG{i:011d}.{i % 3 + 1}" for i in range(12000)]
+        counts = pd.DataFrame(rng.poisson(50, (12000, 6)), columns=[f"s{i}" for i in range(6)])
+        counts.insert(0, "gene_id", genes)
+        samples = pd.DataFrame({"sample_id": [f"s{i}" for i in range(6)], "condition": ["A"] * 3 + ["B"] * 3})
+        project = {"species": "Homo sapiens", "contrasts": [{"id": "B_vs_A", "factor": "condition", "numerator": "B", "denominator": "A"}]}
+        return counts, samples, project
+
+    def test_detects_namespace_and_strips_versions(self):
+        import customer_run
+        counts, samples, project = self._inputs()
+        c, m, ns, warns = customer_run.validate(counts, samples, project)
+        self.assertEqual(ns, "Ensembl_gene")
+        self.assertTrue(c.index[0].startswith("ENSG") and "." not in c.index[0])
+        self.assertEqual(customer_run.detect_namespace(["7157", "672", "1956"]), "Entrez_gene")
+        self.assertEqual(customer_run.detect_namespace(["TP53", "BRCA1", "EGFR"]), "HGNC_symbol")
+
+    def test_rejects_normalized_values_missing_samples_and_small_groups(self):
+        import customer_run
+        counts, samples, project = self._inputs()
+        bad = counts.copy()
+        bad["s0"] = bad["s0"] * 1.5 + 0.1
+        with self.assertRaisesRegex(customer_run.InputError, "raw integers"):
+            customer_run.validate(bad, samples, project)
+        with self.assertRaisesRegex(customer_run.InputError, "missing from the count table"):
+            customer_run.validate(counts.drop(columns=["s5"]), samples, project)
+        small = samples.assign(condition=["A"] * 5 + ["B"])
+        with self.assertRaisesRegex(customer_run.InputError, "need >= 2"):
+            customer_run.validate(counts, small, project)
+        with self.assertRaisesRegex(customer_run.InputError, "Homo sapiens"):
+            customer_run.validate(counts, samples, dict(project, species="Mus musculus"))
+
+
 class TestChecksums(unittest.TestCase):
     def test_rejects_modified_raw_file(self):
         with tempfile.TemporaryDirectory() as t:

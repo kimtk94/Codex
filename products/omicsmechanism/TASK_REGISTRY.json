@@ -246,7 +246,7 @@
         "OMA-03"
       ],
       "acceptance": "Expression-table tier runs end to end on published public bulk RNA-seq (>=3 studies) with pinned inputs, reproduces published findings, and produces figures and a report; raw FASTQ tier implemented and validated separately",
-      "scope": "Owner-requested research-use run (2026-12-08). Expression-table tier executed on GSE147507, GSE152418, GSE91061 (9 contrasts). Raw FASTQ tier designed only. Global DENY for the synthetic CLI unchanged; commercial license review (OMA-04) still required for CollecTRI/PROGENy.",
+      "scope": "Owner-requested research-use run (2026-12-08). Expression-table tier executed on GSE147507, GSE152418, GSE91061 (9 contrasts). Raw FASTQ tier designed only. Global DENY for the synthetic CLI unchanged; commercial license review (OMA-04) still required for CollecTRI/PROGENy. 2026-12-09: customer entry point (customer_run.py) added and checked against the study runs; raw FASTQ tier put on hold by the owner.",
       "evidence": "evidence/real_data_run_2026-12-08/known_answers.json",
       "blocker": "Raw FASTQ tier not implemented (no SRA access in analysis environment). Literature checks were written after the first run, so they are not a held-out validation. Gene-level activity statistics are not calibrated for inter-gene correlation.",
       "additional_evidence": [

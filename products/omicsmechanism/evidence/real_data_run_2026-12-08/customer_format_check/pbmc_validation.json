@@ -1,0 +1,150 @@
+{
+ "status": "ACCEPTED",
+ "genes": 60683,
+ "samples": 34,
+ "id_namespace": "Ensembl_gene",
+ "warnings": [],
+ "library_sizes": {
+  "S145_nCOV001_C": 15048983,
+  "S147_nCoV001EUHM-Draw-1": 13946337,
+  "S149_nCoV002EUHM-Draw-2": 13520020,
+  "S150_nCoV003EUHM-Draw-1": 18863644,
+  "S151_nCoV004EUHM-Draw-1": 13659353,
+  "S152_nCoV006EUHM-Draw-1": 13279390,
+  "S153_nCoV007EUHM-Draw-1": 12967503,
+  "S154_nCoV0010EUHM-Draw-1": 14300187,
+  "S155_nCOV021EUHM": 17192277,
+  "S156_nCOV024EUHM-Draw-1": 15626012,
+  "S157_nCOV0029EUHM": 17041245,
+  "S175_nCoV024EUHM-Draw-2": 13415720,
+  "S176_nCoV025EUHM-Draw-1": 13679816,
+  "S177_nCoV025EUHM-Draw-2": 16092084,
+  "S178_nCoV028EUHM-Draw-1": 17379155,
+  "S179_nCoV033EUHM-Draw-1": 13672179,
+  "S180_nCoV034EUHM-Draw-1": 13722892,
+  "S061_257": 17003281,
+  "S062_258": 17359694,
+  "S063_259": 15570080,
+  "S064_260": 16172199,
+  "S065_261": 19420885,
+  "S066_265": 18264376,
+  "S067_270": 16398893,
+  "S068_272": 14895860,
+  "S069_273": 14939005,
+  "S070_279": 20458479,
+  "S071_280": 17820834,
+  "S181_255": 14973734,
+  "S182_SHXA10": 14280768,
+  "S183_263": 18297901,
+  "S184_SHXA18": 17177433,
+  "S185_266": 16467873,
+  "S186_SHXA14": 16860317
+ },
+ "contrasts": {
+  "COVID19_vs_Healthy": {
+   "de": {
+    "n_samples": 33,
+    "groups": {
+     "Healthy": 17,
+     "COVID19": 16
+    },
+    "design": "~ sex + condition",
+    "genes_tested": 15583,
+    "genes_filtered": 45100,
+    "sign_mismatch_dropped": 0,
+    "samples": [
+     "S147_nCoV001EUHM-Draw-1",
+     "S149_nCoV002EUHM-Draw-2",
+     "S150_nCoV003EUHM-Draw-1",
+     "S151_nCoV004EUHM-Draw-1",
+     "S152_nCoV006EUHM-Draw-1",
+     "S153_nCoV007EUHM-Draw-1",
+     "S154_nCoV0010EUHM-Draw-1",
+     "S155_nCOV021EUHM",
+     "S156_nCOV024EUHM-Draw-1",
+     "S157_nCOV0029EUHM",
+     "S175_nCoV024EUHM-Draw-2",
+     "S176_nCoV025EUHM-Draw-1",
+     "S177_nCoV025EUHM-Draw-2",
+     "S178_nCoV028EUHM-Draw-1",
+     "S179_nCoV033EUHM-Draw-1",
+     "S180_nCoV034EUHM-Draw-1",
+     "S061_257",
+     "S062_258",
+     "S063_259",
+     "S064_260",
+     "S065_261",
+     "S066_265",
+     "S067_270",
+     "S068_272",
+     "S069_273",
+     "S070_279",
+     "S071_280",
+     "S181_255",
+     "S182_SHXA10",
+     "S183_263",
+     "S184_SHXA18",
+     "S185_266",
+     "S186_SHXA14"
+    ]
+   },
+   "mapping": {
+    "input": 15583,
+    "unmapped": 978,
+    "collapsed_duplicates": 0,
+    "output": 14605
+   },
+   "n_deg": 1090,
+   "ora_significant": 355,
+   "top_hallmark": [
+    {
+     "pathway": "HALLMARK_G2M_CHECKPOINT",
+     "nes": 3.0562470903879415,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_E2F_TARGETS",
+     "nes": 2.9909474574328567,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_OXIDATIVE_PHOSPHORYLATION",
+     "nes": 2.7647372777778676,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_MYC_TARGETS_V1",
+     "nes": 2.558060149091093,
+     "fdr": 0.0
+    },
+    {
+     "pathway": "HALLMARK_MTORC1_SIGNALING",
+     "nes": 2.469642238219223,
+     "fdr": 0.0
+    }
+   ],
+   "top_tf": [
+    {
+     "source": "E2F1",
+     "score": 9.929885800126401
+    },
+    {
+     "source": "E2F3",
+     "score": 8.23099666040422
+    },
+    {
+     "source": "E2F2",
+     "score": 7.544235635717168
+    },
+    {
+     "source": "HCFC1",
+     "score": 6.609940525401043
+    },
+    {
+     "source": "TFDP1",
+     "score": 6.393096449984799
+    }
+   ]
+  }
+ }
+}

@@ -11,7 +11,7 @@ The product takes two kinds of customer input, and they are priced differently.
 
 | Tier | Customer provides | Pipeline steps | Status |
 |---|---|---|---|
-| Raw data | FASTQ (+ sample sheet) | QC/trimming (fastp) → quantification (salmon, pinned GENCODE v47) → gene counts (NumReads summed over transcripts and lanes) → expression-table tier | Implemented (`raw_tier.py`, `colab_raw_tier.ipynb`) and unit-tested; **not yet executed on real FASTQ** |
+| Raw data | FASTQ (+ sample sheet) | QC/trimming (fastp) → quantification (salmon, pinned GENCODE v47) → gene counts (NumReads summed over transcripts and lanes) → expression-table tier | Implemented (`raw_tier.py`, `colab_raw_tier.ipynb`) and unit-tested; **on hold (owner decision 2026-12-09), not executed on real FASTQ** |
 | Expression table (counts) | Gene × sample raw count matrix + sample metadata | Checksum and schema check → DE (PyDESeq2) → ID mapping (HGNC) → mechanism layer → cell-population scores → figures → report | Implemented and run on 3 studies |
 | Expression table (DE only) | Complete DE table (all tested genes) + JSON metadata | Validation (rejects filtered DEG lists, sign mismatches, non-human) → mechanism layer → summary figure (`de_table_tier.py`) | Implemented; tested on a re-exported real DE table (identical ORA result) |
 
@@ -19,6 +19,14 @@ The raw tier adds compute, storage and QC work, and ends by producing exactly th
 expression-table tier takes. It runs on Google Colab without admin rights (`colab_raw_tier.ipynb`):
 GSE147507 Series1 NHBE (24 runs, about 9 GB) is quantified and compared with the authors' counts,
 both per sample and through the same DE contrast.
+
+## Customer entry point (expression-table tier)
+
+`customer_run.py` takes a customer's count table, sample table and `project.json` (templates and a Korean
+guide in `templates/`), validates them (raw integer counts, sample matching, group sizes, species, gene ID
+type detected automatically), and writes DE and mechanism tables, figures and a self-contained report.
+Run on GSE152418 and GSE91061 re-exported in customer format, it reproduced the study runs exactly
+(identical Wald statistics and DEG counts), and it rejected a scaled (non-integer) table.
 
 ## Studies and contrasts
 

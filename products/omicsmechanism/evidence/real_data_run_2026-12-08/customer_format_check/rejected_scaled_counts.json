@@ -1,0 +1,6 @@
+{
+ "status": "REJECTED",
+ "errors": [
+  "counts must be raw integers (TPM/FPKM/normalized values are not accepted for DE)"
+ ]
+}

@@ -1,0 +1,7 @@
+sample_id	condition	sex	batch
+Ctrl_1	Control	F	1
+Ctrl_2	Control	M	1
+Ctrl_3	Control	F	2
+Trt_1	Treated	M	1
+Trt_2	Treated	F	2
+Trt_3	Treated	M	2

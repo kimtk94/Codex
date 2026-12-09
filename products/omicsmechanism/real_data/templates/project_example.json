@@ -1,0 +1,8 @@
+{
+ "project": "Example: Treated vs Control",
+ "species": "Homo sapiens",
+ "contrasts": [
+  {"id": "Treated_vs_Control", "factor": "condition", "numerator": "Treated", "denominator": "Control",
+   "covariates": ["sex", "batch"], "paired_by": null, "filter": {}}
+ ]
+}
