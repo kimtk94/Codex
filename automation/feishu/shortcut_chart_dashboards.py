@@ -117,7 +117,8 @@ def normalized_preview(text):
     # HTML line breaks. Do not normalize digits, punctuation or currency units.
     value=unicodedata.normalize("NFC",html.unescape(text))
     value=re.sub(r"<(?:br\s*/?|/p|/div|/li)>","\n",value,flags=re.I)
-    value=re.sub(r"<(?:p|div|li)(?:\s[^>]*)?>","",value,flags=re.I)
+    value=re.sub(r"<(?:p|div|li|h[1-6]|ul|ol)(?:\s[^>]*)?>|</(?:h[1-6]|ul|ol)>","\n",value,flags=re.I)
+    value=re.sub(r"</?(?:strong|b|em|i|span)(?:\s[^>]*)?>","",value,flags=re.I)
     value=value.replace("\r\n","\n").replace("\r","\n").replace("\\n","\n")
     value=value.replace("**","")
     return "\n".join(" ".join(line.split()) for line in value.splitlines() if line.strip())
@@ -149,8 +150,39 @@ def preview_text_candidates(snapshot):
                 yield "\n".join(parts)
 
 
+def flattened_preview(text):
+    """Only normalize recognized presentational separators, never money."""
+    text=normalized_preview(text)
+    text=re.sub(r"(?m)^#{1,6}\s+","",text)
+    text=re.sub(r"(?:^|\s)[-*•]\s*(?=20\d\d-\d\d-\d\d\s+시작:)"," ",text)
+    return " ".join(text.split())
+
+
+def preview_diagnostics(expected,candidates):
+    """Structural-only diagnostics; no private content or monetary values."""
+    wanted=preview_week_lines(expected)
+    shapes=[]
+    for candidate in candidates:
+        normalized=normalized_preview(candidate)
+        flat=flattened_preview(candidate)
+        shapes.append({
+            "chars":len(candidate),"lines":len(normalized.splitlines()),
+            "date_anchors":len(re.findall(r"20\d\d-\d\d-\d\d\s+시작:",normalized)),
+            "exact_week_substrings":sum(line in flat for line in wanted),
+            "currency_marker":"M KRW (K USD)" in normalized,
+            "read_only_marker":"읽기 전용" in normalized,
+            "checkbox_marker":"합산 제외" in normalized,
+            "html_markup":bool(re.search(r"</?(?:p|div|span|li|strong|br)\b",candidate,re.I)),
+        })
+    return {"expected_chars":len(expected),"expected_weeks":len(wanted),
+            "candidate_shapes":shapes}
+
+
 def preview_readback_matches(expected,stored):
     if normalized_preview(expected)==normalized_preview(stored):
+        return True
+    # Flattened provider text is accepted only if the entire body agrees.
+    if flattened_preview(expected)==flattened_preview(stored):
         return True
     wanted=preview_week_lines(expected)
     observed=preview_week_lines(stored)
@@ -178,6 +210,8 @@ def verify_currency_preview(dashboard_id,block_id,expected):
         print("CHART_SHORTCUT_CURRENCY_READBACK_RETRY attempt="+str(attempt+1)
               +" candidates="+str(len(candidates))+" matched_weeks="+str(matched)
               +" observed_weeks="+str(observed)+" expected_weeks="+str(len(wanted)),flush=True)
+        print("CHART_SHORTCUT_CURRENCY_READBACK_SHAPE "+json.dumps(
+              preview_diagnostics(expected,candidates),sort_keys=True),flush=True)
     raise RuntimeError("CHART_SHORTCUT_CURRENCY_PREVIEW_READBACK_FAILED")
 
 

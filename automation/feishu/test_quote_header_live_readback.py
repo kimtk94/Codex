@@ -41,6 +41,35 @@ class HeaderReadbackTests(unittest.TestCase):
         self.assertEqual(result["matches"]["HEADER_EXACT"],1)
         self.assertEqual(result["issues"],{})
 
+    def test_native_chart_computed_values_filter_and_null_guard(self):
+        source,records=self.sample()
+        row=records[0]["fields"]
+        row["Chart Window"]=a.live.WINDOW
+        week=row["Week Start"]
+        names=[w.VERIFIED_COUNT,w.PENDING_COUNT,a.live.AMOUNT_FIELD]
+        response={"ok":True,"data":{"dimensions":[{"field_name":"Week Start","alias":"d"}],
+            "measures":[{"field_name":n,"aggregation":"sum","alias":"m"+str(i)} for i,n in enumerate(names)],
+            "main_data":[{"d":{"value":week},**{"m"+str(i):{"value":row[n]} for i,n in enumerate(names)}}]}}
+        result=a.compare_chart_data(response,records)
+        self.assertEqual(result,{"weeks":1,"measures":3,"included":1,"pending":0})
+        changed=copy.deepcopy(response)
+        changed["data"]["main_data"][0]["m2"]["value"]=99
+        with self.assertRaisesRegex(Exception,"RESULT_TOTAL_MISMATCH"):
+            a.compare_chart_data(changed,records)
+        checked=copy.deepcopy(records)
+        checked[0]["fields"][a.live.CHECKBOX_FIELD]=True
+        with self.assertRaisesRegex(Exception,"RESULT_WEEK"):
+            a.compare_chart_data(response,checked)
+        no_price=copy.deepcopy(records)
+        no_price[0]["fields"][a.live.AMOUNT_FIELD]=None
+        no_price[0]["fields"][w.TOTAL_AMOUNT]=None
+        changed=copy.deepcopy(response)
+        changed["data"]["main_data"][0]["m2"]["value"]=0
+        with self.assertRaisesRegex(Exception,"RESULT_NULL_MISMATCH"):
+            a.compare_chart_data(changed,no_price)
+        changed["data"]["main_data"][0]["m2"]["value"]=None
+        self.assertEqual(a.compare_chart_data(changed,no_price)["weeks"],1)
+
     def test_missing_report_distinct_from_explicit_zero(self):
         source=header_fixture(price="0")
         source["Quote Approval Dedup"][0]["AMEA Quotation ID"]="AMEA2026110101"

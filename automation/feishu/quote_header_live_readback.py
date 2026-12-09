@@ -21,7 +21,10 @@ from sales_native_home import table_map, target_path
 from setup_sales_web import list_views
 from sort_sales_home import run_cli
 from shortcut_chart_dashboards import (CHARTS, BASE, cli, find_named,
-    blocks_by_name, read_quote_combo, quote_config_patch)
+    blocks_by_name, read_quote_combo, quote_config_patch, preview_text_candidates,
+    preview_readback_matches, preview_diagnostics)
+from quote_dashboard_preview import BLOCK_NAME, VIEW, extract, weekly_kpis, render
+import json
 
 def load_sources():
     session=m.sheets_session()
@@ -126,7 +129,66 @@ def verify_metadata(token,root,tid):
         count+=1
     return count
 
-def verify_chart():
+def compare_chart_data(response,records):
+    """Compare the documented native calculated chart protocol to live rows."""
+    data=response.get("data") if isinstance(response,dict) and response.get("ok") is True else None
+    if not isinstance(data,dict):
+        raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_ENVELOPE")
+    dims=data.get("dimensions")
+    measures=data.get("measures")
+    rows=data.get("main_data")
+    names={w.VERIFIED_COUNT,w.PENDING_COUNT,live.AMOUNT_FIELD}
+    if (not isinstance(dims,list) or len(dims)!=1 or dims[0].get("field_name")!="Week Start"
+            or not isinstance(measures,list) or len(measures)!=3
+            or {r.get("field_name") for r in measures}!=names
+            or any(str(r.get("aggregation")).lower()!="sum" for r in measures)
+            or not isinstance(rows,list)):
+        raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_SCHEMA")
+    aliases={r["field_name"]:r.get("alias") for r in measures}
+    dim=dims[0].get("alias")
+    all_aliases=[dim,*aliases.values()]
+    if any(not isinstance(a,str) or not a for a in all_aliases) or len(set(all_aliases))!=4:
+        raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_ALIASES")
+    expected={}
+    for rec in records:
+        f=rec.get("fields") or {}
+        if live.plain(f.get("Chart Window"))!=live.WINDOW or w.checkbox(f.get(live.CHECKBOX_FIELD)):
+            continue
+        live.audit_stack_fields(f)
+        week=live.plain(f.get("Week Start"))
+        if not re.fullmatch(r"20\d\d-\d\d-\d\d",week):
+            raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_WEEK")
+        target=expected.setdefault(week,{n:None for n in names})
+        for n in names:
+            v=live.dec(f.get(n))
+            if v is not None:
+                target[n]=(target[n] if target[n] is not None else q.D(0))+v
+    observed={}
+    def item(row,key):
+        v=row.get(key)
+        if not isinstance(v,dict) or "value" not in v:
+            raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_VALUE")
+        return v["value"]
+    for row in rows:
+        week=item(row,dim)
+        if not isinstance(week,str) or week not in expected or week in observed:
+            raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_WEEK")
+        observed[week]={n:live.dec(item(row,alias)) for n,alias in aliases.items()}
+    if set(observed)!=set(expected):
+        raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_COVERAGE")
+    for week in expected:
+        for name in names:
+            a,b=expected[week][name],observed[week][name]
+            if (a is None)!=(b is None):
+                raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_NULL_MISMATCH")
+            if a is not None and abs(a-b)>(q.D("0.00005") if name==live.AMOUNT_FIELD else q.D(0)):
+                raise SafeError("QUOTE_HEADER_READBACK_CHART_RESULT_TOTAL_MISMATCH")
+    return {"weeks":len(expected),"measures":len(names),
+            "included":int(sum((r[w.VERIFIED_COUNT] or 0) for r in expected.values())),
+            "pending":int(sum((r[w.PENDING_COUNT] or 0) for r in expected.values()))}
+
+
+def verify_chart(records,expected_preview):
     weekly=next(x for x in CHARTS if x[0]=="WEEKLY_TREND")
     dashboard_id=find_named(cli("+dashboard-list","--base-token",BASE),weekly[2])
     if not dashboard_id or not dashboard_id.startswith("blk"):
@@ -139,6 +201,20 @@ def verify_chart():
     config=read_quote_combo(dashboard_id,block_id,weekly[3])
     if quote_config_patch(config,live.config()):
         raise SafeError("QUOTE_HEADER_READBACK_CHART_CONFIG_MISMATCH")
+    print("QUOTE_HEADER_NATIVE_CHART_CONFIG_PASS source=Weekly_Quote_Review browser_popup_verified=0",flush=True)
+    result=compare_chart_data(cli("+dashboard-block-get-data","--base-token",BASE,"--block-id",block_id),records)
+    print("QUOTE_HEADER_NATIVE_CHART_COMPUTED_PASS "+" ".join(k+"="+str(v) for k,v in result.items()),flush=True)
+    preview=blocks.get(BLOCK_NAME,{})
+    pid=preview.get("block_id") or preview.get("id")
+    if not pid or preview.get("type")!="text":
+        raise SafeError("QUOTE_HEADER_READBACK_PREVIEW_MISSING")
+    snapshot=cli("+dashboard-block-get","--base-token",BASE,
+                 "--dashboard-id",dashboard_id,"--block-id",pid)
+    candidates=list(preview_text_candidates(snapshot))
+    print("QUOTE_HEADER_PREVIEW_SHAPE "+json.dumps(preview_diagnostics(expected_preview,candidates),sort_keys=True),flush=True)
+    if not any(preview_readback_matches(expected_preview,candidate) for candidate in candidates):
+        raise SafeError("QUOTE_HEADER_READBACK_PREVIEW_CONTENT_MISMATCH")
+    print("QUOTE_HEADER_PREVIEW_CONTENT_PASS source_writes=0",flush=True)
 
 def main():
     if os.environ.get("FEISHU_BASE_APP_TOKEN")!=BASE:
@@ -157,10 +233,27 @@ def main():
         print("QUOTE_HEADER_MATCH_"+name+"="+str(count),flush=True)
     for name,count in sorted(result["issues"].items()):
         print("QUOTE_HEADER_ISSUE_"+name+"="+str(count),flush=True)
-    views=verify_metadata(token,root,tid)
-    print("QUOTE_HEADER_VIEW_COLUMNS_PASS views="+str(views),flush=True)
-    verify_chart()
-    print("QUOTE_HEADER_NATIVE_CHART_CONFIG_PASS source=Weekly_Quote_Review browser_popup_verified=0",flush=True)
+    views=0
+    readback_holds=[]
+    try:
+        views=verify_metadata(token,root,tid)
+        print("QUOTE_HEADER_VIEW_COLUMNS_PASS views="+str(views),flush=True)
+    except Exception as exc:
+        reason=str(exc)
+        readback_holds.append(reason if re.fullmatch(r"QUOTE_HEADER_READBACK_[A-Z_]+",reason) else type(exc).__name__)
+    try:
+        kpi_id=table_map(token,root).get(live.SUMMARY_TABLE)
+        view_id=list_views(token,path).get(VIEW)
+        if not kpi_id or not view_id:
+            raise SafeError("QUOTE_HEADER_READBACK_PREVIEW_SOURCE_MISSING")
+        kpis=weekly_kpis(list_all(target_path(root,kpi_id)+"/records",token,"quote_header_kpi_readback"))
+        url="https://ocnz4cb25scn.feishu.cn/base/"+BASE+"?table="+tid+"&view="+view_id
+        verify_chart(records,render(extract(records),url,kpis))
+    except Exception as exc:
+        reason=str(exc)
+        readback_holds.append(reason if re.fullmatch(r"QUOTE_HEADER_READBACK_[A-Z_]+",reason) else type(exc).__name__)
+    for reason in readback_holds:
+        print("QUOTE_HEADER_INDEPENDENT_READBACK_HOLD="+reason,flush=True)
     # Reject moving source snapshots rather than reporting false parity.
     for book,tab,limit in ((m.UNIFIED_SHEET,"SFDC Email Ingest Audit",30),
                           (m.UNIFIED_SHEET,"Quote Approval Dedup",1600),
@@ -169,7 +262,10 @@ def main():
             raise SafeError("QUOTE_HEADER_READBACK_SOURCE_CHANGED")
     if m.load_quote_header_upload(session)!={k:source[k] for k in (q.HEADER_UPLOAD_TAB,q.HEADER_UPLOAD_AUDIT) if k in source}:
         raise SafeError("QUOTE_HEADER_READBACK_SOURCE_CHANGED")
-    if result["issues"] or result["header_state"]!="HEADER_VERIFIED":
+    # Re-read the source records to detect a concurrent checkbox edit.
+    if snapshot(list_all(path+"/records",token,"quote_header_final_readback"))!=snapshot(records):
+        raise SafeError("QUOTE_HEADER_READBACK_SOURCE_CHANGED")
+    if result["issues"] or result["header_state"]!="HEADER_VERIFIED" or readback_holds:
         raise SafeError("QUOTE_HEADER_READBACK_PARITY_HOLD")
     print("QUOTE_HEADER_READBACK_PASS views="+str(views)+" source_writes=0 record_writes=0 browser_popup_verified=0",flush=True)
 
