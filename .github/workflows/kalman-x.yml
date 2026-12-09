@@ -1,4 +1,4 @@
-name: "KALMAN-X Batches 1-2 - Risk Models, Factor Momentum, Residual MR, DFM, Holdout (No Live)"
+name: "KALMAN-X Batches 1-3 - Risk, Factor Momentum, Residual MR, DFM, PLS-Kalman, Combination, Holdout (No Live)"
 on:
   push:
     branches: ['strategy/kalman-trend-v1']
@@ -28,14 +28,17 @@ jobs:
       - name: Install research dependencies (no credentials)
         run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=1.26,<2.4' 'yfinance>=0.2.50' 'scikit-learn>=1.4' 'statsmodels>=0.14'
       - name: Offline contracts
-        run: python -m unittest -v test_kx test_kx2
+        run: python -m unittest -v test_kx test_kx2 test_kx3
       - name: Run KALMAN-X batch 1
         run: python kx.py --out kx_report.json
       - name: Run KALMAN-X batch 2 (KX05, KX01)
         run: python kx2.py --out kx2_report.json
+      - name: Run KALMAN-X batch 3 (KX02, KX06)
+        run: python kx3.py --out kx3_report.json
       - uses: actions/upload-artifact@v4
         with:
           name: kalman-x-report
           path: |
             research/kalman_x/kx_report.json
             research/kalman_x/kx2_report.json
+            research/kalman_x/kx3_report.json
