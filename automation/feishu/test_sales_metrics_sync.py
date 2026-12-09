@@ -582,6 +582,25 @@ class MetricsTests(unittest.TestCase):
         self.assertIn("count=IMMUTABLE_APPROVAL_DEDUP",row["Quote Calculation Source"])
         self.assertEqual(row["Calculated Quote Value K USD"],0.154)
 
+    def test_reapproval_moves_amea_to_new_week_and_old_week_is_proven_zero(self):
+        import test_quote_process_amount as fixture
+        source=fixture.fixture(count=1)
+        old=source["Quote Approval Dedup"][0]
+        old["AMEA Quotation ID"]="AMEA2026110501"
+        source["Quote Approval Dedup"].append({**old,
+            "Approval KST":"2026-11-06 15:00:00",
+            "Quotation Name":"QID-2026-11-06-999999","SFDC Record ID":"a0P"+"B"*12})
+        source["SFDC Weekly Overview"].append({
+            "week_start":"2026-11-06","week_end":"2026-11-12",
+            "quotation_approvals":"0","approvals_created_in_week":"0",
+            "weekly_basis":"FRI_THU_IN_PROGRESS","krw_per_usd":"1500"})
+        found={r["Week Start"]:r for r in m.weekly_rows(fixture.finalize(source),now=fixture.NOW)}
+        self.assertEqual(found["2026-10-30"]["Approved Quote Count"],0)
+        self.assertIsNone(found["2026-10-30"]["Calculated Quote Value K USD"])
+        self.assertEqual(found["2026-11-06"]["Approved Quote Count"],1)
+        self.assertEqual(found["2026-11-06"]["Active Unverified Quote Count"],1)
+        self.assertIsNone(found["2026-11-06"]["Calculated Quote Value K USD"])
+
     def test_corrected_counts_keep_zero_unseen_current_week(self):
         import test_quote_process_amount as fixture
         source=fixture.finalize(fixture.fixture(count=1))

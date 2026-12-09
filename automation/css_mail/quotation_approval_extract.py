@@ -22,6 +22,17 @@ QID=re.compile(r"QID[- ]\d{4}[- ]\d{2}[- ]\d{2}[- ]\d+",re.I)
 SFID=re.compile(r"\b(?:a0P[A-Za-z0-9]{12,15})\b")
 CREATED=re.compile(r"\b20\d{2}-\d{2}-\d{2}\b")
 APPROVED=re.compile(r"\bapproved\b|approval\s+completed|승인\s*완료",re.I)
+LABELED_AMEA=re.compile(r"\bQuotation\s+ID\s*[:：]\s*(AMEA\d{10}(?:-\d+)?)(?![\w-])",re.I)
+LABELED_QID=re.compile(r"\bQuotation\s+Name\s*[:：]\s*(QID-\d{4}-\d{2}-\d{2}-[A-Za-z0-9]+)(?![\w-])",re.I)
+
+def labeled_quotation_fields(body):
+    """Explicit mail labels, including exact AMEA suffix. A quoted conflicting
+    version or missing label must be reviewed, never guessed from the subject."""
+    ameas={m.upper() for m in LABELED_AMEA.findall(str(body or ""))}
+    names={m.upper() for m in LABELED_QID.findall(str(body or ""))}
+    return (next(iter(ameas)) if len(ameas)==1 else "",
+            next(iter(names)) if len(names)==1 else "")
+
 class HtmlText(HTMLParser):
     def __init__(self):super().__init__();self.parts=[]
     def handle_data(self,data):self.parts.append(data)
@@ -95,21 +106,22 @@ def main():
                 message=email.message_from_bytes(content,policy=policy.default)
                 value=body_text(message)
                 combined=r.get("subject","")+"\n"+value
-                projects=PROJECT.findall(combined)
-                qids=QID.findall(combined)
+                project_id,quote_name=labeled_quotation_fields(value)
                 sids=SFID.findall(combined)
                 dates=CREATED.findall(combined)
                 evidence="APPROVED_TEXT" if APPROVED.search(value) else "ALERT_ONLY"
                 uid="inbox:"+r["imap_uid"]
                 # Existing listing is proof of historical classification.
                 if uid.lower() in known:evidence="EXISTS_IN_LEGACY"
+                if evidence in ("APPROVED_TEXT","EXISTS_IN_LEGACY") and not (project_id and quote_name and sids):
+                    evidence="APPROVED_ID_REVIEW"
                 when=mail.date_str(r.get("received_at",""))
                 try:when=dt.datetime.fromisoformat(when).astimezone(mail.KST).strftime("%Y-%m-%d %H:%M:%S")
                 except (ValueError,TypeError):when=r.get("received_at","")
                 output[r["ingest_key"]]={
                     "approval_mail_at_kst":when,
-                    "quotation_id":projects[0] if projects else "",
-                    "quotation_name":qids[0] if qids else "",
+                    "quotation_id":project_id,
+                    "quotation_name":quote_name,
                     "salesforce_record_id":sids[0] if sids else "",
                     "quotation_created_date":dates[0] if dates else "",
                     "approval_evidence":evidence,

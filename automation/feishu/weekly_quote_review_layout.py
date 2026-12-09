@@ -17,7 +17,7 @@ from sales_metrics_sync import (
 )
 
 COLUMNS=(
-    "Quote Name","합산 제외","기관","Opportunity","서비스·공정",
+    "Quote Name","합산 제외","Quotation ID (AMEA)","승인본 상태","기관","Opportunity","서비스·공정",
     "샘플수(공정별)","참고 견적 USD","금액 근거",
     "합산 상태","제외 이유","Quote Status","SFDC IsActive",
     "Active Evidence Source","Active Evidence KST",

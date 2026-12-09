@@ -72,6 +72,26 @@ class PolicyTests(unittest.TestCase):
         data["SFDC Quote Export"]=data["SFDC Quote Export"][1:]
         self.assertEqual(q.review_rows(data,now=NOW)[0]["제외 이유"],"ACTIVE_NOT_VERIFIED")
 
+    def test_latest_amea_keeps_suffix_and_retires_older_quote_even_if_active(self):
+        data=source()
+        a,b,c=data["Quote Approval Dedup"]
+        a.update({"AMEA Quotation ID":"AMEA2026110501","Quotation Name":"QID-2026-11-05-100"})
+        b.update({"AMEA Quotation ID":"AMEA2026110501","Quotation Name":"QID-2026-11-06-200",
+                  "Approval KST":"2026-11-06 11:00:00"})
+        c.update({"AMEA Quotation ID":"AMEA2026110501-01","Quotation Name":"QID-2026-11-05-300"})
+        rows=q.review_rows(data,{"QUOTE_REVIEW:"+A:True},now=NOW)
+        by={r["SFDC Record ID"]:r for r in rows}
+        self.assertEqual(by[A][q.VERSION_FIELD],q.SUPERSEDED)
+        self.assertEqual(by[A]["Chart Window"],q.SUPERSEDED)
+        self.assertEqual(by[A]["실시간 집계용 건수"],0)
+        self.assertIsNone(by[A]["참고 금액 K USD"])
+        self.assertEqual(by[B][q.VERSION_FIELD],q.LATEST)
+        self.assertEqual(by[C][q.VERSION_FIELD],q.LATEST)
+        self.assertEqual(q.membership(rows)[0],{"2026-11-06":{B},"2026-10-30":{C}})
+        b["Approval KST"]=a["Approval KST"]
+        with self.assertRaisesRegex(RuntimeError,"LATEST_TIMESTAMP_CONFLICT"):
+            q.review_rows(data,now=NOW)
+
     def test_duplicate_ids_fail_closed(self):
         data=source()
         data["Quote Approval Dedup"].append(dict(data["Quote Approval Dedup"][0]))

@@ -179,6 +179,65 @@ def prepare(source,now,allow_pending=False):
     result,stats=process_totals(source["SFDC Email Quotation Raw"],allow_pending=allow_pending)
     return result,{"source_state":guard,**stats}
 
+AMEA_ID=re.compile(r"AMEA\d{10}(?:-\d+)?",re.I)
+
+def approval_amea(row):
+    raw=cell(row,"AMEA Quotation ID")
+    return raw.upper() if AMEA_ID.fullmatch(raw) else None
+
+def approval_stamp(raw):
+    try:
+        when=dt.datetime.fromisoformat(str(raw or "").strip().replace(" KST","").replace("Z","+00:00"))
+    except (ValueError,TypeError):
+        return None
+    return (when if when.tzinfo is not None else when.replace(tzinfo=KST)).astimezone(KST)
+
+def latest_approval_partition(rows,require_amea=False):
+    """Quotation ID (AMEA), never Quotation Name (QID), is the business key.
+
+    Preserve exact suffixes. Conflicting latest timestamps or cross-business
+    immutable IDs fail closed. Legacy in-memory callers without the AMEA
+    column keep their existing behavior; the production writer requires it.
+    """
+    rows=list(rows)
+    if not require_amea and not any("AMEA Quotation ID" in r for r in rows):
+        return rows,[]
+    groups=collections.defaultdict(list)
+    sid_map={}
+    qid_map={}
+    for row in rows:
+        a=approval_amea(row)
+        sid=sf15(cell(row,"SFDC Record ID"))
+        qid=quote_id(cell(row,"Quotation Name"))
+        when=approval_stamp(cell(row,"Approval KST"))
+        if not a or not sid or not qid or when is None:
+            raise RuntimeError("AMEA_APPROVAL_ID_OR_TIMESTAMP_INVALID")
+        if (sid in sid_map and sid_map[sid]!=(a,qid)) or (qid in qid_map and qid_map[qid]!=(a,sid)):
+            raise RuntimeError("AMEA_APPROVAL_CROSSWALK_CONFLICT")
+        sid_map[sid]=(a,qid)
+        qid_map[qid]=(a,sid)
+        groups[a].append((when,sid,qid,row))
+    latest=[]; superseded=[]
+    for a,events in groups.items():
+        max_time=max(e[0] for e in events)
+        top=[e for e in events if e[0]==max_time]
+        if len({(e[1],e[2]) for e in top})!=1:
+            raise RuntimeError("AMEA_APPROVAL_LATEST_TIMESTAMP_CONFLICT")
+        # For duplicate copies of the same approval keep the original
+        # canonical row; canonical evidence arrives before supplements.
+        winner=top[0]
+        latest.append({**winner[3],"AMEA Quotation ID":a,
+                       "Approval KST":winner[0].strftime("%Y-%m-%d %H:%M:%S")})
+        old={}
+        for when,sid,qid,row in events:
+            if sid==winner[1]:continue
+            if sid not in old or when>old[sid][0]:
+                old[sid]=(when,row)
+        for when,row in old.values():
+            superseded.append({**row,"AMEA Quotation ID":a,
+                               "Approval KST":when.strftime("%Y-%m-%d %H:%M:%S")})
+    return latest,superseded
+
 def weekly_calculations(source,now,included_sids=None,allow_pending=False):
     """Return week-level *calculated estimate* and exceptions, not booked revenue."""
     candidates,source_info=prepare(source,now,allow_pending=allow_pending)
@@ -186,7 +245,8 @@ def weekly_calculations(source,now,included_sids=None,allow_pending=False):
     history=historic_quote_map(source.get("Quote Portfolio",[]))
     approvals=collections.defaultdict(dict)
     issues=collections.defaultdict(collections.Counter)
-    for row in source.get("Quote Approval Dedup",[]):
+    latest,_=latest_approval_partition(source.get("Quote Approval Dedup",[]))
+    for row in latest:
         week=week_for(cell(row,"Approval KST"))
         if not week:
             continue
