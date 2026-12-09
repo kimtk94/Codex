@@ -14,13 +14,22 @@ import sys
 import time
 import urllib.parse
 from zoneinfo import ZoneInfo
-from weekly_quote_live_chart import config as live_quote_config
+from weekly_quote_live_chart import config as live_quote_config, preflight as live_quote_preflight
 
 BASE="IpMkbUD0vaFqtYs93a3csXtdn1b"
 TITLE="Novogene 프로젝트 운영 대시보드"
 TABLE="Project Progress Board"
 KST=ZoneInfo("Asia/Seoul")
 AUDIT_BOOK="1Fo0Tc6PQ3Ek0-33lmegScM_z8ST-ShUYQ0K3kD4PqnI"
+
+SIF_MISSING_CARD="SIF 미제출 · Prepayment 제외"
+SIF_MISSING_LIST="SIF 미제출 프로젝트 목록"
+SIF_NOT_SUBMITTED={"field_name":"SIF State","operator":"is","value":"NOT_VERIFIED"}
+# Same scope as the Payment dashboard (native_payment_dashboard_cli.filter_lane):
+# payment follow-up lane, own verified projects only. A test pins the match.
+UNPAID_FILTER={"conjunction":"and","conditions":[
+    {"field_name":"Workflow Lane","operator":"is","value":"PAYMENT_FOLLOWUP"},
+    {"field_name":"Payment Owner Scope","operator":"is","value":"MY_VERIFIED"}]}
 
 # Each data config is grounded in the verified Sales Base field schema.
 BLOCKS=[
@@ -37,8 +46,15 @@ BLOCKS=[
     ("프로젝트 공정별 현황","bar",{"table_name":TABLE,"count_all":True,
         "group_by":[{"field_name":"Progress Phase","mode":"integrated",
                      "sort":{"type":"group","order":"asc"}}]}),
-    ("SIF 상태","pie",{"table_name":TABLE,"count_all":True,
-        "group_by":[{"field_name":"SIF State","mode":"integrated"}]}),
+    # Prepayment projects are WAIVED_PREPAYMENT in SIF State, so NOT_VERIFIED
+    # is exactly "not prepayment and no SIF submission evidence yet".
+    (SIF_MISSING_CARD,"statistics",{"table_name":TABLE,"count_all":True,
+        "filter":{"conjunction":"and","conditions":[SIF_NOT_SUBMITTED]}}),
+    (SIF_MISSING_LIST,"ranking",{"table_name":TABLE,"count_all":True,
+        "group_by":[{"field_name":"Project Display Name","mode":"integrated",
+                     "sort":{"type":"group","order":"asc"}}],
+        "limit_size":200,
+        "filter":{"conjunction":"and","conditions":[SIF_NOT_SUBMITTED]}}),
 
 ]
 
@@ -74,23 +90,59 @@ TREND_BLOCKS=[
                "M KRW는 표시용 환율 적용, K USD는 원본 USD를 천 단위로 표시합니다. "
                "Quote 예상금액은 Tax Invoice 매출(Revenue)이 아니며 VAT 제외 Revenue와 합산하면 안 됩니다."}),
 ]
-CHART_SPECS=[*BLOCKS,*TREND_BLOCKS]
+# Kept only for the retired Overview owner, which still copies this spec.
+# The main dashboard shows the SIF-missing list instead of this pie.
+OVERVIEW_ONLY_BLOCKS=[
+    ("SIF 상태","pie",{"table_name":TABLE,"count_all":True,
+        "group_by":[{"field_name":"SIF State","mode":"integrated"}],
+        "filter":{"conjunction":"and","conditions":[
+            {"field_name":"Workflow Lane","operator":"is","value":"PRODUCTION_ACTIVE"}]}}),
+]
+CHART_SPECS=[*BLOCKS,*TREND_BLOCKS,*OVERVIEW_ONLY_BLOCKS]
+
+# Unpaid widgets keep their own lane filter, so they stay out of BLOCKS (whose
+# table widgets are forced to PRODUCTION_ACTIVE below and by the Payment owner).
+UNPAID_BLOCKS=[
+    ("미결제 프로젝트","statistics",{"table_name":TABLE,"count_all":True,
+        "filter":UNPAID_FILTER}),
+    ("미결제 미수 잔액 (M KRW)","statistics",{"table_name":TABLE,
+        "series":[{"field_name":"Outstanding Balance M KRW","rollup":"SUM"}],
+        "filter":UNPAID_FILTER}),
+    ("미결제 프로젝트별 미수금 (M KRW)","bar",{"table_name":TABLE,
+        "series":[{"field_name":"Outstanding Balance M KRW","rollup":"SUM"}],
+        "group_by":[{"field_name":"Project Display Name","mode":"integrated",
+                     "sort":{"type":"value","order":"desc"}}],
+        "filter":UNPAID_FILTER}),
+]
+# The main dashboard shows the two trend charts from the same specs the graph
+# dashboards use (one definition, two pages); their long notes stay there.
+MAIN_TREND_BLOCKS=[b for b in TREND_BLOCKS if b[1] in {"line","combo"}]
+MAIN_BLOCKS=[*BLOCKS,*UNPAID_BLOCKS,*MAIN_TREND_BLOCKS]
 
 # Stable reading order on Feishu's 12-column dashboard grid:
-# provenance -> project KPIs -> production stages.
+# provenance -> project KPIs -> stages -> SIF missing -> unpaid -> Revenue -> Quote.
 # Positions are dashboard presentation only; they never modify Base rows.
 BLOCK_POSITIONS={
-    "운영 안내":                           {"x":0,"y":0,"w":12,"h":7},
-    "전체 프로젝트":                       {"x":0,"y":8,"w":3,"h":4},
-    "진행률 확인 건수":                     {"x":3,"y":8,"w":3,"h":4},
-    "진행률 미확인 건수":                   {"x":6,"y":8,"w":3,"h":4},
-    "Prepayment 프로젝트":                 {"x":9,"y":8,"w":3,"h":4},
-    "프로젝트 공정별 현황":                 {"x":0,"y":13,"w":8,"h":7},
-    "SIF 상태":                            {"x":8,"y":13,"w":4,"h":7},
+    "운영 안내":                           {"x":0,"y":0,"w":12,"h":5},
+    "전체 프로젝트":                       {"x":0,"y":6,"w":3,"h":4},
+    "진행률 확인 건수":                     {"x":3,"y":6,"w":3,"h":4},
+    "진행률 미확인 건수":                   {"x":6,"y":6,"w":3,"h":4},
+    "Prepayment 프로젝트":                 {"x":9,"y":6,"w":3,"h":4},
+    "프로젝트 공정별 현황":                 {"x":0,"y":11,"w":12,"h":7},
+    SIF_MISSING_CARD:                      {"x":0,"y":19,"w":3,"h":7},
+    SIF_MISSING_LIST:                      {"x":3,"y":19,"w":9,"h":7},
+    "미결제 프로젝트":                     {"x":0,"y":27,"w":3,"h":4},
+    "미결제 미수 잔액 (M KRW)":            {"x":0,"y":31,"w":3,"h":4},
+    "미결제 프로젝트별 미수금 (M KRW)":    {"x":3,"y":27,"w":9,"h":8},
+    "월별 Revenue · VAT 제외 · M KRW (K USD)":
+                                            {"x":0,"y":36,"w":12,"h":7},
+    "KOREA · Weekly Quote · 완료 4주 + 이번 주 (Count + 계산 K USD)":
+                                            {"x":0,"y":44,"w":12,"h":7},
 }
 
 
-def validate_dashboard_layout(blocks=BLOCKS,positions=BLOCK_POSITIONS):
+def validate_dashboard_layout(blocks=None,positions=BLOCK_POSITIONS):
+    blocks=MAIN_BLOCKS if blocks is None else blocks
     titles=[name for name,_,_ in blocks]
     if len(set(titles))!=len(titles) or set(titles)!=set(positions):
         raise RuntimeError("DASHBOARD_LAYOUT_TITLE_SET_MISMATCH")
@@ -164,12 +216,12 @@ def apply_dashboard_layout(dashboard_id,blocks):
         print("FEISHU_DASHBOARD_LAYOUT_READBACK_REVIEW blocks="+str(len(new_order)))
         raise RuntimeError("DASHBOARD_LAYOUT_READBACK_MISMATCH")
     print("FEISHU_DASHBOARD_LAYOUT_PASS blocks="+str(len(expected))+
-          " changed="+str(len(expected))+" order=PROVENANCE_PROJECT")
+          " changed="+str(len(expected))+" order=PROVENANCE_PROJECT_SIF_UNPAID_REVENUE_QUOTE")
 
 
 # Feishu official CLI permits number_format only on statistics cards.
 # Count metrics are integers; never display a trailing .0 on a count card.
-for _title,_kind,_config in BLOCKS:
+for _title,_kind,_config in [*BLOCKS,*UNPAID_BLOCKS]:
     if _kind=="statistics" and _config.get("count_all"):
         _config["number_format"]={"formatName":"digital","precision":0}
 
@@ -439,6 +491,8 @@ def main():
         raise RuntimeError("BAD_MODE")
     mode=os.environ.get("FEISHU_DASHBOARD_MODE","plan")
     if mode=="apply":
+        # The Weekly Quote chart reads Quote Review directly. Validate first.
+        live_quote_preflight()
         # Clear separation: chart refresh time is not Salesforce data time.
         BLOCKS[0][2]["text"]+="\n\n"+read_sfdc_source_notice(dt.datetime.now(KST))
     dashboards=cli("+dashboard-list","--base-token",BASE)
@@ -485,10 +539,11 @@ def main():
         print("FEISHU_RAW_STAGE_GRAPH_REMOVED")
         existing=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
     names={row.get("name") for row in collect(existing) if isinstance(row.get("name"),str)}
-    for name,kind,config in BLOCKS:
+    for name,kind,config in MAIN_BLOCKS:
         if name in names:
             info=locate_chart(existing,name)
-            if (name=="운영 안내" or kind=="statistics") and info:
+            if (name=="운영 안내" or kind=="statistics" or config.get("table_name")!=TABLE
+                    or (name,kind,config) in UNPAID_BLOCKS) and info:
                 cli("+dashboard-block-update","--base-token",BASE,
                     "--dashboard-id",dashboard_id,"--block-id",info,
                     "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
@@ -506,19 +561,22 @@ def main():
             "--data-config",json.dumps(config,ensure_ascii=False,separators=(",",":")))
         count+=1
         print("FEISHU_NATIVE_COMPONENT_CREATED="+kind+" index="+str(count))
-    # Weekly Quote and Monthly Revenue widgets left on this page are no longer
-    # managed here. They are never deleted by code; the owner removes them.
+    # Widgets this owner no longer manages (the old SIF pie) are left as they
+    # are; code never deletes them. The layout step ignores unknown names.
     final=cli("+dashboard-block-list","--base-token",BASE,"--dashboard-id",dashboard_id)
     if legacy_dashboard_block(final,LEGACY_PROGRESS_RANK):
         raise RuntimeError("PROGRESS_RANK_STILL_EXISTS")
     if legacy_dashboard_block(final,LEGACY_RAW_STAGE_CHART):
         raise RuntimeError("LEGACY_STAGE_GRAPH_STILL_EXISTS")
     found={row.get("name") for row in collect(final) if isinstance(row.get("name"),str)}
-    missing={n for n,_,_ in BLOCKS}-found
+    missing={n for n,_,_ in MAIN_BLOCKS}-found
     if missing:raise RuntimeError("FEISHU_NATIVE_COMPONENTS_MISSING_"+str(len(missing)))
+    if sum(1 for row in collect(final) if row.get("name")==QUOTE_CHART_NAME
+           and (row.get("block_id") or row.get("id")) and row.get("type")=="combo")!=1:
+        raise RuntimeError("QUOTE_SINGLE_COMBO_NOT_VERIFIED")
     apply_dashboard_layout(dashboard_id,final)
     print("FEISHU_NATIVE_DASHBOARD_PASS id="+dashboard_id+
-          " blocks="+str(len(BLOCKS))+" created="+str(count)+" updated="+str(updated)+" legacy_removed="+str(deleted)+
+          " blocks="+str(len(MAIN_BLOCKS))+" created="+str(count)+" updated="+str(updated)+" legacy_removed="+str(deleted)+
           " customer_rows_written=0 VERCEL_REQUIRED=FALSE")
     print("FEISHU_NATIVE_DASHBOARD_BASE_URL=https://ocnz4cb25scn.feishu.cn/base/"+BASE)
 if __name__=="__main__":
