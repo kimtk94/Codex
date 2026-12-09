@@ -15,6 +15,7 @@ class FakeFeishu:
         self.blocks = {"blkOverview": [], "blkProject": []}
         self.fail_create = fail_create
         self.deleted = []
+        self.content_updates = []
         n = 0
         for name, kind, _ in [*m.MAIN_BLOCKS, *[(x, k, c) for x, k, c in m.PROJECT_PAGE_BLOCKS
                                                 if x in m.PROJECT_PAGE_NAMES]]:
@@ -44,6 +45,8 @@ class FakeFeishu:
                  "position": {"x": 0, "y": 100 + self.n, "w": 1, "h": 1}})
             return {}
         if op == "+dashboard-block-update":
+            if "--data-config" in args:
+                self.content_updates.append(val("--block-id"))
             if "--position" in args:
                 import json
                 for b in self.blocks[val("--dashboard-id")]:
@@ -101,6 +104,15 @@ class TwoPageTests(unittest.TestCase):
         run(fake)
         self.assertEqual(fake.deleted, [("blkProject", "chtDup")])
         self.assertEqual(sum(b["name"] == name for b in fake.blocks["blkProject"]), 1)
+
+    def test_quote_texts_are_created_once_and_never_overwritten(self):
+        fake = FakeFeishu()
+        run(fake)
+        ids = {b["block_id"] for b in fake.blocks["blkOverview"] if b["name"] in m.CONTENT_OWNED_ELSEWHERE}
+        self.assertEqual(len(ids), 2)
+        fake.content_updates.clear()
+        run(fake)
+        self.assertFalse(ids & set(fake.content_updates))
 
 
 if __name__ == "__main__":

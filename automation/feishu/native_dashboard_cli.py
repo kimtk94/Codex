@@ -129,6 +129,24 @@ UNPAID_BLOCKS=[
 # The main dashboard shows the two trend charts from the same specs the graph
 # dashboards use (one definition, two pages); their long notes stay there.
 MAIN_TREND_BLOCKS=[b for b in TREND_BLOCKS if b[1] in {"line","combo"}]
+MONTHLY_LIST_NAME="월별 Revenue 금액 리스트 · M KRW (VAT 제외)"
+MONTHLY_LIST_CONFIG={
+    "table_name":"Monthly Tax Invoice",
+    "group_by":[{"field_name":"Month","mode":"integrated",
+                 "sort":{"type":"value","order":"desc"}}],
+    "series":[{"field_name":"Net Revenue M KRW","rollup":"SUM"}],
+    "limit_size":24,
+}
+QUOTE_NOTE_NAME="Quote 계산 기준"
+QUOTE_PREVIEW_NAME="실제 Quote 목록 · 최근 5주 (체크 상태)"  # = quote_dashboard_preview.BLOCK_NAME
+# Text filled by shortcut_chart_dashboards (editable-list link, live Quote list).
+# This owner only creates a placeholder when missing and places it.
+CONTENT_OWNED_ELSEWHERE={QUOTE_NOTE_NAME,QUOTE_PREVIEW_NAME}
+OVERVIEW_EXTRA_BLOCKS=[
+    (MONTHLY_LIST_NAME,"ranking",MONTHLY_LIST_CONFIG),
+    (QUOTE_NOTE_NAME,"text",{"text":"Quote 목록 링크 준비 중"}),
+    (QUOTE_PREVIEW_NAME,"text",{"text":"Quote 목록 준비 중"}),
+]
 
 # Two pages. Overview (전체 현황): as-of line, counts, money totals, Revenue,
 # Quote. Project management (프로젝트 관리): per-project lists and X projects.
@@ -137,7 +155,8 @@ PROJECT_PAGE_NAMES=("프로젝트 공정별 현황",SIF_MISSING_CARD,SIF_MISSING
 from x_dashboard_specs import WIDGETS as X_WIDGETS
 _ALL=[*BLOCKS,*UNPAID_BLOCKS]
 PROJECT_PAGE_BLOCKS=[*[b for name in PROJECT_PAGE_NAMES for b in _ALL if b[0]==name],*X_WIDGETS]
-MAIN_BLOCKS=[*[b for b in _ALL if b[0] not in PROJECT_PAGE_NAMES],*MAIN_TREND_BLOCKS]
+MAIN_BLOCKS=[*[b for b in _ALL if b[0] not in PROJECT_PAGE_NAMES],*MAIN_TREND_BLOCKS,
+             *OVERVIEW_EXTRA_BLOCKS]
 # Widgets that moved off the overview page: removed there only after the
 # project page shows them. Exact name and type; nothing else is deleted.
 MOVED_OFF_OVERVIEW={name:kind for name,kind,_ in PROJECT_PAGE_BLOCKS if name in PROJECT_PAGE_NAMES}
@@ -156,8 +175,11 @@ BLOCK_POSITIONS={
     "입금 확인 · 보관 건수":               {"x":9,"y":8,"w":3,"h":4},
     "월별 Revenue · VAT 제외 · M KRW (K USD)":
                                             {"x":0,"y":12,"w":12,"h":7},
+    MONTHLY_LIST_NAME:                     {"x":0,"y":19,"w":12,"h":6},
     "KOREA · Weekly Quote · 완료 4주 + 이번 주 (Count + 계산 K USD)":
-                                            {"x":0,"y":19,"w":12,"h":7},
+                                            {"x":0,"y":25,"w":12,"h":7},
+    QUOTE_NOTE_NAME:                       {"x":0,"y":32,"w":12,"h":3},
+    QUOTE_PREVIEW_NAME:                    {"x":0,"y":35,"w":12,"h":10},
 }
 PROJECT_PAGE_POSITIONS={
     "프로젝트 공정별 현황":                 {"x":0,"y":0,"w":12,"h":7},
@@ -435,7 +457,9 @@ def cli(*args):
         raw=(process.stderr or process.stdout or "").strip()
         # Feishu code 800004135 = method rate limit. Do not retry any other
         # backend failure (permission, invalid source field, unsupported API).
-        if "800004135" in raw and attempt<5:
+        # 800004014 = transient internal error ("请稍后重试"); seen once on a
+        # freshly created widget, so it gets the same bounded retry.
+        if ("800004135" in raw or "800004014" in raw) and attempt<5:
             delay=(2,4,8,16,28)[attempt]
             print("FEISHU_CLI_RATE_LIMIT_RETRY op="+str(args[0])+
                   " attempt="+str(attempt+1)+" backoff_s="+str(delay),flush=True)
@@ -647,6 +671,8 @@ def write_page(page_id,page_blocks):
     created=updated=0
     for name,kind,config in page_blocks:
         info=locate_chart(existing,name) if name in names else None
+        if info and name in CONTENT_OWNED_ELSEWHERE:
+            continue
         if info:
             cli("+dashboard-block-update","--base-token",BASE,
                 "--dashboard-id",page_id,"--block-id",info,

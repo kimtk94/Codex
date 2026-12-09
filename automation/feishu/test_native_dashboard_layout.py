@@ -41,9 +41,15 @@ class LayoutTests(unittest.TestCase):
         self.assertFalse(set(names)&{n for n,_,_ in m.MAIN_BLOCKS})
         self.assertEqual(set(m.MOVED_OFF_OVERVIEW),set(m.PROJECT_PAGE_NAMES))
 
-    def test_only_one_text_widget_across_both_pages(self):
+    def test_text_widgets_are_asof_line_and_quote_list_only(self):
         texts=[n for n,k,_ in [*m.MAIN_BLOCKS,*m.PROJECT_PAGE_BLOCKS] if k=="text"]
-        self.assertEqual(texts,["운영 안내"])
+        self.assertEqual(texts,["운영 안내",m.QUOTE_NOTE_NAME,m.QUOTE_PREVIEW_NAME])
+
+    def test_quote_preview_name_matches_its_writer(self):
+        # Text check: importing the writer pulls network clients.
+        import pathlib
+        src=(pathlib.Path(__file__).parent/"quote_dashboard_preview.py").read_text(encoding="utf-8")
+        self.assertIn('BLOCK_NAME="'+m.QUOTE_PREVIEW_NAME+'"',src)
 
     def test_unmanaged_trend_widgets_left_on_page_are_ignored(self):
         data=self._items()
