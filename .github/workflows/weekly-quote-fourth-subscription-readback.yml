@@ -5,6 +5,8 @@ on:
     paths:
       - 'automation/feishu/quote_header_live_readback.py'
       - 'automation/feishu/test_quote_header_live_readback.py'
+      - 'automation/feishu/shortcut_chart_dashboards.py'
+      - 'automation/feishu/test_shortcut_chart_dashboards.py'
       - '.github/workflows/weekly-quote-fourth-subscription-readback.yml'
 permissions:
   contents: read
@@ -24,7 +26,9 @@ jobs:
       - name: Install read-only transport dependencies
         run: python3 -m pip install 'google-auth>=2.20,<3' 'requests>=2.31,<3'
       - name: Test name, latest approval and price parity
-        run: python3 -m unittest discover -s automation/feishu -p 'test_quote_header_live_readback.py' -v
+        run: |
+          python3 -m unittest discover -s automation/feishu -p 'test_quote_header_live_readback.py' -v
+          python3 -m unittest discover -s automation/feishu -p 'test_shortcut_chart_dashboards.py' -v
   live-readback:
     needs: offline
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.offline.result == 'success' }}

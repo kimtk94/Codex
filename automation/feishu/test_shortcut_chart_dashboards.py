@@ -56,6 +56,18 @@ class ChartShortcutTests(unittest.TestCase):
         self.assertFalse(s.preview_readback_matches(text,text+"\n"+rows[0]))
         self.assertFalse(s.preview_readback_matches(text,text.replace("합산 1건","합산 0건",1)))
 
+    def test_flattened_preview_preserves_all_amounts_and_counts(self):
+        rows=["- 2026-11-"+str(day).zfill(2)+" 시작: 승인 2건 / 합산 1건 / 1.5 M KRW (1 K USD)" for day in (2,9,16,23,30)]
+        expected="\n".join(["### 읽기 전용 · 합산 제외 · M KRW (K USD)",*rows,"안내"])
+        observed=" ".join([ "읽기 전용 · 합산 제외 · M KRW (K USD)",*rows,"안내"])
+        self.assertTrue(s.preview_readback_matches(expected,observed))
+        self.assertFalse(s.preview_readback_matches(expected,observed.replace("1.5 M KRW","1.6 M KRW",1)))
+        self.assertFalse(s.preview_readback_matches(expected,observed+" "+rows[0]))
+        shape=s.preview_diagnostics(expected,[observed])
+        self.assertEqual(shape["candidate_shapes"][0]["date_anchors"],5)
+        self.assertEqual(shape["candidate_shapes"][0]["exact_week_substrings"],5)
+        self.assertNotIn("1.5 M KRW",str(shape))
+
     def test_readback_retries_only_reads_until_content_matches(self):
         text="M KRW (K USD) / 1.5 M KRW (1 K USD)"
         old={"block":{"data_config":{"text":"old"}}}
