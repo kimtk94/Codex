@@ -1,0 +1,37 @@
+name: Kalman Strategy Zoo Research (No Live)
+on:
+  push:
+    branches: ['strategy/kalman-trend-v1']
+    paths:
+      - 'research/kalman_zoo/**'
+      - '.github/workflows/kalman-zoo.yml'
+  pull_request:
+    paths:
+      - 'research/kalman_zoo/**'
+      - '.github/workflows/kalman-zoo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  zoo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: research/kalman_zoo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install research dependencies (no credentials)
+        run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=1.26,<2.4' 'yfinance>=0.2.50'
+      - name: Offline contracts
+        run: python -m unittest -v test_zoo
+      - name: Run all strategies
+        run: python zoo.py --out zoo_report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-zoo-report
+          path: research/kalman_zoo/zoo_report.json

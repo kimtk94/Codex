@@ -1,0 +1,37 @@
+name: Kalman Free PIT Universe Audit (No Live)
+on:
+  push:
+    branches: ['strategy/kalman-trend-v1']
+    paths:
+      - 'research/kalman_universe/**'
+      - '.github/workflows/kalman-universe.yml'
+  pull_request:
+    paths:
+      - 'research/kalman_universe/**'
+      - '.github/workflows/kalman-universe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: research/kalman_universe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install research dependencies (no credentials)
+        run: python -m pip install --disable-pip-version-check 'pandas>=2.2,<3' 'numpy>=1.26,<2.4' 'yfinance>=0.2.50' lxml
+      - name: Offline contracts
+        run: python -m unittest -v test_universe
+      - name: Build PIT membership and measure free price coverage
+        run: python universe.py --out universe_report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalman-universe-report
+          path: research/kalman_universe/universe_report.json
